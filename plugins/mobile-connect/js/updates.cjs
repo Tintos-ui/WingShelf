@@ -1,6 +1,7 @@
 'use strict';
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),os=require('node:os');
-const {spawn}=require('node:child_process');
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),os=require('os');
+const {spawn}=require('child_process');
+const {URL}=require('url');
 const ROOT=()=>path.join(process.env.APPDATA||path.join(os.homedir(),'AppData','Roaming'),'EagleMobileConnect','updates');
 const MAX=64*1024*1024, APK_MAX=24*1024*1024, DESKTOP_MAX=16*1024*1024;
 const REPO='Tintos-ui/WingShelf', ID='EMC05A9N7K2P4', PACKAGE='de.eaglemobile.viewer';
@@ -65,10 +66,15 @@ async function saveToken(token,root=ROOT()){if(!token){try{fs.unlinkSync(tokenPa
 async function readToken(root=ROOT()){try{return await dpapi(boundedFile(tokenPath(root),16384).toString('utf8'),true)}catch(e){if(e.code==='ENOENT')return '';throw e}}
 // Use Node HTTPS even in Eagle's Electron renderer: no browser CORS,
 // cookie jar, opaque redirects, or implicit credential forwarding.
-function httpsFetch(url,{headers,signal}){
+function httpsFetch(url,{headers}){
  return new Promise((resolve,reject)=>{
-  const req=require('node:https').get(url,{headers,signal},res=>resolve({status:res.statusCode,ok:res.statusCode>=200&&res.statusCode<300,headers:{get:n=>res.headers[n.toLowerCase()]??null},body:res}));
-  req.on('error',reject);req.setTimeout(30000,()=>req.destroy(Error('GitHub request timed out.')));
+  // Electron's DOM URL is not always recognized as a Node URL. The options
+  // object can then be interpreted as a listener. Pass a primitive string,
+  // and use Node-owned timeouts instead of a renderer AbortSignal.
+  const req=require('https').get(String(url),{headers},res=>resolve({status:res.statusCode,ok:res.statusCode>=200&&res.statusCode<300,headers:{get:n=>res.headers[n.toLowerCase()]??null},body:res}));
+  const deadline=setTimeout(()=>req.destroy(Error('GitHub request timed out.')),90000);
+  req.once('close',()=>clearTimeout(deadline));req.on('error',reject);
+  req.setTimeout(30000,()=>req.destroy(Error('GitHub request timed out.')));
  });
 }
 async function cancelBody(body){if(body?.cancel)await body.cancel();else body?.destroy?.()}
@@ -79,7 +85,7 @@ async function github(url,token,{binary=false,fetcher=httpsFetch}={}){
   if(u.protocol!=='https:'||u.port||u.username||u.password||(!api&&!(binary&&(u.hostname==='github-releases.githubusercontent.com'||u.hostname==='release-assets.githubusercontent.com'||u.hostname==='objects.githubusercontent.com'))))throw Error('Disallowed GitHub redirect.');
   const headers={'Accept':binary?'application/octet-stream':'application/vnd.github+json','User-Agent':'WingShelf'};
   if(api){if(token)headers.Authorization='Bearer '+token;headers['X-GitHub-Api-Version']='2022-11-28'}
-  const r=await fetcher(u,{headers,redirect:'manual',signal:AbortSignal.timeout(90000)});
+  const r=await fetcher(String(u),{headers,redirect:'manual'});
   if([301,302,303,307,308].includes(r.status)){const next=r.headers.get('location');await cancelBody(r.body);if(!next)throw Error('Missing GitHub redirect.');u=new URL(next,u);continue}
   if(!r.ok){await cancelBody(r.body);throw Error(r.status===404?'No release available or read access denied.':'GitHub returned HTTP '+r.status+'.')}
   const max=binary?MAX:1024*1024;if(Number(r.headers.get('content-length'))>max){await cancelBody(r.body);throw Error('GitHub file is too large.')}
@@ -122,4 +128,4 @@ async function download(release,token,current,root=ROOT(),options={}){
  const p=verifyPackage(b);if(p.m.version!==release.version||p.m.channel!==release.channel||b.length!==release.size)throw Error('Release version, size or channel does not match the signed package.');
  return stage(b,current,root);
 }
-module.exports={ROOT,MAX,ID,PACKAGE,PUBLIC_KEY,validVersion,compare,sha,allowed,manifestOf,verifyPackage,atomic,boundedFile,stage,staged,source,saveToken,readToken,tokenPath,github,latest,download,preferences,savePreferences,shouldCheck,selectRelease};
+module.exports={ROOT,MAX,ID,PACKAGE,REPO,PUBLIC_KEY,validVersion,compare,sha,allowed,manifestOf,verifyPackage,atomic,boundedFile,stage,staged,source,saveToken,readToken,tokenPath,github,latest,download,preferences,savePreferences,shouldCheck,selectRelease};

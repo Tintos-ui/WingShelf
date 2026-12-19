@@ -2,6 +2,14 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.7.7 — Desktop update hotfix
+
+- Fix an Eagle renderer / Node HTTPS URL-overload incompatibility that could prevent GitHub update checks with a listener type error. Use Node's URL implementation, string request URLs, and native request timeouts.
+- Display update feedback directly below the check and download buttons, with useful error messages and the last check attempt per channel.
+- Add a direct repository link and explain that public updates need no token.
+- Provide a narrowly scoped, checksum-guarded recovery script for original v0.7.5 and v0.7.6 desktop installations; back up the original updater before replacement.
+- Preserve the existing package signature, trusted redirect hosts, read-only library integration, preferences, and Android features. The Android version is incremented only to keep the shared signed-release format consistent.
+
 ## v0.7.6 — Secure defaults
 
 - Fresh WingShelf Connect installs default to password-protected mode with manual start. Missing or invalid sign-in settings no longer fall back to password-free access.

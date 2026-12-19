@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const U=require('../js/updates.cjs'),Install=require('../js/update-install.cjs');
+const {EventEmitter}=require('events'),{Readable}=require('stream'),vm=require('vm');
 const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
 const b64=b=>Buffer.from(b).toString('base64');
 const needed=['manifest.json','index.html','logo.png','style.css','js/plugin.js','js/updates.cjs','js/update-install.cjs','viewer/managed-worker.mjs','viewer/server.mjs','viewer/public/index.html'];
@@ -53,4 +54,23 @@ test('public GitHub requests do not send credentials, channel preference and che
  assert.equal(calls[0].Authorization,undefined);
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-channel-'));
  try{const p=U.preferences(root);assert.equal(p.channel,'stable');assert(U.shouldCheck(p,36000000));p.channel='beta';p.checked.beta=36000000;U.savePreferences(p,root);const saved=U.preferences(root);assert.equal(saved.channel,'beta');assert(!U.shouldCheck(saved,36000001));assert(U.shouldCheck(saved,36000000+21600000));}finally{fs.rmSync(root,{recursive:true,force:true})}
+});
+test('real HTTPS transport works in an Eagle renderer with a foreign URL global and no AbortSignal.timeout',async()=>{
+ const filename=require.resolve('../js/updates.cjs'),source=fs.readFileSync(filename,'utf8'),calls=[];
+ const fakeHttps={get(url,options,listener){
+  // The actual Node overload misinterprets the second object as a listener
+  // when a renderer URL object is not recognised. Assert the real adapter's contract.
+  assert.equal(typeof url,'string');assert.equal(typeof listener,'function');assert.equal(options.signal,undefined);
+  calls.push({url,headers:options.headers});
+  const req=new EventEmitter();req.setTimeout=()=>req;req.destroy=e=>{if(e)req.emit('error',e);req.emit('close')};
+  const redirect=calls.length===1,body=Readable.from([Buffer.from(redirect?'':'package')]);
+  body.statusCode=redirect?302:200;body.headers=redirect?{location:'https://release-assets.githubusercontent.com/test'}:{};
+  body.once('close',()=>req.emit('close'));queueMicrotask(()=>listener(body));return req;
+ }};
+ const mod={exports:{}},foreignURL=class{constructor(){throw Error('DOM URL must not be used')}};
+ const wrapped=name=>name==='https'||name==='node:https'?fakeHttps:require(name);
+ vm.runInNewContext(source,{module:mod,exports:mod.exports,require:wrapped,URL:foreignURL,AbortSignal:{},Buffer,process,setTimeout,clearTimeout},{filename});
+ const result=await mod.exports.github('https://api.github.com/repos/Tintos-ui/WingShelf/releases/assets/1','private-token',{binary:true});
+ assert.equal(result.toString(),'package');assert.equal(calls[0].headers.Authorization,'Bearer private-token');assert.equal(calls[1].headers.Authorization,undefined);
+ assert.equal(calls[1].url,'https://release-assets.githubusercontent.com/test');
 });

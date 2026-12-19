@@ -5,7 +5,7 @@
   const fields=['mode','password','show-password','network','port','auto-start','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.7.6',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.7.7',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -220,45 +220,66 @@
     autoAttempted=true;cancelAuto();if(libraryCheckTimer!==null){clearTimeout(libraryCheckTimer);libraryCheckTimer=null}serviceLibrary='';controller?.stop();
   }
   function channelAllows(p){return !!p&&(p.channel!=='beta'||updatePrefs?.channel==='beta')}
+  function updateStatus(message,state='idle'){
+    text('update-status',message);$('update-feedback').dataset.state=state;
+  }
+  function updateLastCheck(){
+    const channel=updatePrefs?.channel==='beta'?'Beta':'Stable',last=updatePrefs?.checked[updatePrefs.channel];
+    text('update-last-check','Last check attempt · '+channel+': '+(last?new Date(last).toLocaleString('en-US'):'Never'));
+  }
+  function updateError(e){
+    const message=String(e?.message||'Unknown error');
+    if(/listener.*function/i.test(message))return 'The network request could not start in Eagle. Install the latest WingShelf Connect plugin manually.';
+    if(/ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ECONNRESET|ETIMEDOUT|timed out/i.test(message))return 'Could not reach GitHub. Check your internet connection and try again. ('+message+')';
+    if(/HTTP (401|403|429)\b/.test(message))return 'GitHub refused the request or rate limit was reached. Remove any outdated optional token or try again later. ('+message+')';
+    if(/read access denied/i.test(message))return 'GitHub did not return an accessible release. Open the repository to check availability. ('+message+')';
+    return message;
+  }
   function updatePaint(){
-    $('update-channel').disabled=updateBusy||updatePending||!U;
-    $('update-check').disabled=updateBusy||updatePending||!U;
-    $('update-token-save').disabled=updateBusy||updatePending||!U;
-    $('update-token-clear').disabled=updateBusy||updatePending||!U;
-    $('update-file').disabled=updateBusy||updatePending||!U;
+    const locked=updateBusy||updatePending||!U||!updatePrefs;
+    $('update-channel').disabled=locked;
+    $('update-check').disabled=locked;
+    $('update-token-save').disabled=locked;
+    $('update-token-clear').disabled=locked;
+    $('update-file').disabled=locked;
     $('update-download').disabled=updateBusy||updatePending||!release?.available;
-    $('update-install').disabled=updateBusy||updatePending||!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0;
+    $('update-install').disabled=locked||!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0;
+    updateLastCheck();
   }
   function readUpdate(){
-    try{updatePackage=U.staged().m;text('update-notes','v'+updatePackage.version+' · '+(updatePackage.channel==='beta'?'Beta':'Stable')+' · Signature verified\n'+updatePackage.notes);text('update-status',U.compare(updatePackage.version,currentVersion)>0?'Desktop update ready.':'Package ready. Paired Android devices can retrieve it when needed.')}
-    catch{updatePackage=null}
+    try{updatePackage=U.staged().m;text('update-notes','v'+updatePackage.version+' · '+(updatePackage.channel==='beta'?'Beta':'Stable')+' · Signature verified\n'+updatePackage.notes);updateStatus(U.compare(updatePackage.version,currentVersion)>0?'Desktop update ready.':'Package ready. Paired Android devices can retrieve it when needed.','success')}
+    catch{updatePackage=null;text('update-notes','')}
     try{const j=JSON.parse(U.boundedFile(path.join(U.ROOT(),'last-install.json'),32768));text('update-history',j.message+' ('+new Date(j.time).toLocaleString('en-US')+')')}catch{}
     updatePaint();
   }
   async function updateAction(action){
     if(!U||updateBusy||updatePending)return;
     updateBusy=true;updatePaint();
-    try{await action()}catch(e){text('update-status',e.message||'Update failed.')}
+    try{await action()}catch(e){updateStatus(updateError(e),'error')}
     finally{updateBusy=false;updatePaint();syncControls()}
   }
   async function checkUpdates(automatic=false){
     if(!U||!updatePrefs||automatic&&!U.shouldCheck(updatePrefs))return;
     return updateAction(async()=>{
+      release=null;updateStatus('Checking GitHub releases …','checking');
       updatePrefs.checked[updatePrefs.channel]=Date.now();updatePrefs=U.savePreferences(updatePrefs);
+      updateLastCheck();
       const token=await U.readToken();
-      release=null;text('update-status','Checking GitHub releases …');release=await U.latest(token,currentVersion,updatePrefs.channel);
-      text('update-status',release.available?(U.compare(release.version,currentVersion)>0?'Release v'+release.version+' available · '+release.channel:'Current version package available for paired devices.'):'No newer compatible release available.');
+      release=await U.latest(token,currentVersion,updatePrefs.channel);
+      const newer=release.available&&U.compare(release.version,currentVersion)>0;
+      updateStatus(newer?'Release v'+release.version+' available · '+release.channel:release.available?'You are up to date. Current version package available for paired devices.':'No newer compatible release available.',newer?'available':'success');
     });
   }
   $('update-channel').onchange=()=>{
     if(!U||updateBusy||updatePending)return;
     try{updatePrefs=U.savePreferences({...updatePrefs,channel:$('update-channel').value});release=null;updatePaint();void checkUpdates()}
-    catch(e){text('update-status',e.message)}
+    catch(e){updateStatus(updateError(e),'error')}
   };
   $('update-check').onclick=()=>checkUpdates();
-  $('update-token-save').onclick=()=>updateAction(async()=>{const token=$('update-token').value.trim();$('update-token').value='';if(!token)throw Error('Enter a token.');await U.saveToken(token);text('update-status','GitHub credentials saved securely.')});
-  $('update-token-clear').onclick=()=>updateAction(async()=>{await U.saveToken('');$('update-token').value='';release=null;text('update-status','GitHub credentials removed.')});
-  $('update-download').onclick=()=>updateAction(async()=>{text('update-status','Downloading and verifying package …');const token=await U.readToken();await U.download(release,token,currentVersion);readUpdate()});
+  $('update-repository').onclick=async()=>{try{await eagle.shell.openExternal('https://github.com/Tintos-ui/WingShelf')}catch{updateStatus('Open https://github.com/Tintos-ui/WingShelf in your browser.','error')}};
+  $('update-token-save').onclick=()=>updateAction(async()=>{const token=$('update-token').value.trim();$('update-token').value='';if(!token)throw Error('Enter a token.');await U.saveToken(token);updateStatus('GitHub credentials saved securely.','success')});
+  $('update-token-clear').onclick=()=>updateAction(async()=>{await U.saveToken('');$('update-token').value='';release=null;updateStatus('GitHub credentials removed.','success')});
+  $('update-download').onclick=()=>updateAction(async()=>{updateStatus('Downloading and verifying package …','checking');const token=await U.readToken();await U.download(release,token,currentVersion);readUpdate()});
   $('update-file').onchange=()=>updateAction(async()=>{const file=$('update-file').files?.[0];if(!file)return;try{if(file.size>U.MAX)throw Error('Update package is too large.');const raw=require('buffer').Buffer.from(await file.arrayBuffer());if(!channelAllows(U.verifyPackage(raw).m))throw Error('Select the Beta channel before importing a Beta package.');U.stage(raw,currentVersion);readUpdate()}finally{$('update-file').value=''}});
   $('update-install').onclick=()=>updateAction(async()=>{
     if(!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0)return;
@@ -269,7 +290,7 @@
     while(controller.state.phase==='stopping'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
     if(controller.state.phase!=='stopped')throw Error('Could not stop connection service.');
     await require(path.join(pluginPath,'js','update-install.cjs')).queue(pluginPath,node.exe);
-    updatePending=true;text('update-status','Update prepared. Exit Eagle completely now. Restart Eagle manually after installation if it does not restart automatically.');syncControls();
+    updatePending=true;updateStatus('Update prepared. Exit Eagle completely now. Restart Eagle manually after installation if it does not restart automatically.','success');syncControls();
   });
   function dispose(){if(dead)return;dead=true;cancelAuto();if(libraryCheckTimer!==null)clearTimeout(libraryCheckTimer);controller?.dispose()}
   async function initialize(plugin){
@@ -284,7 +305,7 @@
       controller.on('change',paint);initialized=true;paintLibrary();fill();paint(controller.state);
       observedLibrary=canonical(getLibrary().path);
       if(settings.autoStart)await probeAuto();
-      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;readUpdate();void checkUpdates(true)}catch{}
+      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
     }catch(e){text('status-label','Error');$('status-pill').dataset.phase='error';text('service-message',e.message);syncControls()}
   }
   $('start').onclick=()=>saveAndMaybeStart(true);$('stop').onclick=stopManually;

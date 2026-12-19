@@ -1,12 +1,18 @@
 # Roadmap
 
-The latest privately accepted version is v0.7.5. New versions require explicit scope approval; the WingShelf Variant 2 icon has been selected separately.
+The first public release is v0.7.6. Its direct Android update was accepted; the desktop update exposed an Eagle runtime compatibility issue. New versions require explicit scope and release approval.
 
-## v0.7.6 — Secure defaults (acceptance candidate)
+## v0.7.7 — Desktop update hotfix (acceptance candidate)
+
+- Correct the HTTPS transport and report update status, errors, last check attempt and repository link.
+- Confirm the one-time updater repair on the affected Windows installation, then test the next approved GitHub release end to end.
+- Android features remain unchanged.
+
+## v0.7.6 — Secure defaults (first public release)
 
 - Password protection by default for new installs; intentional opt-in to password-free testing.
 - Existing user settings and paired devices retained.
-- Public documentation and release assets prepared; publication still requires approval.
+- Public documentation, release assets, Issues, Discussions and confidential vulnerability reporting enabled.
 
 ## v0.7.4 — UX polish and update manager
 

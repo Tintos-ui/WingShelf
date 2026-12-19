@@ -1,8 +1,14 @@
-# Software updates · v0.7.6
+# Software updates · v0.7.7
 
 ## First upgrade
 
-Install the signed WingShelf-v0.7.6.apk over the existing Android app (do not uninstall). Stop the existing service and update Eagle with WingShelf-Connect-v0.7.6.eagleplugin. Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available.
+Install the signed WingShelf-v0.7.7.apk over the existing Android app (do not uninstall), or use Android's built-in updater after publication. Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available. Android functionality is unchanged in this desktop-focused release.
+
+### Recovery for affected v0.7.5 or v0.7.6 desktop installs
+
+An Eagle renderer can produce the error `The "listener" argument must be of type function. Received an instance of Object` during update checks. A checksum-guarded repair script is supplied in the private preview. It replaces only `js/updates.cjs` from a verified original v0.7.5 or v0.7.6 installation, saving the original outside Eagle's plugin tree. Exit Eagle fully before running the script; no administrator access, GitHub token or firewall change is needed. It is also possible to install the approved newer `.eagleplugin` manually after stopping the existing service.
+
+Before public release of v0.7.7, check that the repaired v0.7.5 finds public v0.7.6. **Do not install v0.7.6 via the repaired updater** if testing the next GitHub upgrade: it contains the original incompatible desktop transport. Once v0.7.7 is publicly available, use Check for updates, Download, then Install plugin update. Keep the existing desktop version until then to test the genuine update path.
 
 When testing a private candidate, unauthenticated GitHub checks cannot access unpublished or private releases. Use the signed local package or manually install the candidate. A GitHub access error during private testing is not a pairing failure. Once an approved public release exists, both components can check GitHub without credentials.
 
@@ -22,7 +28,7 @@ The direct updater fetches GitHub release metadata and the signed manifest over 
 
 ## Windows plugin
 
-- **Software updates** in WingShelf Connect has the same Stable/Beta selection. Check automatically at plugin startup or reopening, throttled to six hours per channel; manual checks are always available.
+- **Software updates** in WingShelf Connect has the same Stable/Beta selection. Check automatically at plugin startup or reopening, throttled to six hours per channel; manual checks are always available. The feedback panel shows the last check attempt (not necessarily a successful check) per channel and actionable errors. The repository link opens GitHub in the default browser.
 - Public releases need no GitHub token. The optional private-repository token is stored under the Windows user context with DPAPI. Use a fine-grained read-only Contents token scoped to the repository, with a limited lifetime; never share it with Android or in an issue report.
 - Select **Download** or import a signed local .emcupdate file. The signed package verifies the manifest, plugin files and APK. Review the notes, then select **Install plugin update**. Exit Eagle fully, including its system tray process, to allow file replacement. A staged equal-version package may be available for paired Android devices but cannot reinstall the same plugin version.
 - The previous plugin is backed up unchanged in %APPDATA%\EagleMobileConnect\updates\backups. If replacement fails, the installer attempts to restore it. Restart Eagle manually if it does not restart automatically. It never forcibly terminates Eagle.
@@ -47,7 +53,7 @@ The manifest signature binds version, channel, notes, APK and desktop payload ch
 python scripts/sync_viewer_assets.py --check
 npm --prefix plugins/mobile-connect test
 python scripts/package_plugin.py
-python scripts/package_update.py --plugin dist/WingShelf-Connect-v0.7.6.eagleplugin --apk dist/WingShelf-v0.7.6.apk --keystore /private/key.p12 --password-file /private/pass --notes /private/release-notes.txt --version-code 706 --channel stable --output dist/WingShelf-v0.7.6.emcupdate --manifest-output dist/WingShelf-v0.7.6.update.json
+python scripts/package_update.py --plugin dist/WingShelf-Connect-v0.7.7.eagleplugin --apk dist/WingShelf-v0.7.7.apk --keystore /private/key.p12 --password-file /private/pass --notes /private/release-notes.txt --version-code 707 --channel stable --output dist/WingShelf-v0.7.7.emcupdate --manifest-output dist/WingShelf-v0.7.7.update.json
 ```
 
 Sign the APK first with the original key, verify its certificate and version, then create the signed package. Keep the encrypted signing key and password outside Git, including private repositories. A durable, encrypted signing-key backup has been confirmed. Keep the private key and password in controlled storage, never in the release assets.

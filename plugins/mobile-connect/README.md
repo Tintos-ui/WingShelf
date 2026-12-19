@@ -11,7 +11,7 @@ Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and
 3. Install the approved signed Android APK **over the existing app**, without uninstalling it. Package ID and signing certificate must match, and version code must increase. This preserves pairing, offline data and live settings.
 4. Open WingShelf; if pairing is needed, select **Pair device** in WingShelf Connect and scan the short-lived QR code in the Android app. Manual pairing codes are also supported.
 
-For the v0.7.6 update manager, consult [the update guide](../../docs/UPDATES.md).
+For the v0.7.7 update manager, consult [the update guide](../../docs/UPDATES.md).
 
 ## Connection and library
 
@@ -67,7 +67,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 4. Gallery settings: spacing and metadata switches; restart to check persistence.
 5. Focus: double tap both ways, pinch, swipe, Fit/Fill, rotation; test focus control timing. Native GIFs do not show unsupported frame controls; test an experimental GIF and fallback. Test videos.
 6. Sync: small folder, subfolders, cancellation and retry, individual additions/exclusions, offline mode in airplane mode, and local removal.
-7. Update: follow the [v0.7.6 acceptance guide](../../docs/UPDATES.md).
+7. Update: follow the [v0.7.7 acceptance guide](../../docs/UPDATES.md).
 
 ## Automated tests and optional browser test
 
