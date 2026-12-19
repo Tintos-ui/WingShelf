@@ -5,7 +5,7 @@
   const fields=['mode','password','show-password','network','port','auto-start','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.7.5',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.7.6',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -15,8 +15,8 @@
   function modeHint(){
     const test=$('mode').value==='test';
     $('password-box').hidden=test;
-    text('mode-hint',test?'No sign-in: use only on a trusted local network. Any authorized device can read visible media.':'Browsers require a password. Local HTTP access is not encrypted.');
-    text('password-hint',settings?.passwordHash?'A password is saved. Leave blank to keep it.':'Set a new password.');
+    text('mode-hint',test?'Warning: any device that can reach the service on an allowed local subnet can read visible media without signing in. Use only on a trusted private network.':'Recommended. Browsers require an app-specific password; paired Android devices use their own credentials. Local HTTP is not encrypted. Use only on a trusted private network.');
+    text('password-hint',settings?.passwordHash?'A password is saved. Leave blank to keep it.':'Set an app-specific password (at least 12 characters). Do not use your Eagle account password.');
   }
   function fill(){
     $('mode').value=settings.mode;$('network').value=settings.host;$('port').value=String(settings.port);
@@ -85,7 +85,7 @@
       const item=document.createElement('div');item.className='client';
       const left=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('p'),right=document.createElement('span');
       name.textContent=row.device+' · '+row.browser;meta.textContent=row.ip+' · '+new Date(row.lastSeen).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      left.append(name,meta);right.textContent=row.requests+' Abrufe';item.append(left,right);return item;
+      left.append(name,meta);right.textContent=row.requests+' requests';item.append(left,right);return item;
     }));
   }
   function paint(state){
@@ -100,12 +100,14 @@
   }
   async function collect(){
     const library=getLibrary(),port=Number($('port').value),mode=$('mode').value,nodePath=$('node-path').value.trim();
+    if(!['password','test'].includes(mode))throw Error('Choose a valid sign-in mode.');
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Enter a port between 1024 and 65535.');
     if(nodePath&&(!path.isAbsolute(nodePath)||!/^node\.exe$/i.test(path.basename(nodePath))))throw Error('Enter the full path to node.exe.');
     const automatic=$('auto-start').checked;
     if(automatic&&!canonical(library.path))throw Error('Open the library that should use autostart first.');
     let next=store.normalize({...settings,mode,host:$('network').value,port,nodePath,autoStart:automatic,autoLibrary:automatic?canonical(library.path):''});
     if(mode==='password'){next=await store.withPassword(next,$('password').value);if(!next.passwordHash)throw Error('Set a password of at least 12 characters.')}
+    if(mode==='test'&&settings.mode!=='test'&&!confirm('Enable password-free test mode? Any device that can reach WingShelf on an allowed local subnet can read visible media without signing in. Use only on a trusted private network.'))throw Error('Password-free mode was not enabled.');
     return {next,library};
   }
   async function saveAndMaybeStart(start){

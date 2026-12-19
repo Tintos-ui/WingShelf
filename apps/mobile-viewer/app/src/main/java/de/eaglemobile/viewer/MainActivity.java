@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
-        add(content,label("WINGSHELF  /  0.7.5",12,BLUE),0);return content;
+        add(content,label("WINGSHELF  /  0.7.6",12,BLUE),0);return content;
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
@@ -405,7 +405,7 @@ public final class MainActivity extends Activity {
     private void showUpdates(){
         LinearLayout p=page("updates");
         add(p,title("Software updates",26),12);
-        add(p,label("Installed: 0.7.5 · Signed updates directly from GitHub",14,MUTED),8);
+        add(p,label("Installed: 0.7.6 · Signed updates directly from GitHub",14,MUTED),8);
         add(p,label("Release channel",14,MUTED),16);
         Button channel=button(releaseChannel().equals("beta")?"Beta · includes previews":"Stable",false,()->new AlertDialog.Builder(this).setTitle("Release channel")
             .setSingleChoiceItems(new String[]{"Stable","Beta · includes previews"},releaseChannel().equals("beta")?1:0,(d,w)->{

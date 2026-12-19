@@ -17,7 +17,7 @@ const lib=p=>({path:p,name:p?path.basename(p):''});
 async function fixture({initial='',enabled=true}={}){
  const doc=createDom(html),$=id=>doc.getElementById(id);
  Object.defineProperty($('url'),'parentElement',{get(){return this.parentNode}});
- let current={...realStore.defaults,autoStart:enabled,autoLibrary:enabled?approved:''},saves=0,controller,unload;
+ let current={...realStore.defaults,mode:'test',autoStart:enabled,autoLibrary:enabled?approved:''},saves=0,controller,unload;
  const calls={starts:[],stops:[],disposed:0,refresh:0};
  const store={...realStore,load:()=>current,save:s=>{saves++;return current=realStore.normalize(s)}};
  const data={pcUrl:'http://localhost:41732',eagleOnline:true,testMode:true,options:[],clients:[]};
@@ -30,7 +30,8 @@ async function fixture({initial='',enabled=true}={}){
  }
  const events={},eagle={library:lib(initial),shell:{openExternal:async()=>{}}};
  for(const n of ['onPluginCreate','onPluginShow','onLibraryChanged','onPluginBeforeExit'])eagle[n]=f=>events[n]=f;
- const wrappedRequire=name=>name.endsWith('settings.cjs')?store:name.endsWith('controller.cjs')?{Controller:Fake}:require(name);
+ const mockUpdates={...require('../js/updates.cjs'),preferences:()=>({channel:'stable',checked:{stable:0,beta:0}}),shouldCheck:()=>false,staged:()=>{throw Error('not staged')},boundedFile:()=>{throw Error('not installed')}};
+ const wrappedRequire=name=>name.endsWith('updates.cjs')?mockUpdates:name.endsWith('settings.cjs')?store:name.endsWith('controller.cjs')?{Controller:Fake}:require(name);
  // Deterministic clock: emulate Eagle startup events and timers without sleep.
  let now=1000,sequence=0;const timers=new Map();
  class Clock extends Date{static now(){return now}}

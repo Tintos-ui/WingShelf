@@ -21,7 +21,7 @@ const close=server=>new Promise(r=>server.close(r));
 test('managed service: real child starts, same viewer, LAN-gated sessions, conflicts, stop and restart',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'connect-service-')),library=path.join(root,'Test.library');await mkdir(library);
  const c=new Controller(worker,{find:()=>checkNode(process.execPath)});
- const held=await reserve();const port=held.port,url='http://127.0.0.1:'+port,settings={...defaults,host:'127.0.0.1',port};
+ const held=await reserve();const port=held.port,url='http://127.0.0.1:'+port,settings={...defaults,mode:'test',host:'127.0.0.1',port};
  try{
   await c.start(settings,library);
   await waitFor(()=>c.state.phase==='error','port occupied');assert.match(c.state.message,/in use/);
@@ -29,7 +29,7 @@ test('managed service: real child starts, same viewer, LAN-gated sessions, confl
   await c.start(settings,library);await waitFor(()=>c.state.phase==='running','ready');
   assert.equal(c.state.info.port,port);assert.equal(c.state.info.options.length,0);
   const session=await (await fetch(url+'/api/session')).json();assert.deepEqual(session,{testMode:true,authenticated:true});
-  assert.match(await (await fetch(url)).text(),/0\.7\.5/);
+  assert.match(await (await fetch(url)).text(),/0\.7\.6/);
   const refused=await new Promise((resolve,reject)=>http.get(url+'/api/session',{headers:{Host:'outside.example:'+port}},r=>{r.resume();resolve(r.statusCode)}).on('error',reject));assert.equal(refused,403);
   const pid=c.child.pid;await c.start(settings,library);assert.equal(c.child.pid,pid,'no second child');
   c.stop();await waitFor(()=>c.state.phase==='stopped','stopped');await assert.rejects(fetch(url+'/api/session'));
@@ -45,7 +45,7 @@ test('managed service: real child starts, same viewer, LAN-gated sessions, confl
 test('stop while Node detection is pending does not launch a child',async()=>{
  let resolve,spawned=false;
  const c=new Controller(worker,{find:()=>new Promise(r=>resolve=r),spawnProcess:()=>{spawned=true;throw Error()}});
- const starting=c.start(defaults,'library');c.stop();resolve({exe:process.execPath,version:process.version});await starting;
+ const starting=c.start({...defaults,mode:'test'},'library');c.stop();resolve({exe:process.execPath,version:process.version});await starting;
  assert.equal(c.state.phase,'stopped');assert.equal(spawned,false);
 });
 test('worker closes listening port independently on parent IPC disconnect',async()=>{
@@ -54,8 +54,14 @@ test('worker closes listening port independently on parent IPC disconnect',async
  const child=spawn(process.execPath,[worker],{stdio:['ignore','ignore','ignore','ipc']});
  let ready=false,exit=false;child.on('message',m=>{if(m.type==='ready')ready=true});child.on('exit',()=>exit=true);
  try{
-  child.send({type:'start',settings:{...defaults,host:'127.0.0.1',port},libraryPath:library});
+  child.send({type:'start',settings:{...defaults,mode:'test',host:'127.0.0.1',port},libraryPath:library});
   await waitFor(()=>ready,'child ready');assert.equal((await fetch('http://127.0.0.1:'+port+'/api/session')).status,200);
   child.disconnect();await waitFor(()=>exit,'disconnected child exit');await assert.rejects(fetch('http://127.0.0.1:'+port+'/api/session'));
  }finally{if(!exit)child.kill();await rm(root,{recursive:true,force:true})}
+});
+
+test('new installation cannot create a listening service without a password',async()=>{
+ let spawned=false;
+ const c=new Controller(worker,{find:()=>checkNode(process.execPath),spawnProcess:()=>{spawned=true;throw Error('must not spawn')}});
+ try{await c.start(defaults,path.resolve('Fresh.library'));assert.equal(c.state.phase,'error');assert.match(c.state.message,/Set a password first/);assert(!spawned)}finally{c.dispose()}
 });

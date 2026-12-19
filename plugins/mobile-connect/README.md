@@ -7,16 +7,16 @@ WingShelf is an unofficial Eagle companion. Its Android app can store local copi
 Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and the same trusted Wi-Fi/Ethernet network for live access and synchronization. No additional npm install or config.json copying.
 
 1. In the previous plugin, stop the service. Extract the delivered ZIP completely and install the approved .eagleplugin package through Eagle. The plugin ID remains unchanged. If direct updating is unavailable, install the new package after removing the old plugin, or use Eagle's developer options → Import Local Project → select the folder containing `manifest.json`. Settings and device credentials are stored in `%APPDATA%\EagleMobileConnect`.
-2. Start the service or use existing autostart. Verify the approved version is shown.
+2. On new installations, set an app-specific password (12+ characters) in Password protected mode before starting. Existing settings and autostart choices remain unchanged. Switching to password-free test mode requires explicit confirmation.
 3. Install the approved signed Android APK **over the existing app**, without uninstalling it. Package ID and signing certificate must match, and version code must increase. This preserves pairing, offline data and live settings.
 4. Open WingShelf; if pairing is needed, select **Pair device** in WingShelf Connect and scan the short-lived QR code in the Android app. Manual pairing codes are also supported.
 
-For the v0.7.5 update manager, consult [the update guide](../../docs/UPDATES.md).
+For the v0.7.6 update manager, consult [the update guide](../../docs/UPDATES.md).
 
 ## Connection and library
 
 - WingShelf Connect displays the real service/API status, local network adapters, browser QR and PC access. It can start automatically with Eagle for the authorized library. A library change stops the service. New library access must be authorized explicitly.
-- Browser access supports either password-free test mode or password mode (minimum 12 characters). The Android app uses per-device pairing independently of browser sign-in.
+- Browser access defaults to password protection (minimum 12 characters) on new installations. Password-free test mode is optional and requires confirmation when newly selected. The Android app uses per-device pairing independently of browser sign-in.
 - The Android top bar combines connection/sync status, Settings and the app menu. Refresh, Sync, Live/Offline library, Connection and device pairing, and Software updates are available from the menu. Browser-specific controls remain in the regular web viewer.
 - A device can be unpaired on the PC. This blocks future live access and sync. Offline files cannot be remotely erased from a disconnected device; remove them locally or remove the app's local connection.
 
@@ -67,7 +67,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 4. Gallery settings: spacing and metadata switches; restart to check persistence.
 5. Focus: double tap both ways, pinch, swipe, Fit/Fill, rotation; test focus control timing. Native GIFs do not show unsupported frame controls; test an experimental GIF and fallback. Test videos.
 6. Sync: small folder, subfolders, cancellation and retry, individual additions/exclusions, offline mode in airplane mode, and local removal.
-7. Update: follow the [v0.7.5 acceptance guide](../../docs/UPDATES.md).
+7. Update: follow the [v0.7.6 acceptance guide](../../docs/UPDATES.md).
 
 ## Automated tests and optional browser test
 

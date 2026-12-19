@@ -260,10 +260,10 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   try{
     const testMode=process.argv.includes('--test');
     const config=testMode?{host:'0.0.0.0',port:41732}:JSON.parse(await readFile(path.join(here,'config.json'),'utf8'));
-    const server=createApp(config,{testMode});
+    const server=createApp(config,{testMode,restrictLAN:true});
     server.on('error',e=>{console.error('Serverfehler:',e.message);process.exitCode=1});
     server.listen(config.port,config.host,()=>{
-      console.log('\nWingShelf 0.7.5 | Read-only\nPC: http://localhost:'+config.port);
+      console.log('\nWingShelf 0.7.6 | Read-only\nPC: http://localhost:'+config.port);
       if(testMode)console.log('TEST MODE WITHOUT PASSWORD - access only from the local IPv4 subnet!');
       if(config.host==='0.0.0.0')for(const [name,addresses] of Object.entries(testMode?testNetworkInterfaces(safeInterfaces()):safeInterfaces()))for(const a of addresses??[])if(a.family==='IPv4'&&!a.internal)console.log(name+': http://'+a.address+':'+config.port);
       console.log('Use only on a trusted local network. Stop: Ctrl+C.');

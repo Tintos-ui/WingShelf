@@ -5,12 +5,13 @@ const os=require('os');
 const {randomBytes,scrypt}=require('crypto');
 const {promisify}=require('util');
 const derive=promisify(scrypt);
-const defaults=Object.freeze({host:'0.0.0.0',port:41732,mode:'test',autoStart:false,autoLibrary:'',nodePath:'',salt:'',passwordHash:''});
+const defaults=Object.freeze({host:'0.0.0.0',port:41732,mode:'password',autoStart:false,autoLibrary:'',nodePath:'',salt:'',passwordHash:''});
 function normalize(raw={}){
   const validHash=typeof raw.passwordHash==='string'&&/^[a-f0-9]{128}$/.test(raw.passwordHash)&&typeof raw.salt==='string'&&/^[a-f0-9]{32}$/.test(raw.salt);
   return {host:raw.host==='127.0.0.1'?'127.0.0.1':'0.0.0.0',
     port:Number.isInteger(raw.port)&&raw.port>=1024&&raw.port<=65535?raw.port:41732,
-    mode:raw.mode==='password'?'password':'test',
+    // Only an explicitly saved test mode is password-free. Missing/invalid values fail closed.
+    mode:raw.mode==='test'?'test':'password',
     autoStart:raw.autoStart===true&&typeof raw.autoLibrary==='string'&&!!raw.autoLibrary,
     autoLibrary:typeof raw.autoLibrary==='string'?raw.autoLibrary:'',
     nodePath:typeof raw.nodePath==='string'?raw.nodePath:'',

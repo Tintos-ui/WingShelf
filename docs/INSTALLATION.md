@@ -1,12 +1,14 @@
 # Installation
 
-For v0.7.5 see the [update manager and acceptance guide](UPDATES.md).
+Download approved Android and Windows packages from [GitHub Releases](https://github.com/Tintos-ui/WingShelf/releases), or use the signed package provided privately for acceptance testing. GitHub hosts software updates only, not your personal Eagle files.
 
-v0.7.5 is the private acceptance candidate; v0.7.4 is the last accepted version. Install the candidate packages privately. GitHub release assets will be attached only after approval.
+## Windows and Android
 
-1. Windows: Install Node.js 22+. Open Eagle. Stop the service in the existing plugin and install the approved plugin package. The plugin ID is unchanged; existing pairing and settings live in `%APPDATA%\EagleMobileConnect`.
-2. Start the service; optionally enable autostart for the active library. Use a Private Windows network profile on your trusted home network and allow the necessary firewall access only on private networks. Do not forward the port.
-3. Android: Install the approved APK over the existing installed app, without uninstalling it. The package ID and signing certificate must match. Open the app and scan the plugin's pairing QR code if needed.
-4. In Library / Sync, select folders or individual media to store locally. The offline library works without a PC connection once the sync completes.
+1. Install Node.js 22+ on Windows and open Eagle. Install WingShelf Connect using the .eagleplugin file; for an upgrade, stop the existing service first. The plugin ID is unchanged and preferences and device credentials live in %APPDATA%\EagleMobileConnect.
+2. On a new installation, **Password protected (recommended)** is selected. Enter a unique app-specific password of at least 12 characters, then Start service. Do not reuse your Eagle account password. Existing users keep their current preferences. Password-free test mode requires explicit confirmation when newly selected.
+3. Use a trusted private Wi-Fi/Ethernet network with a Private Windows network profile and narrowly scoped firewall access. Local HTTP is not encrypted even in password mode; do not forward ports, use public tunnels, or host the viewer on the internet. If using the PC only, choose **This PC only**.
+4. Install the approved APK on Android 8+. For an upgrade, install it over the existing app without uninstalling. Existing pairing and offline media should remain available.
+5. In WingShelf Connect, select **Pair device** and scan the one-time pairing QR in Android. The app uses separate device credentials, not browser sign-in. Do not share pairing codes.
+6. In Library / Sync, select folders or individual media to store locally. The offline library works without a PC connection after sync. Software updates can be checked directly from GitHub without the PC.
 
-See the [plugin guide](../plugins/mobile-connect/README.md) for additional information.
+See the [plugin guide](../plugins/mobile-connect/README.md) and [update guide](UPDATES.md). WingShelf does not write to the original Eagle library.

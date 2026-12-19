@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>WingShelf Connect</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.7.5</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
+<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.7.6</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
 <main>
 <section class="service card">
   <div class="service-head"><div><p class="eyebrow">Connection service</p><h2 id="library-name">Detecting library</h2><p id="service-message" role="status">Initializing plugin …</p></div><div class="service-actions"><button id="start" class="primary" disabled>Start</button><button id="stop" disabled>Stop</button></div></div>
@@ -23,8 +23,9 @@
 <section class="card config">
   <div class="card-head"><h2>Settings</h2></div>
   <form id="settings-form">
-    <label for="mode">Sign-in</label><select id="mode"><option value="test">Test mode · no password</option><option value="password">With password</option></select>
-    <p id="mode-hint" class="hint"></p>
+    <label for="mode">Sign-in</label><select id="mode"><option value="password" selected>Password protected (recommended)</option><option value="test">Test mode · no password</option></select>
+    <p id="mode-hint" class="hint" role="status">Set an app-specific password before starting.</p>
+    <p class="hint">Trusted private Wi-Fi/Ethernet only. Local HTTP is not encrypted. Do not forward the port or expose WingShelf to the internet.</p>
     <div id="password-box" hidden><label for="password">App password</label><div class="copy-row"><input type="password" id="password" autocomplete="new-password" placeholder="At least 12 characters" maxlength="512"><button type="button" id="show-password" aria-label="Show password">Show</button></div><p id="password-hint" class="hint"></p></div>
     <label for="network">Network</label><select id="network"><option value="0.0.0.0">Local network · PC and phone</option><option value="127.0.0.1">This PC only</option></select>
     <label for="port">Port</label><input id="port" type="number" min="1024" max="65535" value="41732" step="1" required>
@@ -48,7 +49,7 @@
   <div id="clients-empty" class="client-empty">No requests yet.</div><div id="clients-list"></div>
 </section>
 <section class="card">
-  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-version">v0.7.5</span></div>
+  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-version">v0.7.6</span></div>
   <p class="hint">Check GitHub automatically or on demand. Download and install only when you choose. Local signed packages remain supported.</p>
   <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>
   <p class="hint">Automatic checks on startup and reopening, at most every six hours. Beta does not downgrade to Stable.</p>

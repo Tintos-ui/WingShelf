@@ -8,11 +8,11 @@ Requirements: Eagle running with an open library, Node.js 22+. No npm install, P
 
 1. Extract the complete package to a new folder. Do not start it inside a ZIP.
 2. Stop any previous viewer with Ctrl+C in its console; keep Eagle open.
-3. Double-click `Start-Test.cmd` to run a password-free test server on port 41732. No login or config.json is required.
+3. Double-click `Start.cmd` to set an app-specific password (at least 12 characters) and start the password-protected LAN server on port 41732.
 4. Keep the console window open. On the PC visit `http://localhost:41732`. On the phone use the reported local IPv4 address or scan the connection QR from the PC browser.
 5. Open Settings for the per-device gallery and media options. Stop with Ctrl+C.
 
-Alternatively use `Start.cmd` for password protection. The first run creates a local config.json containing a salted password hash (minimum 12 characters). `Reset-Password.cmd` changes the password; restart the server afterwards. Use an app-specific password, not your Eagle account password.
+The first run creates a local config.json containing a salted password hash. `Reset-Password.cmd` changes the password; restart the server afterwards. Use an app-specific password, not your Eagle account password. The optional `Start-Test.cmd` starts a password-free server only after acknowledgement of its local-network warning. Never use password-free mode on an untrusted network.
 
 ## Features
 

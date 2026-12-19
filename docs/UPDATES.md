@@ -1,10 +1,10 @@
-# Software updates · v0.7.5
+# Software updates · v0.7.6
 
 ## First upgrade
 
-Install the signed WingShelf-v0.7.5.apk over the existing Android app (do not uninstall). Stop the existing service and update Eagle with WingShelf-Connect-v0.7.5.eagleplugin. Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available.
+Install the signed WingShelf-v0.7.6.apk over the existing Android app (do not uninstall). Stop the existing service and update Eagle with WingShelf-Connect-v0.7.6.eagleplugin. Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available.
 
-This is a private acceptance candidate. Until the repository is made public and an approved GitHub release is published, unauthenticated GitHub checks cannot access it. Use the existing signed local package or manually install the candidate. A GitHub access error is expected at this stage, not a pairing failure.
+When testing a private candidate, unauthenticated GitHub checks cannot access unpublished or private releases. Use the signed local package or manually install the candidate. A GitHub access error during private testing is not a pairing failure. Once an approved public release exists, both components can check GitHub without credentials.
 
 ## Release channels
 
@@ -47,14 +47,16 @@ The manifest signature binds version, channel, notes, APK and desktop payload ch
 python scripts/sync_viewer_assets.py --check
 npm --prefix plugins/mobile-connect test
 python scripts/package_plugin.py
-python scripts/package_update.py --plugin dist/WingShelf-Connect-v0.7.5.eagleplugin --apk dist/WingShelf-v0.7.5.apk --keystore /private/key.p12 --password-file /private/pass --notes /private/release-notes.txt --version-code 705 --channel stable --output dist/WingShelf-v0.7.5.emcupdate --manifest-output dist/WingShelf-v0.7.5.update.json
+python scripts/package_update.py --plugin dist/WingShelf-Connect-v0.7.6.eagleplugin --apk dist/WingShelf-v0.7.6.apk --keystore /private/key.p12 --password-file /private/pass --notes /private/release-notes.txt --version-code 706 --channel stable --output dist/WingShelf-v0.7.6.emcupdate --manifest-output dist/WingShelf-v0.7.6.update.json
 ```
 
-Sign the APK first with the original key, verify its certificate and version, then create the signed package. Keep the encrypted signing key and password outside Git, including private repositories. A second verified encrypted copy is prepared for transfer to the maintainer's private vault; secure handoff and durable backup must be confirmed before public release.
+Sign the APK first with the original key, verify its certificate and version, then create the signed package. Keep the encrypted signing key and password outside Git, including private repositories. A durable, encrypted signing-key backup has been confirmed. Keep the private key and password in controlled storage, never in the release assets.
 
 ## Acceptance
 
-- [ ] Upgrade Android without uninstalling; verify icon, existing pairing and offline library.
+- [ ] Upgrade from v0.7.5 without uninstalling; verify existing pairing, offline library and desktop settings.
+- [ ] On a clean test profile, password-protected mode is selected, starting without a password fails, and switching to test mode requires explicit confirmation. Existing explicit test mode is preserved.
+- [ ] Verify a regular browser must sign in while the paired Android app can still connect and sync.
 - [ ] Open Software updates before pairing / without PC / while on mobile data. Check manually, change channels, restart and verify the selection persists. Private releases may be inaccessible.
 - [ ] Import the local signed package; reject tampered bytes, downgrades and Beta packages on Stable. Current version cannot be reinstalled by the updater.
 - [ ] Media wall controls: Immediately, 2/4/8 seconds, Never; tap to reveal, exit fullscreen and return with Back. Detail focus timing stays independent.

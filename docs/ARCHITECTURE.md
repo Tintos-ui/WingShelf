@@ -23,7 +23,7 @@ Eagle remains the source library. The current version does not write back to it.
 
 ## Local data and GitHub
 
-GitHub is intended for source code, tests with demo media, documentation and eventually signed release packages. Library contents, tags, descriptions, databases and AI conversations are not synced to GitHub. LAN endpoints remain local; HTTP on the trusted home network is currently not encrypted with TLS.
+GitHub is intended for source code, tests with demo media, documentation and eventually signed release packages. Library contents, tags, descriptions, databases and AI conversations are not synced to GitHub. LAN endpoints remain local; HTTP on the trusted home network is not encrypted with TLS. New installations require browser password protection by default. Password-free mode remains an explicit opt-in and permits reachable devices on allowed private subnets to read visible catalog and media. Existing saved settings are preserved.
 
 GitHub credentials belong only on the authorized development or desktop device. Private desktop release downloads may use a minimally privileged read token. Public update checks on both components need no credentials. Android also retains the paired-desktop fallback. Keep the APK signing key and password backed up separately; a new key would prevent compatible APK updates. Never publish the key, even in a private repository or changelog.
 
@@ -31,4 +31,4 @@ GitHub credentials belong only on the authorized development or desktop device. 
 
 The desktop imports a local package or downloads a signed GitHub release over HTTPS. Before installation it validates a trusted signature and checksums, product identity, version and compatibility. It stages the update and backs up the old desktop installation. Android can receive the update directly from GitHub or the paired desktop, verifies the APK, and uses the system package installer with user confirmation. Update artifacts are not distributed from development branches.
 
-Stable and opt-in Beta checks are independent of library connections and throttled. Downloads and installations are user-initiated. Public GitHub availability remains pending release approval.
+Stable and opt-in Beta checks are independent of library connections and throttled. Downloads and installations are user-initiated. GitHub release availability is separate from the desktop connection.

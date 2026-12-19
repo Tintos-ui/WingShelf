@@ -1,6 +1,12 @@
 # Roadmap
 
-The latest privately accepted version is v0.7.4. New versions require explicit scope approval; the WingShelf Variant 2 icon has been selected separately.
+The latest privately accepted version is v0.7.5. New versions require explicit scope approval; the WingShelf Variant 2 icon has been selected separately.
+
+## v0.7.6 — Secure defaults (acceptance candidate)
+
+- Password protection by default for new installs; intentional opt-in to password-free testing.
+- Existing user settings and paired devices retained.
+- Public documentation and release assets prepared; publication still requires approval.
 
 ## v0.7.4 — UX polish and update manager
 
@@ -11,7 +17,7 @@ The latest privately accepted version is v0.7.4. New versions require explicit s
 - No Eagle write access or library uploads to GitHub.
 - The private v0.7.4 build passed the user's acceptance checklist; full cross-version update distribution still needs a newer signed release.
 
-## v0.7.5 — WingShelf and independent updates (acceptance candidate)
+## v0.7.5 — WingShelf and independent updates (private acceptance completed)
 
 - Selected Variant 2 Minimal Eagle logo, consistent WingShelf / WingShelf Connect names, English UI, messages and documentation.
 - MIT licensing and community feedback templates prepared; public repository and GitHub releases require separate approval.

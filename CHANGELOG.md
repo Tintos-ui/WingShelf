@@ -2,7 +2,15 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.7.5 — WingShelf (private acceptance candidate)
+## v0.7.6 — Secure defaults
+
+- Fresh WingShelf Connect installs default to password-protected mode with manual start. Missing or invalid sign-in settings no longer fall back to password-free access.
+- Password-free testing remains an explicit option with a confirmation and a clear local-network warning. Existing saved settings and pairing are preserved.
+- Standalone Windows launcher documents password mode first and applies LAN access restrictions.
+- Public-facing installation and security-reporting documentation.
+- Compatible APK and signed update assets with unchanged package IDs and signing certificate.
+
+## v0.7.5 — WingShelf (private development)
 
 - Direct Android GitHub update checks, independent of pairing and desktop connectivity. Manual verified download and Android confirmation; paired-PC fallback remains.
 - Stable and opt-in Beta channels, automatic throttled checks, no automatic installs or downgrades. Desktop supports token-free public downloads.

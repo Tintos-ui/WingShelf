@@ -6,7 +6,9 @@
 
 A local-first companion for Eagle: an Android app, a Windows desktop plugin and a shared web viewer. Your media library stays on your own PC and on devices to which you deliberately sync it. The software is not an official Eagle product.
 
-**Current development candidate:** v0.7.5. The first public release is pending acceptance.
+**Version:** v0.7.6. For approved downloads, see [Releases](https://github.com/Tintos-ui/WingShelf/releases).
+
+**Local network only.** New WingShelf Connect installs use password protection by default. Local HTTP is not encrypted. Never forward the service port or expose library content to the internet. Use a trusted private network.
 
 | Component | Path | Status |
 | --- | --- | --- |
@@ -38,7 +40,7 @@ For Android, see the build guide. Never commit private signing keys, credentials
 
 ## License and feedback
 
-[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Feedback policy](CONTRIBUTING.md). Unofficial and provided as-is; there is no guaranteed support.
+[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Feedback policy](CONTRIBUTING.md). Unofficial and provided as-is; there is no guaranteed support. For security reports, see [Security](SECURITY.md).
 
 ## Project workflow
 
