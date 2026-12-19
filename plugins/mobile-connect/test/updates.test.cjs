@@ -38,3 +38,19 @@ test('GitHub asset redirect never forwards private token; untrusted redirect rej
  assert.equal(calls[0].headers.Authorization,'Bearer '+token);assert.equal(calls[1].headers.Authorization,undefined);
  await assert.rejects(U.github('https://api.github.com/repos/a/b/releases/assets/1',token,{binary:true,fetcher:async()=>new Response(null,{status:302,headers:{location:'https://example.com/steal'}})}),/redirect/);
 });
+test('release channels: stable excludes previews, beta includes stable, highest numeric version and no downgrade',()=>{
+ const make=(v,prerelease=false,draft=false,valid=true)=>({tag_name:'v'+v,prerelease,draft,assets:valid?[{name:'WingShelf-v'+v+'.emcupdate',state:'uploaded',id:10,size:100}]:[]});
+ const r=[make('0.8.0',true),make('0.7.9'),make('0.7.10'),make('1.0.0',false,true),make('0.9.0',false,false,false),make('00.9.0')];
+ assert.equal(U.selectRelease(r,'0.7.5','stable').version,'0.7.10');
+ assert.equal(U.selectRelease(r,'0.7.5','beta').version,'0.8.0');
+ assert.equal(U.selectRelease(r,'0.8.0','stable').available,false);
+ assert.equal(U.selectRelease([make('0.7.5')],'0.7.5','stable').available,true);
+ assert.equal(U.selectRelease([make('0.8.0',true)],'0.7.5','stable').available,false);
+ assert.throws(()=>U.selectRelease(r,'0.7.5','invalid'));
+});
+test('public GitHub requests do not send credentials, channel preference and check throttle persist',async()=>{
+ const calls=[];await U.latest('','0.7.5','stable',{fetcher:async(url,opt)=>{calls.push(opt.headers);return new Response('[]')}});
+ assert.equal(calls[0].Authorization,undefined);
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-channel-'));
+ try{const p=U.preferences(root);assert.equal(p.channel,'stable');assert(U.shouldCheck(p,36000000));p.channel='beta';p.checked.beta=36000000;U.savePreferences(p,root);const saved=U.preferences(root);assert.equal(saved.channel,'beta');assert(!U.shouldCheck(saved,36000001));assert(U.shouldCheck(saved,36000000+21600000));}finally{fs.rmSync(root,{recursive:true,force:true})}
+});

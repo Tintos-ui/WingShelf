@@ -8,7 +8,7 @@
 
 ## Development
 
-`main` is the stable baseline. Create a branch per approved version (e.g. `develop/v0.7.4`). Keep version numbers consistent across the plugin manifest, package.json, interface, and Android versionName/versionCode. Never commit credentials or personal content.
+`main` is the stable baseline. Create a branch per approved version (e.g. `develop/v0.7.5`). Keep version numbers consistent across the plugin manifest, package.json, interface, and Android versionName/versionCode. Never commit credentials or personal content.
 
 ```sh
 npm --prefix plugins/mobile-connect test
@@ -28,7 +28,7 @@ python scripts/sync_viewer_assets.py --check
 python scripts/package_plugin.py
 ```
 
-This creates `dist/Eagle-Mobile-Connect-v<VERSION>.eagleplugin` from the plugin source, with sorted ZIP entries and fixed timestamps. Tests, private data and build outputs are not bundled. Reproducible packaging preserves the existing relative paths; the original historical ZIP checksum may differ because of metadata.
+This creates `dist/WingShelf-Connect-v<VERSION>.eagleplugin` from the plugin source, with sorted ZIP entries and fixed timestamps. Tests, private data and build outputs are not bundled. Reproducible packaging preserves the existing relative paths; the original historical ZIP checksum may differ because of metadata.
 
 ## Debug and build Android
 

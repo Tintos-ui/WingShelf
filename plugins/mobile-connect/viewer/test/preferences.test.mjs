@@ -46,3 +46,13 @@ test('spacing and focus controls migrate and persist independently',()=>{
   const p={...defaults,spacing,focusControls};assert(savePreferences(storage,p));assert.deepEqual(readPreferences(storage),p);
  }
 });
+
+test('media wall timing is independent of detail focus and persists',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ assert.equal(normalizePreferences({focusControls:'8'}).wallControls,'2');
+ for(const wallControls of ['0','2','4','8','always']){
+  const prefs={...defaults,focusControls:'4',wallControls};
+  assert(savePreferences(storage,prefs));assert.deepEqual(readPreferences(storage),prefs);
+ }
+ assert.equal(normalizePreferences({wallControls:'no'}).wallControls,'2');
+});

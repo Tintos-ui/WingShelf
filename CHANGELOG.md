@@ -2,8 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## Unreleased — WingShelf branding and English localization
+## v0.7.5 — WingShelf (private acceptance candidate)
 
+- Direct Android GitHub update checks, independent of pairing and desktop connectivity. Manual verified download and Android confirmation; paired-PC fallback remains.
+- Stable and opt-in Beta channels, automatic throttled checks, no automatic installs or downgrades. Desktop supports token-free public downloads.
+- Separate media-wall fullscreen control visibility timing (Immediately, 2/4/8 seconds, Never).
+- MIT license, third-party notices and community feedback templates prepared.
 - Original WingShelf icon and consistent WingShelf / WingShelf Connect names across Android, the desktop plugin and web viewer.
 - English interface, application/error messages, accessible labels and current documentation.
 - Clean Git baseline, with the previous version history preserved here as release notes rather than old source snapshots.

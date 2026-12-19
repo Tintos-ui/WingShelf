@@ -38,9 +38,10 @@ public final class MainActivity extends Activity {
     private boolean nativeFocus=false;
     private UpdateClient update;
     private boolean updateBusy=false;
-    private long checkedUpdate=0;
+    private final ExecutorService updateExecutor=Executors.newSingleThreadExecutor();
+    private static final long UPDATE_INTERVAL=6*60*60*1000L;
     private String updateMessage="",notifiedVersion="";
-    private File readyUpdate;
+    private String updatesReturn="pair";
 
     private WebView web;
     private TextView statusLabel;
@@ -69,7 +70,7 @@ public final class MainActivity extends Activity {
     private int progressDone,progressTotal,progressSkipped;
     private long progressTransferred,progressReused;
 
-    private final Runnable heartbeat=new Runnable(){public void run(){if(foreground&&!destroyed){check(false);ui.postDelayed(this,12000);}}};
+    private final Runnable heartbeat=new Runnable(){public void run(){if(foreground&&!destroyed){check(false);checkUpdate(false);ui.postDelayed(this,12000);}}};
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
@@ -77,9 +78,9 @@ public final class MainActivity extends Activity {
         try{connection=store.load();}catch(Exception e){store.clear();message="Could not open the saved pairing. Please pair again.";}
         if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
     }
-    @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null)web.onResume();if("scan".equals(screen))openCamera();check(true);ui.postDelayed(heartbeat,12000);}
+    @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null)web.onResume();if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();releaseCamera();if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();network.shutdownNow();decoder.shutdownNow();syncExecutor.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();syncExecutor.shutdown();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -95,7 +96,7 @@ public final class MainActivity extends Activity {
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
-        add(content,label("WINGSHELF  /  0.7.4",12,BLUE),0);return content;
+        add(content,label("WINGSHELF  /  0.7.5",12,BLUE),0);return content;
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
@@ -108,6 +109,7 @@ public final class MainActivity extends Activity {
         pairInput=edit("eaglemobile://pair?…","");pairInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);add(p,pairInput,7);
         add(p,button("Connect",false,()->pair(pairInput.getText().toString(),deviceName())),10);
         if(!msg.isEmpty())add(p,label(msg,14,BLUE),18);
+        add(p,button("Software updates",false,this::openUpdates),16);
         add(p,label("Read-only · Local network · No cloud",12,MUTED),28);
     }
     private String deviceName(){String n=nameInput==null?Build.MODEL:nameInput.getText().toString().trim();return n==null||n.isEmpty()?"Android":n.substring(0,Math.min(80,n.length()));}
@@ -195,6 +197,7 @@ public final class MainActivity extends Activity {
         if(online)add(p,button("Open live library",!offlineView,this::showLiveViewer),24);
         if(offlineAvailable())add(p,button("Open offline library",!online||offlineView,this::showOfflineViewer),12);
         add(p,button("Sync",false,this::showSyncScreen),12);
+        add(p,button("Software updates",false,this::openUpdates),12);
         add(p,button("Reconnect",!online&&!offlineAvailable(),()->check(true)),12);
         add(p,button("Remove connection / pair again",false,()->new AlertDialog.Builder(this).setTitle("Remove pairing?").setMessage("The saved connection and all offline files on this device will be removed. Eagle on your PC remains unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->forget("Please pair with Eagle again.")).show()),10);
         add(p,label("Live access and sync require Eagle on the local network. Downloaded media works without your PC or Wi-Fi.",13,MUTED),24);
@@ -205,7 +208,7 @@ public final class MainActivity extends Activity {
         if(web!=null){web.stopLoading();web.destroy();web=null;}viewer=null;nativeBar=null;webSlot=null;displayedSnapshot=null;loaded=false;retryPage=false;
     }
     private void forget(String msg){
-        generation++;update=null;checkedUpdate=0;notifiedVersion="";checking=false;pairing=false;online=false;offlineView=false;offlineReady=false;authInvalid=false;autoAttempted=false;Connection old=connection;OfflineStore previous=offlineStore;connection=null;offlineStore=null;folderCatalog=null;
+        generation++;if(update!=null&&update.githubAsset==0)update=null;checking=false;pairing=false;online=false;offlineView=false;offlineReady=false;authInvalid=false;autoAttempted=false;Connection old=connection;OfflineStore previous=offlineStore;connection=null;offlineStore=null;folderCatalog=null;
         if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();syncCancel=null;catalogCancel=null;syncing=false;catalogLoading=false;
         store.clear();disposeViewer();
         if(old!=null){
@@ -262,7 +265,6 @@ public final class MainActivity extends Activity {
                     else if("viewer".equals(screen)){updateViewerBar();if(!offlineView&&retryPage)loadViewer();}
                     else if("sync".equals(screen)&&!was&&!syncing)showSyncScreen();
                     maybeAutoSync();
-                    if(!syncing&&System.currentTimeMillis()-checkedUpdate>60000)checkUpdate(false);
                 }else {
                     if(was)autoAttempted=false;
                     if("viewer".equals(screen)){
@@ -304,7 +306,7 @@ public final class MainActivity extends Activity {
             case 1:if(offlineView&&offlineStore!=null&&displayedSnapshot!=offlineStore.current)showOfflineViewer();else if(!offlineView&&!online)check(true);else viewerCommand("window.eagleMobileRefreshLibrary&&window.eagleMobileRefreshLibrary()");return true;
             case 2:showSyncScreen();return true;
             case 3:if(offlineView)showLiveViewer();else showOfflineViewer();return true;
-            case 5:showUpdates();checkUpdate(true);return true;
+            case 5:openUpdates();return true;
             case 4:showConnection(online?"Paired device · Read-only":"PC is unreachable.");return true;
             default:return false;
         }});popup.show();
@@ -397,45 +399,74 @@ public final class MainActivity extends Activity {
             for(Network n:manager.getAllNetworks()){NetworkCapabilities cap=manager.getNetworkCapabilities(n);if(cap!=null&&(cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)))return true;}
         }catch(Exception ignored){}return false;
     }
+    private SharedPreferences updatePrefs(){return getSharedPreferences("software-updates",MODE_PRIVATE);}
+    private String releaseChannel(){return "beta".equals(updatePrefs().getString("channel","stable"))?"beta":"stable";}
+    private void openUpdates(){updatesReturn=screen;showUpdates();if(update==null)checkUpdate(true);}
     private void showUpdates(){
         LinearLayout p=page("updates");
         add(p,title("Software updates",26),12);
-        add(p,label("Installed: 0.7.4 · Signed updates via paired PC",14,MUTED),8);
+        add(p,label("Installed: 0.7.5 · Signed updates directly from GitHub",14,MUTED),8);
+        add(p,label("Release channel",14,MUTED),16);
+        Button channel=button(releaseChannel().equals("beta")?"Beta · includes previews":"Stable",false,()->new AlertDialog.Builder(this).setTitle("Release channel")
+            .setSingleChoiceItems(new String[]{"Stable","Beta · includes previews"},releaseChannel().equals("beta")?1:0,(d,w)->{
+                String next=w==1?"beta":"stable";d.dismiss();
+                if(!next.equals(releaseChannel())){updatePrefs().edit().putString("channel",next).apply();update=null;notifiedVersion="";updateMessage="";checkUpdate(true);}
+            }).setNegativeButton("Cancel",null).show());
+        channel.setEnabled(!updateBusy);add(p,channel,6);
+        add(p,label("Checks automatically every six hours while the app is open. Downloads and installations require your confirmation.",13,MUTED),8);
         add(p,label(updateMessage.isEmpty()?"Check for new versions.":updateMessage,15,TEXT),16);
         if(update!=null){
-            add(p,title("Version "+update.version,21),14);
+            add(p,title("Version "+update.version+" · "+("beta".equals(update.channel)?"Beta":"Stable"),21),14);
+            add(p,label(update.githubAsset>0?"Source: GitHub":"Source: paired PC",13,MUTED),4);
             add(p,label(update.notes,14,MUTED),8);
             Button install=button("Download & install",true,this::installUpdate);
-            install.setEnabled(online&&!updateBusy&&!syncing);add(p,install,14);
+            install.setEnabled(!updateBusy&&(update.githubAsset>0||online&&localNetwork()));add(p,install,14);
         }
-        Button check=button("Check for updates",false,()->checkUpdate(true));check.setEnabled(online&&!updateBusy&&!syncing);add(p,check,12);
-        add(p,button("Back to library",false,()->onBackPressed()),12);
+        Button check=button("Check GitHub for updates",false,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,12);
+        Button local=button("Check paired PC",false,()->checkLocalUpdate());local.setEnabled(online&&!updateBusy&&localNetwork());add(p,local,8);
+        add(p,button("Back",false,()->onBackPressed()),12);
     }
     private void checkUpdate(boolean manual){
-        if(connection==null||!online||!localNetwork()||updateBusy||syncing)return;
-        checkedUpdate=System.currentTimeMillis();final Connection c=connection;final int g=generation;updateBusy=true;
-        if(manual){updateMessage="Looking for a signed update …";if("updates".equals(screen))showUpdates();}
-        network.execute(()->{
+        if(updateBusy||destroyed||!foreground)return;
+        final String channel=releaseChannel();
+        long now=System.currentTimeMillis(),last=updatePrefs().getLong("checked."+channel,0);
+        if(!manual&&now>=last&&now-last<UPDATE_INTERVAL)return;
+        updatePrefs().edit().putLong("checked."+channel,now).apply();
+        runUpdateCheck(null,channel,manual);
+    }
+    private void checkLocalUpdate(){
+        if(connection==null||!online||!localNetwork()||updateBusy)return;
+        runUpdateCheck(connection,releaseChannel(),true);
+    }
+    private void runUpdateCheck(final Connection c,final String channel,boolean manual){
+        updateBusy=true;
+        if(manual||"updates".equals(screen)){updateMessage="Looking for a signed update …";if("updates".equals(screen))showUpdates();}
+        updateExecutor.execute(()->{
             UpdateClient found=null;String error="";
-            try{found=UpdateClient.check(this,c);}catch(Connection.HttpError e){if(e.status!=404)error=String.valueOf(e.getMessage());}catch(Exception e){error=String.valueOf(e.getMessage());}
+            try{
+                found=c==null?UpdateClient.checkGitHub(this,channel):UpdateClient.check(this,c);
+                if(found!=null&&"stable".equals(channel)&&"beta".equals(found.channel))found=null;
+            }catch(Exception e){error=e.getMessage()==null?"Could not check for updates.":e.getMessage();}
             final UpdateClient result=found;final String fail=error;
-            ui.post(()->{updateBusy=false;if(destroyed||g!=generation)return;update=result;updateMessage=fail.isEmpty()?(result==null?"No newer update available.":"Signature verified. Update available."):fail;
+            ui.post(()->{updateBusy=false;if(destroyed)return;
+                if(c!=null&&connection!=c)return;
+                update=result;updateMessage=fail.isEmpty()?(result==null?"No newer compatible update available.":"Signature verified. Update available."):fail;
                 if(result!=null&&!result.version.equals(notifiedVersion)&&foreground){notifiedVersion=result.version;Toast.makeText(this,"WingShelf "+result.version+" available",Toast.LENGTH_LONG).show();}
                 if("updates".equals(screen))showUpdates();
             });
         });
     }
     private void installUpdate(){
-        if(update==null||connection==null||!online||!localNetwork()||updateBusy||syncing)return;
+        if(update==null||updateBusy||update.githubAsset==0&&(connection==null||!online||!localNetwork()))return;
         if(!getPackageManager().canRequestPackageInstalls()){
             updateMessage="Allow installation from this app, then return here. Android requires separate installation confirmation.";
             showUpdates();try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(Exception e){updateMessage="Could not open installation permissions.";showUpdates();}return;
         }
-        final UpdateClient item=update;final Connection c=connection;final int g=generation;updateBusy=true;updateMessage="Downloading and verifying APK …";showUpdates();
-        syncExecutor.execute(()->{
-            File file=null;String error="";try{file=item.download(this,c);}catch(Exception e){error=String.valueOf(e.getMessage());}
+        final UpdateClient item=update;final Connection c=connection;updateBusy=true;updateMessage="Downloading and verifying APK …";showUpdates();
+        updateExecutor.execute(()->{
+            File file=null;String error="";try{file=item.download(this,c);}catch(Exception e){error=e.getMessage()==null?"Update download failed.":e.getMessage();}
             final File result=file;final String fail=error;
-            ui.post(()->{updateBusy=false;if(destroyed||g!=generation||!"updates".equals(screen)||!foreground){if(result!=null)result.delete();return;}
+            ui.post(()->{updateBusy=false;if(destroyed||item.githubAsset==0&&connection!=c||!"updates".equals(screen)||!foreground){if(result!=null)result.delete();return;}
                 if(result==null){updateMessage=fail;showUpdates();return;}
                 updateMessage="APK verified. Confirm the update in Android.";showUpdates();
                 try{Uri uri=Uri.parse("content://"+getPackageName()+".update/verified.apk");Intent i=new Intent(Intent.ACTION_VIEW);i.setDataAndType(uri,"application/vnd.android.package-archive");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("APK",uri));startActivity(i);}
@@ -581,6 +612,8 @@ public final class MainActivity extends Activity {
                 backPending=false;if(current==web&&"viewer".equals(screen)&&!"true".equals(result)){if(nativeFocus)setNativeFocus(false);else showConnection(online?"Paired device · Read-only":"PC is unreachable.");}
             });return;
         }
+        if("updates".equals(screen)&&("pair".equals(updatesReturn)||connection==null)){showPair("");return;}
+        if("updates".equals(screen)&&"connection".equals(updatesReturn)){showConnection(online?"Paired device":"PC is unreachable.");return;}
         if("updates".equals(screen)||"sync".equals(screen)){if(viewer!=null){if(offlineView||!online)showOfflineViewer();else showLiveViewer();}else showConnection(online?"Paired device":"PC is unreachable.");return;}
         if("connection".equals(screen)&&(online||offlineAvailable())){if(offlineView||!online)showOfflineViewer();else showLiveViewer();return;}
         super.onBackPressed();

@@ -1,62 +1,64 @@
-# v0.7.4 · Private acceptance candidate
+# Software updates · v0.7.5
 
-## One-time upgrade from v0.7.3
+## First upgrade
 
-1. Stop the existing service in Eagle. Install/update **Eagle-Mobile-Connect-v0.7.4.eagleplugin** through Eagle as before (same plugin ID). Do not delete the library or `%APPDATA%\EagleMobileConnect`.
-2. Start the service. On Android install **Eagle-Mobile-Viewer-v0.7.4.apk** over the installed app; do not uninstall. Android must show "Update". The original APK signature was used.
-3. Check existing pairing, gallery preferences, offline media and autostart. Test on Wi-Fi and then offline.
-4. Plugin: open **Software updates** and select **Eagle-Mobile-Suite-v0.7.4.emcupdate**. Import checks the signature and both SHA-256 checksums; the package-ready message appears. The same package cannot be installed again as a plugin update.
-5. Android: App menu → Software updates → Check for updates. At the same version it should report that no newer update is available.
+Install the signed WingShelf-v0.7.5.apk over the existing Android app (do not uninstall). Stop the existing service and update Eagle with WingShelf-Connect-v0.7.5.eagleplugin. Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available.
 
-From v0.7.4 onwards, future updates need not require manual downloads of both the plugin and APK. The initial upgrade still uses the previous installation method.
+This is a private acceptance candidate. Until the repository is made public and an approved GitHub release is published, unauthenticated GitHub checks cannot access it. Use the existing signed local package or manually install the candidate. A GitHub access error is expected at this stage, not a pairing failure.
 
-## Private GitHub releases (existing transport)
+## Release channels
 
-- In GitHub Settings → Developer settings → Personal access tokens → Fine-grained tokens, create a token for **only** the private repository and set **Contents: Read-only**. Choose a limited lifetime.
-- Enter the token only in the Eagle plugin password field. Windows DPAPI protects it under the current user. Do not send it in chats, URLs, source code, screenshots or to Android.
-- The plugin checks the latest non-prerelease release at startup if a token is saved, and on demand. Download and installation do not start automatically.
-- A release must have tag `vX.Y.Z` and the exact asset name `Eagle-Mobile-Suite-vX.Y.Z.emcupdate`. The APK and .eagleplugin can also be attached separately.
-- The release API returns metadata; the binary is downloaded through GitHub's API using the token. Redirects to GitHub's asset hosts do not carry the token.
-- If no release exists or permissions are missing, import a local package instead. Library data, media, device tokens, configuration and signing keys are not uploaded.
-- Direct public GitHub downloads in the Android app are planned separately. The current Android update path still uses the paired LAN desktop.
+Stable is the default and only includes non-prerelease versions. Beta opts into previews as well as Stable. The highest eligible numeric version is selected from the latest 30 GitHub releases with the required assets; drafts are excluded. Both channels use unique, monotonically increasing numeric versions and Android version codes. A Stable channel switch never downgrades an installed Beta. Local packages with an explicit Beta channel also require Beta selection.
 
-## Installing a later update
+The update manager only checks automatically. It does not automatically download, install, restart Eagle, or prompt Android's installer without a user action.
 
-1. Plugin: **Check for updates** → **Download**, or select a signed local file.
-2. After reviewing the signed release notes, select **Install plugin update**. Exit Eagle completely, including its system tray process. The external installer waits at most five minutes and does not forcibly kill Eagle.
-3. The old installation is moved unchanged to `%APPDATA%\EagleMobileConnect\updates\backups\backup-…`. Before that, the new version is staged in a separate directory. If final renaming fails, the old installation is restored.
-4. Eagle restarts if possible; otherwise start it manually. Start the service if autostart is disabled.
-5. Android shows an available update when connected. App menu → Software updates → Download & install. If needed, allow installation from this app in Android, return and select **Download & install** again. Before the system dialog, the APK is checked against the signed checksum, package ID, version code and installed certificate. Android requires confirmation.
-6. The update package is offered only to paired devices when it matches the active desktop version. Media synchronization cannot access GitHub credentials.
+## Android (independent of the PC)
+
+Open **Software updates** in the app menu, pairing screen or connection screen. Select Stable or Beta and manually check if desired. Automatic checks run while the app is in the foreground, at most once per six hours per channel (even an unsuccessful check is throttled; manual checks remain available). No account, pairing, home Wi-Fi or desktop service is needed to check public releases.
+
+After a signed release is found, review the version, channel and notes. Select **Download & install**. Android may require permission to install from this app; grant it, return and select the button again. Verify the system installer shows an update, then confirm. The APK must match the signed hash, size, version name/code, package ID and installed signing certificate.
+
+The direct updater fetches GitHub release metadata and the signed manifest over HTTPS, using only the allowed GitHub asset hosts for redirected downloads. No library content, local address, pairing token or credential is sent to GitHub. **Check paired PC** is retained for local signed update packages; it needs the authorized LAN connection.
+
+## Windows plugin
+
+- **Software updates** in WingShelf Connect has the same Stable/Beta selection. Check automatically at plugin startup or reopening, throttled to six hours per channel; manual checks are always available.
+- Public releases need no GitHub token. The optional private-repository token is stored under the Windows user context with DPAPI. Use a fine-grained read-only Contents token scoped to the repository, with a limited lifetime; never share it with Android or in an issue report.
+- Select **Download** or import a signed local .emcupdate file. The signed package verifies the manifest, plugin files and APK. Review the notes, then select **Install plugin update**. Exit Eagle fully, including its system tray process, to allow file replacement. A staged equal-version package may be available for paired Android devices but cannot reinstall the same plugin version.
+- The previous plugin is backed up unchanged in %APPDATA%\EagleMobileConnect\updates\backups. If replacement fails, the installer attempts to restore it. Restart Eagle manually if it does not restart automatically. It never forcibly terminates Eagle.
 
 ## Recovery
 
-- If the plugin fails to start after an update: exit Eagle and the connection service completely. Find the backup path in `last-install.json` in the update directory. Save or move the faulty plugin folder out of `%APPDATA%\Eagle\Plugins`, then move the backup to its **original name and location**. Alternatively reinstall the previous .eagleplugin in Eagle.
-- Automatic rollback protects against file replacement failures, not every possible error after a successful start. There is no automatic Android downgrade. Android normally blocks lower version codes; do not uninstall if you want to keep offline data.
-- After an interrupted installation, read the status in `last-install.json`. If an `install.lock` remains after a computer crash, remove it only once you have confirmed no update installer process is running. Keep the backup.
-- The update manager expects plugins installed in Eagle's standard %APPDATA% plugin directory. Manually linked development directories require manual package installation.
+Exit Eagle and the connection service fully. Read last-install.json in the update directory for the backup path. Move the faulty plugin folder out of the active Plugins folder; restore the backup under its original name and location or install the previous .eagleplugin manually. This protects file replacement, not every possible runtime error. Do not uninstall Android to downgrade if you want to retain offline data. The installer expects Eagle's standard %APPDATA% plugin directory.
 
-## Developer build
+## Signed release artifacts
 
-Keep the signing key and password file outside the repository. Use the original signing key and a monotonically increasing Android version code. After verifying the APK with `apksigner verify --print-certs`:
+Each release uses a tag vX.Y.Z, the GitHub prerelease flag for Beta, and exact asset names:
+
+- WingShelf-vX.Y.Z.apk
+- WingShelf-Connect-vX.Y.Z.eagleplugin
+- WingShelf-vX.Y.Z.emcupdate
+- WingShelf-vX.Y.Z.update.json (standalone signed manifest)
+- SHA256SUMS.txt
+
+The manifest signature binds version, channel, notes, APK and desktop payload checksums and lengths. Legacy local signed manifests without a channel are treated as Stable; new GitHub releases require an explicit signed channel matching the GitHub prerelease flag. Never attach credentials, signing files or real library content. No artifacts are published from development branches.
 
 ```sh
 python scripts/sync_viewer_assets.py --check
 npm --prefix plugins/mobile-connect test
 python scripts/package_plugin.py
-python scripts/package_update.py --plugin dist/Eagle-Mobile-Connect-v0.7.4.eagleplugin --apk dist/Eagle-Mobile-Viewer-v0.7.4.apk --keystore /private/key.p12 --password-file /private/pass --notes /private/release-notes.txt --version-code 704 --output dist/Eagle-Mobile-Suite-v0.7.4.emcupdate
+python scripts/package_update.py --plugin dist/WingShelf-Connect-v0.7.5.eagleplugin --apk dist/WingShelf-v0.7.5.apk --keystore /private/key.p12 --password-file /private/pass --notes /private/release-notes.txt --version-code 705 --channel stable --output dist/WingShelf-v0.7.5.emcupdate --manifest-output dist/WingShelf-v0.7.5.update.json
 ```
 
-The signer is designed for Linux/OpenSSL; the private key is passed to OpenSSL through an in-memory pipe. It must never be published or bundled. The APK was built using Android SDK 35 / Build Tools and the original RSA certificate. A durable external signing-key backup is still pending.
+Sign the APK first with the original key, verify its certificate and version, then create the signed package. Keep the encrypted signing key and password outside Git, including private repositories. A second verified encrypted copy is prepared for transfer to the maintainer's private vault; secure handoff and durable backup must be confirmed before public release.
 
-## Acceptance checklist
+## Acceptance
 
-- [ ] Android upgrade without uninstalling; pairing and offline storage retained.
-- [ ] GIF and video focus: double tap in/out, Android Back, swipe, pinch, Fit/Fill, rotation; no black frames. Repeat offline.
-- [ ] Sorting in the filter menu only; separate Shuffle (including detail and focus); normal gallery actions.
-- [ ] Icon, settings and autostart.
-- [ ] Import local package, reject identical installed version and tampered package.
-- [ ] Save, check and remove local GitHub token. Clear status if no release exists.
-- [ ] For a later approved newer version: real Windows desktop swap, actual backup, paired Android delivery, permission dialog, update without data loss.
+- [ ] Upgrade Android without uninstalling; verify icon, existing pairing and offline library.
+- [ ] Open Software updates before pairing / without PC / while on mobile data. Check manually, change channels, restart and verify the selection persists. Private releases may be inaccessible.
+- [ ] Import the local signed package; reject tampered bytes, downgrades and Beta packages on Stable. Current version cannot be reinstalled by the updater.
+- [ ] Media wall controls: Immediately, 2/4/8 seconds, Never; tap to reveal, exit fullscreen and return with Back. Detail focus timing stays independent.
+- [ ] Verify English labels, folders, tags, GIF/video, offline sync, organizing, shuffle, pinch, orientation and Windows autostart.
+- [ ] After a later approved public release: test actual direct GitHub update on mobile data with the PC off, and desktop GitHub download/backup/installation. Check Beta opt-in and Stable rejection of previews.
 
-Java/Node and package checks are automated; physical Windows/Eagle and Android behavior must be checked on real devices. The v0.7.4 usability acceptance test was successful according to the tester; a cross-version public update is not yet demonstrated.
+The current candidate is signed and tested locally; actual device acceptance and the live public-release download remain separate checks.

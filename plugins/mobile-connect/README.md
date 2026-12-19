@@ -11,7 +11,7 @@ Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and
 3. Install the approved signed Android APK **over the existing app**, without uninstalling it. Package ID and signing certificate must match, and version code must increase. This preserves pairing, offline data and live settings.
 4. Open WingShelf; if pairing is needed, select **Pair device** in WingShelf Connect and scan the short-lived QR code in the Android app. Manual pairing codes are also supported.
 
-For the v0.7.4 update manager, consult [the update guide](../../docs/UPDATES.md).
+For the v0.7.5 update manager, consult [the update guide](../../docs/UPDATES.md).
 
 ## Connection and library
 
@@ -26,7 +26,7 @@ For the v0.7.4 update manager, consult [the update guide](../../docs/UPDATES.md)
 - Organize: tap to select; drag directly from the image to reorder. On a touch device, hold briefly to enter Organize and select the item, then drag. Moving a selected item moves the selected block. Organizing, custom orders and temporary galleries only change the app view; they never modify Eagle.
 - Temporary galleries let you search, filter, shuffle, reorder and remove items without changing the original gallery. The media wall displays up to eight large media items simultaneously; shuffle, replace or remove individual tiles, change columns and Fit/Fill, and use fullscreen.
 - Gallery settings: Standard, Compact (5 px) or Seamless (1 px) spacing. Toggle format, offline status (Android), title and tags independently, or use Media only / All information.
-- Double tap (desktop double click) on an image/GIF in detail view to enter or exit focus. A single tap shows controls; enable Fit/Fill, swipe navigation and pinch zoom. Focus controls may hide immediately, after 2/4/8 seconds, or never. Native video controls retain normal behavior. On Android Back closes the topmost dialog, focus, detail or drawer before leaving the library.
+- Double tap (desktop double click) on an image/GIF in detail view to enter or exit focus. A single tap shows controls; enable Fit/Fill, swipe navigation and pinch zoom. Media wall controls have an independent hide setting. Focus controls may hide immediately, after 2/4/8 seconds, or never. Native video controls retain normal behavior. On Android Back closes the topmost dialog, focus, detail or drawer before leaving the library.
 - Native GIF playback is recommended. Experimental frame controls work only for supported GIFs within the decoder's memory limits; on fallback they are hidden. GIF autoplay, loop and playback controls, plus video preferences, are in Settings.
 - The sidebar closes when tapping outside without opening the media behind it. The offline status displays a cloud/check icon, count and last saved time; a saved copy does not guarantee that the PC version is still unchanged.
 
@@ -67,7 +67,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 4. Gallery settings: spacing and metadata switches; restart to check persistence.
 5. Focus: double tap both ways, pinch, swipe, Fit/Fill, rotation; test focus control timing. Native GIFs do not show unsupported frame controls; test an experimental GIF and fallback. Test videos.
 6. Sync: small folder, subfolders, cancellation and retry, individual additions/exclusions, offline mode in airplane mode, and local removal.
-7. Update: follow the [v0.7.4 acceptance guide](../../docs/UPDATES.md).
+7. Update: follow the [v0.7.5 acceptance guide](../../docs/UPDATES.md).
 
 ## Automated tests and optional browser test
 

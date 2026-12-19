@@ -11,11 +11,11 @@ The latest privately accepted version is v0.7.4. New versions require explicit s
 - No Eagle write access or library uploads to GitHub.
 - The private v0.7.4 build passed the user's acceptance checklist; full cross-version update distribution still needs a newer signed release.
 
-## WingShelf rebranding and English localization (preparation)
+## v0.7.5 — WingShelf and independent updates (acceptance candidate)
 
 - Selected Variant 2 Minimal Eagle logo, consistent WingShelf / WingShelf Connect names, English UI, messages and documentation.
-- Public-release review, MIT licensing, public GitHub releases and community issue reporting require separate approval.
-- Potential next change: direct signed Android updates from GitHub without requiring the PC, and configurable media-wall control visibility.
+- MIT licensing and community feedback templates prepared; public repository and GitHub releases require separate approval.
+- Implemented direct signed Android updates from GitHub without requiring the PC, Stable/Beta selection, automatic checks with manual installation, and configurable media-wall control visibility.
 
 ## Search and tags (proposed)
 

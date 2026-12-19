@@ -6,7 +6,7 @@
 
 A local-first companion for Eagle: an Android app, a Windows desktop plugin and a shared web viewer. Your media library stays on your own PC and on devices to which you deliberately sync it. The software is not an official Eagle product.
 
-**Current source baseline:** v0.7.4 with unreleased WingShelf branding and English localization. The first public release is pending acceptance.
+**Current development candidate:** v0.7.5. The first public release is pending acceptance.
 
 | Component | Path | Status |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ A local-first companion for Eagle: an Android app, a Windows desktop plugin and 
 - [Architecture and privacy](docs/ARCHITECTURE.md)
 - [Development, tests and builds](docs/DEVELOPMENT.md)
 - [Roadmap](docs/ROADMAP.md)
-- [Update manager and v0.7.4 acceptance](docs/UPDATES.md)
+- [Update manager and acceptance](docs/UPDATES.md)
 - [Release process](docs/RELEASES.md) · [Changelog](CHANGELOG.md)
 
 ## Developer quick start
@@ -35,6 +35,10 @@ python scripts/package_plugin.py
 ```
 
 For Android, see the build guide. Never commit private signing keys, credentials, configuration files or library media. Earlier private milestones are summarized in the changelog. This repository starts from a clean source baseline.
+
+## License and feedback
+
+[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Feedback policy](CONTRIBUTING.md). Unofficial and provided as-is; there is no guaranteed support.
 
 ## Project workflow
 

@@ -1,8 +1,8 @@
 # Installation
 
-For v0.7.4 see the [update manager and acceptance guide](UPDATES.md).
+For v0.7.5 see the [update manager and acceptance guide](UPDATES.md).
 
-The latest privately accepted version is v0.7.4. The signed APKs and .eagleplugin files have been delivered separately; GitHub release assets will be attached after the release process is approved.
+v0.7.5 is the private acceptance candidate; v0.7.4 is the last accepted version. Install the candidate packages privately. GitHub release assets will be attached only after approval.
 
 1. Windows: Install Node.js 22+. Open Eagle. Stop the service in the existing plugin and install the approved plugin package. The plugin ID is unchanged; existing pairing and settings live in `%APPDATA%\EagleMobileConnect`.
 2. Start the service; optionally enable autostart for the active library. Use a Private Windows network profile on your trusted home network and allow the necessary firewall access only on private networks. Do not forward the port.

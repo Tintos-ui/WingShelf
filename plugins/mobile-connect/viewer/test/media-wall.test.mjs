@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wallShuffle,resizeWall,replaceWallTile,normalizeWallSettings,createMediaWall} from '../public/media-wall.mjs';
+import {wallShuffle,resizeWall,replaceWallTile,normalizeWallSettings,createMediaWall,wallControlDelay} from '../public/media-wall.mjs';
 import {createDom} from './dom-fixture.mjs';
 import {readFile} from 'node:fs/promises';
 
@@ -34,4 +34,11 @@ test('closing during metadata load prevents old response from reopening wall or 
   resolve([{id:'A',ext:'gif',name:'A'},{id:'B',ext:'mp4',name:'B'}]);await opening;
   assert.equal(doc.getElementById('wall-grid').children.length,0);
   assert(!doc.getElementById('app').classList.contains('wall-open'));
+});
+test('media wall hide timer follows preferences (immediate entry, usable tap reveal)',()=>{
+ assert.equal(wallControlDelay('0'),2000);
+ assert.equal(wallControlDelay('2'),2000);
+ assert.equal(wallControlDelay('4'),4000);
+ assert.equal(wallControlDelay('8'),8000);
+ assert.equal(wallControlDelay('always'),null);
 });

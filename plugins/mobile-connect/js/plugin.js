@@ -5,7 +5,7 @@
   const fields=['mode','password','show-password','network','port','auto-start','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.7.4';
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.7.5',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -217,16 +217,18 @@
   function stopManually(){
     autoAttempted=true;cancelAuto();if(libraryCheckTimer!==null){clearTimeout(libraryCheckTimer);libraryCheckTimer=null}serviceLibrary='';controller?.stop();
   }
+  function channelAllows(p){return !!p&&(p.channel!=='beta'||updatePrefs?.channel==='beta')}
   function updatePaint(){
+    $('update-channel').disabled=updateBusy||updatePending||!U;
     $('update-check').disabled=updateBusy||updatePending||!U;
     $('update-token-save').disabled=updateBusy||updatePending||!U;
     $('update-token-clear').disabled=updateBusy||updatePending||!U;
     $('update-file').disabled=updateBusy||updatePending||!U;
     $('update-download').disabled=updateBusy||updatePending||!release?.available;
-    $('update-install').disabled=updateBusy||updatePending||!updatePackage||U.compare(updatePackage.version,currentVersion)<=0;
+    $('update-install').disabled=updateBusy||updatePending||!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0;
   }
   function readUpdate(){
-    try{updatePackage=U.staged().m;text('update-notes','v'+updatePackage.version+' · Signature verified\n'+updatePackage.notes);text('update-status',U.compare(updatePackage.version,currentVersion)>0?'Desktop update ready.':'Package ready. Paired Android devices can retrieve it when needed.')}
+    try{updatePackage=U.staged().m;text('update-notes','v'+updatePackage.version+' · '+(updatePackage.channel==='beta'?'Beta':'Stable')+' · Signature verified\n'+updatePackage.notes);text('update-status',U.compare(updatePackage.version,currentVersion)>0?'Desktop update ready.':'Package ready. Paired Android devices can retrieve it when needed.')}
     catch{updatePackage=null}
     try{const j=JSON.parse(U.boundedFile(path.join(U.ROOT(),'last-install.json'),32768));text('update-history',j.message+' ('+new Date(j.time).toLocaleString('en-US')+')')}catch{}
     updatePaint();
@@ -238,17 +240,26 @@
     finally{updateBusy=false;updatePaint();syncControls()}
   }
   async function checkUpdates(automatic=false){
-    return updateAction(async()=>{const token=await U.readToken();if(!token){if(!automatic)text('update-status','GitHub token missing. You can import a local package instead.');return}
-      release=null;text('update-status','Checking GitHub releases …');release=await U.latest(token,currentVersion);
-      text('update-status',release.available?'Signed package for v'+release.version+' available.':'No newer compatible release available.');});
+    if(!U||!updatePrefs||automatic&&!U.shouldCheck(updatePrefs))return;
+    return updateAction(async()=>{
+      updatePrefs.checked[updatePrefs.channel]=Date.now();updatePrefs=U.savePreferences(updatePrefs);
+      const token=await U.readToken();
+      release=null;text('update-status','Checking GitHub releases …');release=await U.latest(token,currentVersion,updatePrefs.channel);
+      text('update-status',release.available?(U.compare(release.version,currentVersion)>0?'Release v'+release.version+' available · '+release.channel:'Current version package available for paired devices.'):'No newer compatible release available.');
+    });
   }
+  $('update-channel').onchange=()=>{
+    if(!U||updateBusy||updatePending)return;
+    try{updatePrefs=U.savePreferences({...updatePrefs,channel:$('update-channel').value});release=null;updatePaint();void checkUpdates()}
+    catch(e){text('update-status',e.message)}
+  };
   $('update-check').onclick=()=>checkUpdates();
   $('update-token-save').onclick=()=>updateAction(async()=>{const token=$('update-token').value.trim();$('update-token').value='';if(!token)throw Error('Enter a token.');await U.saveToken(token);text('update-status','GitHub credentials saved securely.')});
   $('update-token-clear').onclick=()=>updateAction(async()=>{await U.saveToken('');$('update-token').value='';release=null;text('update-status','GitHub credentials removed.')});
-  $('update-download').onclick=()=>updateAction(async()=>{text('update-status','Downloading and verifying package …');const token=await U.readToken();if(!token)throw Error('GitHub token missing.');await U.download(release,token,currentVersion);readUpdate()});
-  $('update-file').onchange=()=>updateAction(async()=>{const file=$('update-file').files?.[0];if(!file)return;try{if(file.size>U.MAX)throw Error('Update package is too large.');U.stage(require('buffer').Buffer.from(await file.arrayBuffer()),currentVersion);readUpdate()}finally{$('update-file').value=''}});
+  $('update-download').onclick=()=>updateAction(async()=>{text('update-status','Downloading and verifying package …');const token=await U.readToken();await U.download(release,token,currentVersion);readUpdate()});
+  $('update-file').onchange=()=>updateAction(async()=>{const file=$('update-file').files?.[0];if(!file)return;try{if(file.size>U.MAX)throw Error('Update package is too large.');const raw=require('buffer').Buffer.from(await file.arrayBuffer());if(!channelAllows(U.verifyPackage(raw).m))throw Error('Select the Beta channel before importing a Beta package.');U.stage(raw,currentVersion);readUpdate()}finally{$('update-file').value=''}});
   $('update-install').onclick=()=>updateAction(async()=>{
-    if(!updatePackage||U.compare(updatePackage.version,currentVersion)<=0)return;
+    if(!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0)return;
     if(!confirm('Update WingShelf Connect? The connection will stop. Then exit Eagle completely, including the system tray. Your library and settings remain unchanged.'))return;
     const {findNode}=require(path.join(pluginPath,'js','controller.cjs'));
     const node=await findNode(settings.nodePath);stopManually();
@@ -271,7 +282,7 @@
       controller.on('change',paint);initialized=true;paintLibrary();fill();paint(controller.state);
       observedLibrary=canonical(getLibrary().path);
       if(settings.autoStart)await probeAuto();
-      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);readUpdate();void checkUpdates(true)}catch{}
+      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;readUpdate();void checkUpdates(true)}catch{}
     }catch(e){text('status-label','Error');$('status-pill').dataset.phase='error';text('service-message',e.message);syncControls()}
   }
   $('start').onclick=()=>saveAndMaybeStart(true);$('stop').onclick=stopManually;
@@ -280,11 +291,11 @@
   $('mode').onchange=modeHint;$('adapter').onchange=setAdapter;
   $('show-password').onclick=()=>{const p=$('password'),visible=p.type==='password';p.type=visible?'text':'password';text('show-password',visible?'Hide':'Show');$('show-password').setAttribute('aria-label',visible?'Hide password':'Show password')};
   $('copy').onclick=async()=>{if(!$('url').value)return;try{await navigator.clipboard.writeText($('url').value)}catch{$('url').select();try{if(!document.execCommand('copy'))throw Error()}catch{notify('Copy the selected address manually.');return}}text('connect-hint','Address copied.')};
-  $('open-pc').onclick=async()=>{if(info?.pcUrl)try{await eagle.shell.openExternal(info.pcUrl)}catch(e){notify('Open '+info.pcUrl+' manuell im Browser.')}};
+  $('open-pc').onclick=async()=>{if(info?.pcUrl)try{await eagle.shell.openExternal(info.pcUrl)}catch(e){notify('Open '+info.pcUrl+' manually in your browser.')}};
   $('refresh').onclick=()=>controller?.refresh();
   $('pair-create').onclick=()=>controller?.pairing('pair');
   eagle.onPluginCreate(initialize);
-  eagle.onPluginShow(()=>{paintLibrary();controller?.refresh();if(!autoAttempted)queueAuto(0)});
+  eagle.onPluginShow(()=>{void checkUpdates(true);paintLibrary();controller?.refresh();if(!autoAttempted)queueAuto(0)});
   eagle.onLibraryChanged(libraryChanged);
   eagle.onPluginBeforeExit(dispose);
   window.addEventListener('unload',dispose);

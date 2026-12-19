@@ -1,0 +1,33 @@
+name: Bug report
+description: Report a reproducible problem with WingShelf
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: WingShelf version(s)
+      placeholder: "Android 0.7.5 / Connect 0.7.5"
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Android, Windows, Eagle and Node versions where relevant. Live or offline mode.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Expected and actual behavior, using synthetic or non-sensitive media if possible.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I removed credentials, pairing codes, local addresses, private files and personal information.
+          required: true

@@ -29,7 +29,7 @@ test('managed service: real child starts, same viewer, LAN-gated sessions, confl
   await c.start(settings,library);await waitFor(()=>c.state.phase==='running','ready');
   assert.equal(c.state.info.port,port);assert.equal(c.state.info.options.length,0);
   const session=await (await fetch(url+'/api/session')).json();assert.deepEqual(session,{testMode:true,authenticated:true});
-  assert.match(await (await fetch(url)).text(),/0\.7\.4/);
+  assert.match(await (await fetch(url)).text(),/0\.7\.5/);
   const refused=await new Promise((resolve,reject)=>http.get(url+'/api/session',{headers:{Host:'outside.example:'+port}},r=>{r.resume();resolve(r.statusCode)}).on('error',reject));assert.equal(refused,403);
   const pid=c.child.pid;await c.start(settings,library);assert.equal(c.child.pid,pid,'no second child');
   c.stop();await waitFor(()=>c.state.phase==='stopped','stopped');await assert.rejects(fetch(url+'/api/session'));

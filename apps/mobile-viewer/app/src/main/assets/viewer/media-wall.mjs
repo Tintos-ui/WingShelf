@@ -4,6 +4,9 @@ import {applyVideoPreferences} from './preferences.mjs';
 import {makeFullscreen} from './fullscreen.mjs';
 
 export const wallLimit=8;
+// Immediate applies on entry; a deliberate tap still allows interaction.
+export function wallControlDelay(value){return value==='always'?null:({'0':2000,'2':2000,'4':4000,'8':8000}[value]??2000)}
+
 const key='eagle-mobile-viewer.wall.v1';
 export function normalizeWallSettings(raw={}){
   return {
@@ -54,18 +57,19 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,rando
   function hideControls(){clearTimeout(focusTimer);stage.classList.remove('wall-ui')}
   function reveal(){
     clearTimeout(focusTimer);stage.classList.add('wall-ui');
-    if(focus&&!busy)focusTimer=setTimeout(()=>{
+    const delay=wallControlDelay(getPreferences().wallControls);
+    if(focus&&!busy&&delay!==null)focusTimer=setTimeout(()=>{
       // Keep native select popups and keyboard controls usable.
       if(document.activeElement?.tagName==='SELECT'&&toolbar.contains(document.activeElement))return;
       hideControls();
-    },4000);
+    },delay);
   }
   function setFocus(value){
     focus=!!value;dialog.classList.toggle('wall-focus',focus);
     $('wall-fullscreen').textContent=focus?'↙':'⛶';
     $('wall-fullscreen').title=focus?'Exit fullscreen':'Fullscreen';
     $('wall-fullscreen').setAttribute('aria-label',$('wall-fullscreen').title);
-    $('wall-fullscreen').setAttribute('aria-pressed',String(focus));reveal();
+    $('wall-fullscreen').setAttribute('aria-pressed',String(focus));if(focus&&getPreferences().wallControls==='0')hideControls();else reveal();
   }
   const fullscreen=makeFullscreen({document,stage,setFocus,isOpen:()=>dialog.open});
   function dispose(card){

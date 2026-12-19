@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>WingShelf Connect</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.7.4</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
+<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.7.5</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
 <main>
 <section class="service card">
   <div class="service-head"><div><p class="eyebrow">Connection service</p><h2 id="library-name">Detecting library</h2><p id="service-message" role="status">Initializing plugin …</p></div><div class="service-actions"><button id="start" class="primary" disabled>Start</button><button id="stop" disabled>Stop</button></div></div>
@@ -48,9 +48,11 @@
   <div id="clients-empty" class="client-empty">No requests yet.</div><div id="clients-list"></div>
 </section>
 <section class="card">
-  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-version">v0.7.4</span></div>
-  <p class="hint">Import signed packages locally or download from the private GitHub repository. The Android app receives the verified update through its existing pairing.</p>
-  <details><summary>Connect private GitHub repository</summary>
+  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-version">v0.7.5</span></div>
+  <p class="hint">Check GitHub automatically or on demand. Download and install only when you choose. Local signed packages remain supported.</p>
+  <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>
+  <p class="hint">Automatic checks on startup and reopening, at most every six hours. Beta does not downgrade to Stable.</p>
+  <details><summary>Optional private repository access</summary>
     <label for="update-token">Fine-grained GitHub token (Contents: Read-only)</label><input id="update-token" type="password" maxlength="300" autocomplete="off" placeholder="Enter token">
     <div class="copy-row"><button id="update-token-save">Save</button><button id="update-token-clear">Remove</button></div><p class="hint">Stored encrypted on this PC only, in the Windows user context.</p>
   </details>

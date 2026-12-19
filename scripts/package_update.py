@@ -14,6 +14,8 @@ def main():
     for name in ("plugin", "apk", "keystore", "password-file", "notes", "output"):
         parser.add_argument("--"+name, required=True, type=Path)
     parser.add_argument("--version-code", type=int, required=True)
+    parser.add_argument("--channel", choices=("stable","beta"), default="stable")
+    parser.add_argument("--manifest-output", type=Path)
     args = parser.parse_args()
     with zipfile.ZipFile(args.plugin) as z:
         names=z.namelist()
@@ -24,7 +26,7 @@ def main():
     desktop=jsonbytes(files); apk=args.apk.read_bytes(); notes=args.notes.read_text("utf-8").strip()
     if len(notes)>4000 or len(apk)>24*1024*1024 or len(desktop)>16*1024*1024 or not re.fullmatch(r"\d+\.\d+\.\d+",plugin["version"]):
         raise ValueError("Package exceeds limits")
-    manifest=jsonbytes(dict(schema=1,pluginId=plugin["id"],packageId="de.eaglemobile.viewer",version=plugin["version"],versionCode=args.version_code,notes=notes,desktopSha256=digest(desktop),desktopBytes=len(desktop),apkSha256=digest(apk),apkBytes=len(apk)))
+    manifest=jsonbytes(dict(schema=1,channel=args.channel,pluginId=plugin["id"],packageId="de.eaglemobile.viewer",version=plugin["version"],versionCode=args.version_code,notes=notes,desktopSha256=digest(desktop),desktopBytes=len(desktop),apkSha256=digest(apk),apkBytes=len(apk)))
     # OpenSSL pkey reads the key from a pipe. OpenSSL dgst reads only the
     # manifest file; a private key is never written to disk.
     key=subprocess.run(["openssl","pkcs12","-in",str(args.keystore),"-nocerts","-nodes","-passin","file:"+str(args.password_file)],check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE).stdout
@@ -34,5 +36,8 @@ def main():
         signature=subprocess.run(["openssl","dgst","-sha256","-sign","/dev/stdin",str(mf)],input=key,check=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE).stdout
     args.output.parent.mkdir(parents=True,exist_ok=True)
     args.output.write_bytes(jsonbytes(dict(manifest=b64(manifest),signature=b64(signature),desktop=b64(desktop),apk=b64(apk))))
+    if args.manifest_output:
+        args.manifest_output.parent.mkdir(parents=True,exist_ok=True)
+        args.manifest_output.write_bytes(jsonbytes(dict(manifest=b64(manifest),signature=b64(signature))))
     print(f"{args.output.name}: {args.output.stat().st_size} bytes, v{plugin['version']}")
 if __name__=="__main__": main()

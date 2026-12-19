@@ -18,7 +18,7 @@ allowed = {".js", ".cjs", ".mjs", ".json", ".html", ".css", ".png", ".svg", ".cm
 for f in files:
     if f.is_symlink() or f.suffix not in allowed or f.name.lower() in {"config.json", "settings.json"}:
         raise ValueError(f"Unexpected package entry: {f.relative_to(PLUGIN)}")
-OUT = ROOT / "dist" / f"Eagle-Mobile-Connect-v{VERSION}.eagleplugin"
+OUT = ROOT / "dist" / f"WingShelf-Connect-v{VERSION}.eagleplugin"
 OUT.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(OUT, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for f in sorted(set(files)):

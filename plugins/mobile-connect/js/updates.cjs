@@ -25,7 +25,7 @@ function manifestOf(envelope,key=PUBLIC_KEY){
  const raw=decode(envelope.manifest,8192),signature=decode(envelope.signature,1024);
  if(!crypto.verify('sha256',raw,key,signature))throw Error('Invalid update signature.');
  const m=JSON.parse(raw);
- if(m.schema!==1||m.pluginId!==ID||m.packageId!==PACKAGE||!validVersion(m.version)||!Number.isSafeInteger(m.versionCode)||m.versionCode<1||typeof m.notes!=='string'||m.notes.length>4000)throw Error('Unknown update format.');
+ if((m.channel!==undefined&&!['stable','beta'].includes(m.channel))||m.schema!==1||m.pluginId!==ID||m.packageId!==PACKAGE||!validVersion(m.version)||!Number.isSafeInteger(m.versionCode)||m.versionCode<1||typeof m.notes!=='string'||m.notes.length>4000)throw Error('Unknown update format.');
  for(const [name,max] of [['desktop',DESKTOP_MAX],['apk',APK_MAX]])if(!/^[a-f0-9]{64}$/.test(m[name+'Sha256'])||!Number.isSafeInteger(m[name+'Bytes'])||m[name+'Bytes']<1||m[name+'Bytes']>max)throw Error('Invalid package size or checksum.');
  return m;
 }
@@ -77,8 +77,8 @@ async function github(url,token,{binary=false,fetcher=httpsFetch}={}){
  for(let i=0;i<4;i++){
   const api=u.hostname==='api.github.com';
   if(u.protocol!=='https:'||u.port||u.username||u.password||(!api&&!(binary&&(u.hostname==='github-releases.githubusercontent.com'||u.hostname==='release-assets.githubusercontent.com'||u.hostname==='objects.githubusercontent.com'))))throw Error('Disallowed GitHub redirect.');
-  const headers={'Accept':binary?'application/octet-stream':'application/vnd.github+json','User-Agent':'Eagle-Mobile-Connect'};
-  if(api){headers.Authorization='Bearer '+token;headers['X-GitHub-Api-Version']='2022-11-28'}
+  const headers={'Accept':binary?'application/octet-stream':'application/vnd.github+json','User-Agent':'WingShelf'};
+  if(api){if(token)headers.Authorization='Bearer '+token;headers['X-GitHub-Api-Version']='2022-11-28'}
   const r=await fetcher(u,{headers,redirect:'manual',signal:AbortSignal.timeout(90000)});
   if([301,302,303,307,308].includes(r.status)){const next=r.headers.get('location');await cancelBody(r.body);if(!next)throw Error('Missing GitHub redirect.');u=new URL(next,u);continue}
   if(!r.ok){await cancelBody(r.body);throw Error(r.status===404?'No release available or read access denied.':'GitHub returned HTTP '+r.status+'.')}
@@ -87,6 +87,39 @@ async function github(url,token,{binary=false,fetcher=httpsFetch}={}){
   const result=Buffer.concat(chunks);return binary?result:JSON.parse(result);
  }throw Error('Too many GitHub redirects.');
 }
-async function latest(token,current){const r=await github('https://api.github.com/repos/'+REPO+'/releases/latest',token),version=String(r.tag_name||'').replace(/^v/,'');if(r.draft||r.prerelease||!validVersion(version))throw Error('No approved update found.');const a=r.assets?.find(x=>x.name==='Eagle-Mobile-Suite-v'+version+'.emcupdate'&&Number.isSafeInteger(x.id)&&x.id>0&&x.size>0&&x.size<=MAX);return {version,asset:a?.id||null,available:compare(version,current)>=0&&!!a}}
-async function download(release,token,current,root=ROOT()){if(!release?.available||!Number.isSafeInteger(release.asset))throw Error('No update selected.');const b=await github('https://api.github.com/repos/'+REPO+'/releases/assets/'+release.asset,token,{binary:true});const p=verifyPackage(b);if(p.m.version!==release.version)throw Error('Release version does not match the signed package.');return stage(b,current,root)}
-module.exports={ROOT,MAX,ID,PACKAGE,PUBLIC_KEY,validVersion,compare,sha,allowed,manifestOf,verifyPackage,atomic,boundedFile,stage,staged,source,saveToken,readToken,tokenPath,github,latest,download};
+const channelOf=c=>c==='beta'?'beta':'stable';
+const INTERVAL=6*60*60*1000;
+function preferences(root=ROOT()){
+ try{const p=JSON.parse(boundedFile(path.join(root,'update-preferences.json'),4096));return {channel:channelOf(p.channel),checked:{stable:Number(p.checked?.stable)||0,beta:Number(p.checked?.beta)||0}}}
+ catch{return {channel:'stable',checked:{stable:0,beta:0}}}
+}
+function savePreferences(p,root=ROOT()){
+ const v={channel:channelOf(p.channel),checked:{stable:Number(p.checked?.stable)||0,beta:Number(p.checked?.beta)||0}};
+ atomic(path.join(root,'update-preferences.json'),JSON.stringify(v));return v;
+}
+function shouldCheck(p,now=Date.now()){const last=p.checked[p.channel];return now<last||now-last>=INTERVAL}
+function selectRelease(releases,current,channel='stable'){
+ if(!Array.isArray(releases)||!['stable','beta'].includes(channel))throw Error('Invalid release list or channel.');
+ let best=null;
+ for(const r of releases){
+  if(r?.draft!==false||typeof r.prerelease!=='boolean'||(channel==='stable'&&r.prerelease)||typeof r.tag_name!=='string'||!r.tag_name.startsWith('v'))continue;
+  const version=r.tag_name.slice(1);
+  if(!validVersion(version)||compare(version,current)<0||best&&compare(version,best.version)<=0)continue;
+  const assets=Array.isArray(r.assets)?r.assets.filter(x=>x?.name==='WingShelf-v'+version+'.emcupdate'):[];
+  if(assets.length!==1)continue;
+  const a=assets[0];if(a.state!=='uploaded'||!Number.isSafeInteger(a.id)||a.id<=0||!Number.isSafeInteger(a.size)||a.size<=0||a.size>MAX)continue;
+  best={version,channel:r.prerelease?'beta':'stable',asset:a.id,size:a.size,available:true};
+ }
+ return best||{available:false};
+}
+async function latest(token,current,channel='stable',options={}){
+ const r=await github('https://api.github.com/repos/'+REPO+'/releases?per_page=30',token,options);
+ return selectRelease(r,current,channel);
+}
+async function download(release,token,current,root=ROOT(),options={}){
+ if(!release?.available||!Number.isSafeInteger(release.asset)||release.asset<=0)throw Error('No update selected.');
+ const b=await github('https://api.github.com/repos/'+REPO+'/releases/assets/'+release.asset,token,{...options,binary:true});
+ const p=verifyPackage(b);if(p.m.version!==release.version||p.m.channel!==release.channel||b.length!==release.size)throw Error('Release version, size or channel does not match the signed package.');
+ return stage(b,current,root);
+}
+module.exports={ROOT,MAX,ID,PACKAGE,PUBLIC_KEY,validVersion,compare,sha,allowed,manifestOf,verifyPackage,atomic,boundedFile,stage,staged,source,saveToken,readToken,tokenPath,github,latest,download,preferences,savePreferences,shouldCheck,selectRelease};

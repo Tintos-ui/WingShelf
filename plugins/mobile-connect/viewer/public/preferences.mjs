@@ -16,7 +16,7 @@ export const sortOptions=[
  ['custom','Custom']
 ];
 export const defaults=Object.freeze({
- columns:'auto',spacing:'standard',focusControls:'4',fit:'contain',sort:'import-desc',
+ columns:'auto',spacing:'standard',focusControls:'4',wallControls:'2',fit:'contain',sort:'import-desc',
  showFormat:true,showSync:true,showTitle:true,showTags:true,
  gifGallery:true,gifDetail:true,gifEngine:'native',gifLoop:true,gifRate:1,videoAutoplay:false,videoLoop:false,videoMuted:false,videoRate:1
 });
@@ -27,6 +27,7 @@ export function normalizePreferences(raw={}){
     columns:oneOf(raw.columns,['auto','1','2','3','4','5','6'],defaults.columns),
     spacing:oneOf(raw.spacing,['standard','compact','seamless'],defaults.spacing),
     focusControls:oneOf(raw.focusControls,['0','2','4','8','always'],defaults.focusControls),
+    wallControls:oneOf(raw.wallControls,['0','2','4','8','always'],defaults.wallControls),
     fit:oneOf(raw.fit,['contain','cover'],defaults.fit),
     sort:oneOf(raw.sort,sortOptions.map(x=>x[0]),defaults.sort),
     showFormat:typeof raw.showFormat==='boolean'?raw.showFormat:defaults.showFormat,

@@ -1,0 +1,12 @@
+name: Feature suggestion
+description: Suggest an improvement or describe a use case
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do?
+      description: Explain the use case and your proposed behavior.
+    validations:
+      required: true

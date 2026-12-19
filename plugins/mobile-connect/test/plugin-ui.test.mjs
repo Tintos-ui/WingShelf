@@ -13,7 +13,7 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 test('Eagle entry handlers: initialization, start, QR/address, observed browser, reopen, library switch, autostart scope, exit',async()=>{
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8'),js=await readFile(new URL('../js/plugin.js',import.meta.url),'utf8');
  const manifest=JSON.parse(await readFile(new URL('../manifest.json',import.meta.url),'utf8'));
- assert.equal(manifest.main.serviceMode,true);assert.equal(manifest.platform,'win');assert.equal(manifest.version,'0.7.4');
+ assert.equal(manifest.main.serviceMode,true);assert.equal(manifest.platform,'win');assert.equal(manifest.version,'0.7.5');
  const doc=createDom(html),$=id=>doc.getElementById(id);
  // DOM fixture models a subset of browser DOM; add the standard parentElement alias.
  Object.defineProperty(Object.getPrototypeOf($('url')),'parentElement',{get(){return this.parentNode}});
@@ -33,7 +33,9 @@ test('Eagle entry handlers: initialization, start, QR/address, observed browser,
  }
  const events={},eagle={library:{name:'Demo',path:path.resolve('Demo.library')},shell:{openExternal:async url=>{opened=url}}};
  for(const n of ['onPluginCreate','onPluginShow','onLibraryChanged','onPluginBeforeExit'])eagle[n]=f=>events[n]=f;
- const wrappedRequire=name=>name.endsWith('settings.cjs')?store:name.endsWith('controller.cjs')?{Controller:Fake}:require(name);
+ const realUpdates=require('../js/updates.cjs');let updatePrefs={channel:'stable',checked:{stable:0,beta:0}};
+ const mockUpdates={...realUpdates,preferences:()=>updatePrefs,savePreferences:p=>(updatePrefs=p),shouldCheck:()=>false,staged:()=>{throw Error('not staged')},boundedFile:()=>{throw Error('not installed')},readToken:async()=>'',latest:async()=>({available:false})};
+ const wrappedRequire=name=>name.endsWith('updates.cjs')?mockUpdates:name.endsWith('settings.cjs')?store:name.endsWith('controller.cjs')?{Controller:Fake}:require(name);
  vm.runInNewContext(js,{document:doc,eagle,require:wrappedRequire,window:{addEventListener:(name,f)=>{if(name==='unload')unload=f}},navigator:{clipboard:{writeText:async value=>{copied=value}}},console,confirm:()=>true,setTimeout,clearTimeout});
  await events.onPluginCreate({path:root});
  assert.equal(calls.starts,0,'manual start default');assert.equal($('library-name').textContent,'Demo');assert(!$('start').disabled);
