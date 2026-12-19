@@ -1,2 +1,41 @@
 # WingShelf
-A local-first, unofficial Eagle companion for Android, desktop and the web.
+
+<img src="branding/wingshelf-icon.png" alt="WingShelf — Minimal Eagle" width="72" height="72">
+
+*Your media. Anywhere. An unofficial companion for Eagle.*
+
+A local-first companion for Eagle: an Android app, a Windows desktop plugin and a shared web viewer. Your media library stays on your own PC and on devices to which you deliberately sync it. The software is not an official Eagle product.
+
+**Current source baseline:** v0.7.4 with unreleased WingShelf branding and English localization. The first public release is pending acceptance.
+
+| Component | Path | Status |
+| --- | --- | --- |
+| WingShelf Connect | [plugins/mobile-connect](plugins/mobile-connect/) | Windows plugin, service, read-only API, live web viewer |
+| WingShelf | [apps/mobile-viewer](apps/mobile-viewer/) | Android APK, pairing, offline sync |
+| Shared web interface | [plugins/mobile-connect/viewer/public](plugins/mobile-connect/viewer/public/) | Canonical frontend; the APK includes a synchronized offline copy |
+| Mobile plugins, Firefox extension, AI | [Roadmap](docs/ROADMAP.md) | Planned, not implemented |
+
+## Documentation
+
+- [Installation](docs/INSTALLATION.md)
+- [Architecture and privacy](docs/ARCHITECTURE.md)
+- [Development, tests and builds](docs/DEVELOPMENT.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Update manager and v0.7.4 acceptance](docs/UPDATES.md)
+- [Release process](docs/RELEASES.md) · [Changelog](CHANGELOG.md)
+
+## Developer quick start
+
+Node.js 22+ and Python 3.9+:
+
+```sh
+npm --prefix plugins/mobile-connect test
+python scripts/sync_viewer_assets.py --check
+python scripts/package_plugin.py
+```
+
+For Android, see the build guide. Never commit private signing keys, credentials, configuration files or library media. Earlier private milestones are summarized in the changelog. This repository starts from a clean source baseline.
+
+## Project workflow
+
+Collect feedback, agree on scope, obtain approval, develop separately from `main`, run automated tests, perform hands-on Android acceptance testing, then release. Never automatically publish or install from an unfinished branch. Only approved versions are tagged and distributed.

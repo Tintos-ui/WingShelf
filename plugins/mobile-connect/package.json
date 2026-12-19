@@ -1,0 +1,11 @@
+{
+  "name": "eagle-mobile-connect",
+  "version": "0.7.4",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/settings.test.cjs test/branding.test.cjs test/updates.test.cjs test/managed-service.test.mjs test/language-bridge.test.mjs test/plugin-ui.test.mjs test/autostart.test.mjs viewer/test/*.test.mjs"
+  }
+}

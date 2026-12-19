@@ -1,0 +1,34 @@
+# Architecture
+
+## Components and data flow
+
+```text
+Eagle Desktop API (127.0.0.1:41595, GET)
+    ↑
+WingShelf Connect (Eagle service plugin, Windows)
+    ├── managed Node.js service (TCP 41732; local LAN)
+    ├── live web interface (browser / Android WebView)
+    └── paired Android client (individual device credential)
+           └── offline catalog + selected media in private app storage
+```
+
+Eagle remains the source library. The current version does not write back to it. Autostart and pairing are bound to a specific library. Pairing information and plugin settings live outside the source directory; Android data normally survives a correctly signed APK upgrade.
+
+## Structure
+
+- `plugins/mobile-connect/`: retains the relative plugin file layout; `viewer/` contains the Node service, read-only API adapters and tests.
+- `apps/mobile-viewer/`: Gradle/Java project (formerly the android/ subdirectory). Android WebView uses the live interface or local assets for offline access.
+- The canonical web assets live in `plugins/mobile-connect/viewer/public/`. Use `scripts/sync_viewer_assets.py` to copy them into the APK assets. There is no second independently maintained web viewer.
+- New plugins will have their own directories under `plugins/`, browser extensions under `extensions/`. Extract shared packages only when needed to preserve the installable plugin layout.
+
+## Local data and GitHub
+
+GitHub is intended for source code, tests with demo media, documentation and eventually signed release packages. Library contents, tags, descriptions, databases and AI conversations are not synced to GitHub. LAN endpoints remain local; HTTP on the trusted home network is currently not encrypted with TLS.
+
+GitHub credentials belong only on the authorized development or desktop device. Private release downloads use a minimally privileged read token; Android gets verified APKs from its paired desktop. Keep the APK signing key and password backed up separately; a new key would prevent compatible APK updates. Never publish the key, even in a private repository or changelog.
+
+## Update manager
+
+The desktop imports a local package or downloads a private GitHub release over HTTPS. Before installation it validates a trusted signature and checksums, product identity, version and compatibility. It stages the update and backs up the old desktop installation. Android receives the update from the desktop, verifies the APK, and uses the system package installer with user confirmation. Update artifacts are not distributed from development branches.
+
+Direct Android downloads from public GitHub releases are a separate planned change, not part of the current transport.

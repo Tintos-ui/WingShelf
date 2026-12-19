@@ -1,0 +1,40 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
+const U=require('../js/updates.cjs'),Install=require('../js/update-install.cjs');
+const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
+const b64=b=>Buffer.from(b).toString('base64');
+const needed=['manifest.json','index.html','logo.png','style.css','js/plugin.js','js/updates.cjs','js/update-install.cjs','viewer/managed-worker.mjs','viewer/server.mjs','viewer/public/index.html'];
+function fixture(extra={},version='0.7.5'){
+ const files=Object.fromEntries(needed.map(n=>[n,b64(n==='manifest.json'?JSON.stringify({id:U.ID,version}):n)]));Object.assign(files,extra);
+ const desktop=Buffer.from(JSON.stringify(files)),apk=Buffer.from('test apk');
+ const m={schema:1,pluginId:U.ID,packageId:U.PACKAGE,version,versionCode:705,notes:'Test',desktopSha256:U.sha(desktop),desktopBytes:desktop.length,apkSha256:U.sha(apk),apkBytes:apk.length};
+ const raw=Buffer.from(JSON.stringify(m)),e={manifest:b64(raw),signature:b64(crypto.sign('sha256',raw,privateKey)),desktop:b64(desktop),apk:b64(apk)};
+ return {e,raw:Buffer.from(JSON.stringify(e))};
+}
+test('signed update: valid transport, APK and desktop bytes; wrong signing key rejected',()=>{
+ const f=fixture(),p=U.verifyPackage(f.raw,publicKey);assert.equal(p.m.version,'0.7.5');assert.equal(p.apk.toString(),'test apk');assert.equal(p.files.size,needed.length);
+ assert.throws(()=>U.verifyPackage(f.raw),/signatur/);
+ for(const key of ['manifest','signature','desktop','apk']){const broken={...f.e,[key]:b64('tampered')};assert.throws(()=>U.verifyPackage(Buffer.from(JSON.stringify(broken)),publicKey))}
+});
+test('signed archive cannot escape plugin or replace runtime settings',()=>{
+ for(const bad of ['../oops','viewer/public/../../oops','/absolute','viewer/public/CON.txt','viewer/public/settings.json','js/UPDATEs.cjs','viewer/public/.secret','viewer/public/x.exe','viewer/public/a:b.js','viewer/public/test.','viewer/public/escape\\x.js']){
+  assert.throws(()=>U.verifyPackage(fixture({[bad]:b64('x')}).raw,publicKey),/path/i,bad);
+ }
+});
+test('no downgrade; numeric comparisons and malformed versions',()=>{assert.equal(U.compare('0.7.10','0.7.9'),1);assert.equal(U.compare('0.7.4','0.7.4'),0);assert.equal(U.compare('0.6.1','0.7.4'),-1);assert.throws(()=>U.compare('v0.7.4','0.7.3'));});
+test('swap: backup survives successful update, failure restores original',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'emc-swap-'));
+ try{const target=path.join(dir,'plugin'),backups=path.join(dir,'backups');fs.mkdirSync(target);fs.writeFileSync(path.join(target,'old'),'old');
+  const p=U.verifyPackage(fixture().raw,publicKey);
+  let calls=0;assert.throws(()=>Install.swap(target,p,backups,(a,b)=>{if(++calls===2)throw Error('simulated lock');fs.renameSync(a,b)}),/simulated lock/);
+  assert.equal(fs.readFileSync(path.join(target,'old'),'utf8'),'old');
+  const backup=Install.swap(target,p,backups);assert.equal(fs.readFileSync(path.join(backup,'old'),'utf8'),'old');assert.equal(JSON.parse(fs.readFileSync(path.join(target,'manifest.json'))).version,'0.7.5');
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+});
+test('GitHub asset redirect never forwards private token; untrusted redirect rejected',async()=>{
+ const calls=[];const token='secret-test-token';
+ const fetcher=async(url,opt)=>{calls.push({url:String(url),headers:opt.headers});return calls.length===1?new Response(null,{status:302,headers:{location:'https://release-assets.githubusercontent.com/sample'}}):new Response('package')};
+ assert.equal((await U.github('https://api.github.com/repos/a/b/releases/assets/1',token,{binary:true,fetcher})).toString(),'package');
+ assert.equal(calls[0].headers.Authorization,'Bearer '+token);assert.equal(calls[1].headers.Authorization,undefined);
+ await assert.rejects(U.github('https://api.github.com/repos/a/b/releases/assets/1',token,{binary:true,fetcher:async()=>new Response(null,{status:302,headers:{location:'https://example.com/steal'}})}),/redirect/);
+});

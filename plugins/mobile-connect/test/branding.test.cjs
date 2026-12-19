@@ -1,0 +1,25 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const repo=path.resolve(__dirname,'../../..');
+const read=relative=>fs.readFileSync(path.join(repo,relative));
+test('WingShelf branding is consistent without changing installed app identities',()=>{
+  const manifest=JSON.parse(read('plugins/mobile-connect/manifest.json'));
+  assert.equal(manifest.name,'WingShelf Connect');
+  assert.equal(manifest.id,'EMC05A9N7K2P4');
+  assert.equal(manifest.version,'0.7.4');
+  const android=read('apps/mobile-viewer/app/src/main/AndroidManifest.xml').toString();
+  assert.match(android,/android:label="WingShelf"/);
+  assert.match(android,/package="de\.eaglemobile\.viewer"/);
+  assert.match(android,/android:versionCode="704"/);
+  const viewer=read('plugins/mobile-connect/viewer/public/index.html').toString();
+  assert.match(viewer,/<title>WingShelf<\/title>/);
+  assert.match(viewer,/<h1>WingShelf<\/h1>/);
+  assert.match(viewer,/rel="icon" type="image\/png" href="\/app-icon\.png"/);
+  const desktop=read('plugins/mobile-connect/index.html').toString();
+  assert.match(desktop,/<h1>WingShelf Connect<\/h1>/);
+  const icon=read('plugins/mobile-connect/logo.png');
+  assert.equal(icon.readUInt32BE(16),256);assert.equal(icon.readUInt32BE(20),256);
+  for(const name of ['plugins/mobile-connect/viewer/public/app-icon.png','apps/mobile-viewer/app/src/main/assets/viewer/app-icon.png','apps/mobile-viewer/app/src/main/res/drawable/app_icon.png'])assert.deepEqual(read(name),icon,name);
+});

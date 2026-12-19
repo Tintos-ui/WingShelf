@@ -1,0 +1,137 @@
+package de.eaglemobile.viewer;
+
+import org.json.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+final class OfflineStore {
+    static final int MAX_ITEMS=50_000, MAX_JSON=32*1024*1024;
+    static final long RESERVE=64L*1024*1024;
+    final File root,media;
+    final String deviceId;
+    volatile Snapshot current;
+    String loadWarning="";
+    OfflineStore(File base,String deviceId)throws Exception{
+        if(!Connection.secret(deviceId))throw new IOException("Invalid device.");
+        this.deviceId=deviceId;root=new File(base,deviceId);media=new File(root,"media");
+        if(!media.isDirectory()&&!media.mkdirs())throw new IOException("Offline storage is unavailable.");
+        File pointer=new File(root,"current");
+        if(pointer.isFile())try{
+            String name=new String(Files.readAllBytes(pointer.toPath()),StandardCharsets.UTF_8).trim();
+            if(!name.matches("snapshot-[a-f0-9]{32}\\.json"))throw new IOException("Corrupt offline file.");
+            current=readSnapshot(new File(root,name));
+        }catch(Exception e){loadWarning="Offline copy is corrupt or incomplete. Please sync again.";current=null;}
+    }
+    static boolean id(String s){return s!=null&&s.matches("[a-zA-Z0-9_-]{1,100}");}
+    static boolean type(String s){return Arrays.asList("image/jpeg","image/png","image/gif","image/webp","image/avif","image/bmp","image/x-icon","video/mp4","video/webm","video/quicktime","video/ogg").contains(s);}
+    static final class Ref {
+        final String name,revision,type;final long size;
+        Ref(String id,JSONObject json)throws Exception{
+            revision=json.getString("revision");size=json.getLong("size");type=json.getString("type");
+            if(!OfflineStore.id(id)||!Connection.secret(revision)||size<=0||!OfflineStore.type(type))throw new IOException("Invalid media file.");
+            name=id+"-"+revision+".bin";
+        }
+    }
+    static final class Snapshot {
+        final File file;final int count,skipped;final long time,bytes;
+        final Map<String,Map<String,Ref>> index;final Set<String> names;final Map<String,Integer> folderCounts;
+        Snapshot(File file,int count,int skipped,long time,long bytes,Map<String,Map<String,Ref>> index,Set<String> names,Map<String,Integer> counts){
+            this.file=file;this.count=count;this.skipped=skipped;this.time=time;this.bytes=bytes;this.index=Collections.unmodifiableMap(index);this.names=Collections.unmodifiableSet(names);this.folderCounts=Collections.unmodifiableMap(counts);
+        }
+        Ref ref(String id,String variant){Map<String,Ref> refs=index.get(id);return refs==null?null:refs.get(variant);}
+    }
+    File target(Ref ref){return new File(media,ref.name);}
+    boolean complete(Ref ref){File f=target(ref);return f.isFile()&&f.length()==ref.size;}
+    private Snapshot readSnapshot(File file)throws Exception{
+        if(!file.isFile()||file.length()<=0||file.length()>MAX_JSON)throw new IOException("Offline index is missing or too large.");
+        JSONObject doc=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
+        if(doc.getInt("schema")!=1||!deviceId.equals(doc.getString("deviceId")))throw new IOException("Offline index does not match this device.");
+        JSONArray rows=doc.getJSONArray("items");if(rows.length()>MAX_ITEMS)throw new IOException("Offline index is too large.");
+        Map<String,String> parents=parents(doc);Map<String,Integer> counts=new HashMap<>();
+        Map<String,Map<String,Ref>> index=new HashMap<>();Set<String> names=new HashSet<>();long bytes=0;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i),files=row.getJSONObject("offlineFiles");String id=row.getString("id");
+            if(!OfflineStore.id(id)||index.containsKey(id))throw new IOException("Offline index contains invalid media.");
+            Map<String,Ref> refs=new HashMap<>();
+            for(String variant:Arrays.asList("media","thumb","poster"))if(files.has(variant)){
+                Ref ref=new Ref(id,files.getJSONObject(variant));if(!complete(ref))throw new IOException("Offline file is missing. Please sync again.");
+                refs.put(variant,ref);if(names.add(ref.name))bytes=Math.addExact(bytes,ref.size);
+            }
+            if(!refs.containsKey("media"))throw new IOException("Original file is missing.");
+            index.put(id,Collections.unmodifiableMap(refs));
+            for(String folder:ancestors(row,parents))counts.put(folder,counts.getOrDefault(folder,0)+1);
+        }
+        return new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,counts);
+    }
+    static Map<String,String> parents(JSONObject doc)throws JSONException{
+        Map<String,String> result=new HashMap<>();JSONArray folders=doc.getJSONArray("folders");
+        for(int i=0;i<folders.length();i++){JSONObject f=folders.getJSONObject(i);result.put(f.getString("id"),f.isNull("parentId")?"":f.optString("parentId",""));}
+        return result;
+    }
+    static Set<String> ancestors(JSONObject row,Map<String,String> parents){
+        Set<String> result=new HashSet<>();JSONArray fs=row.optJSONArray("folders");
+        if(fs!=null)for(int i=0;i<fs.length();i++){String id=fs.optString(i);
+            while(!id.isEmpty()&&parents.containsKey(id)&&result.add(id))id=parents.getOrDefault(id,"");
+        }return result;
+    }
+    static boolean selected(JSONObject row,Map<String,String> parents,boolean all,Set<String> folders,Set<String> items,Set<String> excludeFolders,Set<String> excludeItems){
+        String id=row.optString("id");if(excludeItems.contains(id))return false;if(items.contains(id))return true;
+        JSONArray fs=row.optJSONArray("folders");if(fs==null||fs.length()==0)return all;
+        for(int i=0;i<fs.length();i++){String f=fs.optString(i);Set<String> seen=new HashSet<>();
+            while(!f.isEmpty()&&parents.containsKey(f)&&seen.add(f)){
+                if(excludeFolders.contains(f))break;if(folders.contains(f))return true;
+                String parent=parents.getOrDefault(f,"");if(parent.isEmpty()&&all)return true;f=parent;
+            }
+        }return false;
+    }
+    synchronized Snapshot remove(Set<String> ids,String folder,boolean all,Set<String> folders,Set<String> items,Set<String> excludeFolders,Set<String> excludeItems)throws Exception{
+        if(current==null)return null;
+        JSONObject doc=new JSONObject(new String(Files.readAllBytes(current.file.toPath()),StandardCharsets.UTF_8));
+        JSONArray rows=doc.getJSONArray("items"),keep=new JSONArray();Map<String,String> parents=parents(doc);
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i);
+            if(ids.contains(row.getString("id")))continue;
+            if(folder!=null&&ancestors(row,parents).contains(folder)&&!selected(row,parents,all,folders,items,excludeFolders,excludeItems))continue;
+            keep.put(row);
+        }
+        doc.put("items",keep);return commit(doc);
+    }
+    private static void writeAtomic(File target,byte[] content)throws IOException{
+        File tmp=new File(target.getParentFile(),target.getName()+".tmp");
+        try{
+            try(FileOutputStream out=new FileOutputStream(tmp)){out.write(content);out.getFD().sync();}
+            Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        }finally{if(tmp.exists())tmp.delete();}
+    }
+    synchronized Snapshot commit(JSONObject doc)throws Exception{
+        byte[] content=doc.toString().getBytes(StandardCharsets.UTF_8);
+        if(content.length>MAX_JSON)throw new IOException("Offline catalog exceeds 32 MiB. Use a smaller selection.");
+        // Unique immutable index. Atomic pointer swap is the only commit point.
+        String name="snapshot-"+UUID.randomUUID().toString().replace("-","")+".json";File file=new File(root,name);
+        writeAtomic(file,content);
+        Snapshot next=readSnapshot(file);
+        writeAtomic(new File(root,"current"),name.getBytes(StandardCharsets.UTF_8));
+        current=next;
+        return next;
+    }
+    void finalizeFile(File partial,Ref ref)throws IOException{
+        if(partial.length()!=ref.size)throw new IOException("Incomplete file.");
+        Files.move(partial.toPath(),target(ref).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+    }
+    long storedBytes(){long total=0;File[] files=media.listFiles();if(files!=null)for(File f:files)if(f.isFile())total+=f.length();File[] indexes=root.listFiles();if(indexes!=null)for(File f:indexes)if(f.isFile())total+=f.length();return total;}
+    long freeBytes(){return root.getUsableSpace();}
+    static String human(long size){if(size>=1024L*1024*1024)return String.format(Locale.GERMAN,"%.2f GB",size/(1024.0*1024*1024));if(size>=1024L*1024)return String.format(Locale.GERMAN,"%.1f MB",size/(1024.0*1024));if(size>=1024)return String.format(Locale.GERMAN,"%.0f KB",size/1024.0);return size+" B";}
+    synchronized void prune(Snapshot retained){
+        Snapshot active=current;Set<String> keep=new HashSet<>();if(active!=null)keep.addAll(active.names);if(retained!=null)keep.addAll(retained.names);
+        File[] files=media.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&!keep.contains(f.getName()))f.delete();
+        File[] index=root.listFiles();if(index!=null)for(File f:index)if(f.isFile()&&!f.getName().equals("current")&&(active==null||!f.equals(active.file))&&(retained==null||!f.equals(retained.file)))f.delete();
+    }
+    synchronized void clear()throws IOException{
+        File pointer=new File(root,"current");
+        if(pointer.exists()&&!pointer.delete())throw new IOException("Could not remove the offline copy.");
+        current=null;prune(null);
+        if(storedBytes()!=0)throw new IOException("Could not delete some offline files. Please try again.");
+    }
+}

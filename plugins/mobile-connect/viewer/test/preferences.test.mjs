@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {defaults,settingsKey,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences} from '../public/preferences.mjs';
+import {sortKeys} from '../sort.mjs';
+
+test('device preferences persist, validate invalid data, and reset without touching login config',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ assert.deepEqual(readPreferences(storage),defaults);
+ const value={...defaults,columns:'4',fit:'cover',sort:'rating-desc',gifGallery:false,gifDetail:false,videoAutoplay:true,videoLoop:true,videoMuted:true,videoRate:1.75};
+ assert(savePreferences(storage,value));
+ assert.deepEqual([...map.keys()],[settingsKey]);assert.deepEqual(readPreferences(storage),value);
+ map.set(settingsKey,'{broken');assert.deepEqual(readPreferences(storage),defaults);
+ map.set(settingsKey,JSON.stringify({columns:"99",fit:"stretch",sort:"unknown",gifGallery:"false",videoRate:900,videoMuted:"true",password:"secret"}));
+ assert.deepEqual(readPreferences(storage),defaults);
+ assert(!savePreferences({setItem(){throw Error('disabled')}},value));
+ assert.deepEqual(readPreferences(undefined),defaults);
+ assert.deepEqual(new Set(sortOptions.map(x=>x[0]).filter(key=>key!=='custom')),sortKeys);
+ assert.deepEqual(normalizePreferences(null),defaults);
+ assert(savePreferences(storage,defaults));assert.deepEqual(readPreferences(storage),defaults);
+});
+test('GIF gallery toggle switches to a static poster; video prefs are applied before playback',()=>{
+ assert.equal(gifGallerySource({id:'MOTION',ext:'gif'},defaults),'/api/thumb/MOTION');
+ assert.equal(gifGallerySource({id:'MOTION',ext:'gif'},{...defaults,gifGallery:false}),'/api/poster/MOTION');
+ assert.equal(gifGallerySource({id:'FOREST',ext:'jpg'},{...defaults,gifGallery:false}),'/api/thumb/FOREST');
+ const video={};applyVideoPreferences(video,{...defaults,videoAutoplay:true,videoLoop:true,videoMuted:true,videoRate:1.5});
+ assert.deepEqual(video,{controls:true,playsInline:true,autoplay:true,loop:true,defaultMuted:true,muted:true,defaultPlaybackRate:1.5,playbackRate:1.5,preload:'auto'});
+ applyVideoPreferences(video,defaults);assert.equal(video.loop,false);assert.equal(video.muted,false);assert.equal(video.playbackRate,1);assert.equal(video.preload,'metadata');
+});
+
+test('gallery visibility choices are independent, persistent, and migrate old settings with visible defaults',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ map.set(settingsKey,JSON.stringify({columns:'3',fit:'cover',gifGallery:false}));
+ const migrated=readPreferences(storage);
+ assert.equal(migrated.columns,'3');assert.equal(migrated.fit,'cover');assert(!migrated.gifGallery);
+ for(const key of ['showFormat','showSync','showTitle','showTags'])assert.equal(migrated[key],true);
+ const prefs={...migrated,showFormat:false,showSync:false,showTitle:true,showTags:false};
+ assert(savePreferences(storage,prefs));assert.deepEqual(readPreferences(storage),prefs);
+ assert.equal(normalizePreferences({showFormat:'false'}).showFormat,true);
+});
+
+test('spacing and focus controls migrate and persist independently',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+ assert.equal(normalizePreferences({columns:'2'}).spacing,'standard');
+ assert.equal(normalizePreferences({focusControls:'bad',spacing:'bad'}).focusControls,'4');
+ for(const spacing of ['standard','compact','seamless'])for(const focusControls of ['0','2','4','8','always']){
+  const p={...defaults,spacing,focusControls};assert(savePreferences(storage,p));assert.deepEqual(readPreferences(storage),p);
+ }
+});

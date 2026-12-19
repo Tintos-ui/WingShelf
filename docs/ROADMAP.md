@@ -1,0 +1,30 @@
+# Roadmap
+
+The latest privately accepted version is v0.7.4. New versions require explicit scope approval; the WingShelf Variant 2 icon has been selected separately.
+
+## v0.7.4 — UX polish and update manager
+
+- Reworked Android focus mode: keep the WebView in place and control system bars separately, avoid black frames, preserve transitions, playback, zoom, Fit/Fill, double tap, swipe, rotation and Android Back.
+- Move sorting out of general settings into the filter menu; separate Shuffle from sort order.
+- Integrate the previously approved Variant A icon for the v0.7.4 build.
+- Local update manager and private GitHub releases: version comparison, release notes, package import, safe desktop installation with backup/recovery, paired LAN Android updates with signature verification and system confirmation.
+- No Eagle write access or library uploads to GitHub.
+- The private v0.7.4 build passed the user's acceptance checklist; full cross-version update distribution still needs a newer signed release.
+
+## WingShelf rebranding and English localization (preparation)
+
+- Selected Variant 2 Minimal Eagle logo, consistent WingShelf / WingShelf Connect names, English UI, messages and documentation.
+- Public-release review, MIT licensing, public GitHub releases and community issue reporting require separate approval.
+- Potential next change: direct signed Android updates from GitHub without requiring the PC, and configurable media-wall control visibility.
+
+## Search and tags (proposed)
+
+- Multiple tags, AND/OR filters, consistent live/offline behavior, advanced search.
+- Tag groups/categories: initially manual, later optional local AI suggestions. No automatic changes to original tags without approval.
+
+## Later milestones
+
+- Android share menu, import queue and a dedicated Firefox Android WebExtension; prefer documented interfaces.
+- Explicit, documented Eagle write operations with preview, deduplication, device authentication and a conflict strategy; plan bidirectional sync separately.
+- Mobile plugin architecture: evaluate compatibility with Eagle's desktop plugin API and develop mobile equivalents where direct execution is impossible. No promise of unmodified plugin execution on Android.
+- Integration with the local Eagle AI (Ollama): separate chat UI, library search tools and optional relevant media in replies. AI search/indexing preferably runs on a capable desktop; mobile displays results. Keep this integration distinct from other personal assistant projects, with explicit data and permission boundaries.

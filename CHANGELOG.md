@@ -1,0 +1,103 @@
+# Changelog
+
+WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
+
+## Unreleased — WingShelf branding and English localization
+
+- Original WingShelf icon and consistent WingShelf / WingShelf Connect names across Android, the desktop plugin and web viewer.
+- English interface, application/error messages, accessible labels and current documentation.
+- Clean Git baseline, with the previous version history preserved here as release notes rather than old source snapshots.
+- Existing Android package ID, signing certificate, plugin ID, storage paths, library metadata and device pairing retained.
+
+## v0.7.4 — Focus polish and signed updates (private testing)
+
+- Improved Android focus transitions without replacing the WebView surface, avoiding black frames.
+- Sorting moved to the filter menu; separate Shuffle action.
+- Signed local/GitHub update packages, Windows DPAPI for private repository read tokens, and Android LAN installer with its own signature checks and system confirmation.
+- Desktop update staging, backup and recovery if file replacement fails.
+- Existing package identity, pairing, offline storage and read-only Eagle access unchanged.
+
+## v0.7.3 — Compact navigation
+
+- Combined native Android top bar, app menu and connection/sync status.
+- Compact gallery actions, filter/sort menu, removable filter chips and sidebar dismissal by tapping outside.
+- Adjustable gallery spacing and focus control visibility.
+- Removed misleading still-frame control in native GIF playback; experimental controls available only with compatible GIFs.
+- Consistent offline status and action icons.
+
+## v0.7.2 — Custom gallery information and focus gestures
+
+- Independent display options for format, offline indicator, media title and tags; media-only preset.
+- Double tap toggles focus while preserving pinch and swipe.
+- Compact tile and folder sync status, counts and last sync timestamps.
+
+## v0.7.1 — Android navigation and selective offline storage
+
+- Long press opens Organize and selects the touched item; Android Back closes UI layers one at a time.
+- Individual, folder and multiple-item downloads/removal with persistent local exclusions.
+- Offline-only filter in the paired live gallery.
+- Native actions restricted to the paired WebView origin.
+
+## v0.7.0 — Offline synchronization
+
+- Local originals, previews, folders, tags, descriptions and metadata.
+- Sync selected folders including descendants, or all supported media; paginated device-bound read interface.
+- Incremental file versions, atomic local catalogs, storage checks, retry reuse and cancellation.
+- Independent offline viewer, live/offline navigation and foreground automatic sync.
+- No write-back or cloud service.
+
+## v0.6.0 — Android companion app
+
+- First installable Android app, native connection screen, QR scanner and fullscreen WebView integration.
+- One-time pairing codes, persistent library-bound device credentials, encrypted Android credential storage and automatic reconnection.
+- Desktop device management and revocation.
+
+## v0.5.1 — Autostart hotfix
+
+- Autostart setting saves immediately; waits for the authorized library to load on Eagle startup.
+- Duplicate event handling, no duplicate launches or unwanted restart after manual stop; stops on a real library switch.
+
+## v0.5.0 — Eagle desktop plugin
+
+- Windows background service plugin with start/stop, local IPC, detection of Node.js and library-aware authorization.
+- Optional autostart, LAN guard, real service/API status, QR/adapters, copyable browser address and recent browser requests.
+- Bundled standalone viewer; no changes to the Eagle library.
+
+## v0.4.2 — Direct organization and media wall
+
+- Drag images directly from tiles to reorder, including selected groups and filtered views; no extra reorder-mode button.
+- Independently reorder temporary galleries without modifying the main gallery order.
+- Media wall for up to eight simultaneous images, animated GIFs or videos, with Fit/Fill, column count, fullscreen, shuffle and per-tile replacement/removal.
+
+## v0.4.1 — Shuffle and temporary galleries
+
+- Shuffle directly in main, temporary, detail and focus views, preserving custom order.
+- Temporary galleries with independent search, filters, sorting, shuffle and local removal.
+- Direct mouse drag and touch hold; native GIFs restored as default with optional experimental frame controls.
+
+## v0.4 — Organization, zoom and GIF controls
+
+- Focus Fit/Fill, hidden controls, pinch zoom and pan with swipe at normal scale.
+- Experimental local GIF frame decoder with pause, frame navigation, speed/loop and bounded memory fallback.
+- Selection mode, select all filtered results, temporary galleries, device-specific custom order and multi-item drag.
+
+## v0.3 — Settings and fullscreen
+
+- Password-free development mode with optional normal password mode.
+- Browser fullscreen, automatic portrait/landscape adaptation, Fit/Fill and configurable gallery columns.
+- Expanded sorting; separate GIF autoplay and video playback settings.
+- Persistent per-device settings.
+
+## v0.2.1 — Android touch hotfix
+
+- Explicit touch events and shared gesture handling, preserving scroll and multi-touch.
+- Improved touch focus and independent fullscreen exit.
+
+## v0.2 — Swipe navigation and QR
+
+- Three-panel media view with animated swipes, edge resistance, snap-back and bounded adjacent preload.
+- Password visibility, integrated local QR code, immersive mode and preserved navigation position.
+
+## v0.1 — First local web prototype
+
+- Read-only local Node.js web viewer with dark responsive masonry gallery, folders, tags, full descriptions, animated GIFs, videos, password protection and Windows setup.

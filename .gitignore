@@ -1,0 +1,34 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+config.json
+settings.json
+local.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+.emc-signing/
+signing/
+*.library/
+*.log
+# Dependencies and generated output
+node_modules/
+.gradle/
+build/
+dist/
+out/
+__pycache__/
+*.class
+*.apk
+*.idsig
+*.eagleplugin
+*.emcupdate
+*.zip
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

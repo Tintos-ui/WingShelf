@@ -1,0 +1,42 @@
+import http from 'node:http';
+import {mkdtemp,mkdir,copyFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {scryptSync} from 'node:crypto';
+import {createApp} from '../server.mjs';
+const fixtures=path.join(path.dirname(fileURLToPath(import.meta.url)),'fixtures');
+export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null}={}){
+ const root=await mkdtemp(path.join(tmpdir(),'eagle-test-')),lib=path.join(root,'Demo.library');
+ const data=[
+ ['MOUNTAIN','Mountain Study','mountain.jpg','jpg',480,640,'Landscape tests\nComplete second line.',['Nature'],['NATURE']],
+ ['COAST','Coastal Light','coast.jpg','jpg',640,420,'A long description of the coastal light.',['Nature','Color'],['NATURE']],
+ ['MOTION','Motion Study','motion.gif','gif',320,220,'Animated GIF: moving circle.',['Motion'],['MOVING']],
+ ['CLIP','Video Study','clip.mp4','mp4',320,240,'Video with range playback.',['Motion'],['MOVING']],
+ ['FOREST','Forest Study','forest.jpg','jpg',420,580,'Quiet forest color palette.',['Nature'],['NATURE']],
+ ['LOCKED','Hidden','forest.jpg','jpg',420,580,'Secret',['Secret'],['LOCKCHILD']]
+ ];
+ for(let i=0;i<extra;i++)data.push(['EXTRA'+i,'Extra '+i,'coast.jpg','jpg',640,420,'Additional page entry',['Nature'],['NATURE']]);
+ const items=[],paths=new Map();
+ for(const [id,name,fixture,ext,width,height,annotation,tags,folders] of data){
+  const dir=path.join(lib,'images',id+'.info');await mkdir(dir,{recursive:true});
+  const original=path.join(dir,name+'.'+ext);await copyFile(path.join(fixtures,fixture),original);
+  let thumbnail=original;if(ext==='mp4'||ext==='gif'){thumbnail=path.join(dir,name+'_thumbnail.jpg');await copyFile(path.join(fixtures,'coast.jpg'),thumbnail)}
+  paths.set(id,thumbnail);const n=items.length;items.push({id,name,ext,width,height,annotation,tags,folders,star:id==='CLIP'?5:id==='MOUNTAIN'?2:4,size:id==='CLIP'?500000:10000+n*1000,importedAt:1800000000000-n*1000,mtime:id==='MOTION'?undefined:1700000000000+n*1000});
+ }
+ const calls=[];const mock=http.createServer((req,res)=>{
+  const u=new URL(req.url,'http://localhost');calls.push([req.method,u.pathname]);let data;
+  if(u.pathname==='/api/library/info')data={folders:[{id:'NATURE',name:'Nature',children:[]},{id:'MOVING',name:'Motion',children:[]},{id:'LOCK',name:'Locked',password:'hash',children:[{id:'LOCKCHILD',name:'Hidden'}]}]};
+  else if(u.pathname==='/api/item/list')data=items.slice(Number(u.searchParams.get('offset'))||0,(Number(u.searchParams.get('offset'))||0)+(Number(u.searchParams.get('limit'))||200));
+  else if(u.pathname==='/api/item/info')data=items.find(x=>x.id===u.searchParams.get('id'));
+  else if(u.pathname==='/api/item/thumbnail')data=paths.get(u.searchParams.get('id'));
+  res.setHeader('content-type','application/json');res.end(JSON.stringify({status:data?'success':'error',data}));
+ });
+ await new Promise(r=>mock.listen(0,'127.0.0.1',r));
+ const salt='test-salt',password='Test-password-123';
+ const mobile=mobileFactory?.(lib);
+ const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{mobile,testMode,updateSource,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:'192.168.150.21',netmask:'255.255.255.0'}],NordLynx:[{family:'IPv4',internal:false,address:'10.5.0.2',netmask:'255.255.255.0'}]})});
+ await new Promise(r=>app.listen(0,'127.0.0.1',r));
+ return {mobile,url:'http://127.0.0.1:'+app.address().port,apiBase:'http://127.0.0.1:'+mock.address().port,libraryRoot:lib,password,calls,close:async()=>{app.closeAllConnections();mock.closeAllConnections();await Promise.all([new Promise(r=>app.close(r)),new Promise(r=>mock.close(r))]);await rm(root,{recursive:true,force:true})}};
+}
+if(process.argv.includes('--serve')){const f=await makeFixture();console.log(f.url);process.on('SIGTERM',async()=>{await f.close();process.exit()})}

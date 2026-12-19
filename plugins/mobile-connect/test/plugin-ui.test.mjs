@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import vm from 'node:vm';
+import {EventEmitter} from 'node:events';
+import {createDom} from '../viewer/test/dom-fixture.mjs';
+const require=createRequire(import.meta.url);
+const realStore=require('../js/settings.cjs');
+const root=fileURLToPath(new URL('../',import.meta.url));
+test('Eagle entry handlers: initialization, start, QR/address, observed browser, reopen, library switch, autostart scope, exit',async()=>{
+ const html=await readFile(new URL('../index.html',import.meta.url),'utf8'),js=await readFile(new URL('../js/plugin.js',import.meta.url),'utf8');
+ const manifest=JSON.parse(await readFile(new URL('../manifest.json',import.meta.url),'utf8'));
+ assert.equal(manifest.main.serviceMode,true);assert.equal(manifest.platform,'win');assert.equal(manifest.version,'0.7.4');
+ const doc=createDom(html),$=id=>doc.getElementById(id);
+ // DOM fixture models a subset of browser DOM; add the standard parentElement alias.
+ Object.defineProperty(Object.getPrototypeOf($('url')),'parentElement',{get(){return this.parentNode}});
+ for(const [,id] of js.matchAll(/\$\('([^']+)'\)/g))assert($(id),'control exists: '+id);
+ let current={...realStore.defaults},controller,opened='',copied='',unload;
+ const calls={starts:0,stops:0,refresh:0,disposed:0,pair:[],revoked:[]};
+ const store={...realStore,load:()=>current,save:s=>(current=realStore.normalize(s))};
+ const fakeInfo={pcUrl:'http://localhost:41732',eagleOnline:true,testMode:true,options:[{name:'WLAN',address:'192.168.150.21',url:'http://192.168.150.21:41732',matrix:[[true,false],[false,true]]}],clients:[{device:'Android',browser:'Chrome',ip:'192.168.150.22',lastSeen:Date.now(),requests:4}]};
+ class Fake extends EventEmitter{
+  constructor(worker){super();assert(worker.endsWith('managed-worker.mjs'));controller=this;this.state={phase:'stopped',message:'Off'};}
+  set(state){this.state=state;this.emit('change',state)}
+  start(settings,library){calls.starts++;assert.equal(settings.port,41732);assert.equal(library,path.resolve(eagle.library.path));this.set({phase:'running',message:'läuft',nodeVersion:'v26.15.1',info:fakeInfo});return Promise.resolve()}
+  stop(reason){calls.stops++;this.set({phase:'stopped',message:reason||'Off'})}
+  pairing(type,id){if(type==='pair'){calls.pair.push(type);fakeInfo.pairing={expires:Date.now()+180000,options:[{address:'192.168.150.21',uri:'eaglemobile://pair?host=192.168.150.21&port=41732&code='+'a'.repeat(64),matrix:[[true,false],[false,true]]}]};this.set({...this.state,info:fakeInfo})}else {calls.revoked.push(id);fakeInfo.devices=[];this.set({...this.state,info:fakeInfo})}}
+  refresh(){calls.refresh++}
+  dispose(){calls.disposed++}
+ }
+ const events={},eagle={library:{name:'Demo',path:path.resolve('Demo.library')},shell:{openExternal:async url=>{opened=url}}};
+ for(const n of ['onPluginCreate','onPluginShow','onLibraryChanged','onPluginBeforeExit'])eagle[n]=f=>events[n]=f;
+ const wrappedRequire=name=>name.endsWith('settings.cjs')?store:name.endsWith('controller.cjs')?{Controller:Fake}:require(name);
+ vm.runInNewContext(js,{document:doc,eagle,require:wrappedRequire,window:{addEventListener:(name,f)=>{if(name==='unload')unload=f}},navigator:{clipboard:{writeText:async value=>{copied=value}}},console,confirm:()=>true,setTimeout,clearTimeout});
+ await events.onPluginCreate({path:root});
+ assert.equal(calls.starts,0,'manual start default');assert.equal($('library-name').textContent,'Demo');assert(!$('start').disabled);
+ $('auto-start').checked=true;$('auto-start').onchange();assert(current.autoStart,'checkbox immediately persisted without starting or saving');assert.equal(calls.starts,0);await $('start').click();assert.equal(calls.starts,1);assert(current.autoStart);assert.equal(current.autoLibrary,eagle.library.path);
+ assert.equal($('status-label').textContent,'Active');assert.equal($('api-status').textContent,'Reachable');assert.equal($('url').value,fakeInfo.options[0].url);
+ assert(!$('connect-active').hidden);assert.match($('clients-list').textContent,/Android.*Chrome/);
+ await $('copy').click();assert.equal(copied,fakeInfo.options[0].url);await $('open-pc').click();assert.equal(opened,fakeInfo.pcUrl);
+ $('pair-create').click();assert.deepEqual(calls.pair,['pair']);assert(!$('pair-panel').hidden);assert.match($('pair-uri').value,/^eaglemobile:\/\/pair/);
+ fakeInfo.devices=[{id:'dev1',name:'Pixel',lastSeen:Date.now()}];fakeInfo.pairing=null;controller.set({...controller.state,info:fakeInfo});
+ assert($('pair-panel').hidden);assert.match($('devices-list').textContent,/Pixel/);
+ $('devices-list').querySelector('button').click();assert.deepEqual(calls.revoked,['dev1']);assert($('devices-list').hidden===false);
+ events.onPluginShow();assert.equal(calls.refresh,1);assert.equal(calls.stops,0);
+ assert(!$('auto-start').disabled,'autostart editable while service runs');$('auto-start').checked=false;$('auto-start').onchange();assert(!current.autoStart);assert.equal(calls.stops,0);$('auto-start').checked=true;$('auto-start').onchange();assert(current.autoStart);
+ eagle.library={name:'Other',path:path.resolve('Other.library')};events.onLibraryChanged();assert.equal(calls.stops,1);assert.equal(current.autoStart,false);assert.equal($('status-label').textContent,'Off');assert($('connect-active').hidden);assert.equal($('library-name').textContent,'Other');
+ events.onPluginBeforeExit();unload();assert.equal(calls.disposed,1);
+});

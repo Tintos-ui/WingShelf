@@ -1,0 +1,272 @@
+import http from 'node:http';
+import {readFile,stat,realpath,readdir} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import os from 'node:os';
+import {connectionOptions} from './connection.mjs';
+import {sortCatalog} from './sort.mjs';
+import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
+import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
+
+const here=path.dirname(fileURLToPath(import.meta.url));
+// Network enumeration may fail in restricted environments. In test mode
+// this fails closed to loopback rather than crashing or allowing any subnet.
+function safeInterfaces(get=os.networkInterfaces){try{return get()??{}}catch{return {}}}
+const mime={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',bmp:'image/bmp',ico:'image/x-icon',mp4:'video/mp4',webm:'video/webm',m4v:'video/mp4',mov:'video/quicktime',ogv:'video/ogg'};
+const validId=id=>typeof id==='string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
+const strs=v=>Array.isArray(v)?v.filter(x=>typeof x==='string'):[];
+const clean=x=>({id:x.id,name:String(x.name??''),annotation:String(x.annotation??''),tags:strs(x.tags),folders:strs(x.folders),ext:String(x.ext??'').toLowerCase(),width:Number(x.width)||0,height:Number(x.height)||0,size:Number(x.size)||0,rating:Number(x.star??x.rating)||0,url:typeof x.url==='string'&&/^https?:\/\//i.test(x.url)?x.url:'',mtime:Number(x.modificationTime??x.mtime)||0,importedAt:Number(x.importedAt)||null,modifiedAt:Number(x.modifiedAt??x.mtime)||null});
+const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.startsWith('image/')?'image':'other';
+function fail(status,msg){throw Object.assign(new Error(msg),{status})}
+const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
+export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null}={}){
+  const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null;
+  const passwordHash=Buffer.from(config.passwordHash??'','hex');
+  if(!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
+  async function eagle(endpoint,params={}){
+    const u=new URL('/api/'+endpoint,apiBase);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
+    let r,data;try{r=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});data=await r.json()}catch{fail(502,'Eagle is unreachable. Start Eagle and open your library.')}
+    if(!r.ok||data.status!=='success')fail(502,'Eagle API returned an error.');
+    return data.data;
+  }
+  async function catalog(force=false){
+    if(!force&&snapshot&&Date.now()-snapshot.time<60000)return snapshot;
+    if(pending)return pending;
+    pending=(async()=>{
+      const info=await eagle('library/info');
+      if(!Array.isArray(info?.folders))fail(502,'Eagle did not return a valid folder list.');
+      const blocked=new Set(),folders=[];
+      function walk(list,depth=0,parentLocked=false,parentId=null){
+        for(const f of list??[]){
+          if(!validId(f.id))continue;
+          const locked=parentLocked||Boolean(f.password||f.isLocked||f.isPasswordProtected);
+          if(locked)blocked.add(f.id);else folders.push({id:f.id,name:String(f.name??''),depth,parentId});
+          walk(f.children,depth+1,locked,f.id);
+        }
+      }
+      walk(info.folders);
+      const items=new Map();let offset=0;
+      for(let page=0;page<2000;page++){
+        const rows=await eagle('item/list',{limit:200,offset,orderBy:'-CREATEDATE'});
+        if(!Array.isArray(rows))fail(502,'Invalid Eagle item list.');
+        let added=0;
+        for(const x of rows){if(!validId(x.id)||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)))continue; if(!items.has(x.id)){added++;items.set(x.id,clean(x));}}
+        if(rows.length<200)break;
+        if(page===1999)fail(502,'Library exceeds the prototype limit of 400,000 items.');
+        offset+=rows.length;
+      }
+      const tags=[...new Set([...items.values()].flatMap(x=>x.tags))].sort((a,b)=>a.localeCompare(b));
+      snapshot={time:Date.now(),items,folders,blocked,tags,ordered:new Map()};return snapshot;
+    })().finally(()=>pending=null);
+    return pending;
+  }
+  async function item(id){
+    if(!validId(id))fail(404,'Not found.');
+    const c=await catalog();if(!c.items.has(id))fail(404,'Not found.');
+    const x=await eagle('item/info',{id});
+    if(x?.id!==id||x.isDeleted||strs(x.folders).some(f=>c.blocked.has(f)))fail(404,'Not found.');
+    return clean(x);
+  }
+  async function resolveMedia(id){
+    const x=await item(id);
+    const raw=await eagle('item/thumbnail',{id});
+    if(typeof raw!=='string'||!path.isAbsolute(raw))fail(404,'Eagle did not provide a file path.');
+    const dir=path.dirname(raw),images=path.dirname(dir),root=path.dirname(images);
+    if(path.basename(dir)!==id+'.info'||path.basename(images).toLowerCase()!=='images'||!root.toLowerCase().endsWith('.library'))fail(404,'Unknown Eagle file structure.');
+    const realRoot=await realpath(root),realImages=await realpath(images),realDir=await realpath(dir);
+    if(expectedLibraryRoot&&path.relative(expectedLibraryRoot,realRoot)!=='')fail(404,'The authorized library has changed.');
+    if(!inside(realRoot,realImages)||!inside(realImages,realDir)||path.basename(realDir)!==id+'.info')fail(404,'Invalid library path.');
+    const files=await readdir(dir,{withFileTypes:true});
+    const expected=x.name+'.'+x.ext;
+    const originals=files.filter(f=>f.isFile()&&path.extname(f.name).toLowerCase()==='.'+x.ext&&!/_thumbnail$/i.test(path.parse(f.name).name));
+    const exact=files.find(f=>f.isFile()&&f.name.toLowerCase()===expected.toLowerCase());
+    const original=exact?.name??(originals.length===1?originals[0].name:null);
+    async function variant(mode){
+    const thumb=mode!=='media';
+    if(!mime[x.ext]&&!thumb)fail(415,'File format is not supported by the browser.');
+    let name=thumb&&x.ext!=='gif'?path.basename(raw):original;
+    if(mode==='poster'){
+      // Prefer a small real still preview. Never preload a full animated GIF or video.
+      const base=original?path.parse(original).name:x.name;
+      const candidates=[path.basename(raw),...files.filter(f=>f.isFile()&&[base.toLowerCase()+'_thumbnail',String(original??'').toLowerCase()+'_thumbnail'].includes(path.parse(f.name).name.toLowerCase())).map(f=>f.name)];
+      name=candidates.find(n=>files.some(f=>f.isFile()&&f.name===n)&&/\.(?:jpe?g|png)$/i.test(n));
+      if(!name)fail(404,'No static preview available.');
+    }
+    if(!name||!files.some(f=>f.isFile()&&f.name===name)||!mime[path.extname(name).slice(1).toLowerCase()])name=original;
+    if(!name||!mime[path.extname(name).slice(1).toLowerCase()])fail(404,'Media item not found.');
+    const file=await realpath(path.join(dir,name));
+    if(!inside(realDir,file))fail(404,'Invalid file path.');
+    return {file,type:mime[path.extname(name).slice(1).toLowerCase()]};
+    }
+    return {item:x,variant};
+  }
+  async function mediaFile(id,mode){return (await resolveMedia(id)).variant(mode)}
+  const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Cache-Control':'no-store'};
+  function json(res,status,data,extra={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...extra});res.end(JSON.stringify(data))}
+  async function body(req,max=4096){let s='';for await(const chunk of req){s+=chunk;if(s.length>max)fail(413,'Request is too large.')}try{return JSON.parse(s)}catch{fail(400,'Invalid request.')}}
+  function authenticated(req){const token=(req.headers.cookie??'').match(/(?:^|;\s*)eagle_session=([a-f0-9]{64})(?:;|$)/)?.[1];const expiry=sessions.get(token);if(expiry>Date.now())return token;if(token)sessions.delete(token);return null}
+  function streamFile(req,res,file,type,s,extra={}){
+      const range=req.headers.range;let start=0,end=s.size-1,status=200;
+      if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+s.size});return res.end()}
+        if(!m[1])start=Math.max(0,s.size-Number(m[2]));else {start=Number(m[1]);if(m[2])end=Math.min(end,Number(m[2]));}
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=s.size||start>end){res.writeHead(416,{'Content-Range':'bytes */'+s.size});return res.end()}status=206;
+      }
+      const h={...extra,'Content-Type':type,'Accept-Ranges':'bytes','Content-Length':Math.max(0,end-start+1)};
+      if(status===206)h['Content-Range']=`bytes ${start}-${end}/${s.size}`;
+      res.writeHead(status,h);if(req.method==='HEAD'||s.size===0)return res.end();
+      const stream=createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
+  }
+  return http.createServer(async(req,res)=>{
+    for(const [k,v] of Object.entries(headers))res.setHeader(k,v);
+    try{
+      const u=new URL(req.url,'http://localhost'),route=u.pathname,method=req.method;
+      if((testMode||restrictLAN)&&!allowTestRequest({remoteAddress:req.socket.remoteAddress,localPort:req.socket.localPort,host:req.headers.host,fetchSite:req.headers['sec-fetch-site'],pathname:route,interfaces:safeInterfaces(networkInterfaces)}))fail(403,'This connection service is available only on the local network.');
+      if(method==='POST'&&req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)fail(403,'Cross-origin request blocked.');
+      if(route==='/api/mobile/pair'&&method==='POST'&&mobile){
+        if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+        const b=await body(req);return json(res,200,mobile.pair(b?.code,b?.name));
+      }
+      const mobileAuth=mobile?.authenticate(req)??{present:false,device:null};
+      if(route==='/api/mobile/status'&&method==='GET'&&mobile){
+        if(!mobileAuth.device)fail(401,'Device not paired.');
+        return json(res,200,mobile.status(mobileAuth.device));
+      }
+      if(route.startsWith('/api/mobile/update/')){
+        if(!mobileAuth.device)fail(401,'Device not paired.');
+        if(!updateSource||method!=='GET')fail(404,'Update unavailable.');
+        if(route==='/api/mobile/update/status')return json(res,200,updateSource.status());
+        if(route==='/api/mobile/update/apk'){
+          const apk=updateSource.apk(u.searchParams.get('version'),u.searchParams.get('sha256'));
+          if(!apk)fail(404,'Update unavailable.');
+          res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Length':apk.length,'Cache-Control':'no-store'});return res.end(apk);
+        }
+        fail(404,'Unknown update endpoint.');
+      }
+      if(route.startsWith('/api/mobile/sync/')){
+        if(!mobileAuth.device)fail(401,'Device not paired.');
+        mobile.touch(mobileAuth.device);
+        const device=mobileAuth.device.id;
+        if(route==='/api/mobile/sync/catalog'&&method==='GET'){
+          return json(res,200,syncCatalog(await catalog(true),ext=>Boolean(mime[ext])));
+        }
+        if(route==='/api/mobile/sync/plan'&&method==='POST'){
+          if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+          const selection=await body(req,1500000),c=await catalog(true),p=syncPlans.create(device,c,selection,ext=>Boolean(mime[ext]));
+          return json(res,200,{planId:p.id,total:p.rows.length,estimatedBytes:p.estimatedBytes,folders:p.folders});
+        }
+        if(route==='/api/mobile/sync/page'&&method==='GET'){
+          const p=syncPlans.get(u.searchParams.get('plan'),device);
+          const offset=Number(u.searchParams.get('offset'));
+          if(!Number.isSafeInteger(offset)||offset<0||offset>p.rows.length)fail(400,'Invalid page.');
+          const page=p.rows.slice(offset,offset+20),rows=[],skipped=[];
+          // Modest concurrency to keep Eagle responsive on large libraries.
+          for(let i=0;i<page.length;i+=4){
+            const group=await Promise.all(page.slice(i,i+4).map(async row=>{
+              try{
+                const r=await resolveMedia(row.id),files={};
+                if(!p.matches(r.item))return {skip:row.id};
+                for(const variant of ['media','thumb','poster']){
+                  try{
+                    const f=await r.variant(variant),v=await fileRevision(f.file,f.type);
+                    if(variant==='poster'&&(v.size>2*1024*1024||!v.type.startsWith('image/')))continue;
+                    if(variant==='thumb'&&!v.type.startsWith('image/'))continue;
+                    files[variant]=v;
+                  }catch(e){if(variant==='media'||(e.status!==404&&e.code!=='ENOENT'))throw e;}
+                }
+                return {item:r.item,files};
+              }catch(e){if([404,415].includes(e.status)||e.code==='ENOENT')return {skip:row.id};throw e;}
+            }));
+            for(const r of group)if(r.skip)skipped.push(r.skip);else rows.push(r);
+          }
+          return json(res,200,{rows,skipped,next:offset+page.length,total:p.rows.length});
+        }
+        if(route==='/api/mobile/sync/file'&&(method==='GET'||method==='HEAD')){
+          const p=syncPlans.get(u.searchParams.get('plan'),device),id=u.searchParams.get('id'),variant=u.searchParams.get('variant'),revision=u.searchParams.get('revision');
+          if(!p.ids.has(id)||!['media','thumb','poster'].includes(variant)||!/^([a-f0-9]{64})$/.test(revision??''))fail(404,'File is not in the sync plan.');
+          const resolved=await resolveMedia(id);
+          if(!p.matches(resolved.item))fail(404,'Media item is no longer in the selected folder group.');
+          const f=await resolved.variant(variant),v=await fileRevision(f.file,f.type);
+          if(v.revision!==revision)fail(409,'File changed during sync. Please sync again.');
+          if(variant==='poster'&&(v.size>2*1024*1024||!v.type.startsWith('image/'))||variant==='thumb'&&!v.type.startsWith('image/'))fail(404,'Preview unavailable.');
+          const st=await stat(f.file);
+          if(st.size!==v.size)fail(409,'File changed.');
+          return streamFile(req,res,f.file,f.type,st,{ETag:'"'+v.revision+'"'});
+        }
+        fail(404,'Not found.');
+      }
+      if(route==='/api/session'&&method==='GET')return json(res,200,{testMode,authenticated:mobileAuth.present?Boolean(mobileAuth.device):testMode||Boolean(authenticated(req)),...(mobileAuth.device?{paired:true}:{})});
+      if(route==='/api/login'&&method==='POST'){
+        if(testMode)fail(405,'Sign-in is not required in test mode.');
+        if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+        const now=Date.now(),ip=req.socket.remoteAddress;
+        for(const [key,a] of attempts)if(a.until<now)attempts.delete(key);
+        for(const [key,expiry] of sessions)if(expiry<now)sessions.delete(key);
+        const a=attempts.get(ip)??{n:0,until:now+60000};
+        if(a.n>=5)fail(429,'Too many attempts. Wait one minute.');
+        const b=await body(req);
+        if(typeof b.password!=='string'||b.password.length>512||!timingSafeEqual(scryptSync(b.password,config.salt,64),passwordHash)){
+          a.n++;attempts.set(ip,a);fail(401,'Incorrect password.');
+        }
+        attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,now+12*3600000);
+        return json(res,200,{ok:true},{'Set-Cookie':'eagle_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'});
+      }
+      const assets={'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
+      if(method==='GET'&&assets[route]){const [f,t]=assets[route];res.writeHead(200,{'Content-Type':t});return res.end(await readFile(path.join(here,'public',f)))}
+      if(mobileAuth.present&&!mobileAuth.device)fail(401,'Device pairing is no longer valid.');
+      if(!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');
+      if(mobileAuth.device)mobile.touch(mobileAuth.device);
+      if(route==='/api/logout'&&method==='POST'){if(testMode)fail(405,'Sign-in is not required in test mode.');sessions.delete(authenticated(req));return json(res,200,{ok:true},{'Set-Cookie':'eagle_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})}
+      if(method!=='GET'&&method!=='HEAD')fail(405,'Read-only access.');
+      if(onAccess&&!mobileAuth.device&&method==='GET'&&/^\/api\/(catalog|items(?:-by-id)?|item-ids|item\/|media\/|thumb\/|poster\/)/.test(route)){
+        res.once('finish',()=>{if(res.statusCode>=200&&res.statusCode<300)try{onAccess({address:req.socket.remoteAddress,agent:req.headers['user-agent']||'',route})}catch{}});
+      }
+      if(route==='/api/connection'){
+        const options=connectionOptions({host:config.host??'127.0.0.1',port:req.socket.localPort,localAddress:req.socket.localAddress,interfaces:(testMode||restrictLAN)?testNetworkInterfaces(safeInterfaces(networkInterfaces)):safeInterfaces(networkInterfaces)});
+        return json(res,200,{options,localOnly:options.length===0});
+      }
+      if(route==='/api/catalog'){const c=await catalog(u.searchParams.get('refresh')==='1');const folders=mobileAuth.device?syncCatalog(c,ext=>Boolean(mime[ext])).folders:c.folders.map(({parentId,...f})=>f);return json(res,200,{folders,tags:c.tags,total:c.items.size})}
+      if(route==='/api/items-by-id'){
+        const c=await catalog(),ids=(u.searchParams.get('ids')??'').split(',').filter(Boolean);
+        if(ids.length>100||ids.some(id=>!validId(id)))fail(400,'Invalid media selection.');
+        return json(res,200,{items:[...new Set(ids)].map(id=>c.items.get(id)).filter(Boolean)});
+      }
+      if(route==='/api/items'||route==='/api/item-ids'){
+        const c=await catalog(),q=(u.searchParams.get('q')??'').toLowerCase(),folder=u.searchParams.get('folder'),tag=u.searchParams.get('tag'),type=u.searchParams.get('type')??'all';
+        const offset=Math.max(0,parseInt(u.searchParams.get('offset'))||0),limit=Math.min(100,Math.max(1,parseInt(u.searchParams.get('limit'))||60));
+        const sort=u.searchParams.get('sort')??'import-desc',cacheKey=JSON.stringify([q,folder,tag,type,sort]);
+        let ordered=c.ordered.get(cacheKey);
+        if(!ordered){
+          const rows=[...c.items.values()].filter(x=>(!folder||x.folders.includes(folder))&&(!tag||x.tags.includes(tag))&&(type==='all'||kind(x.ext)===type)&&(!q||[x.name,x.annotation,...x.tags].join(' ').toLowerCase().includes(q)));
+          ordered=sortCatalog(rows,sort);
+        }else c.ordered.delete(cacheKey);
+        c.ordered.set(cacheKey,ordered);
+        if(c.ordered.size>4)c.ordered.delete(c.ordered.keys().next().value);
+        if(route==='/api/item-ids')return json(res,200,{ids:ordered.map(x=>x.id)});
+        return json(res,200,{total:ordered.length,items:ordered.slice(offset,offset+limit)});
+      }
+      const match=route.match(/^\/api\/(item|media|thumb|poster)\/([a-zA-Z0-9_-]{1,100})$/);
+      if(!match)fail(404,'Not found.');
+      const [,what,id]=match;if(what==='item')return json(res,200,await item(id));
+      const {file,type}=await mediaFile(id,what),s=await stat(file);
+      if(!s.isFile())fail(404,'File not found.');
+      if(what==='poster'&&s.size>2*1024*1024)fail(404,'Static preview is too large.');
+      return streamFile(req,res,file,type,s);
+    }catch(e){if(res.headersSent)return res.destroy();json(res,e.status??500,{error:e.status?e.message:'Could not read file or Eagle connection.'});}
+  });
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  try{
+    const testMode=process.argv.includes('--test');
+    const config=testMode?{host:'0.0.0.0',port:41732}:JSON.parse(await readFile(path.join(here,'config.json'),'utf8'));
+    const server=createApp(config,{testMode});
+    server.on('error',e=>{console.error('Serverfehler:',e.message);process.exitCode=1});
+    server.listen(config.port,config.host,()=>{
+      console.log('\nWingShelf 0.7.4 | Read-only\nPC: http://localhost:'+config.port);
+      if(testMode)console.log('TEST MODE WITHOUT PASSWORD - access only from the local IPv4 subnet!');
+      if(config.host==='0.0.0.0')for(const [name,addresses] of Object.entries(testMode?testNetworkInterfaces(safeInterfaces()):safeInterfaces()))for(const a of addresses??[])if(a.family==='IPv4'&&!a.internal)console.log(name+': http://'+a.address+':'+config.port);
+      console.log('Use only on a trusted local network. Stop: Ctrl+C.');
+    });
+  }catch(e){console.error('Start failed:',e.message);process.exitCode=1}
+}

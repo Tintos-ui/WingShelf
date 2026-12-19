@@ -1,0 +1,23 @@
+{
+  "id": "EMC05A9N7K2P4",
+  "version": "0.7.4",
+  "platform": "win",
+  "arch": "all",
+  "name": "WingShelf Connect",
+  "logo": "/logo.png",
+  "keywords": ["mobile", "viewer", "connect", "LAN", "sync"],
+  "devTools": false,
+  "main": {
+    "serviceMode": true,
+    "url": "index.html",
+    "width": 860,
+    "height": 730,
+    "minWidth": 550,
+    "minHeight": 480,
+    "frame": true,
+    "resizable": true,
+    "multiple": false,
+    "backgroundColor": "#111318",
+    "runAfterInstall": true
+  }
+}

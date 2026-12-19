@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'de.eaglemobile.viewer'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'de.eaglemobile.viewer'
+        minSdk 26
+        targetSdk 34
+        versionCode 704
+        versionName '0.7.4'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+}
+dependencies { implementation 'com.google.zxing:core:3.5.3' }

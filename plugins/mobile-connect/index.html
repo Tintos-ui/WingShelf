@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>WingShelf Connect</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.7.4</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
+<main>
+<section class="service card">
+  <div class="service-head"><div><p class="eyebrow">Connection service</p><h2 id="library-name">Detecting library</h2><p id="service-message" role="status">Initializing plugin …</p></div><div class="service-actions"><button id="start" class="primary" disabled>Start</button><button id="stop" disabled>Stop</button></div></div>
+  <div class="facts"><div><span>Eagle API</span><strong id="api-status">—</strong></div><div><span>Node.js</span><strong id="node-status">—</strong></div><div><span>Access</span><strong>Read-only</strong></div></div>
+</section>
+<div class="columns">
+<section class="card connection">
+  <div class="card-head"><h2>Browser viewer</h2><span id="access-mode" class="small-tag">Off</span></div>
+  <div id="connect-inactive" class="empty"><div class="empty-icon">⌗</div><p>Start the service to obtain the connection address and QR code.</p></div>
+  <div id="connect-active" hidden>
+    <div class="qr-wrap" id="qr-wrap"><canvas id="qr" role="img" aria-label="QR code for opening the web viewer"></canvas></div>
+    <p id="network-empty" hidden class="hint">No suitable Wi-Fi/Ethernet address. PC access is still available.</p>
+    <label id="adapter-label" for="adapter">Network adapter</label><select id="adapter"></select>
+    <label for="url">Address for your phone</label><div class="copy-row"><input id="url" readonly><button id="copy" aria-label="Copy address">Copy</button></div>
+    <button class="wide" id="open-pc">Open viewer on PC ↗</button><p class="hint" id="connect-hint">Scan the QR code with your phone camera.</p>
+  </div>
+</section>
+<section class="card config">
+  <div class="card-head"><h2>Settings</h2></div>
+  <form id="settings-form">
+    <label for="mode">Sign-in</label><select id="mode"><option value="test">Test mode · no password</option><option value="password">With password</option></select>
+    <p id="mode-hint" class="hint"></p>
+    <div id="password-box" hidden><label for="password">App password</label><div class="copy-row"><input type="password" id="password" autocomplete="new-password" placeholder="At least 12 characters" maxlength="512"><button type="button" id="show-password" aria-label="Show password">Show</button></div><p id="password-hint" class="hint"></p></div>
+    <label for="network">Network</label><select id="network"><option value="0.0.0.0">Local network · PC and phone</option><option value="127.0.0.1">This PC only</option></select>
+    <label for="port">Port</label><input id="port" type="number" min="1024" max="65535" value="41732" step="1" required>
+    <label class="checkbox"><input id="auto-start" type="checkbox"><span>Start automatically with Eagle<small>For this library only. Saved immediately.</small></span></label>
+    <details id="advanced"><summary>Advanced · Node.js</summary><label for="node-path">Path to node.exe (optional)</label><input id="node-path" placeholder="Detect automatically" spellcheck="false"><p class="hint">Your existing Node.js installation is normally used.</p></details>
+    <button id="save" class="wide" type="submit" disabled>Save settings</button>
+    <p id="settings-status" class="hint" role="status"></p>
+  </form>
+</section>
+</div>
+<section class="card clients">
+  <div class="card-head"><div><h2>Android devices</h2><p class="hint">Pair once, then connect automatically. Offline sync is managed in the Android app.</p></div><button id="pair-create" disabled>Pair device</button></div>
+  <div id="pair-panel" hidden><div class="qr-wrap"><canvas id="pair-qr" role="img" aria-label="One-time pairing QR code"></canvas></div>
+    <p id="pair-hint" class="hint"></p><label for="pair-uri">Manual pairing code (optional)</label><input id="pair-uri" readonly spellcheck="false">
+  </div>
+  <p id="pair-idle" class="hint">Start the service on the local network to pair the Android app. Pairing is limited to the active library.</p>
+  <div id="devices-empty" class="client-empty">No paired devices.</div><div id="devices-list"></div>
+</section>
+<section class="card clients">
+  <div class="card-head"><div><h2>Recent browser activity</h2><p class="hint">Successful media and catalog requests in this session, not permanently paired devices.</p></div><button id="refresh" disabled>Refresh</button></div>
+  <div id="clients-empty" class="client-empty">No requests yet.</div><div id="clients-list"></div>
+</section>
+<section class="card">
+  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-version">v0.7.4</span></div>
+  <p class="hint">Import signed packages locally or download from the private GitHub repository. The Android app receives the verified update through its existing pairing.</p>
+  <details><summary>Connect private GitHub repository</summary>
+    <label for="update-token">Fine-grained GitHub token (Contents: Read-only)</label><input id="update-token" type="password" maxlength="300" autocomplete="off" placeholder="Enter token">
+    <div class="copy-row"><button id="update-token-save">Save</button><button id="update-token-clear">Remove</button></div><p class="hint">Stored encrypted on this PC only, in the Windows user context.</p>
+  </details>
+  <div class="copy-row"><button id="update-check">Check for updates</button><button id="update-download" disabled>Download</button></div>
+  <label for="update-file">Local .emcupdate package</label><input type="file" id="update-file" accept=".emcupdate">
+  <p id="update-status" class="hint" role="status">Not checked yet.</p>
+  <p id="update-notes" style="white-space:pre-wrap"></p><button id="update-install" class="wide" disabled>Install plugin update</button>
+  <p id="update-history" class="hint"></p>
+</section>
+<footer>Data remains on the local network. Android pairing · Offline sync in the app.</footer>
+</main>
+<script src="js/plugin.js"></script>
+</body></html>
