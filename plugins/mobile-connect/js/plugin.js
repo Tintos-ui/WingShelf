@@ -2,25 +2,30 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
-  const fields=['mode','password','show-password','network','port','auto-start','allow-editing','node-path','save'];
+  const fields=['network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.1',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.2',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
   const text=(id,value)=>{$(id).textContent=value};
   const notify=(message)=>text('settings-status',message);
   function paintLibrary(){text('library-name',getLibrary().name)}
-  function modeHint(){
-    const test=$('mode').value==='test';
-    $('password-box').hidden=test;
-    text('mode-hint',test?'Warning: any device that can reach the service on an allowed local subnet can read visible media without signing in. Use only on a trusted private network.':'Recommended. Browsers require an app-specific password; paired Android devices use their own credentials. Local HTTP is not encrypted. Use only on a trusted private network.');
-    text('password-hint',settings?.passwordHash?'A password is saved. Leave blank to keep it.':'Set an app-specific password (at least 12 characters). Do not use your Eagle account password.');
+  const sections=['overview','devices','settings','updates'];
+  function navigate(section){
+    if(!sections.includes(section))return;
+    for(const name of sections){$('panel-'+name).hidden=name!==section;$('nav-'+name).classList.toggle('active',name===section);$('nav-'+name).setAttribute('aria-current',name===section?'page':'false');}
+  }
+  for(const section of sections)$('nav-'+section).onclick=()=>navigate(section);
+  $('go-devices').onclick=()=>navigate('devices');$('go-settings').onclick=()=>navigate('settings');$('go-updates').onclick=()=>navigate('updates');
+  function paintPermission(){
+    const permitted=store?.sameLibrary(settings?.editLibrary,canonical(getLibrary().path));
+    text('permission-state',permitted?'Metadata editing enabled':'Read-only access');
   }
   function fill(){
-    $('mode').value=settings.mode;$('network').value=settings.host;$('port').value=String(settings.port);
-    $('auto-start').checked=settings.autoStart;$('allow-editing').checked=store.sameLibrary(settings.editLibrary,canonical(getLibrary().path));$('node-path').value=settings.nodePath;$('password').value='';$('password').type='password';text('show-password','Show');$('show-password').setAttribute('aria-label','Show password');modeHint();
+    $('network').value=settings.host;$('port').value=String(settings.port);
+    $('auto-start').checked=settings.autoStart;$('allow-editing').checked=store.sameLibrary(settings.editLibrary,canonical(getLibrary().path));$('node-path').value=settings.nodePath;paintPermission();
   }
   function syncControls(){
     const phase=controller?.state.phase||'stopped',locked=phase==='running'||phase==='starting'||phase==='stopping';
@@ -30,24 +35,17 @@
     $('auto-start').disabled=busy||!initialized||phase==='starting'||phase==='stopping';
     $('start').disabled=locked||busy||!initialized||updatePending;
     $('stop').disabled=!(phase==='running'||phase==='starting');
-    $('refresh').disabled=phase!=='running';
+    $('refresh').disabled=phase!=='running';$('permission-lock').hidden=!locked;$('permission-stop').disabled=phase!=='running';
   }
   function drawQR(matrix,id='qr'){
     const c=$(id),size=matrix.length,unit=Math.max(1,Math.floor(230/(size+8))),pixels=(size+8)*unit;
     c.width=c.height=pixels;const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,pixels,pixels);ctx.fillStyle='#101318';
     matrix.forEach((row,y)=>row.forEach((v,x)=>{if(v)ctx.fillRect((x+4)*unit,(y+4)*unit,unit,unit)}));
   }
-  function setAdapter(){
-    const option=info?.options.find(x=>x.address===$('adapter').value);
-    $('url').value=option?.url||'';$('copy').disabled=!option;
-    if(option){adapterKey=option.address;drawQR(option.matrix)}
-    paintPairCode();
-  }
+  function setAdapter(){adapterKey=$('adapter').value;paintPairCode()}
   function paintConnections(){
     const options=info?.options||[],has=options.length>0;
-    for(const id of ['adapter','adapter-label','qr-wrap','url','copy'])$(id).hidden=!has;
-    // The address label and row share the same parent; hide the empty row.
-    $('url').parentElement.hidden=!has;document.querySelector('label[for="url"]').hidden=!has;
+    for(const id of ['adapter','adapter-label'])$(id).hidden=!has;
     $('network-empty').hidden=has;
     const select=$('adapter'),keys=options.map(x=>x.address).join(',');
     if(select.dataset.keys!==keys){
@@ -55,9 +53,6 @@
       select.dataset.keys=keys;
     }
     if(has){select.value=options.some(x=>x.address===adapterKey)?adapterKey:options[0].address;setAdapter()}
-    else{$('qr').width=1;$('url').value=''}
-    text('connect-hint',info?.testMode?'Scan with your phone camera on the same Wi-Fi network. No password required.':'Scan on the same Wi-Fi network and enter your app password.');
-    text('access-mode',info?.testMode?'Test mode':'Password');
   }
   function paintPairCode(){
     const pair=info?.pairing,option=pair?.options.find(x=>x.address===$('adapter').value),active=Boolean(option&&pair.expires>Date.now());
@@ -78,42 +73,38 @@
       item.append(left,button);return item;
     }));
   }
-  function paintClients(){
-    const list=$('clients-list'),rows=info?.clients||[];
-    $('clients-empty').hidden=!!rows.length;
-    list.replaceChildren(...rows.map(row=>{
-      const item=document.createElement('div');item.className='client';
-      const left=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('p'),right=document.createElement('span');
-      name.textContent=row.device+' · '+row.browser;meta.textContent=row.ip+' · '+new Date(row.lastSeen).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-      left.append(name,meta);right.textContent=row.requests+' requests';item.append(left,right);return item;
-    }));
-  }
   function paint(state){
     if(dead)return;const phase=state.phase;
     if(phase==='running'&&verifyServiceLibrary())return;
     text('status-label',labels[phase]||phase);$('status-pill').dataset.phase=phase;text('service-message',state.message);
     text('node-status',state.nodeVersion||'Not checked yet');info=phase==='running'?state.info:null;
-    text('edit-access',info?.metadataEditing?'Paired devices can edit':'Read-only');
+    text('edit-access',(info?info.metadataEditing:store?.sameLibrary(settings?.editLibrary,canonical(getLibrary().path)))?'Paired devices can edit':'Read-only');
     text('api-status',info?(info.eagleOnline?'Reachable':'Unreachable'):'—');
     if(info)$('allow-editing').checked=Boolean(info.metadataEditing);
     $('connect-active').hidden=!info;$('connect-inactive').hidden=!!info;
-    if(info)paintConnections();else {text('access-mode','Off');$('qr').width=1;$('url').value='';$('adapter').replaceChildren();$('adapter').dataset.keys=''}
-    paintClients();paintDevices();syncControls();
+    if(info)paintConnections();else {$('adapter').replaceChildren();$('adapter').dataset.keys=''}
+    text('device-count',info?String(info.devices?.length||0):'—');text('device-summary',info?'Paired with this library':'Start the service to view devices');
+    paintPermission();paintDevices();syncControls();
   }
   async function collect(){
-    const library=getLibrary(),port=Number($('port').value),mode=$('mode').value,nodePath=$('node-path').value.trim();
-    if(!['password','test'].includes(mode))throw Error('Choose a valid sign-in mode.');
+    const library=getLibrary(),port=Number($('port').value),nodePath=$('node-path').value.trim();
     if(!Number.isInteger(port)||port<1024||port>65535)throw Error('Enter a port between 1024 and 65535.');
     if(nodePath&&(!path.isAbsolute(nodePath)||!/^node\.exe$/i.test(path.basename(nodePath))))throw Error('Enter the full path to node.exe.');
-    const automatic=$('auto-start').checked;
-    if(automatic&&!canonical(library.path))throw Error('Open the library that should use autostart first.');
-    const editLibrary=$('allow-editing').checked?canonical(library.path):'';
-    if($('allow-editing').checked&&!editLibrary)throw Error('Open the library to authorize editing.');
-    if(editLibrary&&!store.sameLibrary(settings.editLibrary,editLibrary)&&!confirm('Allow paired Android devices to change metadata in this library? Enable only for trusted devices and networks.'))throw Error('Editing was not enabled.');
-    let next=store.normalize({...settings,editLibrary,mode,host:$('network').value,port,nodePath,autoStart:automatic,autoLibrary:automatic?canonical(library.path):''});
-    if(mode==='password'){next=await store.withPassword(next,$('password').value);if(!next.passwordHash)throw Error('Set a password of at least 12 characters.')}
-    if(mode==='test'&&settings.mode!=='test'&&!confirm('Enable password-free test mode? Any device that can reach WingShelf on an allowed local subnet can read visible media without signing in. Use only on a trusted private network.'))throw Error('Password-free mode was not enabled.');
+    const next=store.normalize({...settings,host:$('network').value,port,nodePath});
     return {next,library};
+  }
+  const editingInfo='Paired Android devices may change names, descriptions, tags, ratings, source links and folder assignments in the active library. They cannot delete or replace media files. Changes are synchronized from the app. Approve only trusted devices; protected folders remain excluded.';
+  function changePermission(){
+    if(!initialized||busy)return;
+    const lib=canonical(getLibrary().path),enabled=$('allow-editing').checked;
+    try{
+      if(!['stopped','error'].includes(controller.state.phase))throw Error('Stop the service to change library permissions.');
+      if(!lib)throw Error('Open the library first.');
+      if(enabled&&!store.sameLibrary(settings.editLibrary,lib)&&!confirm('Allow mobile editing for this library?\n\n'+editingInfo))throw Error('Editing permission was not changed.');
+      settings=store.save({...settings,editLibrary:enabled?lib:''});notify(enabled?'Mobile editing enabled for this library.':'Read-only access restored. Pending mobile changes remain on the device.');
+      text('edit-access',enabled?'Paired devices can edit':'Read-only');
+    }catch(e){$('allow-editing').checked=store.sameLibrary(settings.editLibrary,lib);notify(e.message)}
+    paintPermission();
   }
   async function saveAndMaybeStart(start){
     if(!initialized||busy||!['stopped','error'].includes(controller.state.phase))return;
@@ -149,7 +140,7 @@
       if($('service-message').textContent!==message)text('service-message',message);
       queueAuto(1000);return;
     }
-    if(!store.mayAutostart(settings,lib)){cancelAuto();autoAttempted=true;notify('Autostart is unavailable: check password settings.');return}
+    if(!store.mayAutostart(settings,lib)){cancelAuto();autoAttempted=true;notify('Autostart is unavailable for this library.');return}
     // Require a stable path across two observations. An initial or duplicate
     // onLibraryChanged event is normal and must not cancel the saved setting.
     if(!store.sameLibrary(autoCandidate,lib)){autoCandidate=lib;autoCandidateSince=Date.now();observedLibrary=lib;queueAuto(900);return}
@@ -164,8 +155,7 @@
     const enabled=$('auto-start').checked,lib=canonical(getLibrary().path);
     try{
       if(enabled&&!lib)throw Error('Open the library that should use autostart first.');
-      if(enabled&&($('allow-editing').checked!==store.sameLibrary(settings.editLibrary,lib)||$('mode').value!==settings.mode||$('network').value!==settings.host||Number($('port').value)!==settings.port||$('node-path').value.trim()!==settings.nodePath||($('mode').value==='password'&&$('password').value)))throw Error('Save changed connection settings first, then enable autostart.');
-      if(enabled&&settings.mode==='password'&&!settings.passwordHash)throw Error('Save a password first.');
+      if(enabled&&($('network').value!==settings.host||Number($('port').value)!==settings.port||$('node-path').value.trim()!==settings.nodePath))throw Error('Save changed network settings first, then enable autostart.');
       if(enabled&&serviceLibrary&&!store.sameLibrary(serviceLibrary,lib))throw Error('Wait until the library has fully loaded.');
       settings=store.save({...settings,autoStart:enabled,autoLibrary:enabled?lib:''});
       // This switch only configures the next Eagle start; manual Start remains
@@ -215,7 +205,7 @@
         controller.stop('Library changed. Service stopped – restart it for the new library.');
         settings={...settings,autoStart:false,autoLibrary:'',editLibrary:''};
         try{settings=store.save(settings)}catch(e){notify(e.message)}
-        $('auto-start').checked=false;$('allow-editing').checked=false;return;
+        $('auto-start').checked=false;$('allow-editing').checked=false;paintPermission();return;
       }
       autoCandidate='';autoCandidateSince=0;
       if(!autoAttempted)queueAuto(0);
@@ -226,7 +216,7 @@
   }
   function channelAllows(p){return !!p&&(p.channel!=='beta'||updatePrefs?.channel==='beta')}
   function updateStatus(message,state='idle'){
-    text('update-status',message);$('update-feedback').dataset.state=state;
+    text('update-status',message);text('overview-update',message);$('update-feedback').dataset.state=state;$('nav-update-badge').hidden=state!=='available';
   }
   function updateLastCheck(){
     const channel=updatePrefs?.channel==='beta'?'Beta':'Stable',last=updatePrefs?.checked[updatePrefs.channel];
@@ -323,16 +313,17 @@
       controller.on('change',paint);initialized=true;paintLibrary();fill();paint(controller.state);
       observedLibrary=canonical(getLibrary().path);
       if(settings.autoStart)await probeAuto();
-      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
+      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);text('overview-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
     }catch(e){text('status-label','Error');$('status-pill').dataset.phase='error';text('service-message',e.message);syncControls()}
   }
   $('start').onclick=()=>saveAndMaybeStart(true);$('stop').onclick=stopManually;
   $('auto-start').onchange=changeAutostart;
   $('settings-form').onsubmit=e=>{e.preventDefault();saveAndMaybeStart(false)};
-  $('mode').onchange=modeHint;$('adapter').onchange=setAdapter;
-  $('show-password').onclick=()=>{const p=$('password'),visible=p.type==='password';p.type=visible?'text':'password';text('show-password',visible?'Hide':'Show');$('show-password').setAttribute('aria-label',visible?'Hide password':'Show password')};
-  $('copy').onclick=async()=>{if(!$('url').value)return;try{await navigator.clipboard.writeText($('url').value)}catch{$('url').select();try{if(!document.execCommand('copy'))throw Error()}catch{notify('Copy the selected address manually.');return}}text('connect-hint','Address copied.')};
-  $('open-pc').onclick=async()=>{if(info?.pcUrl)try{await eagle.shell.openExternal(info.pcUrl)}catch(e){notify('Open '+info.pcUrl+' manually in your browser.')}};
+  $('allow-editing').onchange=changePermission;
+  $('adapter').onchange=setAdapter;
+  $('permission-stop').onclick=stopManually;
+  $('permissions-info').onclick=()=>alert(editingInfo);
+  $('network-info').onclick=()=>alert('Use a trusted private Wi-Fi or Ethernet network. Local HTTP is not encrypted. Never forward the port or expose WingShelf to the internet. Only paired devices are authorized. Do not share pairing codes.');
   $('refresh').onclick=()=>controller?.refresh();
   $('pair-create').onclick=()=>controller?.pairing('pair');
   eagle.onPluginCreate(initialize);

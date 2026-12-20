@@ -10,7 +10,7 @@ The first public release is v0.7.6. Its direct Android update was accepted; the 
 
 ## v0.7.6 — Secure defaults (first public release)
 
-- Password protection by default for new installs; intentional opt-in to password-free testing.
+- Paired-only service access; standalone browser viewer and anonymous test mode retired in v0.8.2.
 - Existing user settings and paired devices retained.
 - Public documentation, release assets, Issues, Discussions and confidential vulnerability reporting enabled.
 

@@ -16,7 +16,6 @@ const lib=p=>({path:p,name:p?path.basename(p):''});
 
 async function fixture({initial='',enabled=true}={}){
  const doc=createDom(html),$=id=>doc.getElementById(id);
- Object.defineProperty($('url'),'parentElement',{get(){return this.parentNode}});
  let current={...realStore.defaults,mode:'test',autoStart:enabled,autoLibrary:enabled?approved:''},saves=0,controller,unload;
  const calls={starts:[],stops:[],disposed:0,refresh:0};
  const store={...realStore,load:()=>current,save:s=>{saves++;return current=realStore.normalize(s)}};
@@ -83,11 +82,11 @@ test('temporary empty library during startup or reload never wipes the saved app
  await x.tick(2000);x.change(approved);await x.tick(1000);assert.deepEqual(x.calls.starts,[approved,approved]);
  x.dispose();assert.equal(x.pending(),0);assert.equal(x.calls.disposed,1);
 });
-test('autostart toggle persists separately from editing other connection settings; no hidden switch to test mode',async()=>{
+test('autostart toggle persists separately from editing other connection settings; paired-only runtime',async()=>{
  const x=await fixture({initial:approved,enabled:false});
- x.$('mode').value='password';x.$('auto-start').checked=true;x.$('auto-start').onchange();
+ x.$('port').value='41733';x.$('auto-start').checked=true;x.$('auto-start').onchange();
  assert(!x.current().autoStart);assert(!x.$('auto-start').checked);assert.match(x.$('settings-status').textContent,/first/);
- x.$('mode').value='test';x.$('auto-start').checked=true;x.$('auto-start').onchange();
+ x.$('port').value='41732';x.$('auto-start').checked=true;x.$('auto-start').onchange();
  assert(x.current().autoStart);assert.equal(x.current().autoLibrary,approved);await x.tick(3000);
  assert.equal(x.calls.starts.length,0,'configuration only enables next app startup');x.dispose();
 });

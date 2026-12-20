@@ -22,10 +22,10 @@ const clean=x=>({id:x.id,name:String(x.name??''),annotation:String(x.annotation?
 const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.startsWith('image/')?'image':'other';
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
-export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null}={}){
+export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,pairedOnly=false}={}){
   const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
-  if(!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
+  if(!pairedOnly&&!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
   async function eagle(endpoint,params={}){
     const u=new URL('/api/'+endpoint,apiBase);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
     let r,data;try{r=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});data=await r.json()}catch{fail(502,'Eagle is unreachable. Start Eagle and open your library.')}
@@ -253,6 +253,13 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         }
         fail(404,'Not found.');
       }
+      // In production WingShelf Connect has no browser sign-in or anonymous
+      // test mode. The shared web assets are only available to paired devices.
+      if(pairedOnly){
+        if(route==='/api/session'&&method==='GET')return json(res,200,{testMode:false,authenticated:Boolean(mobileAuth.device),...(mobileAuth.device?{paired:true}:{})});
+        if(route==='/api/login'||route==='/api/logout')fail(404,'Browser access has been retired. Pair in the WingShelf Android app.');
+        if(!mobileAuth.device)fail(401,'Pair in the WingShelf Android app.');
+      }
       if(route==='/api/session'&&method==='GET')return json(res,200,{testMode,authenticated:mobileAuth.present?Boolean(mobileAuth.device):testMode||Boolean(authenticated(req)),...(mobileAuth.device?{paired:true}:{})});
       if(route==='/api/login'&&method==='POST'){
         if(testMode)fail(405,'Sign-in is not required in test mode.');
@@ -272,7 +279,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       const assets={'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
       if(method==='GET'&&assets[route]){const [f,t]=assets[route];res.writeHead(200,{'Content-Type':t});return res.end(await readFile(path.join(here,'public',f)))}
       if(mobileAuth.present&&!mobileAuth.device)fail(401,'Device pairing is no longer valid.');
-      if(!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');
+      if(!pairedOnly&&!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');
       if(mobileAuth.device)mobile.touch(mobileAuth.device);
       if(route==='/api/logout'&&method==='POST'){if(testMode)fail(405,'Sign-in is not required in test mode.');sessions.delete(authenticated(req));return json(res,200,{ok:true},{'Set-Cookie':'eagle_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})}
       if(method!=='GET'&&method!=='HEAD')fail(405,'Read-only access.');
@@ -314,16 +321,6 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
   });
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  try{
-    const testMode=process.argv.includes('--test');
-    const config=testMode?{host:'0.0.0.0',port:41732}:JSON.parse(await readFile(path.join(here,'config.json'),'utf8'));
-    const server=createApp(config,{testMode,restrictLAN:true});
-    server.on('error',e=>{console.error('Serverfehler:',e.message);process.exitCode=1});
-    server.listen(config.port,config.host,()=>{
-      console.log('\nWingShelf 0.8.0 | Read-only\nPC: http://localhost:'+config.port);
-      if(testMode)console.log('TEST MODE WITHOUT PASSWORD - access only from the local IPv4 subnet!');
-      if(config.host==='0.0.0.0')for(const [name,addresses] of Object.entries(testMode?testNetworkInterfaces(safeInterfaces()):safeInterfaces()))for(const a of addresses??[])if(a.family==='IPv4'&&!a.internal)console.log(name+': http://'+a.address+':'+config.port);
-      console.log('Use only on a trusted local network. Stop: Ctrl+C.');
-    });
-  }catch(e){console.error('Start failed:',e.message);process.exitCode=1}
+  console.error('WingShelf is started from the WingShelf Connect Eagle plugin. The standalone browser viewer has been retired.');
+  process.exitCode=1;
 }

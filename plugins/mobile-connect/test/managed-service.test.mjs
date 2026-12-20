@@ -18,7 +18,7 @@ async function reserve(){
  await new Promise(r=>server.listen(0,'127.0.0.1',r));return {server,port:server.address().port};
 }
 const close=server=>new Promise(r=>server.close(r));
-test('managed service: real child starts, same viewer, LAN-gated sessions, conflicts, stop and restart',async()=>{
+test('managed service: real child starts, paired-only access, LAN-gated sessions, conflicts, stop and restart',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'connect-service-')),library=path.join(root,'Test.library');await mkdir(library);
  const c=new Controller(worker,{find:()=>checkNode(process.execPath)});
  const held=await reserve();const port=held.port,url='http://127.0.0.1:'+port,settings={...defaults,mode:'test',host:'127.0.0.1',port};
@@ -28,8 +28,8 @@ test('managed service: real child starts, same viewer, LAN-gated sessions, confl
   assert.equal(await (await fetch(url)).text(),'existing service');await close(held.server);
   await c.start(settings,library);await waitFor(()=>c.state.phase==='running','ready');
   assert.equal(c.state.info.port,port);assert.equal(c.state.info.options.length,0);
-  const session=await (await fetch(url+'/api/session')).json();assert.deepEqual(session,{testMode:true,authenticated:true});
-  assert.match(await (await fetch(url)).text(),/0\.8\.1/);
+  const session=await (await fetch(url+'/api/session')).json();assert.deepEqual(session,{testMode:false,authenticated:false});
+  assert.equal((await fetch(url)).status,401);assert.equal((await fetch(url+'/app.js')).status,401);assert.equal((await fetch(url+'/api/catalog')).status,401);
   const refused=await new Promise((resolve,reject)=>http.get(url+'/api/session',{headers:{Host:'outside.example:'+port}},r=>{r.resume();resolve(r.statusCode)}).on('error',reject));assert.equal(refused,403);
   const pid=c.child.pid;await c.start(settings,library);assert.equal(c.child.pid,pid,'no second child');
   c.stop();await waitFor(()=>c.state.phase==='stopped','stopped');await assert.rejects(fetch(url+'/api/session'));
@@ -38,7 +38,7 @@ test('managed service: real child starts, same viewer, LAN-gated sessions, confl
   assert.deepEqual(await (await fetch(url+'/api/session')).json(),{testMode:false,authenticated:false});
   assert.equal((await fetch(url+'/api/catalog')).status,401);
   const login=await fetch(url+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'Strong-test-password'})});
-  assert.equal(login.status,200);assert(login.headers.get('set-cookie').includes('HttpOnly'));
+  assert.equal(login.status,404);assert.equal(login.headers.get('set-cookie'),null);
   c.stop('Library gewechselt.');await waitFor(()=>c.state.phase==='stopped','library switch');assert.equal(c.state.message,'Library gewechselt.');
  }finally{c.dispose();if(held.server.listening)await close(held.server);await rm(root,{recursive:true,force:true})}
 });
@@ -60,12 +60,17 @@ test('worker closes listening port independently on parent IPC disconnect',async
  }finally{if(!exit)child.kill();await rm(root,{recursive:true,force:true})}
 });
 
-test('new installation cannot create a listening service without a password',async()=>{
- let spawned=false;
- const c=new Controller(worker,{find:()=>checkNode(process.execPath),spawnProcess:()=>{spawned=true;throw Error('must not spawn')}});
- try{await c.start(defaults,path.resolve('Fresh.library'));assert.equal(c.state.phase,'error');assert.match(c.state.message,/Set a password first/);assert(!spawned)}finally{c.dispose()}
+test('new installation starts paired-only without any browser password and rejects anonymous media',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'connect-fresh-')),library=path.join(root,'Test.library');await mkdir(library);
+ const held=await reserve(),port=held.port;await close(held.server);
+ const c=new Controller(worker,{find:()=>checkNode(process.execPath)});
+ try{
+  await c.start({...defaults,host:'127.0.0.1',port},library);await waitFor(()=>c.state.phase==='running','ready');
+  const url='http://127.0.0.1:'+port;
+  for(const endpoint of ['/','/app.js','/api/catalog','/api/media/ID','/api/poster/ID','/api/mobile/sync/catalog'])assert.equal((await fetch(url+endpoint)).status,401,endpoint);
+  assert.equal((await fetch(url+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,404);
+ }finally{c.dispose();await rm(root,{recursive:true,force:true})}
 });
-
 test('private IPC edit capability is handled only by the active controller and is invalidated on stop',async()=>{
  const {EventEmitter}=await import('node:events');
  let child,activeCheck,received=[];

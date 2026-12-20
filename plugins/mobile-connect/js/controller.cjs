@@ -46,7 +46,6 @@ class Controller extends EventEmitter{
   async start(settings,libraryPath){
     if(this.child||this.state.phase==='starting'||this.state.phase==='stopping')return;
     if(!libraryPath){this.update({phase:'error',message:'Open an Eagle library first.'});return}
-    if(settings.mode==='password'&&!settings.passwordHash){this.update({phase:'error',message:'Set a password first.'});return}
     const rev=++this.revision;this.reason='';this.update({phase:'starting',message:'Checking Node.js …',info:null});
     let node;
     try{node=await this.find(settings.nodePath)}catch(e){if(rev===this.revision)this.update({phase:'error',message:e.message});return}

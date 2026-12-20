@@ -2,6 +2,15 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.2 — Interface & Workflow Refinement
+
+- Edit name, description and source link in place, with explicit inline Save/Cancel; tap the stars to set or clear a rating.
+- Add or remove tag and folder assignments from the current detail view. A responsive picker wraps selected tags, searches cached/accessible tags and keeps Done visible.
+- Fix initial video detail posters and prefer decoded frames; choose 1, 2, 4, 8, 16 or unlimited concurrent visible gallery previews per device.
+- Redesigned WingShelf Connect with Overview, Devices, Settings and Updates. Per-library editing authorization has a clear confirmation; security information appears on demand.
+- Retire standalone browser access, password login and anonymous test mode in the production service. Existing paired clients, local media, journal, autostart, and signed updates remain compatible.
+- Metadata sync, protected folder checks and conflict resolution are retained.
+
 ## v0.8.1 — Media & Editing Improvements
 
 - MP4/WebM gallery posters and bounded, visibility-aware autoplay, with static, visible and downloaded-only preview modes, loop and mute options. Media wall respects gallery playback settings and stays muted.

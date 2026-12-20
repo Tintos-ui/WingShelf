@@ -24,7 +24,6 @@ let connectionRows=[],connectionEpoch=0;
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const icons={
-  pencil:['M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z'],
   folder:['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3z'],
   library:['M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z'],
   cloud:['M7 17a4 4 0 1 1 .8-7.9 6 6 0 0 1 11.4 1.4A3.3 3.3 0 0 1 18 17z'],
@@ -82,6 +81,156 @@ function nativeLink(node,kind,ids,label,enabled=true,compact=false){
   node.onclick=e=>{if(!enabled||!ids.length){e.preventDefault();return}if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}pendingNativeAction={kind,ids}};
   return node;
 }
+// Direct metadata editing stays in the current detail dialog. Only explicit
+// gestures submit a single field to the existing native durable edit journal.
+let detailRow=null,picker=null,inlinePending=null,inlineSeq=0;
+const textDrafts=new Map();
+const textFields=['name','annotation','url'];
+const inlineAllowed=()=>Boolean(nativeStatus?.inlineEditing&&nativeStatus?.editing&&detailRow&&supported(detailRow)&&!nativeStatus.edits?.[detailRow.id]?.conflict);
+const inlineReady=()=>inlineAllowed()&&!nativeStatus.metadataBusy&&!nativeStatus.syncing&&!inlinePending;
+const draftKey=(id,field)=>id+'\0'+field;
+function fieldValue(row,field){return row[field]??(field==='rating'?0:field==='tags'||field==='folders'?[]:'')}
+function sameField(a,b){return Array.isArray(a)&&Array.isArray(b)?JSON.stringify([...a].sort())===JSON.stringify([...b].sort()):a===b}
+function inlineFeedback(message=''){const n=$('inline-feedback');n.hidden=!message;n.textContent=message}
+function setAction(node,field,value,base,id=detailRow?.id,label=detailRow?.name||''){
+  node.href='eaglemobile://viewer/action';
+  node.setAttribute('aria-disabled',String(!inlineReady()));
+  node.onclick=e=>{
+    if(!inlineReady()||detailRow?.id!==id){e.preventDefault();inlineFeedback('Wait for synchronization or enable library editing.');return}
+    let desired=typeof value==='function'?value():value;const observed=typeof base==='function'?base():base;
+    if(field==='name'||field==='url')desired=String(desired).trim();
+    if(sameField(desired,observed)){e.preventDefault();return}
+    const requestId=String(++inlineSeq);
+    pendingNativeAction={kind:'inline-edit',ids:[id],field,observed,value:desired,label,requestId};
+    inlinePending={requestId,id,field,value:desired,timer:setTimeout(async()=>{
+      if(inlinePending?.requestId!==requestId)return;
+      inlinePending=null;
+      await refreshNativeStatus();
+      if(detailRow?.id===id){paintMetadata(detailRow);inlineFeedback('No save confirmation received. Check pending changes before retrying.')}
+      if(picker?.id===id){paintPicker();$('picker-feedback').textContent='No save confirmation received. Check pending changes before retrying.'}
+    },15000)};
+    inlineFeedback('Saving locally…');
+    // Keep the clicked anchor connected until WebView dispatches its gesture.
+  };
+  return node;
+}
+function actionChip(text,label,field,value,base){
+  const n=el('a','tag chip-remove',text);n.setAttribute('aria-label',label);
+  return setAction(n,field,value,base);
+}
+function refreshTextControls(x,allowed){
+  for(const field of textFields){
+    const wrapper=$('inline-'+field),input=$('field-'+field),actions=$('actions-'+field),key=draftKey(x.id,field),current=String(fieldValue(x,field)),draft=textDrafts.get(key);
+    wrapper.hidden=!allowed;
+    if(!allowed)continue;
+    if(input.value!==(draft?.value??current))input.value=draft?.value??current;
+    if(field!=='url'){input.maxLength=Math.max(field==='name'?240:65536,current.length);}
+    actions.hidden=!draft;
+    input.disabled=Boolean(inlinePending?.id===x.id&&inlinePending.field===field);
+    input.oninput=()=>{
+      const prev=textDrafts.get(key),base=prev?.base??current;
+      if(input.value===base)textDrafts.delete(key);else textDrafts.set(key,{base,value:input.value});
+      actions.hidden=!textDrafts.has(key);
+      setAction($('save-'+field),field,()=>textDrafts.get(key)?.value??current,()=>textDrafts.get(key)?.base??current,x.id,x.name);
+    };
+    $('cancel-'+field).onclick=()=>{textDrafts.delete(key);refreshTextControls(x,allowed);inlineFeedback()};
+    setAction($('save-'+field),field,()=>textDrafts.get(key)?.value??current,()=>textDrafts.get(key)?.base??current,x.id,x.name);
+  }
+}
+function paintMetadata(x){
+  if(!x)return;
+  const allowed=inlineAllowed(),rating=Math.max(0,Math.min(5,Math.round(Number(x.rating)||0)));
+  $('item-title').hidden=allowed;
+  $('annotation').hidden=allowed;
+  $('item-rating').hidden=allowed;
+  $('rating-stars').hidden=!allowed;
+  $('source-empty').hidden=allowed||!!x.url;
+  $('source').hidden=!x.url;
+  if(x.url)$('source').href=x.url;else $('source').removeAttribute('href');
+  $('legacy-editor').hidden=allowed||!nativeStatus?.editing||nativeStatus?.edits?.[x.id]?.conflict;
+  if(!$('legacy-editor').hidden)nativeLink($('legacy-edit'),'edit-item',[x.id],'Edit information',!nativeStatus.metadataBusy&&!nativeStatus.syncing);
+  refreshTextControls(x,allowed);
+  $('rating-stars').replaceChildren();
+  if(allowed){
+    for(let i=1;i<=5;i++){
+      const star=el('a','rating-star'+(i<=rating?' filled':''),i<=rating?'★':'☆');
+      star.setAttribute('aria-label',i===rating?'Clear rating':'Rate '+i+' of 5');
+      star.setAttribute('aria-pressed',String(i===rating));setAction(star,'rating',i===rating?0:i,fieldValue(x,'rating'));$('rating-stars').append(star);
+    }
+    $('rating-stars').append(el('span','muted',rating?rating+'/5':'Not rated'));
+  }
+  for(const field of ['tags','folders']){
+    const list=$('item-'+field),values=fieldValue(x,field);list.replaceChildren();
+    for(const value of values){
+      const found=field==='folders'?folders.find(n=>n.id===value):null;
+      // Preserve hidden/unknown folder assignments when editing the visible ones.
+      if(field==='folders'&&!found)continue;
+      const name=found?.name??value,b=el('button','tag',name);
+      b.onclick=()=>{closeDetail(false);field==='tags'?selectTag(value):selectFolder(value)};
+      if(!allowed){list.append(b);continue}
+      const chip=el('span','metadata-chip');chip.append(b,actionChip('×','Remove '+name,field,values.filter(t=>t!==value),[...values]));list.append(chip);
+    }
+    if(!list.children.length&&!allowed)list.append(el('span','muted',field==='tags'?'No tags':'No folder'));
+    if(allowed){
+      const add=el('button','picker-plus','+');add.setAttribute('aria-label',field==='tags'?'Add tags':'Add to folder');add.onclick=()=>openMetadataPicker(field);list.append(add);
+    }
+  }
+}
+let pickerEpoch=0;
+function closeMetadataPicker(){
+  if(!$('metadata-picker').open)return false;
+  pickerEpoch++;picker=null;$('metadata-picker').close();return true;
+}
+function paintPicker(){
+  if(!picker)return;
+  const {field,selected,base,catalog}=picker,q=$('picker-search').value.trim().toLowerCase();
+  const picked=$('picker-selected'),options=$('picker-options');picked.replaceChildren();options.replaceChildren();
+  const lookup=field==='tags'?v=>v:v=>folders.find(f=>f.id===v)?.name;
+  const flip=v=>{if(selected.has(v))selected.delete(v);else if(selected.size<500)selected.add(v);paintPicker()};
+  for(const v of selected){const name=lookup(v);if(name===undefined)continue;const b=el('button','tag picker-chip',name+' ×');b.onclick=()=>flip(v);picked.append(b)}
+  if(!picked.children.length)picked.append(el('span','muted','Nothing selected'));
+  const all=field==='tags'?catalog.map(t=>({id:t,name:t})):folders;
+  const selectedKeys=new Set([...selected].map(t=>field==='tags'?t.toLowerCase():t));
+  const visible=all.filter(t=>!selectedKeys.has(field==='tags'?t.id.toLowerCase():t.id)&&t.name.toLowerCase().includes(q)).sort((a,b)=>Number(!a.name.toLowerCase().startsWith(q))-Number(!b.name.toLowerCase().startsWith(q))||a.name.localeCompare(b.name)).slice(0,100);
+  for(const t of visible){const b=el('button','tag picker-chip','+ '+t.name);b.onclick=()=>flip(t.id);options.append(b)}
+  const typed=$('picker-search').value.trim();
+  if(field==='tags'&&typed&&!catalog.some(t=>t.toLowerCase()===q)&&![...selected].some(t=>t.toLowerCase()===q)){
+    const b=el('button','tag picker-chip create-tag','Create “'+typed+'”');b.onclick=()=>{if(selected.size>=500)return;catalog.push(typed);selected.add(typed);$('picker-search').value='';paintPicker()};options.append(b);
+  }
+  $('picker-feedback').textContent=visible.length===100?'Search to narrow the results.':!options.children.length?'No matching options.':'';
+  const save=$('picker-save');setAction(save,field,()=>[...selected],base,picker.id,picker.label);
+  const onClick=save.onclick;save.onclick=e=>{if(sameField([...selected],base)){e.preventDefault();closeMetadataPicker();return}onClick(e)};
+}
+async function openMetadataPicker(field){
+  if(!inlineAllowed())return;
+  const x=detailRow,base=[...fieldValue(x,field)],epoch=++pickerEpoch;
+  picker={id:x.id,label:x.name,field,base,selected:new Set(base),catalog:[...new Set([...tags,...base])]};
+  $('picker-title').textContent=field==='tags'?'Add tags':'Folder assignments';$('picker-search').placeholder=field==='tags'?'Search or create a tag…':'Search folders…';$('picker-search').value='';
+  $('metadata-picker').showModal();paintPicker();
+  if(field==='tags')try{
+    const r=await fetch('/__eagle_mobile/tags');if(!r.ok)return;const data=await r.json();
+    if(epoch!==pickerEpoch||!picker)return;
+    picker.catalog=[...new Set([...picker.catalog,...(Array.isArray(data.tags)?data.tags:[]).filter(t=>typeof t==='string')])];paintPicker();
+  }catch{}
+}
+$('picker-search').oninput=paintPicker;
+$('picker-close').onclick=$('picker-cancel').onclick=closeMetadataPicker;
+$('metadata-picker').addEventListener('cancel',e=>{e.preventDefault();closeMetadataPicker()});
+$('metadata-picker').addEventListener('click',e=>{if(e.target===$('metadata-picker'))closeMetadataPicker()});
+window.eagleMobileInlineResult=async result=>{
+  const pending=inlinePending;if(!pending||result?.requestId!==pending.requestId)return;
+  clearTimeout(pending.timer);inlinePending=null;
+  if(result.ok){
+    textDrafts.delete(draftKey(pending.id,pending.field));
+    if(picker?.id===pending.id&&picker.field===pending.field)closeMetadataPicker();
+    if(detailRow?.id===pending.id){detailRow={...detailRow,[pending.field]:pending.value};paintMetadata(detailRow);inlineFeedback('Saved locally.')}
+    await refreshNativeStatus();
+  }else{
+    if(detailRow?.id===pending.id){paintMetadata(detailRow);inlineFeedback(result.error||'Could not save changes.')}
+    if(picker?.id===pending.id){paintPicker();$('picker-feedback').textContent=result.error||'Could not save changes.'}
+  }
+};
+
 function updateNativeDetail(){
   if(!nativeMode)return;
   const x=items[index],has=localIds.has(x?.id);
@@ -94,11 +243,7 @@ function updateNativeDetail(){
   const enabled=editable&&!nativeStatus?.metadataBusy&&!nativeStatus?.syncing;
   $('detail-edit').hidden=!draft?.conflict;
   nativeLink($('detail-edit'),'edit-item',x?[x.id]:[],'Resolve conflict',enabled);
-  for(const field of editFields){
-    const link=$('edit-'+field);link.hidden=!editable;
-    nativeLink(link,'edit-field:'+field,x?[x.id]:[],({name:'Edit title',annotation:'Edit description',tags:'Edit tags',rating:'Edit rating',url:'Edit source link',folders:'Edit folders'})[field],enabled,true);
-    iconButton(link,'pencil');
-  }
+  if(detailRow?.id===x?.id)paintMetadata(withEdits(detailRow));
   nativeLink($('detail-offline-action'),has?'remove-items':'add-items',x?[x.id]:[],has?'Remove from device':'Save offline',has?canRemove():canDownload());
 }
 function updateNativeUI(){
@@ -632,6 +777,7 @@ function applyPreferences(){
   $('pref-gif-rate').value=String(preferences.gifRate);
   $('gif-rate').value=String(preferences.gifRate);
   $('pref-gallery-video').value=preferences.galleryVideo;
+  $('pref-gallery-video-limit').value=preferences.galleryVideoLimit;
   $('pref-gallery-video-loop').checked=preferences.galleryVideoLoop;
   $('pref-gallery-video-muted').checked=preferences.galleryVideoMuted;
   videoPreviews.refresh();
@@ -664,8 +810,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.8.1':'Your Eagle library';
-  $('settings-mode').textContent=data.offline?'Offline library · v0.8.1':data.paired?'Paired device · v0.8.1':testMode?'Password-free test mode · v0.8.1':'Device settings · v0.8.1';
+  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.8.2':'Your Eagle library';
+  $('settings-mode').textContent=data.offline?'Offline library · v0.8.2':data.paired?'Paired device · v0.8.2':testMode?'Password-free test mode · v0.8.2':'Device settings · v0.8.2';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -840,7 +986,10 @@ function insertActive(x,preview=[]){
   }else if(videoExts.has(x.ext)){
     const video=el('video');applyVideoPreferences(video,preferences);
     // A native video has its own controls. It is never preloaded in side panels.
-    if(existing?.src.includes('/api/poster/'))video.poster=existing.src;
+    // The initial detail has no neighbouring image yet. Always request a poster.
+    video.poster='/api/poster/'+x.id;
+    // Once a frame is decoded, drop the poster (including Eagle's generic icon).
+    video.addEventListener('loadeddata',()=>{if(video.parentNode===panel&&video.readyState>=2)video.removeAttribute('poster')},{once:true});
     video.onerror=()=>{if(video.parentNode===panel)panel.replaceChildren(placeholder(x,'Could not play video. Your browser may not support the codec.'))};
     panel.replaceChildren(video);video.src='/api/media/'+x.id;
     // Audible autoplay may be blocked by Chrome. Native Play remains available.
@@ -940,19 +1089,15 @@ function offset(x,animate=false){
   $('slide-track').style.setProperty('--drag-x',x);
 }
 function updateDetail(x){
-  x=withEdits(x);updateNativeDetail();
+  x=withEdits(x);
+  if(detailRow?.id!==x.id)inlineFeedback();
+  detailRow=x;
   $('item-title').textContent=x.name||'Untitled';
   $('item-format').textContent=x.ext.toUpperCase();
-  $('item-rating').textContent=x.rating?'★'.repeat(Math.max(0,Math.min(5,Math.round(x.rating))))+' · '+x.rating+'/5':(nativeMode?'Not rated':'');
+  $('item-rating').textContent=x.rating?'★'.repeat(Math.max(0,Math.min(5,Math.round(x.rating))))+' · '+x.rating+'/5':'Not rated';
   $('item-meta').textContent=[x.width&&x.height?x.width+' × '+x.height+' px':'',x.size?(x.size/1048576).toFixed(2)+' MB':''].filter(Boolean).join(' · ');
   $('annotation').textContent=x.annotation||'No description available.';
-  $('item-tags').replaceChildren();
-  for(const t of x.tags){const b=el('button','tag',t);b.onclick=()=>{closeDetail(false);selectTag(t)};$('item-tags').append(b)}
-  if(!x.tags.length)$('item-tags').append(el('span','muted','No tags'));
-  $('item-folders').replaceChildren();
-  for(const f of x.folders){const found=folders.find(n=>n.id===f);if(!found)continue;const b=el('button','tag',found.name);b.onclick=()=>{closeDetail(false);selectFolder(f)};$('item-folders').append(b)}
-  if(!$('item-folders').children.length)$('item-folders').append(el('span','muted','No folder'));
-  $('source').hidden=!x.url;if(x.url)$('source').href=x.url;else $('source').removeAttribute('href');
+  paintMetadata(x);updateNativeDetail();
 }
 function readFullDetail(x){
   const g=++detailGen;
@@ -988,6 +1133,7 @@ function openDetail(i){
   $('detail').showModal();$('detail').scrollTop=0;
 }
 function cleanDetail(restore){
+  closeMetadataPicker();detailRow=null;
   const saved=anchor,lastId=items[index]?.id;
   anchor=null;viewerEpoch++;detailGen++;index=-1;animating=false;gestureInput.reset();
   fullscreenControl.leave();stopGif();viewerStatus();cancelTap();zoomInput.reset();setZoom(false);offset('0px');
@@ -1115,7 +1261,7 @@ $('gif-toggle').onclick=toggleGif;$('gif-prev').onclick=()=>gifStep(-1);$('gif-n
 $('gif-rate').onchange=e=>setGifRate(e.target.value);$('gif-loop').onclick=()=>setGifLoop(!preferences.gifLoop);
 $('fit-toggle').onclick=$('focus-fit').onclick=toggleFit;
 document.addEventListener('keydown',e=>{
-  if(!$('detail').open||e.target.closest('video,input,select,textarea'))return;
+  if(!$('detail').open||$('metadata-picker').open||e.target.closest('video,input,select,textarea,a,button'))return;
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}
   if(immersive&&(e.key===' '||e.key==='Enter')&&e.target===document.body){e.preventDefault();revealFocus()}
 });
@@ -1127,7 +1273,7 @@ if(nativeMode){
   document.body.classList.add('native-app');
   $('offline-only').onclick=()=>{nativeRefreshPending=false;offlineOnly=!offlineOnly;reload()};
   window.eagleMobileBack=()=>mobileBack({
-    closePrompt:closeActionMenus,
+    closePrompt:()=>closeMetadataPicker()||closeActionMenus(),
     closeSettings:()=>{if(!$('settings-dialog').open)return false;closeSettings();return true},
     closeConnection:()=>{if(!$('connection-dialog').open)return false;closeConnection();return true},
     wallBack:()=>{const consumed=mediaWall.back();if(consumed&&!mediaWall.opened&&nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}return consumed},
@@ -1165,6 +1311,7 @@ $('pref-gif-engine').onchange=e=>changePreferences({gifEngine:e.target.value});
 $('pref-gif-loop').onchange=e=>setGifLoop(e.target.checked);
 $('pref-gif-rate').onchange=e=>setGifRate(e.target.value);
 $('pref-gallery-video').onchange=e=>changePreferences({galleryVideo:e.target.value});
+$('pref-gallery-video-limit').onchange=e=>changePreferences({galleryVideoLimit:e.target.value});
 $('pref-gallery-video-loop').onchange=e=>changePreferences({galleryVideoLoop:e.target.checked});
 $('pref-gallery-video-muted').onchange=e=>changePreferences({galleryVideoMuted:e.target.checked});
 $('pref-video-autoplay').onchange=e=>changePreferences({videoAutoplay:e.target.checked});

@@ -76,3 +76,20 @@ test('update HTTP endpoints require a live paired device, prevent arbitrary APK 
   f.mobile.revoke(p.deviceId);assert.equal((await get(route,headers)).status,401);
  }finally{await f.close()}
 });
+
+test('paired-only production keeps existing device credentials, blocks all legacy browser access and retains native assets',async()=>{
+ const f=await makeFixture({pairedOnly:true,testMode:true,mobileFactory:libraryRoot=>new MobilePairing({file:path.join(path.dirname(libraryRoot),'devices.json'),libraryRoot})});
+ try{
+  const get=(route,headers={})=>fetch(f.url+route,{headers});
+  for(const endpoint of ['/','/app.js','/api/catalog','/api/items','/api/media/MOTION','/api/poster/CLIP','/api/mobile/sync/catalog']){
+    assert.equal((await get(endpoint)).status,401,endpoint);
+  }
+  assert.equal((await fetch(f.url+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:f.password})})).status,404);
+  const p=f.mobile.pair(f.mobile.issue().value,'Test device'),cookie={cookie:'eagle_device='+p.token},bearer={authorization:'Bearer '+p.token};
+  assert.deepEqual(await(await get('/api/session',cookie)).json(),{testMode:false,authenticated:true,paired:true});
+  for(const endpoint of ['/?native=1','/app.js','/style.css','/api/items','/api/poster/CLIP','/api/media/CLIP'])assert.equal((await get(endpoint,cookie)).status,200,endpoint);
+  assert.equal((await get('/api/mobile/sync/catalog',bearer)).status,200);
+  assert.equal((await get('/api/media/LOCKED',cookie)).status,404);
+  f.mobile.revoke(p.deviceId);assert.equal((await get('/?native=1',cookie)).status,401);
+ }finally{await f.close()}
+});

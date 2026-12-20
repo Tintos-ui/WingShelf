@@ -24,7 +24,7 @@ test('GIF gallery toggle switches to a static poster; video prefs are applied be
  assert.equal(gifGallerySource({id:'FOREST',ext:'jpg'},{...defaults,gifGallery:false}),'/api/thumb/FOREST');
  const video={};applyVideoPreferences(video,{...defaults,videoAutoplay:true,videoLoop:true,videoMuted:true,videoRate:1.5});
  assert.deepEqual(video,{controls:true,playsInline:true,autoplay:true,loop:true,defaultMuted:true,muted:true,defaultPlaybackRate:1.5,playbackRate:1.5,preload:'auto'});
- applyVideoPreferences(video,defaults);assert.equal(video.loop,false);assert.equal(video.muted,false);assert.equal(video.playbackRate,1);assert.equal(video.preload,'metadata');
+ applyVideoPreferences(video,defaults);assert.equal(video.loop,false);assert.equal(video.muted,false);assert.equal(video.playbackRate,1);assert.equal(video.preload,'auto');
 });
 
 test('gallery visibility choices are independent, persistent, and migrate old settings with visible defaults',()=>{
@@ -56,3 +56,5 @@ test('media wall timing is independent of detail focus and persists',()=>{
  }
  assert.equal(normalizePreferences({wallControls:'no'}).wallControls,'2');
 });
+
+test('video preview limit normalizes, persists and defaults to four',()=>{for(const n of ['1','2','4','8','16','unlimited'])assert.equal(normalizePreferences({galleryVideoLimit:n}).galleryVideoLimit,n);assert.equal(normalizePreferences({galleryVideoLimit:'999'}).galleryVideoLimit,'4')});

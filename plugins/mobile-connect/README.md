@@ -1,13 +1,13 @@
 # WingShelf Connect — Windows bridge for WingShelf
 
-WingShelf is an unofficial Eagle companion. Its Android app can store local copies of selected folders, individual items or all supported images, GIFs and videos. Eagle on the PC remains the original library. Browser access and the external HTTP Eagle adapter are read-only. Optional paired Android metadata editing uses the official Eagle native plugin API after explicit per-library authorization. No cloud service or public hosting is required.
+WingShelf is an unofficial Eagle companion. Its Android app can store local copies of selected folders, individual items or all supported images, GIFs and videos. Eagle on the PC remains the original library. The external HTTP Eagle adapter is read-only. Standalone browser access is retired; the live interface is for paired Android devices. Optional paired Android metadata editing uses the official Eagle native plugin API after explicit per-library authorization. No cloud service or public hosting is required.
 
 ## Installation and upgrade
 
 Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and the same trusted Wi-Fi/Ethernet network for live access and synchronization. No additional npm install or config.json copying.
 
 1. In the previous plugin, stop the service. Extract the delivered ZIP completely and install the approved .eagleplugin package through Eagle. The plugin ID remains unchanged. If direct updating is unavailable, install the new package after removing the old plugin, or use Eagle's developer options → Import Local Project → select the folder containing `manifest.json`. Settings and device credentials are stored in `%APPDATA%\EagleMobileConnect`.
-2. On new installations, set an app-specific password (12+ characters) in Password protected mode before starting. Existing settings and autostart choices remain unchanged. Switching to password-free test mode requires explicit confirmation.
+2. Start the service on Overview. Existing network settings, autostart choices and paired devices remain valid. No browser password is needed.
 3. Install the approved signed Android APK **over the existing app**, without uninstalling it. Package ID and signing certificate must match, and version code must increase. This preserves pairing, offline data and live settings.
 4. Open WingShelf; if pairing is needed, select **Pair device** in WingShelf Connect and scan the short-lived QR code in the Android app. Manual pairing codes are also supported.
 
@@ -15,9 +15,9 @@ For the update manager, consult [the update guide](../../docs/UPDATES.md).
 
 ## Connection and library
 
-- WingShelf Connect displays the real service/API status, local network adapters, browser QR and PC access. It can start automatically with Eagle for the authorized library. A library change stops the service. New library access must be authorized explicitly.
-- Browser access defaults to password protection (minimum 12 characters) on new installations. Password-free test mode is optional and requires confirmation when newly selected. The Android app uses per-device pairing independently of browser sign-in.
-- The Android top bar combines connection/sync status, Settings and the app menu. Refresh, Sync, Live/Offline library, Connection and device pairing, and Software updates are available from the menu. Browser-specific controls remain in the regular web viewer.
+- WingShelf Connect displays the real service/API status, local network adapters, one-time Android pairing codes. It can start automatically with Eagle for the authorized library. A library change stops the service. New library access must be authorized explicitly.
+- The four navigation areas are Overview, Devices, Settings and Updates. The service requires per-device pairing, even when upgrading from a previously password-free configuration.
+- The Android top bar combines connection/sync status, Settings and the app menu. Refresh, Sync, Live/Offline library, Connection and device pairing, and Software updates are available from the menu. The standalone viewer is no longer distributed.
 - A device can be unpaired on the PC. This blocks future live access and sync. Offline files cannot be remotely erased from a disconnected device; remove them locally or remove the app's local connection.
 
 ## Gallery and focus
@@ -44,8 +44,8 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 
 ## Security and privacy
 
-- Use only a trusted local network. HTTP is not TLS-encrypted, even in password mode. Do not forward ports, expose the service to the public internet, or use a public tunnel.
-- Password-free browser test mode allows any reachable device on an authorized local subnet to read the visible catalog and media. Use password mode when appropriate. Sync endpoints always require valid device pairing.
+- Use only a trusted local network. HTTP is not TLS-encrypted. Do not forward ports, expose the service to the public internet, or use a public tunnel.
+- Catalog, media and sync endpoints require valid device pairing. The standalone browser viewer is no longer available.
 - There is no write-back, browser import or bidirectional sync. No library data is sent to GitHub. On a library switch the service stops; invalid pairing blocks live access and sync but keeps the already downloaded offline snapshot until you delete it.
 - Android shortcuts use paired-origin actions rather than an unrestricted JavaScript filesystem bridge. The offline viewer uses a synthetic isolated HTTPS origin; it is not a public web server.
 - See [Architecture](../../docs/ARCHITECTURE.md) and [Development](../../docs/DEVELOPMENT.md).

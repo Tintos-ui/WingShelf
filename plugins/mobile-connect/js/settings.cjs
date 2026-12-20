@@ -36,7 +36,7 @@ function sameLibrary(a,b){
   return path.relative(path.resolve(a),path.resolve(b))==='';
 }
 function mayAutostart(settings,library){
-  return settings.autoStart&&sameLibrary(settings.autoLibrary,library)&&(settings.mode==='test'||!!settings.passwordHash);
+  return settings.autoStart&&sameLibrary(settings.autoLibrary,library);
 }
 async function withPassword(settings,password){
   if(!password)return normalize(settings);

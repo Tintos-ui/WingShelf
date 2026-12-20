@@ -28,7 +28,7 @@ The direct updater fetches GitHub release metadata and the signed manifest over 
 
 ## Windows plugin
 
-- **Software updates** in WingShelf Connect has the same Stable/Beta selection. Check automatically at plugin startup or reopening, throttled to six hours per channel; manual checks are always available. The feedback panel shows the last check attempt (not necessarily a successful check) per channel and actionable errors. The repository link opens GitHub in the default browser.
+- **Updates** in WingShelf Connect has the same Stable/Beta selection. Check automatically at plugin startup or reopening, throttled to six hours per channel; manual checks are always available. The feedback panel shows the last check attempt (not necessarily a successful check) per channel and actionable errors. The repository link opens GitHub in the default browser.
 - Public releases need no GitHub token. The optional private-repository token is stored under the Windows user context with DPAPI. Use a fine-grained read-only Contents token scoped to the repository, with a limited lifetime; never share it with Android or in an issue report.
 - Select **Download** or import a signed local .emcupdate file. The signed package verifies the manifest, plugin files and APK. Review the notes, then select **Install & restart**. Starting with v0.8.1, the installer requests a regular Windows window close for the captured Eagle executable, waits for Eagle to exit, verifies and installs the package, and attempts to relaunch Eagle. If it stays in the tray or ignores the close request, exit Eagle fully to continue. An upgrade from v0.8.0 still uses the previous updater. A staged equal-version package may be available for paired Android devices but cannot reinstall the same plugin version.
 - The previous plugin is backed up unchanged in %APPDATA%\EagleMobileConnect\updates\backups. If replacement fails, the installer attempts to restore it. Restart Eagle manually if it does not restart automatically. It never forcibly terminates Eagle.
@@ -61,8 +61,8 @@ Sign the APK first with the original key, verify its certificate and version, th
 ## Acceptance
 
 - [ ] Upgrade from v0.7.5 without uninstalling; verify existing pairing, offline library and desktop settings.
-- [ ] On a clean test profile, password-protected mode is selected, starting without a password fails, and switching to test mode requires explicit confirmation. Existing explicit test mode is preserved.
-- [ ] Verify a regular browser must sign in while the paired Android app can still connect and sync.
+- [ ] On a clean test profile, the service starts without a browser password and rejects anonymous catalog, media and frontend requests. Existing test-mode configurations also require pairing.
+- [ ] Verify regular browser access is rejected while a paired Android app can still open the live library and sync.
 - [ ] Open Software updates before pairing / without PC / while on mobile data. Check manually, change channels, restart and verify the selection persists. Private releases may be inaccessible.
 - [ ] Import the local signed package; reject tampered bytes, downgrades and Beta packages on Stable. Current version cannot be reinstalled by the updater.
 - [ ] Media wall controls: Immediately, 2/4/8 seconds, Never; tap to reveal, exit fullscreen and return with Back. Detail focus timing stays independent.

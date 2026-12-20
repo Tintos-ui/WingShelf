@@ -8,11 +8,11 @@ test('WingShelf branding is consistent without changing installed app identities
   const manifest=JSON.parse(read('plugins/mobile-connect/manifest.json'));
   assert.equal(manifest.name,'WingShelf Connect');
   assert.equal(manifest.id,'EMC05A9N7K2P4');
-  assert.equal(manifest.version,'0.8.1');
+  assert.equal(manifest.version,'0.8.2');
   const android=read('apps/mobile-viewer/app/src/main/AndroidManifest.xml').toString();
   assert.match(android,/android:label="WingShelf"/);
   assert.match(android,/package="de\.eaglemobile\.viewer"/);
-  assert.match(android,/android:versionCode="801"/);
+  assert.match(android,/android:versionCode="802"/);
   const viewer=read('plugins/mobile-connect/viewer/public/index.html').toString();
   assert.match(viewer,/<title>WingShelf<\/title>/);
   assert.match(viewer,/<h1>WingShelf<\/h1>/);

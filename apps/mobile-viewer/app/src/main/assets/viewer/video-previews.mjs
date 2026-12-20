@@ -10,11 +10,11 @@ export function createVideoPreviews({document,preferences,isLocal,blocked,max=4,
   const observer=Observer?new Observer(changes=>{for(const c of changes){const e=entries.get(c.target);if(e)e.visible=c.isIntersecting&&c.intersectionRatio>0} schedule()},{threshold:[0,.01]}):null;
   function stop(e){const v=e.video;if(!v)return;e.video=null;v.onerror=v.onloadeddata=null;v.pause();v.removeAttribute('src');v.load();v.remove()}
   function refresh(){
-    let n=0;const p=preferences();
+    let n=0;const p=preferences();const cap=p.galleryVideoLimit==='unlimited'?Infinity:([1,2,4,8,16].includes(Number(p.galleryVideoLimit))?Number(p.galleryVideoLimit):max);
     for(const [thumb,e] of entries){
       if(!document.body.contains(thumb)){stop(e);observer?.unobserve(thumb);entries.delete(thumb);continue}
       const policy=!blocked()&&!document.hidden&&e.visible&&!e.failed?previewPolicy(p.galleryVideo,isLocal(e.row.id),e.posterFailed):'';
-      if(!policy||n>=max){stop(e);continue}n++;
+      if(!policy||n>=cap){stop(e);continue}n++;
       if(e.video&&e.policy===policy){e.video.loop=p.galleryVideoLoop;e.video.muted=p.galleryVideoMuted||policy==='still';continue}
       stop(e);const v=document.createElement('video');e.video=v;e.policy=policy;v.className='gallery-video';v.hidden=true;
       v.playsInline=true;v.controls=false;v.muted=v.defaultMuted=p.galleryVideoMuted||policy==='still';v.loop=p.galleryVideoLoop;v.preload='auto';v.autoplay=policy==='play';v.setAttribute('aria-hidden','true');
