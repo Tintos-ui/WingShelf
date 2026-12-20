@@ -1,0 +1,37 @@
+# Metadata editing and synchronization
+
+## Enable editing
+
+1. Open the desired Eagle library. Use a disposable test item or backup before the first write test.
+2. Open WingShelf Connect v0.8.0. Stop the service, select **Allow library editing from paired devices**, then **Start** and confirm the authorization. The checkbox is scoped to the currently open library and cannot be changed while the service is running.
+3. Open WingShelf v0.8.0 for Android. The existing pairing remains valid. Once the app receives the editing capability, open a media detail and choose **Edit information**.
+4. Save the changes. The device saves a durable draft before sending it. The Sync screen shows pending edits and conflicts, and offers **Sync metadata now**.
+5. The automatic metadata setting is enabled by default; disable it in Sync for manual-only transfer. Metadata sync runs on reconnect, after a local save, and periodically (roughly every two minutes while the app is in the foreground on the local network). It is separate from the existing offline-media download setting.
+
+Only previously authorized paired Android devices can write. The browser and standalone viewer remain read-only. When offline, edits are available for downloaded items if desktop editing was last enabled. A disabled or revoked connection cannot transmit edits. Offline folder selection is limited to known cached folders; the live editor has the visible desktop folder list.
+
+## Conflicts and recovery
+
+Each changed field retains its original value. The desktop compares the fresh value before saving. Unchanged fields are not sent; different-field edits can coexist. If a changed field differs from both its baseline and the requested value, the entire item request is held for review. In **Sync → Review pending changes**, choose Keep mobile version, Keep desktop version (retains nonconflicting local changes), or Merge manually. Resolution uses the observed desktop version as the new baseline, so a further desktop change can raise another conflict.
+
+Retries after lost acknowledgements are idempotent: if Eagle already holds the desired values, no second save is necessary. A failed transfer retains the draft and reports its error. Users can discard queued changes explicitly. Removing pairing warns that queued changes are discarded; deleting downloaded media does not discard the separate queue.
+
+## Data handling and limitations
+
+- The allowed fields are name, annotation, tags, star rating, HTTP(S) source URL, and existing visible folder IDs. There are no delete, import, original-file replacement, arbitrary path or shell commands.
+- The HTTP service does not directly write Eagle metadata or library files. It delegates to the Eagle native plugin API (https://developer.eagle.cool/plugin-api/api/item), using getById() and item.save() and verifying the saved values. Library path and permission are rechecked in the native host. Protected folders are rejected.
+- Eagle's documented save API does not expose a transactional compare-and-swap. Conflict detection is optimistic, so a simultaneous native desktop change in the short interval between comparison and save may still race. Avoid editing the very same item on both devices at the exact same instant.
+- Metadata-only pulls keep the existing media bytes and refresh metadata/folder navigation. They do not download newly imported media, follow new folder selections automatically, or delete missing cached items; run the existing media sync to reconcile the selection. A subsequent full media sync may download a renamed or changed file if the original path/revision changed.
+- Local HTTP is not encrypted. Use a trusted private network. The original password/pairing and signature security model remains unchanged.
+- Auto sync is foreground-only, not an Android background service. Large libraries require paginated metadata refreshes; pause the operation from the Sync screen if needed.
+- Automated tests use simulated Eagle APIs and a JVM for the native sync core. Real Eagle/Windows and Android installation and editing still require device acceptance.
+
+## Acceptance checklist
+
+- Install both signed components over v0.7.7; confirm existing pairing and downloaded media remain.
+- Verify editing is disabled until opt-in. Enable it and test each field on a disposable image/GIF/video. Confirm that the real Eagle UI reflects the changes.
+- Edit the description in Eagle; run Sync metadata now. Open the offline copy and confirm new metadata without new media transfer.
+- Disable auto metadata sync. Disconnect Wi-Fi, edit a downloaded item, close/reopen the app. Confirm pending changes remain. Reconnect and verify that nothing is transmitted until Sync metadata now.
+- Test conflicting descriptions in both apps. Resolve with Keep mobile, Keep desktop, and Merge manually. Test changes to different fields of the same item.
+- Disable editing on the plugin and restart it. Confirm new writes are blocked and queued drafts remain. Re-enable, then retry.
+- Inspect both Update screens. Confirm versions, release notes, history, channel controls and local update fallback. Check that GitHub reports the installed version or a newer eligible release.

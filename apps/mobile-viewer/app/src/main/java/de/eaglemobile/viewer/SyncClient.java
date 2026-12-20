@@ -37,7 +37,13 @@ final class SyncClient {
         }
         private void checkStatus(HttpURLConnection c)throws Exception{
             int status=c.getResponseCode();
-            if(status!=200)throw new Connection.HttpError(status,status==401?"Pairing is no longer valid.":status==404?"Sync is no longer available. Start again.":status==409?"A file changed during sync. Start again.":status==413?"Selection is too large. Choose smaller folders.":"Connection service returned HTTP "+status+".");
+            if(status!=200){
+                String detail="";
+                if(c.getURL().getPath().contains("/api/mobile/sync/edit")||c.getURL().getPath().endsWith("/metadata"))try(InputStream in=c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                    if(in!=null){byte[] b=new byte[1024];int n;while((n=in.read(b))!=-1&&out.size()+n<=8192)out.write(b,0,n);detail=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)).optString("error","");}
+                }catch(Exception ignored){}
+                if(!detail.isEmpty())throw new Connection.HttpError(status,detail);
+                throw new Connection.HttpError(status,status==401?"Pairing is no longer valid.":status==404?"Sync is no longer available. Start again.":status==409?"A file changed during sync. Start again.":status==413?"Selection is too large. Choose smaller folders.":"Connection service returned HTTP "+status+".");}
         }
         JSONObject json(String route,JSONObject body,int maxBytes,Cancel cancel)throws Exception{
             HttpURLConnection c=open(route,cancel,120000);try{

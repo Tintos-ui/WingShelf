@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import os from 'node:os';
 import {connectionOptions} from './connection.mjs';
 import {sortCatalog} from './sort.mjs';
+import metadata from '../js/metadata.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
 
@@ -21,7 +22,7 @@ const clean=x=>({id:x.id,name:String(x.name??''),annotation:String(x.annotation?
 const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.startsWith('image/')?'image':'other';
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
-export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null}={}){
+export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null}={}){
   const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
   if(!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
@@ -31,10 +32,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
     if(!r.ok||data.status!=='success')fail(502,'Eagle API returned an error.');
     return data.data;
   }
-  async function catalog(force=false){
-    if(!force&&snapshot&&Date.now()-snapshot.time<60000)return snapshot;
-    if(pending)return pending;
-    pending=(async()=>{
+  async function folderInfo(){
       const info=await eagle('library/info');
       if(!Array.isArray(info?.folders))fail(502,'Eagle did not return a valid folder list.');
       const blocked=new Set(),folders=[];
@@ -46,7 +44,13 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           walk(f.children,depth+1,locked,f.id);
         }
       }
-      walk(info.folders);
+      walk(info.folders);return {blocked,folders};
+  }
+  async function catalog(force=false){
+    if(!force&&snapshot&&Date.now()-snapshot.time<60000)return snapshot;
+    if(pending)return pending;
+    pending=(async()=>{
+      const {blocked,folders}=await folderInfo();
       const items=new Map();let offset=0;
       for(let page=0;page<2000;page++){
         const rows=await eagle('item/list',{limit:200,offset,orderBy:'-CREATEDATE'});
@@ -105,7 +109,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
   async function mediaFile(id,mode){return (await resolveMedia(id)).variant(mode)}
   const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'Cache-Control':'no-store'};
   function json(res,status,data,extra={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...extra});res.end(JSON.stringify(data))}
-  async function body(req,max=4096){let s='';for await(const chunk of req){s+=chunk;if(s.length>max)fail(413,'Request is too large.')}try{return JSON.parse(s)}catch{fail(400,'Invalid request.')}}
+  async function body(req,max=4096){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>max)fail(413,'Request is too large.');chunks.push(chunk)}try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{fail(400,'Invalid request.')}}
   function authenticated(req){const token=(req.headers.cookie??'').match(/(?:^|;\s*)eagle_session=([a-f0-9]{64})(?:;|$)/)?.[1];const expiry=sessions.get(token);if(expiry>Date.now())return token;if(token)sessions.delete(token);return null}
   function streamFile(req,res,file,type,s,extra={}){
       const range=req.headers.range;let start=0,end=s.size-1,status=200;
@@ -131,7 +135,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       const mobileAuth=mobile?.authenticate(req)??{present:false,device:null};
       if(route==='/api/mobile/status'&&method==='GET'&&mobile){
         if(!mobileAuth.device)fail(401,'Device not paired.');
-        return json(res,200,mobile.status(mobileAuth.device));
+        return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true});
       }
       if(route.startsWith('/api/mobile/update/')){
         if(!mobileAuth.device)fail(401,'Device not paired.');
@@ -148,6 +152,50 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         if(!mobileAuth.device)fail(401,'Device not paired.');
         mobile.touch(mobileAuth.device);
         const device=mobileAuth.device.id;
+        if(route==='/api/mobile/sync/metadata'&&method==='POST'){
+          if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
+          if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+          if(metadataScope)await metadataScope();
+          const b=await body(req,40000);
+          if(!Array.isArray(b?.ids)||b.ids.length>100||b.ids.some(id=>!validId(id)))fail(400,'Invalid media selection.');
+          const c=await catalog(b.refresh===true);
+          const fresh=await folderInfo(),visible=new Set(fresh.folders.map(f=>f.id));
+          if(metadataScope)await metadataScope();
+          return json(res,200,{items:[...new Set(b.ids)].map(id=>c.items.get(id)).filter(x=>x&&x.folders.every(f=>visible.has(f))),...(b.folders===true?{folders:fresh.folders}:{})});
+        }
+        if(route==='/api/mobile/sync/edit-context'&&method==='POST'){
+          if(!metadataEditor)fail(403,'Editing is disabled on the desktop.');
+          if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
+          if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+          if(metadataScope)await metadataScope();
+          const b=await body(req),{folders,blocked}=await folderInfo();
+          if(!validId(b?.id))fail(400,'Invalid item.');
+          const x=await eagle('item/info',{id:b.id});
+          if(!x||x.id!==b.id||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)||!folders.some(y=>y.id===f)))fail(404,'Item is unavailable.');
+          if(expectedLibraryRoot){
+            const raw=await eagle('item/thumbnail',{id:b.id});
+            if(!metadata.insideLibrary(expectedLibraryRoot,raw,b.id))fail(404,'Item is outside the authorized library.');
+          }
+          if(metadataScope)await metadataScope();
+          return json(res,200,{item:{id:x.id,...metadata.metadata(x)},folders});
+        }
+        if(route==='/api/mobile/sync/edit'&&method==='POST'){
+          if(!metadataEditor)fail(403,'Editing is disabled on the desktop.');
+          if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
+          if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+          const edit=metadata.validate(await body(req,768000));
+          const {folders,blocked}=await folderInfo(),allowed=new Set(folders.map(f=>f.id));
+          const x=await eagle('item/info',{id:edit.id});
+          if(!x||x.id!==edit.id||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)||!allowed.has(f)))fail(404,'Item is unavailable.');
+          if(edit.patch.folders?.some(f=>!allowed.has(f)))fail(403,'A folder is unavailable or protected.');
+          if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+          // The parent validates again against the actual native Item and library path.
+          const result=await metadataEditor(edit,[...allowed]);
+          snapshot=null;
+          if(pending)await pending.catch(()=>{});
+          snapshot=null;
+          return json(res,200,result);
+        }
         if(route==='/api/mobile/sync/catalog'&&method==='GET'){
           return json(res,200,syncCatalog(await catalog(true),ext=>Boolean(mime[ext])));
         }
@@ -263,7 +311,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
     const server=createApp(config,{testMode,restrictLAN:true});
     server.on('error',e=>{console.error('Serverfehler:',e.message);process.exitCode=1});
     server.listen(config.port,config.host,()=>{
-      console.log('\nWingShelf 0.7.7 | Read-only\nPC: http://localhost:'+config.port);
+      console.log('\nWingShelf 0.8.0 | Read-only\nPC: http://localhost:'+config.port);
       if(testMode)console.log('TEST MODE WITHOUT PASSWORD - access only from the local IPv4 subnet!');
       if(config.host==='0.0.0.0')for(const [name,addresses] of Object.entries(testMode?testNetworkInterfaces(safeInterfaces()):safeInterfaces()))for(const a of addresses??[])if(a.family==='IPv4'&&!a.internal)console.log(name+': http://'+a.address+':'+config.port);
       console.log('Use only on a trusted local network. Stop: Ctrl+C.');

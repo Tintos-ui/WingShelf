@@ -1,14 +1,14 @@
-# Software updates · v0.7.7
+# Software updates
 
 ## First upgrade
 
-Install the signed WingShelf-v0.7.7.apk over the existing Android app (do not uninstall), or use Android's built-in updater after publication. Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available. Android functionality is unchanged in this desktop-focused release.
+Use the built-in updaters or install the latest signed APK over the existing Android app (do not uninstall). Package IDs, original signer and local data locations are unchanged. Existing configuration and offline media should remain available.
 
 ### Recovery for affected v0.7.5 or v0.7.6 desktop installs
 
-An Eagle renderer can produce the error `The "listener" argument must be of type function. Received an instance of Object` during update checks. A checksum-guarded repair script is supplied in the private preview. It replaces only `js/updates.cjs` from a verified original v0.7.5 or v0.7.6 installation, saving the original outside Eagle's plugin tree. Exit Eagle fully before running the script; no administrator access, GitHub token or firewall change is needed. It is also possible to install the approved newer `.eagleplugin` manually after stopping the existing service.
+An Eagle renderer can produce the error `The "listener" argument must be of type function. Received an instance of Object` during update checks. A checksum-guarded repair script is available under scripts/. It replaces only `js/updates.cjs` from a verified original v0.7.5 or v0.7.6 installation, saving the original outside Eagle's plugin tree. Exit Eagle fully before running the script; no administrator access, GitHub token or firewall change is needed. It is also possible to install the approved newer `.eagleplugin` manually after stopping the existing service.
 
-Before public release of v0.7.7, check that the repaired v0.7.5 finds public v0.7.6. **Do not install v0.7.6 via the repaired updater** if testing the next GitHub upgrade: it contains the original incompatible desktop transport. Once v0.7.7 is publicly available, use Check for updates, Download, then Install plugin update. Keep the existing desktop version until then to test the genuine update path.
+After repairing the updater, select Check for updates, Download, then Install plugin update for v0.7.7 or a newer compatible release. Avoid reinstalling v0.7.6, which contains the original incompatible transport.
 
 When testing a private candidate, unauthenticated GitHub checks cannot access unpublished or private releases. Use the signed local package or manually install the candidate. A GitHub access error during private testing is not a pairing failure. Once an approved public release exists, both components can check GitHub without credentials.
 
@@ -67,6 +67,6 @@ Sign the APK first with the original key, verify its certificate and version, th
 - [ ] Import the local signed package; reject tampered bytes, downgrades and Beta packages on Stable. Current version cannot be reinstalled by the updater.
 - [ ] Media wall controls: Immediately, 2/4/8 seconds, Never; tap to reveal, exit fullscreen and return with Back. Detail focus timing stays independent.
 - [ ] Verify English labels, folders, tags, GIF/video, offline sync, organizing, shuffle, pinch, orientation and Windows autostart.
-- [ ] After a later approved public release: test actual direct GitHub update on mobile data with the PC off, and desktop GitHub download/backup/installation. Check Beta opt-in and Stable rejection of previews.
+- [ ] Test actual direct GitHub update on mobile data with the PC off, and desktop GitHub download/backup/installation. Check Beta opt-in and Stable rejection of previews.
 
-The current candidate is signed and tested locally; actual device acceptance and the live public-release download remain separate checks.
+Each release is signed and tested locally before publication; actual device acceptance and the live public-release download remain separate checks.

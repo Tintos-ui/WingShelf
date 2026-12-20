@@ -62,9 +62,10 @@ final class Connection {
         if(!secret(c.token)||!secret(c.serverId)||!secret(c.deviceId))throw new IOException("Invalid pairing response.");
         c.check();return c;
     }
-    void check()throws Exception{
+    JSONObject check()throws Exception{
         JSONObject r=request(base,"/api/mobile/status",token,null);
         if(!serverId.equals(r.optString("serverId"))||!deviceId.equals(r.optString("deviceId"))||!r.optBoolean("readOnly"))throw new HttpError(401,"Service does not match the saved pairing.");
+        return r;
     }
     static final class Store {
         private static final String ALIAS="eagle-mobile-viewer-v1";

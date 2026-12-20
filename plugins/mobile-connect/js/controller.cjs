@@ -38,8 +38,8 @@ async function findNode(custom){
   throw Error('Could not start Node.js. Check the path to node.exe or restart Eagle after installing Node.js.');
 }
 class Controller extends EventEmitter{
-  constructor(worker,{find=findNode,spawnProcess=spawn}={}){
-    super();this.worker=worker;this.find=find;this.spawnProcess=spawnProcess;this.child=null;this.revision=0;this.timer=null;this.stopTimer=null;
+  constructor(worker,{find=findNode,spawnProcess=spawn,editHandler=null}={}){
+    super();this.worker=worker;this.editHandler=editHandler;this.find=find;this.spawnProcess=spawnProcess;this.child=null;this.revision=0;this.timer=null;this.stopTimer=null;
     this.state={phase:'stopped',message:'Service is stopped.',nodeVersion:'',info:null};this.reason='';
   }
   update(patch){this.state={...this.state,...patch};this.emit('change',this.state)}
@@ -68,7 +68,13 @@ class Controller extends EventEmitter{
     child.once('exit',end);
     child.on('message',m=>{
       if(this.child!==child||!m||this.state.phase==='stopping')return;
-      if(m.type==='ready'){clearTimeout(this.timer);this.update({phase:'running',message:'Connection service is running.',info:m.info})}
+      if(m.type==='metadata-edit'&&typeof m.requestId==='string'&&this.editHandler){
+        // Requests are serialized by the worker. Never expose the privileged API to HTTP or the renderer page.
+        Promise.resolve().then(()=>this.editHandler(m,()=>this.child===child&&this.state.phase==='running'&&rev===this.revision)).then(
+          result=>{if(this.child===child&&child.connected)child.send({type:'metadata-result',requestId:m.requestId,result},()=>{})},
+          e=>{if(this.child===child&&child.connected)child.send({type:'metadata-result',requestId:m.requestId,error:{status:e.status||502,message:e.status?e.message:'Eagle rejected the edit.'}},()=>{})}
+        ).catch(()=>{});
+      }else if(m.type==='ready'){clearTimeout(this.timer);this.update({phase:'running',message:'Connection service is running.',info:m.info})}
       else if(m.type==='status'&&this.state.phase==='running')this.update({info:m.info});
       else if(m.type==='pairing-error')this.update({message:String(m.message)});
       else if(m.type==='error'){failure=String(m.message||'Connection service reported an error.');this.update({message:failure});try{child.kill()}catch{}}

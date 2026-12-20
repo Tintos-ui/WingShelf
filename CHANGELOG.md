@@ -2,6 +2,17 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.0 — Editing & Two-Way Sync
+
+- Native Android editor for titles, full descriptions, tags, ratings, source links and folder assignments.
+- Per-library opt-in for paired Android metadata writes through the documented Eagle Plugin API. Browser and standalone access stay read-only.
+- Persistent per-pairing change journal, optimistic field-specific conflict detection, idempotent retry, keep-mobile/keep-desktop/manual merge.
+- Foreground automatic metadata synchronization enabled by default, separate from optional automatic media downloads; manual sync and pause controls.
+- Metadata-only refresh of downloaded rows and navigation without re-fetching media; local drafts and failed changes are retained until acknowledged or explicitly discarded.
+- Clear pending/conflict status in media details and the Sync screen.
+- Larger installed/available versions, primary update action, prominent signed release notes, version history and advanced update options in both applications.
+- Existing app and plugin IDs, signing identity, pairing and offline storage are preserved.
+
 ## v0.7.7 — Desktop update hotfix
 
 - Fix an Eagle renderer / Node HTTPS URL-overload incompatibility that could prevent GitHub update checks with a listener type error. Use Node's URL implementation, string request URLs, and native request timeouts.

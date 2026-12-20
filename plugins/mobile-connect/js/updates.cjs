@@ -78,7 +78,7 @@ function httpsFetch(url,{headers}){
  });
 }
 async function cancelBody(body){if(body?.cancel)await body.cancel();else body?.destroy?.()}
-async function github(url,token,{binary=false,fetcher=httpsFetch}={}){
+async function github(url,token,{binary=false,fetcher=httpsFetch,maxBytes}={}){
  let u=new URL(url);
  for(let i=0;i<4;i++){
   const api=u.hostname==='api.github.com';
@@ -88,7 +88,7 @@ async function github(url,token,{binary=false,fetcher=httpsFetch}={}){
   const r=await fetcher(String(u),{headers,redirect:'manual'});
   if([301,302,303,307,308].includes(r.status)){const next=r.headers.get('location');await cancelBody(r.body);if(!next)throw Error('Missing GitHub redirect.');u=new URL(next,u);continue}
   if(!r.ok){await cancelBody(r.body);throw Error(r.status===404?'No release available or read access denied.':'GitHub returned HTTP '+r.status+'.')}
-  const max=binary?MAX:1024*1024;if(Number(r.headers.get('content-length'))>max){await cancelBody(r.body);throw Error('GitHub file is too large.')}
+  const max=maxBytes??(binary?MAX:1024*1024);if(Number(r.headers.get('content-length'))>max){await cancelBody(r.body);throw Error('GitHub file is too large.')}
   const chunks=[];let size=0;for await(const b of r.body){size+=b.length;if(size>max)throw Error('GitHub file is too large.');chunks.push(Buffer.from(b))}
   const result=Buffer.concat(chunks);return binary?result:JSON.parse(result);
  }throw Error('Too many GitHub redirects.');
@@ -114,13 +114,20 @@ function selectRelease(releases,current,channel='stable'){
   const assets=Array.isArray(r.assets)?r.assets.filter(x=>x?.name==='WingShelf-v'+version+'.emcupdate'):[];
   if(assets.length!==1)continue;
   const a=assets[0];if(a.state!=='uploaded'||!Number.isSafeInteger(a.id)||a.id<=0||!Number.isSafeInteger(a.size)||a.size<=0||a.size>MAX)continue;
-  best={version,channel:r.prerelease?'beta':'stable',asset:a.id,size:a.size,available:true};
+  const manifests=r.assets.filter(x=>x?.name==='WingShelf-v'+version+'.update.json'&&x.state==='uploaded'&&Number.isSafeInteger(x.id)&&x.id>0&&Number.isSafeInteger(x.size)&&x.size>0&&x.size<=16384);
+  best={version,channel:r.prerelease?'beta':'stable',asset:a.id,size:a.size,available:true,...(manifests.length===1?{manifestAsset:manifests[0].id}:{})};
  }
  return best||{available:false};
 }
 async function latest(token,current,channel='stable',options={}){
  const r=await github('https://api.github.com/repos/'+REPO+'/releases?per_page=30',token,options);
- return selectRelease(r,current,channel);
+ const release=selectRelease(r,current,channel);
+ if(release.available&&release.manifestAsset&&compare(release.version,current)>0){
+  const raw=await github('https://api.github.com/repos/'+REPO+'/releases/assets/'+release.manifestAsset,token,{...options,binary:true,maxBytes:16384});
+  const m=manifestOf(JSON.parse(raw));if(m.version!==release.version||m.channel!==release.channel)throw Error('Release notes do not match the signed release.');
+  release.notes=m.notes;
+ }
+ return release;
 }
 async function download(release,token,current,root=ROOT(),options={}){
  if(!release?.available||!Number.isSafeInteger(release.asset)||release.asset<=0)throw Error('No update selected.');

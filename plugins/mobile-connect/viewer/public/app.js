@@ -59,14 +59,20 @@ function actionIcon(node,name,label){node.replaceChildren(icon(name),el('span','
 const offlineMode=typeof location!=='undefined'&&location.protocol==='https:'&&/^offline-[a-f0-9]{24}\.eagle\.invalid$/.test(location.hostname);
 let offlineApiPromise=null;
 const nativeMode=typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('native')==='1';
-let nativeStatusEpoch=0,nativeStatus=null,localIds=new Set(),offlineOnly=false,nativeRefreshPending=false,pendingNativeAction=null;
+let nativeStatusEpoch=0,nativeStatus=null,localIds=new Set(),offlineOnly=false,nativeRefreshPending=false,pendingNativeAction=null,metadataRefreshPending=false;
 const limitLocal=ids=>offlineOnly?ids.filter(id=>localIds.has(id)):ids;
+const editFields=['name','annotation','tags','rating','url','folders'];
+function withEdits(row){
+  const entry=nativeStatus?.edits?.[row?.id];if(!entry||!row)return row;
+  const patch={};for(const k of editFields)if(Object.prototype.hasOwnProperty.call(entry.patch||{},k))patch[k]=entry.patch[k];
+  return {...row,...patch};
+}
 const supported=x=>x&&(imageExts.has(x.ext)||videoExts.has(x.ext));
 const canDownload=()=>nativeStatus?.ready&&nativeStatus.online&&!nativeStatus.syncing;
 const canRemove=()=>nativeStatus?.ready&&!nativeStatus.syncing;
 function nativeLink(node,kind,ids,label,enabled=true,compact=false){
   if(compact)iconButton(node,kind.startsWith('remove')?'remove':'download');
-  else actionIcon(node,kind.startsWith('remove')?'remove':'download',label);node.title=label;node.setAttribute('aria-label',label);
+  else actionIcon(node,kind==='edit-item'?'organize':kind.startsWith('remove')?'remove':'download',label);node.title=label;node.setAttribute('aria-label',label);
   node.setAttribute('aria-disabled',String(!enabled));
   node.href='eaglemobile://viewer/action';
   node.onclick=e=>{if(!enabled||!ids.length){e.preventDefault();return}if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}pendingNativeAction={kind,ids}};
@@ -78,6 +84,10 @@ function updateNativeDetail(){
   $('detail-offline').hidden=!x||!nativeStatus||!supported(x);
   const date=has&&nativeStatus?.time?new Date(nativeStatus.time).toLocaleString('en-US',{dateStyle:'short',timeStyle:'short'}):'';
   const status=$('detail-offline-status');status.replaceChildren(icon(has?'saved':'cloud'),el('span','',has?'Saved offline'+(date?' · '+date:''):'Not saved offline'));status.classList.toggle('state-saved',has);
+  const draft=nativeStatus?.edits?.[x?.id],editable=Boolean(nativeStatus?.editing&&x&&supported(x));
+  $('detail-edit-row').hidden=!x||(!editable&&!draft);
+  $('detail-edit-state').textContent=draft?(draft.conflict?'Conflict · review in Sync':'Pending synchronization'):'Metadata';
+  nativeLink($('detail-edit'),'edit-item',x?[x.id]:[],draft?.conflict?'Resolve conflict':'Edit information',editable&&!nativeStatus?.metadataBusy&&!nativeStatus?.syncing);
   nativeLink($('detail-offline-action'),has?'remove-items':'add-items',x?[x.id]:[],has?'Remove from device':'Save offline',has?canRemove():canDownload());
 }
 function updateNativeUI(){
@@ -99,23 +109,37 @@ async function refreshNativeStatus(){
     const r=await fetch('/__eagle_mobile/status');if(!r.ok)return;
     const next=await r.json();if(epoch!==nativeStatusEpoch||!Array.isArray(next.ids))return;
     const changed=next.ids.length!==localIds.size||next.ids.some(id=>!localIds.has(id));
+    const metaChanged=!!nativeStatus&&(next.metadataVersion!==nativeStatus.metadataVersion||next.editRevision!==nativeStatus.editRevision);
     nativeStatus=next;localIds=new Set(next.ids);
+    if(offlineMode&&(metaChanged||!offlineApiPromise||next.edits&&Object.keys(next.edits).length))offlineApiPromise=null;
+    if(metaChanged&&!$('app').hidden){
+      if($('detail').open&&items[index]){metadataRefreshPending=true;readFullDetail(items[index]);}
+      else if(mediaWall.opened)metadataRefreshPending=true;
+      else refreshMetadataGallery();
+    }
     if(!$('app').hidden){renderFilters();updateNativeUI();if(changed&&offlineOnly){if($('detail').open||mediaWall.opened)nativeRefreshPending=true;else reload({keepSelection:true})}}
   }catch{}
 }
 if(nativeMode){
   window.eagleMobileRefreshStatus=refreshNativeStatus;
+  window.eagleMobileMetadataChanged=async()=>{await refreshNativeStatus();if($('detail').open&&items[index]){metadataRefreshPending=true;readFullDetail(items[index]);}else if(!mediaWall.opened&&!$('app').hidden)refreshMetadataGallery();};
   window.eagleMobileTakeAction=()=>{const result=pendingNativeAction;pendingNativeAction=null;return result};
 }
 
 async function api(url,options){
   if(offlineMode){
-    if(!offlineApiPromise)offlineApiPromise=fetch('/api/offline/snapshot').then(r=>{if(!r.ok)throw Error('No offline copy available.');return r.json()}).then(createOfflineApi);
+    if(!offlineApiPromise)offlineApiPromise=fetch('/api/offline/snapshot').then(r=>{if(!r.ok)throw Error('No offline copy available.');return r.json()}).then(snapshot=>createOfflineApi({...snapshot,items:snapshot.items.map(withEdits)}));
     return (await offlineApiPromise)(url,options);
   }
   const r=await fetch(url,options),data=await r.json();
   if(!r.ok){if(r.status===401&&url!=='/api/login')showLogin();throw Error(data.error||'Request failed.')}
+  if(nativeMode&&data?.items)data.items=data.items.map(withEdits);
+  if(nativeMode&&data?.id)return withEdits(data);
   return data;
+}
+async function refreshMetadataGallery(){
+  if(offlineMode)offlineApiPromise=null;
+  try{const c=await api('/api/catalog');folders=c.folders;tags=c.tags;renderFilters();await reload({keepSelection:true});}catch(e){setStatus(e.message);}
 }
 function setStatus(s){$('status').textContent=s}
 function viewerStatus(text='',timeout=0){clearTimeout(viewerStatusTimer);$('viewer-status').textContent=text;$('viewer-status').hidden=!text;if(text&&timeout)viewerStatusTimer=setTimeout(()=>viewerStatus(),timeout)}
@@ -623,8 +647,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.7.7':'Your Eagle library';
-  $('settings-mode').textContent=data.offline?'Offline library · v0.7.7':data.paired?'Paired device · v0.7.7':testMode?'Password-free test mode · v0.7.7':'Device settings · v0.7.7';
+  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.8.0':'Your Eagle library';
+  $('settings-mode').textContent=data.offline?'Offline library · v0.8.0':data.paired?'Paired device · v0.8.0':testMode?'Password-free test mode · v0.8.0':'Device settings · v0.8.0';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -899,7 +923,7 @@ function offset(x,animate=false){
   $('slide-track').style.setProperty('--drag-x',x);
 }
 function updateDetail(x){
-  updateNativeDetail();
+  x=withEdits(x);updateNativeDetail();
   $('item-title').textContent=x.name||'Untitled';
   $('item-format').textContent=x.ext.toUpperCase();
   $('item-rating').textContent=x.rating?'★'.repeat(Math.max(0,Math.min(5,Math.round(x.rating))))+' · '+x.rating+'/5':'';
@@ -916,7 +940,7 @@ function updateDetail(x){
 function readFullDetail(x){
   const g=++detailGen;
   api('/api/item/'+x.id).then(full=>{if(g===detailGen&&$('detail').open)updateDetail(full)})
-    .catch(e=>{if(g===detailGen)$('annotation').textContent=x.annotation||e.message});
+    .catch(e=>{if(g===detailGen)$('annotation').textContent=withEdits(x).annotation||e.message});
 }
 function prefetchPage(){
   if(index<items.length-3||items.length>=total)return;
@@ -960,7 +984,8 @@ function closeDetail(restore=true){
   // Clean synchronously so a following folder/tag selection cannot race onclose.
   if($('detail').open)$('detail').close();
   cleanDetail(restore);
-  if(nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}
+  if(metadataRefreshPending){metadataRefreshPending=false;nativeRefreshPending=false;refreshMetadataGallery()}
+  else if(nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}
 }
 function animateOffset(x){
   if(reducedMotion()){offset(x,false);return Promise.resolve()}

@@ -98,6 +98,51 @@ final class OfflineStore {
         }
         doc.put("items",keep);return commit(doc);
     }
+    synchronized JSONObject document()throws Exception{
+        if(current==null)return null;
+        return new JSONObject(new String(Files.readAllBytes(current.file.toPath()),StandardCharsets.UTF_8));
+    }
+    synchronized JSONObject row(String id)throws Exception{
+        JSONObject doc=document();if(doc==null)return null;
+        JSONArray rows=doc.getJSONArray("items");
+        for(int i=0;i<rows.length();i++){JSONObject x=rows.getJSONObject(i);if(id.equals(x.getString("id")))return x;}
+        return null;
+    }
+    synchronized int updateMetadata(Map<String,JSONObject> fresh,JSONArray freshFolders)throws Exception{
+        JSONObject doc=document();if(doc==null)return 0;
+        JSONArray rows=doc.getJSONArray("items");int changed=0;
+        for(int i=0;i<rows.length();i++){
+            JSONObject row=rows.getJSONObject(i),next=fresh.get(row.getString("id"));if(next==null)continue;
+            boolean different=false;
+            for(String k:EditJournal.FIELDS)if(next.has(k)&&!EditJournal.equal(row.opt(k),next.get(k))){row.put(k,next.get(k));different=true;}
+            if(different)changed++;
+        }
+        boolean folderChanged=false;
+        if(freshFolders!=null){
+            // Preserve the locally available media and navigation, while refreshing
+            // folder names/ancestry and adding destinations of moved items.
+            Map<String,JSONObject> byId=new LinkedHashMap<>();
+            JSONArray old=doc.getJSONArray("folders");Set<String> keep=new HashSet<>();
+            for(int i=0;i<old.length();i++){JSONObject f=old.getJSONObject(i);byId.put(f.getString("id"),f);keep.add(f.getString("id"));}
+            for(int i=0;i<freshFolders.length();i++){JSONObject f=freshFolders.getJSONObject(i);byId.put(f.getString("id"),f);}
+            for(int i=0;i<rows.length();i++){JSONArray fs=rows.getJSONObject(i).getJSONArray("folders");for(int j=0;j<fs.length();j++)keep.add(fs.getString(j));}
+            for(String id:new ArrayList<>(keep)){Set<String> seen=new HashSet<>();while(byId.containsKey(id)&&seen.add(id)){keep.add(id);id=byId.get(id).optString("parentId","");}}
+            JSONArray next=new JSONArray();for(Map.Entry<String,JSONObject> e:byId.entrySet())if(keep.contains(e.getKey()))next.put(e.getValue());
+            folderChanged=!old.toString().equals(next.toString());if(folderChanged)doc.put("folders",next);
+        }
+        if(changed>0||folderChanged){commit(doc);}
+        return changed;
+    }
+    static boolean sameMedia(Snapshot a,Snapshot b){
+        if(a==b)return a!=null;
+        if(a==null||b==null||!a.names.equals(b.names)||!a.index.keySet().equals(b.index.keySet()))return false;
+        for(String id:a.index.keySet()){
+            Map<String,Ref> x=a.index.get(id),y=b.index.get(id);
+            if(!x.keySet().equals(y.keySet()))return false;
+            for(String variant:x.keySet()){Ref l=x.get(variant),r=y.get(variant);if(!l.name.equals(r.name)||l.size!=r.size||!l.type.equals(r.type))return false;}
+        }
+        return true;
+    }
     private static void writeAtomic(File target,byte[] content)throws IOException{
         File tmp=new File(target.getParentFile(),target.getName()+".tmp");
         try{

@@ -11,7 +11,7 @@ test('auth, catalog, filters, full annotations, GIF original, video ranges, read
   const login=await req('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:f.password})});
   assert.equal(login.status,200);const cookie=login.headers.get('set-cookie').split(';')[0];
   const get=(route,opts={})=>req(route,{...opts,headers:{cookie,...opts.headers}});
-  const conn=await (await get('/api/connection')).json();assert.equal(conn.options[0].name,'WLAN');assert.equal(conn.options[0].url,'http://192.168.150.21:'+new URL(f.url).port);assert(conn.options[0].matrix.length>=21);
+  const conn=await (await get('/api/connection')).json();assert.equal(conn.options[0].name,'WLAN');assert.equal(conn.options[0].url,'http://'+f.fixtureLanAddress+':'+new URL(f.url).port);assert(conn.options[0].matrix.length>=21);
   assert(!JSON.stringify(conn).includes(f.password));
   const cat=await (await get('/api/catalog')).json();assert.equal(cat.total,5);assert(!cat.tags.includes('Secret'));assert(!cat.folders.some(x=>x.id==='LOCKCHILD'));
   assert.equal((await (await get('/api/items?type=gif')).json()).total,1);

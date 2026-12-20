@@ -29,7 +29,7 @@ test('managed service: real child starts, same viewer, LAN-gated sessions, confl
   await c.start(settings,library);await waitFor(()=>c.state.phase==='running','ready');
   assert.equal(c.state.info.port,port);assert.equal(c.state.info.options.length,0);
   const session=await (await fetch(url+'/api/session')).json();assert.deepEqual(session,{testMode:true,authenticated:true});
-  assert.match(await (await fetch(url)).text(),/0\.7\.7/);
+  assert.match(await (await fetch(url)).text(),/0\.8\.0/);
   const refused=await new Promise((resolve,reject)=>http.get(url+'/api/session',{headers:{Host:'outside.example:'+port}},r=>{r.resume();resolve(r.statusCode)}).on('error',reject));assert.equal(refused,403);
   const pid=c.child.pid;await c.start(settings,library);assert.equal(c.child.pid,pid,'no second child');
   c.stop();await waitFor(()=>c.state.phase==='stopped','stopped');await assert.rejects(fetch(url+'/api/session'));
@@ -64,4 +64,23 @@ test('new installation cannot create a listening service without a password',asy
  let spawned=false;
  const c=new Controller(worker,{find:()=>checkNode(process.execPath),spawnProcess:()=>{spawned=true;throw Error('must not spawn')}});
  try{await c.start(defaults,path.resolve('Fresh.library'));assert.equal(c.state.phase,'error');assert.match(c.state.message,/Set a password first/);assert(!spawned)}finally{c.dispose()}
+});
+
+test('private IPC edit capability is handled only by the active controller and is invalidated on stop',async()=>{
+ const {EventEmitter}=await import('node:events');
+ let child,activeCheck,received=[];
+ class FakeChild extends EventEmitter{
+  constructor(){super();this.connected=true;this.stdout={resume(){}};this.stderr={resume(){}};}
+  send(m,cb){received.push(m);cb?.()}
+  kill(){this.connected=false;this.emit('exit',0)}
+  disconnect(){this.connected=false;}
+ }
+ const c=new Controller(worker,{find:async()=>({exe:process.execPath,version:process.version}),spawnProcess:()=>child=new FakeChild(),editHandler:async(m,active)=>{activeCheck=active;assert(active());assert.equal(m.request.id,'ID');return {status:'saved'}}});
+ try{
+  await c.start({...defaults,mode:'test'},path.resolve('Test.library'));child.emit('spawn');child.emit('message',{type:'ready',info:{}});
+  child.emit('message',{type:'metadata-edit',requestId:'abc',request:{id:'ID'}});
+  await waitFor(()=>received.some(m=>m.type==='metadata-result'),'native bridge response');
+  assert.deepEqual(received.find(m=>m.type==='metadata-result'),{type:'metadata-result',requestId:'abc',result:{status:'saved'}});
+  assert(activeCheck());c.stop();assert(!activeCheck());child.emit('exit',0);
+ }finally{c.dispose()}
 });

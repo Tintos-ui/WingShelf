@@ -2,11 +2,11 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>WingShelf Connect</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.7.7</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
+<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.8.0</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
 <main>
 <section class="service card">
   <div class="service-head"><div><p class="eyebrow">Connection service</p><h2 id="library-name">Detecting library</h2><p id="service-message" role="status">Initializing plugin …</p></div><div class="service-actions"><button id="start" class="primary" disabled>Start</button><button id="stop" disabled>Stop</button></div></div>
-  <div class="facts"><div><span>Eagle API</span><strong id="api-status">—</strong></div><div><span>Node.js</span><strong id="node-status">—</strong></div><div><span>Access</span><strong>Read-only</strong></div></div>
+  <div class="facts"><div><span>Eagle API</span><strong id="api-status">—</strong></div><div><span>Node.js</span><strong id="node-status">—</strong></div><div><span>Access</span><strong id="edit-access">Read-only</strong></div></div>
 </section>
 <div class="columns">
 <section class="card connection">
@@ -30,6 +30,7 @@
     <label for="network">Network</label><select id="network"><option value="0.0.0.0">Local network · PC and phone</option><option value="127.0.0.1">This PC only</option></select>
     <label for="port">Port</label><input id="port" type="number" min="1024" max="65535" value="41732" step="1" required>
     <label class="checkbox"><input id="auto-start" type="checkbox"><span>Start automatically with Eagle<small>For this library only. Saved immediately.</small></span></label>
+    <label class="checkbox"><input id="allow-editing" type="checkbox"><span>Allow library editing from paired devices<small>For this library only. Stop the service to change this setting. Browser access remains read-only.</small></span></label>
     <details id="advanced"><summary>Advanced · Node.js</summary><label for="node-path">Path to node.exe (optional)</label><input id="node-path" placeholder="Detect automatically" spellcheck="false"><p class="hint">Your existing Node.js installation is normally used.</p></details>
     <button id="save" class="wide" type="submit" disabled>Save settings</button>
     <p id="settings-status" class="hint" role="status"></p>
@@ -48,23 +49,33 @@
   <div class="card-head"><div><h2>Recent browser activity</h2><p class="hint">Successful media and catalog requests in this session, not permanently paired devices.</p></div><button id="refresh" disabled>Refresh</button></div>
   <div id="clients-empty" class="client-empty">No requests yet.</div><div id="clients-list"></div>
 </section>
-<section class="card">
-  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-version">v0.7.7</span></div>
-  <p class="hint">Public GitHub releases · no account or token required.</p>
-  <button id="update-repository" class="repository-link" type="button">Tintos-ui/WingShelf ↗</button>
-  <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>
-  <p class="hint">Automatic checks on startup and reopening, at most every six hours. Beta does not downgrade to Stable.</p>
-  <div class="update-actions copy-row"><button id="update-check" class="primary" disabled>Check for updates</button><button id="update-download" disabled>Download</button></div>
+<section class="card updates-card">
+  <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-channel-label">Stable</span></div>
+  <div class="version-grid">
+    <div><span>Installed version</span><strong id="update-version">v0.8.0</strong></div>
+    <div><span>Available version</span><strong id="update-available">—</strong></div>
+  </div>
   <div class="update-feedback" id="update-feedback" data-state="idle">
     <p id="update-status" role="status" aria-live="polite">Initializing updater …</p>
     <p id="update-last-check" class="hint">Last check attempt: Never</p>
   </div>
-  <details><summary>Optional private repository access</summary>
-    <label for="update-token">Fine-grained GitHub token (Contents: Read-only)</label><input id="update-token" type="password" maxlength="300" autocomplete="off" placeholder="Enter token">
-    <div class="copy-row"><button id="update-token-save">Save</button><button id="update-token-clear">Remove</button></div><p class="hint">Stored encrypted on this PC only, in the Windows user context.</p>
+  <div class="update-actions">
+    <button id="update-download" class="primary wide" disabled hidden>Download update</button>
+    <button id="update-install" class="primary wide" disabled hidden>Install plugin update</button>
+    <button id="update-check" class="wide" disabled>Check for updates</button>
+  </div>
+  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.8.0</h3><p id="update-notes">Edit media information, sync changes in both directions, queue offline edits, resolve conflicts and enjoy simpler software updates.</p></section>
+  <button id="update-repository" class="repository-link" type="button">Full version history on GitHub ↗</button>
+  <details class="update-advanced"><summary>Advanced update settings</summary>
+    <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>
+    <p class="hint">Automatic checks on startup and reopening, at most every six hours. Beta does not downgrade to Stable. Installation is always manual.</p>
+    <button class="wide" id="update-download-current" disabled hidden>Download current package for paired devices</button>
+    <label for="update-file">Local signed .emcupdate package</label><input type="file" id="update-file" accept=".emcupdate">
+    <details><summary>Optional private repository access</summary>
+      <label for="update-token">Fine-grained GitHub token (Contents: Read-only)</label><input id="update-token" type="password" maxlength="300" autocomplete="off" placeholder="Enter token">
+      <div class="copy-row"><button id="update-token-save">Save</button><button id="update-token-clear">Remove</button></div><p class="hint">Stored encrypted on this PC only, in the Windows user context.</p>
+    </details>
   </details>
-  <label for="update-file">Local .emcupdate package</label><input type="file" id="update-file" accept=".emcupdate">
-  <p id="update-notes" style="white-space:pre-wrap"></p><button id="update-install" class="wide" disabled>Install plugin update</button>
   <p id="update-history" class="hint"></p>
 </section>
 <footer>Data remains on the local network. Android pairing · Offline sync in the app.</footer>

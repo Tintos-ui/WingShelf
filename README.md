@@ -6,14 +6,14 @@
 
 A local-first companion for Eagle: an Android app, a Windows desktop plugin and a shared web viewer. Your media library stays on your own PC and on devices to which you deliberately sync it. The software is not an official Eagle product.
 
-**Version:** v0.7.7. For approved downloads, see [Releases](https://github.com/Tintos-ui/WingShelf/releases).
+**Version:** v0.8.0. For signed downloads, see [Releases](https://github.com/Tintos-ui/WingShelf/releases).
 
 **Local network only.** New WingShelf Connect installs use password protection by default. Local HTTP is not encrypted. Never forward the service port or expose library content to the internet. Use a trusted private network.
 
 | Component | Path | Status |
 | --- | --- | --- |
-| WingShelf Connect | [plugins/mobile-connect](plugins/mobile-connect/) | Windows plugin, service, read-only API, live web viewer |
-| WingShelf | [apps/mobile-viewer](apps/mobile-viewer/) | Android APK, pairing, offline sync |
+| WingShelf Connect | [plugins/mobile-connect](plugins/mobile-connect/) | Windows plugin, service, read-only browser viewer, opt-in paired-device metadata editing |
+| WingShelf | [apps/mobile-viewer](apps/mobile-viewer/) | Android APK, pairing, offline media and two-way metadata sync |
 | Shared web interface | [plugins/mobile-connect/viewer/public](plugins/mobile-connect/viewer/public/) | Canonical frontend; the APK includes a synchronized offline copy |
 | Mobile plugins, Firefox extension, AI | [Roadmap](docs/ROADMAP.md) | Planned, not implemented |
 
@@ -23,6 +23,7 @@ A local-first companion for Eagle: an Android app, a Windows desktop plugin and 
 - [Architecture and privacy](docs/ARCHITECTURE.md)
 - [Development, tests and builds](docs/DEVELOPMENT.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Metadata editing and synchronization](docs/METADATA-SYNC.md)
 - [Update manager and acceptance](docs/UPDATES.md)
 - [Release process](docs/RELEASES.md) · [Changelog](CHANGELOG.md)
 
@@ -44,4 +45,4 @@ For Android, see the build guide. Never commit private signing keys, credentials
 
 ## Project workflow
 
-Collect feedback, agree on scope, obtain approval, develop separately from `main`, run automated tests, perform hands-on Android acceptance testing, then release. Never automatically publish or install from an unfinished branch. Only approved versions are tagged and distributed.
+Collect feedback, agree on scope, obtain approval, develop separately from `main`, run automated tests and verify signed artifacts, then release. Hands-on device testing and feedback follow publication; fixes ship as patch releases. Never publish or install from an unfinished branch.

@@ -3,10 +3,10 @@ import {mkdtemp,mkdir,copyFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {scryptSync} from 'node:crypto';
+import {scryptSync,randomBytes,randomInt} from 'node:crypto';
 import {createApp} from '../server.mjs';
 const fixtures=path.join(path.dirname(fileURLToPath(import.meta.url)),'fixtures');
-export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null}={}){
+export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null}={}){
  const root=await mkdtemp(path.join(tmpdir(),'eagle-test-')),lib=path.join(root,'Demo.library');
  const data=[
  ['MOUNTAIN','Mountain Study','mountain.jpg','jpg',480,640,'Landscape tests\nComplete second line.',['Nature'],['NATURE']],
@@ -33,10 +33,14 @@ export async function makeFixture({extra=0,testMode=false,mobileFactory=null,upd
   res.setHeader('content-type','application/json');res.end(JSON.stringify({status:data?'success':'error',data}));
  });
  await new Promise(r=>mock.listen(0,'127.0.0.1',r));
- const salt='test-salt',password='Test-password-123';
+ // Synthetic isolated test addresses and credentials, never derived from the host network.
+ const salt=randomBytes(16).toString('hex'),password=randomBytes(24).toString('hex');
+ const fixtureLanAddress=[192,168,randomInt(1,255),randomInt(2,255)].join('.');
+ const fixtureVpnAddress=[10,randomInt(1,255),randomInt(1,255),randomInt(2,255)].join('.');
  const mobile=mobileFactory?.(lib);
- const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{mobile,testMode,updateSource,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:'192.168.150.21',netmask:'255.255.255.0'}],NordLynx:[{family:'IPv4',internal:false,address:'10.5.0.2',netmask:'255.255.255.0'}]})});
+ const metadataEditor=metadataFactory?.({items,libraryRoot:lib});
+ const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{mobile,testMode,updateSource,metadataEditor,expectedLibraryRoot:lib,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:fixtureLanAddress,netmask:'255.255.255.0'}],TestVPN:[{family:'IPv4',internal:false,address:fixtureVpnAddress,netmask:'255.255.255.0'}]})});
  await new Promise(r=>app.listen(0,'127.0.0.1',r));
- return {mobile,url:'http://127.0.0.1:'+app.address().port,apiBase:'http://127.0.0.1:'+mock.address().port,libraryRoot:lib,password,calls,close:async()=>{app.closeAllConnections();mock.closeAllConnections();await Promise.all([new Promise(r=>app.close(r)),new Promise(r=>mock.close(r))]);await rm(root,{recursive:true,force:true})}};
+ return {mobile,items,fixtureLanAddress,url:'http://127.0.0.1:'+app.address().port,apiBase:'http://127.0.0.1:'+mock.address().port,libraryRoot:lib,password,calls,close:async()=>{app.closeAllConnections();mock.closeAllConnections();await Promise.all([new Promise(r=>app.close(r)),new Promise(r=>mock.close(r))]);await rm(root,{recursive:true,force:true})}};
 }
 if(process.argv.includes('--serve')){const f=await makeFixture();console.log(f.url);process.on('SIGTERM',async()=>{await f.close();process.exit()})}

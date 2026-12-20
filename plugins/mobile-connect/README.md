@@ -1,6 +1,6 @@
 # WingShelf Connect — Windows bridge for WingShelf
 
-WingShelf is an unofficial Eagle companion. Its Android app can store local copies of selected folders, individual items or all supported images, GIFs and videos. Eagle on the PC remains the original library. All Eagle API calls are read-only. No cloud service or public hosting is required.
+WingShelf is an unofficial Eagle companion. Its Android app can store local copies of selected folders, individual items or all supported images, GIFs and videos. Eagle on the PC remains the original library. Browser access and the external HTTP Eagle adapter are read-only. Optional paired Android metadata editing uses the official Eagle native plugin API after explicit per-library authorization. No cloud service or public hosting is required.
 
 ## Installation and upgrade
 
@@ -11,7 +11,7 @@ Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and
 3. Install the approved signed Android APK **over the existing app**, without uninstalling it. Package ID and signing certificate must match, and version code must increase. This preserves pairing, offline data and live settings.
 4. Open WingShelf; if pairing is needed, select **Pair device** in WingShelf Connect and scan the short-lived QR code in the Android app. Manual pairing codes are also supported.
 
-For the v0.7.7 update manager, consult [the update guide](../../docs/UPDATES.md).
+For the update manager, consult [the update guide](../../docs/UPDATES.md).
 
 ## Connection and library
 
@@ -53,7 +53,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 ## Technical implementation
 
 - `viewer/sync.mjs`: selection, subfolders, device-bound sync plans and file versions.
-- `viewer/server.mjs`: read-only Eagle integration and authorized catalog/file endpoints; all Eagle requests use GET.
+- `viewer/server.mjs`: Read-only HTTP Eagle adapter, authorized catalog/file endpoints and a narrow paired-device metadata bridge. All direct Eagle HTTP requests use GET; only the native plugin can save metadata.
 - `apps/mobile-viewer/app/src/main/java/de/eaglemobile/viewer/OfflineStore.java`: private, versioned storage, atomic snapshots and cleanup.
 - `SyncClient.java`: paginated plans, file-version/size checks, cancellation, storage reserve and reuse.
 - `OfflineResources.java`, `ByteRange.java`: synthetic offline WebView origin and single HTTP byte ranges for video.
@@ -67,7 +67,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 4. Gallery settings: spacing and metadata switches; restart to check persistence.
 5. Focus: double tap both ways, pinch, swipe, Fit/Fill, rotation; test focus control timing. Native GIFs do not show unsupported frame controls; test an experimental GIF and fallback. Test videos.
 6. Sync: small folder, subfolders, cancellation and retry, individual additions/exclusions, offline mode in airplane mode, and local removal.
-7. Update: follow the [v0.7.7 acceptance guide](../../docs/UPDATES.md).
+7. Update: follow the [update acceptance guide](../../docs/UPDATES.md).
 
 ## Automated tests and optional browser test
 

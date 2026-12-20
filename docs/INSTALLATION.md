@@ -11,4 +11,4 @@ Download approved Android and Windows packages from [GitHub Releases](https://gi
 5. In WingShelf Connect, select **Pair device** and scan the one-time pairing QR in Android. The app uses separate device credentials, not browser sign-in. Do not share pairing codes.
 6. In Library / Sync, select folders or individual media to store locally. The offline library works without a PC connection after sync. Software updates can be checked directly from GitHub without the PC.
 
-See the [plugin guide](../plugins/mobile-connect/README.md) and [update guide](UPDATES.md). WingShelf does not write to the original Eagle library.
+See the [plugin guide](../plugins/mobile-connect/README.md) and [update guide](UPDATES.md). Library editing is disabled by default. See the [metadata sync guide](METADATA-SYNC.md) before enabling writes from paired Android devices.

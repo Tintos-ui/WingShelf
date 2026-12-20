@@ -45,9 +45,9 @@ Debug builds cannot update the already installed signed development/release APK.
 
 1. Approve scope and develop on a dedicated branch.
 2. Run automated tests and asset synchronization; build plugin package and signed APK.
-3. Android acceptance: update without uninstalling, pairing, offline data, swipe/zoom, rotation, media, focus, LAN loss.
-4. Only then integrate into main, tag the version, create a GitHub release and attach signed artifacts. A release is not merely a commit: the update manager needs finished binaries and a verified manifest/signature mechanism.
-5. Test updates and recovery.
+3. Verify artifact signatures and checksums, and test the upgrade path in the available test environment.
+4. Integrate into main, tag the version, create a GitHub release and attach signed artifacts. A release is not merely a commit: the update manager needs finished binaries and a verified manifest/signature mechanism.
+5. Test actual updates, recovery, pairing, offline data, editing, swipe/zoom, rotation, media, focus and LAN loss on real devices. Ship fixes as patch releases.
 
 Signed update packages are created by `scripts/package_update.py` from the plugin and the verified APK. See [UPDATES](UPDATES.md).
 

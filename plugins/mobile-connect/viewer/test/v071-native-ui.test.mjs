@@ -15,7 +15,7 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
  const nativeFetch=globalThis.fetch,local=createOfflineApi(snapshot);
  let status={ready:true,online:true,syncing:false,ids:['GIF'],time:Date.now(),folders:{F:1,P:1}};
  globalThis.document=document;
- globalThis.location=new URL('http://192.168.1.2:41732/?native=1');
+ globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
  globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,10),cancelAnimationFrame:id=>clearTimeout(id)};
  globalThis.fetch=async (url,options)=>new Response(JSON.stringify(url==='/__eagle_mobile/status'?status:url==='/api/session'?{authenticated:true,paired:true}:local(url,options)),{headers:{'Content-Type':'application/json'}});
  globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
@@ -63,6 +63,19 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
   assert(window.eagleMobileBack());assert(!$('detail').open);
   hit('VIDEO').click();await until(()=>$('detail').open,'detail 2');$('detail-offline-action').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'add-items',ids:['VIDEO']});
   assert(window.eagleMobileBack());
+  // The actual detail button is only shown with the paired native capability.
+  await until(()=>ids().length===2,'gallery ready for metadata');
+  hit('GIF').click();await until(()=>$('detail').open,'edit target');
+  assert($('detail-edit-row').hidden);
+  status={...status,editing:true,metadataBusy:false,editRevision:1,edits:{}};
+  await window.eagleMobileRefreshStatus();assert(!$('detail-edit-row').hidden);
+  $('detail-edit').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'edit-item',ids:['GIF']});
+  status={...status,editRevision:2,edits:{GIF:{patch:{annotation:'Offline draft'},conflict:false}}};
+  await window.eagleMobileRefreshStatus();await until(()=>$('annotation').textContent==='Offline draft','draft visible');
+  assert.match($('detail-edit-state').textContent,/Pending/);
+  status={...status,editing:false,editRevision:3,edits:{}};
+  await window.eagleMobileRefreshStatus();await until(()=>$('annotation').textContent==='Full notes','draft cleared');
+  assert($('detail-edit-row').hidden);$('close-detail').click();await until(()=>ids().length===2,'gallery after edit');
   $('settings').click();assert($('settings-dialog').open);assert(window.eagleMobileBack());assert(!$('settings-dialog').open);
   $('open-sidebar').click();assert(window.eagleMobileBack());assert(!$('sidebar').classList.contains('open'));
   $('offline-only').click();await until(()=>ids().join()==='GIF','offline filter');
