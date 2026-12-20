@@ -1,33 +1,110 @@
+<div align="center">
+
+<img src="branding/wingshelf-icon.png" alt="WingShelf logo" width="112" height="112">
+
 # WingShelf
 
-<img src="branding/wingshelf-icon.png" alt="WingShelf — Minimal Eagle" width="72" height="72">
+### Give your Eagle wings.
 
-*Your media. Anywhere. An unofficial companion for Eagle.*
+**Your Eagle library, right on your Android device.**
 
-A local-first companion for Eagle: an Android app and a Windows desktop plugin. Your media library stays on your own PC and on devices to which you deliberately sync it. The software is not an official Eagle product.
+[Download WingShelf](https://github.com/Tintos-ui/WingShelf/releases) · [Installation guide](docs/INSTALLATION.md) · [Roadmap](docs/ROADMAP.md) · [Feedback](https://github.com/Tintos-ui/WingShelf/issues)
 
-**Version:** v0.8.2. For signed downloads, see [Releases](https://github.com/Tintos-ui/WingShelf/releases).
+![Android 8+](https://img.shields.io/badge/Android-8%2B-3DDC84)
+![Windows](https://img.shields.io/badge/Desktop-Windows-0078D4)
+![License MIT](https://img.shields.io/badge/License-MIT-blue)
+![Local first](https://img.shields.io/badge/Local-first-64748b)
 
-**Local network only.** WingShelf Connect only accepts paired Android devices. Local HTTP is not encrypted. Never forward the service port or expose library content to the internet. Use a trusted private network.
+</div>
 
-| Component | Path | Status |
-| --- | --- | --- |
-| WingShelf Connect | [plugins/mobile-connect](plugins/mobile-connect/) | Windows plugin, paired-device service, opt-in metadata editing |
-| WingShelf | [apps/mobile-viewer](apps/mobile-viewer/) | Android APK, pairing, offline media, video previews and two-way metadata sync |
-| Shared Android viewer interface | [plugins/mobile-connect/viewer/public](plugins/mobile-connect/viewer/public/) | Canonical frontend; the APK includes a synchronized offline copy |
-| Mobile plugins, Firefox extension, AI | [Roadmap](docs/ROADMAP.md) | Planned, not implemented |
+## Welcome to WingShelf
+
+Love organizing your visual collection in Eagle, but wish you could take it with you on your phone? WingShelf brings your existing Eagle library to Android without requiring a cloud account or uploading your collection to a third-party service.
+
+Browse your favorite images, GIFs and videos, explore folders and tags, save media for offline viewing, and even edit supported metadata from your phone. Your desktop library remains the center of your collection.
+
+WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
+
+<!-- Marketing screenshots will be added here using a dedicated demo library. -->
+
+## Features
+
+| Feature | What you can do |
+| --- | --- |
+| Mobile gallery | Browse a responsive masonry gallery with adjustable layout, sorting, filters and shuffle. |
+| Images, GIFs & videos | Enjoy animated media, video previews and configurable playback. |
+| Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
+| Media wall | View multiple media items side by side with adjustable columns and fullscreen controls. |
+| Library navigation | Explore folders and tags, and search names, tags and descriptions. |
+| Custom collections | Select multiple items, reorder locally and open temporary galleries. |
+| Offline library | Save selected media or folders to your device and browse without your PC. |
+| Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. |
+| Two-way metadata sync | Queue offline edits, synchronize on reconnect and review conflicting changes. |
+| Device pairing | Connect using a one-time QR code and manage authorized devices from Eagle. |
+| Software updates | Check for signed releases through the app and plugin, with Stable and opt-in Beta channels. |
+
+## How it works
+
+| WingShelf Connect | WingShelf for Android |
+| --- | --- |
+| Installs directly into Eagle on Windows. | Installs as an Android APK. |
+| Connects your active Eagle library to paired devices over your private network. | Provides mobile browsing, offline storage and supported metadata editing. |
+| Manages device authorization and optional editing permissions. | Connects by QR code and keeps selected media available offline. |
+
+No standalone browser login is required or supported in the current production service.
+
+## Getting started
+
+**Requirements:** Eagle on Windows, Node.js 22+, Android 8 or newer, and a trusted private local network.
+
+1. Download the signed plugin and Android APK from [GitHub Releases](https://github.com/Tintos-ui/WingShelf/releases).
+2. Install the .eagleplugin file in Eagle and start WingShelf Connect.
+3. Install the APK on your Android device.
+4. Open **Devices → Pair device** in WingShelf Connect and scan the one-time QR code with the app.
+5. Open your library and start exploring. Save your favorite media for offline access whenever you need it.
+
+See the [complete installation guide](docs/INSTALLATION.md) for network setup, upgrades and troubleshooting.
+
+## Your library stays yours
+
+WingShelf is local-first. Your media stays on your PC and on devices to which you deliberately sync it. GitHub hosts software updates, not your personal media.
+
+- Only paired Android devices can access the production service.
+- Metadata editing is disabled by default and requires explicit per-library authorization.
+- Local HTTP is not encrypted. Use a trusted private network; never forward the service port, use public tunnels or expose the service to the internet.
+- Metadata synchronization is separate from media downloads; automatic metadata sync runs while the app is in the foreground.
+
+Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata synchronization](docs/METADATA-SYNC.md).
+
+## What's next?
+
+WingShelf is actively evolving. Planned areas include mobile plugins, a Firefox extension and AI integration. These are roadmap ideas, not currently available features.
+
+Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
+
+## Releases and feedback
+
+The documented stable version is **v0.8.2**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+
+Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 
 ## Documentation
 
 - [Installation](docs/INSTALLATION.md)
 - [Architecture and privacy](docs/ARCHITECTURE.md)
 - [Development, tests and builds](docs/DEVELOPMENT.md)
-- [Roadmap](docs/ROADMAP.md)
 - [Metadata editing and synchronization](docs/METADATA-SYNC.md)
 - [Update manager and acceptance](docs/UPDATES.md)
-- [Release process](docs/RELEASES.md) · [Changelog](CHANGELOG.md)
+- [Release process](docs/RELEASES.md)
+- [Roadmap](docs/ROADMAP.md)
 
-## Developer quick start
+## For developers
+
+| Component | Source |
+| --- | --- |
+| WingShelf Connect | [plugins/mobile-connect](plugins/mobile-connect/) |
+| Android app | [apps/mobile-viewer](apps/mobile-viewer/) |
+| Shared Android viewer interface | [plugins/mobile-connect/viewer/public](plugins/mobile-connect/viewer/public/) |
 
 Node.js 22+ and Python 3.9+:
 
@@ -37,12 +114,20 @@ python scripts/sync_viewer_assets.py --check
 python scripts/package_plugin.py
 ```
 
-For Android, see the build guide. Never commit private signing keys, credentials, configuration files or library media. Earlier private milestones are summarized in the changelog. This repository starts from a clean source baseline.
+For Android builds, see the [development guide](docs/DEVELOPMENT.md). Never commit private signing keys, credentials, configuration files or library media. Earlier private milestones are summarized in the changelog; this repository starts from a clean source baseline.
 
-## License and feedback
+Project workflow: collect feedback, agree on scope, obtain approval, develop separately from `main`, run automated tests and verify signed artifacts, then release. Hands-on device testing and feedback follow publication; fixes ship as patch releases. Never publish or install from an unfinished branch.
 
-[MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Feedback policy](CONTRIBUTING.md). Unofficial and provided as-is; there is no guaranteed support. For security reports, see [Security](SECURITY.md).
+## License
 
-## Project workflow
+WingShelf is released under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md), the [feedback policy](CONTRIBUTING.md) and [security reporting](SECURITY.md).
 
-Collect feedback, agree on scope, obtain approval, develop separately from `main`, run automated tests and verify signed artifacts, then release. Hands-on device testing and feedback follow publication; fixes ship as patch releases. Never publish or install from an unfinished branch.
+WingShelf is not an official Eagle product and is provided as-is, without guaranteed support.
+
+---
+
+<div align="center">
+
+**WingShelf — Give your Eagle wings.**
+
+</div>
