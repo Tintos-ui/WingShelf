@@ -74,3 +74,19 @@ test('real HTTPS transport works in an Eagle renderer with a foreign URL global 
  assert.equal(result.toString(),'package');assert.equal(calls[0].headers.Authorization,'Bearer private-token');assert.equal(calls[1].headers.Authorization,undefined);
  assert.equal(calls[1].url,'https://release-assets.githubusercontent.com/test');
 });
+
+test('automatic restart requests a normal window close only for the captured Eagle executable',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-close-test-'));
+ try{
+   const exe=path.join(root,'Eagle.exe');fs.writeFileSync(exe,'fixture');
+   let called=0;
+   assert(Install.requestGracefulClose(exe,(command,args,options)=>{
+     called++;assert(command.endsWith('powershell.exe'));assert(args.at(-1).includes('CloseMainWindow()'));
+     assert(!args.at(-1).includes('Stop-Process'));assert.equal(options.env.WINGSHELF_EAGLE_EXE,exe);
+     assert(!args.at(-1).includes(exe)); // executable is data, never interpolated into script
+   }));
+   assert.equal(called,1);
+   assert.equal(Install.requestGracefulClose(path.join(root,'other.exe'),()=>{throw Error('must not launch')}),false);
+   assert.equal(Install.requestGracefulClose(exe,()=>{throw Error('no main window')}),false);
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
+});

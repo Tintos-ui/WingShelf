@@ -7,7 +7,7 @@ import java.io.*;
 import java.util.*;
 
 final class OfflineResources {
-    private static final Set<String> ASSETS=new HashSet<>(Arrays.asList("app-icon.png","index.html","style.css","app.js","navigation.mjs","gestures.mjs","preferences.mjs","fullscreen.mjs","gif.mjs","zoom.mjs","gallery-order.mjs","gallery-drag.mjs","media-wall.mjs","offline-api.mjs","offline-sort.mjs","mobile-sync-ui.mjs"));
+    private static final Set<String> ASSETS=new HashSet<>(Arrays.asList("app-icon.png","index.html","style.css","app.js","navigation.mjs","gestures.mjs","preferences.mjs","fullscreen.mjs","gif.mjs","zoom.mjs","gallery-order.mjs","gallery-drag.mjs","media-wall.mjs","offline-api.mjs","offline-sort.mjs","mobile-sync-ui.mjs","video-previews.mjs"));
     static String origin(String deviceId){return "https://offline-"+deviceId.substring(0,24)+".eagle.invalid";}
     static boolean matches(Uri u,String origin){return origin!=null&&"https".equals(u.getScheme())&&u.getUserInfo()==null&&u.getPort()==-1&&origin.equals("https://"+u.getHost());}
     static Map<String,String> headers(){Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");h.put("Referrer-Policy","no-referrer");h.put("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return h;}
@@ -26,6 +26,7 @@ final class OfflineResources {
             java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/api/(media|thumb|poster)/([a-zA-Z0-9_-]{1,100})$").matcher(path);
             if(!m.matches())return error(404,"Not found");
             String variant=m.group(1),id=m.group(2);OfflineStore.Ref ref=snapshot.ref(id,variant);
+            if(ref==null&&"poster".equals(variant)){OfflineStore.Ref thumb=snapshot.ref(id,"thumb");if(thumb!=null&&thumb.type.startsWith("image/")&&!thumb.type.equals("image/gif"))ref=thumb;}
             if(ref==null&&"thumb".equals(variant)){
                 OfflineStore.Ref original=snapshot.ref(id,"media");if(original!=null&&original.type.startsWith("image/"))ref=original;
             }

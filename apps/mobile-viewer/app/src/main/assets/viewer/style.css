@@ -396,3 +396,6 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 @media(max-width:480px){.searchbar .search input::placeholder{font-size:13px}}
 
 .brand-mark img{width:100%;height:100%;object-fit:contain;display:block}
+
+/* Video previews and inline editing actions */
+.thumb{position:relative}.gallery-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;background:#14171e}.gallery-video[hidden]{display:none!important}.detail-field{display:flex;align-items:center;justify-content:space-between;gap:8px}.detail-field h3{margin-right:auto}.field-edit{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border-radius:9px;color:var(--accent,#91b4ff);cursor:pointer;text-decoration:none}.field-edit[hidden]{display:none!important}.field-edit[aria-disabled=true]{opacity:.4;cursor:default}.field-edit:hover{background:#ffffff12}.detail-title h2{flex:1;min-width:0}.detail-field .rating{min-height:1em}.thumb .format,.thumb .tile-offline,.thumb .tile-select{z-index:2}

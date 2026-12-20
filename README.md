@@ -6,14 +6,14 @@
 
 A local-first companion for Eagle: an Android app, a Windows desktop plugin and a shared web viewer. Your media library stays on your own PC and on devices to which you deliberately sync it. The software is not an official Eagle product.
 
-**Version:** v0.8.0. For signed downloads, see [Releases](https://github.com/Tintos-ui/WingShelf/releases).
+**Version:** v0.8.1. For signed downloads, see [Releases](https://github.com/Tintos-ui/WingShelf/releases).
 
 **Local network only.** New WingShelf Connect installs use password protection by default. Local HTTP is not encrypted. Never forward the service port or expose library content to the internet. Use a trusted private network.
 
 | Component | Path | Status |
 | --- | --- | --- |
 | WingShelf Connect | [plugins/mobile-connect](plugins/mobile-connect/) | Windows plugin, service, read-only browser viewer, opt-in paired-device metadata editing |
-| WingShelf | [apps/mobile-viewer](apps/mobile-viewer/) | Android APK, pairing, offline media and two-way metadata sync |
+| WingShelf | [apps/mobile-viewer](apps/mobile-viewer/) | Android APK, pairing, offline media, video previews and two-way metadata sync |
 | Shared web interface | [plugins/mobile-connect/viewer/public](plugins/mobile-connect/viewer/public/) | Canonical frontend; the APK includes a synchronized offline copy |
 | Mobile plugins, Firefox extension, AI | [Roadmap](docs/ROADMAP.md) | Planned, not implemented |
 

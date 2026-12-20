@@ -3,8 +3,8 @@
 ## Enable editing
 
 1. Open the desired Eagle library. Use a disposable test item or backup before the first write test.
-2. Open WingShelf Connect v0.8.0. Stop the service, select **Allow library editing from paired devices**, then **Start** and confirm the authorization. The checkbox is scoped to the currently open library and cannot be changed while the service is running.
-3. Open WingShelf v0.8.0 for Android. The existing pairing remains valid. Once the app receives the editing capability, open a media detail and choose **Edit information**.
+2. Open WingShelf Connect v0.8.1. Stop the service, select **Allow library editing from paired devices**, then **Start** and confirm the authorization. The checkbox is scoped to the currently open library and cannot be changed while the service is running.
+3. Open WingShelf v0.8.1 for Android. The existing pairing remains valid. Once the app receives the editing capability, open a media detail and use the pencil icon next to the field you want to edit.
 4. Save the changes. The device saves a durable draft before sending it. The Sync screen shows pending edits and conflicts, and offers **Sync metadata now**.
 5. The automatic metadata setting is enabled by default; disable it in Sync for manual-only transfer. Metadata sync runs on reconnect, after a local save, and periodically (roughly every two minutes while the app is in the foreground on the local network). It is separate from the existing offline-media download setting.
 
@@ -26,10 +26,14 @@ Retries after lost acknowledgements are idempotent: if Eagle already holds the d
 - Auto sync is foreground-only, not an Android background service. Large libraries require paginated metadata refreshes; pause the operation from the Sync screen if needed.
 - Automated tests use simulated Eagle APIs and a JVM for the native sync core. Real Eagle/Windows and Android installation and editing still require device acceptance.
 
+## Tags
+
+The Android tag picker searches names from all accessible library items, not just downloaded media. The cache is private to the pairing and refreshed on metadata sync, including when there are no downloaded items. A live tag edit also refreshes the list. Existing tags retain their original spelling; new tags are only created by assigning them to the item. Tags found only in protected folders and unused tag-group entries are not exported. The offline gallery filter still lists tags present in downloaded media; the tag editor can use the full cached list. Clearing downloaded media retains the cached tag list; removing the pairing clears it.
+
 ## Acceptance checklist
 
-- Install both signed components over v0.7.7; confirm existing pairing and downloaded media remain.
-- Verify editing is disabled until opt-in. Enable it and test each field on a disposable image/GIF/video. Confirm that the real Eagle UI reflects the changes.
+- Install both signed components over v0.8.0; confirm existing pairing and downloaded media remain.
+- Verify editing is disabled until opt-in. Enable it and test each field from its pencil icon on a disposable image/GIF/video. Check autocomplete, adding a new tag, removing an assigned tag and using the cached list offline. Confirm that the real Eagle UI reflects the changes.
 - Edit the description in Eagle; run Sync metadata now. Open the offline copy and confirm new metadata without new media transfer.
 - Disable auto metadata sync. Disconnect Wi-Fi, edit a downloaded item, close/reopen the app. Confirm pending changes remain. Reconnect and verify that nothing is transmitted until Sync metadata now.
 - Test conflicting descriptions in both apps. Resolve with Keep mobile, Keep desktop, and Merge manually. Test changes to different fields of the same item.

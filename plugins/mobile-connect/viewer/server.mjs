@@ -95,7 +95,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       // Prefer a small real still preview. Never preload a full animated GIF or video.
       const base=original?path.parse(original).name:x.name;
       const candidates=[path.basename(raw),...files.filter(f=>f.isFile()&&[base.toLowerCase()+'_thumbnail',String(original??'').toLowerCase()+'_thumbnail'].includes(path.parse(f.name).name.toLowerCase())).map(f=>f.name)];
-      name=candidates.find(n=>files.some(f=>f.isFile()&&f.name===n)&&/\.(?:jpe?g|png)$/i.test(n));
+      name=candidates.find(n=>files.some(f=>f.isFile()&&f.name===n)&&/\.(?:jpe?g|png|webp|avif)$/i.test(n));
       if(!name)fail(404,'No static preview available.');
     }
     if(!name||!files.some(f=>f.isFile()&&f.name===name)||!mime[path.extname(name).slice(1).toLowerCase()])name=original;
@@ -135,7 +135,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       const mobileAuth=mobile?.authenticate(req)??{present:false,device:null};
       if(route==='/api/mobile/status'&&method==='GET'&&mobile){
         if(!mobileAuth.device)fail(401,'Device not paired.');
-        return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true});
+        return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true,tagCatalog:true});
       }
       if(route.startsWith('/api/mobile/update/')){
         if(!mobileAuth.device)fail(401,'Device not paired.');
@@ -195,6 +195,15 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           if(pending)await pending.catch(()=>{});
           snapshot=null;
           return json(res,200,result);
+        }
+        if(route==='/api/mobile/sync/tags'&&method==='GET'){
+          if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
+          if(metadataScope)await metadataScope();
+          const c=await catalog(u.searchParams.get('refresh')==='1');
+          if(metadataScope)await metadataScope();
+          const tags=c.tags;
+          if(Buffer.byteLength(JSON.stringify({tags}),'utf8')>4*1024*1024)fail(413,'Tag catalog exceeds 4 MiB.');
+          return json(res,200,{tags});
         }
         if(route==='/api/mobile/sync/catalog'&&method==='GET'){
           return json(res,200,syncCatalog(await catalog(true),ext=>Boolean(mime[ext])));
@@ -260,7 +269,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,now+12*3600000);
         return json(res,200,{ok:true},{'Set-Cookie':'eagle_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'});
       }
-      const assets={'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
+      const assets={'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
       if(method==='GET'&&assets[route]){const [f,t]=assets[route];res.writeHead(200,{'Content-Type':t});return res.end(await readFile(path.join(here,'public',f)))}
       if(mobileAuth.present&&!mobileAuth.device)fail(401,'Device pairing is no longer valid.');
       if(!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');

@@ -1,5 +1,5 @@
 'use strict';
-// This helper runs outside Eagle's plugin directory. Never closes Eagle by force.
+// This helper runs outside Eagle's plugin directory. Only requests a normal window close.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{execFileSync,spawn}=require('node:child_process');
 const U=require('./updates.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -19,12 +19,24 @@ function swap(target,pkg,backupRoot,rename=fs.renameSync){
  }finally{fs.rmSync(stage,{recursive:true,force:true})}
 }
 function history(root,status){U.atomic(path.join(root,'last-install.json'),JSON.stringify({...status,time:new Date().toISOString()}))}
+function validExecutable(executable){
+ return typeof executable==='string'&&path.basename(executable).toLowerCase()==='eagle.exe'&&path.isAbsolute(executable)&&fs.existsSync(executable);
+}
+function requestGracefulClose(executable,run=execFileSync){
+ if(!validExecutable(executable))return false;
+ const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+ // Only close the installed Eagle executable whose path was captured by the plugin.
+ // CloseMainWindow sends the conventional window-close request; never Stop-Process.
+ const script='$target=$env:WINGSHELF_EAGLE_EXE; $closed=$false; Get-Process -Name Eagle -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path -eq $target -and $_.MainWindowHandle -ne 0) { if ($_.CloseMainWindow()) { $closed=$true } } }; if ($closed) { exit 0 } else { exit 1 }';
+ try{run(ps,['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,WINGSHELF_EAGLE_EXE:executable},windowsHide:true,timeout:10000,stdio:'ignore'});return true}catch{return false}
+}
 async function run(job){
  const root=U.ROOT(),plugins=path.join(process.env.APPDATA,'Eagle','Plugins');
  const j=JSON.parse(U.boundedFile(job,32768)),current=checkTarget(j.target,plugins);
  const pkg=U.verifyPackage(U.boundedFile(path.join(path.dirname(job),'package.emcupdate')));
  if(U.compare(pkg.m.version,current.version)<=0)throw Error('Update is not newer than the installed plugin.');
- history(root,{state:'waiting',version:pkg.m.version,message:'Exit Eagle completely. The plugin will then be updated.'});
+ history(root,{state:'waiting',version:pkg.m.version,message:'Preparing update. If Eagle remains in the tray, exit it completely to continue.'});
+ requestGracefulClose(j.executable);
  const tasklist=path.join(process.env.SystemRoot||'C:\\Windows','System32','tasklist.exe');
  const deadline=Date.now()+5*60000;while(true){
   const output=execFileSync(tasklist,['/FO','CSV','/NH'],{encoding:'utf8',windowsHide:true,timeout:10000});
@@ -36,8 +48,8 @@ async function run(job){
  const backup=swap(j.target,pkg,path.join(root,'backups'));
  history(root,{state:'installed',version:pkg.m.version,from:current.version,backup,message:'Update installed. Restart Eagle. The previous version was backed up.'});
  // Only restart the exact running Eagle application supplied by the local plugin.
- if(j.executable&&path.basename(j.executable).toLowerCase()==='eagle.exe'&&path.isAbsolute(j.executable)&&fs.existsSync(j.executable)){
-  try{const p=spawn(j.executable,[],{detached:true,stdio:'ignore',windowsHide:false});p.on('error',()=>{});p.unref()}catch{}
+ if(validExecutable(j.executable)){
+  try{const p=spawn(j.executable,[],{detached:true,stdio:'ignore',windowsHide:false});await new Promise((resolve,reject)=>{p.once('spawn',resolve);p.once('error',reject)});p.unref();history(root,{state:'installed',version:pkg.m.version,from:current.version,backup,message:'Update installed. Eagle restart requested. Previous version backed up.'});}catch{}
  }
 }
 function queue(target,node,root=U.ROOT(),executable=process.execPath){
@@ -57,4 +69,4 @@ if(require.main===module){
  run(process.argv[2]).catch(e=>{try{history(root,{state:'error',message:e.message})}catch{}process.exitCode=1})
  .finally(()=>{try{fs.unlinkSync(lock)}catch{}try{fs.rmSync(path.dirname(process.argv[2]),{recursive:true,force:true})}catch{}});
 }
-module.exports={checkTarget,swap,queue};
+module.exports={checkTarget,swap,queue,requestGracefulClose,validExecutable};

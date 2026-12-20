@@ -5,7 +5,7 @@
   const fields=['mode','password','show-password','network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.0',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.1',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -250,7 +250,7 @@
     text('update-channel-label',updatePrefs?.channel==='beta'?'Beta':'Stable');
     text('update-available',candidate?'v'+candidate.version:release?'Up to date':'—');
     text('update-notes-title',"What's new in v"+(candidate?.version||currentVersion));
-    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Edit media information in the Android app.\n• Bidirectional metadata synchronization.\n• Offline editing, change queue and conflict resolution.\n• Redesigned software updates.'));
+    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Gallery video previews.\n• Direct field editing and synchronized tag suggestions.\n• New Android Home dashboard.\n• Install and restart Eagle.'));
     $('update-download').hidden=!remote||install;$('update-download').disabled=locked||!remote||install;
     $('update-install').hidden=!install;$('update-install').disabled=locked||!install;
     $('update-download-current').hidden=!release?.available||remote;$('update-download-current').disabled=locked||!release?.available||remote;
@@ -294,14 +294,14 @@
   $('update-file').onchange=()=>updateAction(async()=>{const file=$('update-file').files?.[0];if(!file)return;try{if(file.size>U.MAX)throw Error('Update package is too large.');const raw=require('buffer').Buffer.from(await file.arrayBuffer());if(!channelAllows(U.verifyPackage(raw).m))throw Error('Select the Beta channel before importing a Beta package.');U.stage(raw,currentVersion);readUpdate()}finally{$('update-file').value=''}});
   $('update-install').onclick=()=>updateAction(async()=>{
     if(!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0)return;
-    if(!confirm('Update WingShelf Connect? The connection will stop. Then exit Eagle completely, including the system tray. Your library and settings remain unchanged.'))return;
+    if(!confirm('Install update and restart Eagle? The connection service will stop, Eagle will be asked to close normally, and the verified update will be installed. If Eagle stays in the tray, exit it completely. Your library and settings remain unchanged.'))return;
     const {findNode}=require(path.join(pluginPath,'js','controller.cjs'));
     const node=await findNode(settings.nodePath);stopManually();
     const deadline=Date.now()+10000;
     while(controller.state.phase==='stopping'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
     if(controller.state.phase!=='stopped')throw Error('Could not stop connection service.');
     await require(path.join(pluginPath,'js','update-install.cjs')).queue(pluginPath,node.exe);
-    updatePending=true;updateStatus('Update prepared. Exit Eagle completely now. Restart Eagle manually after installation if it does not restart automatically.','success');syncControls();
+    updatePending=true;updateStatus('Update prepared. Eagle will close and restart automatically if possible. If it stays in the tray, exit Eagle completely to continue.','success');syncControls();
   });
   function dispose(){if(dead)return;dead=true;cancelAuto();if(libraryCheckTimer!==null)clearTimeout(libraryCheckTimer);controller?.dispose()}
   async function initialize(plugin){

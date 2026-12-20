@@ -150,6 +150,19 @@ final class OfflineStore {
             Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{if(tmp.exists())tmp.delete();}
     }
+    private File tagFile(){return new File(root,"tag-library.json");}
+    synchronized List<String> tags(){
+        try{
+            File f=tagFile();if(!f.isFile()||f.length()>TagLibrary.MAX_BYTES)return Collections.emptyList();
+            return TagLibrary.values(new JSONArray(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8)));
+        }catch(Exception e){return Collections.emptyList();}
+    }
+    synchronized void saveTags(JSONArray tags)throws Exception{
+        byte[] content=new JSONArray(TagLibrary.values(tags)).toString().getBytes(StandardCharsets.UTF_8);
+        if(content.length>TagLibrary.MAX_BYTES)throw new IOException("Tag catalog exceeds 4 MiB.");
+        writeAtomic(tagFile(),content);
+    }
+    synchronized void clearTags()throws IOException{File f=tagFile();if(f.exists()&&!f.delete())throw new IOException("Could not remove cached tags.");}
     synchronized Snapshot commit(JSONObject doc)throws Exception{
         byte[] content=doc.toString().getBytes(StandardCharsets.UTF_8);
         if(content.length>MAX_JSON)throw new IOException("Offline catalog exceeds 32 MiB. Use a smaller selection.");
@@ -165,13 +178,13 @@ final class OfflineStore {
         if(partial.length()!=ref.size)throw new IOException("Incomplete file.");
         Files.move(partial.toPath(),target(ref).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
     }
-    long storedBytes(){long total=0;File[] files=media.listFiles();if(files!=null)for(File f:files)if(f.isFile())total+=f.length();File[] indexes=root.listFiles();if(indexes!=null)for(File f:indexes)if(f.isFile())total+=f.length();return total;}
+    long storedBytes(){long total=0;File[] files=media.listFiles();if(files!=null)for(File f:files)if(f.isFile())total+=f.length();File[] indexes=root.listFiles();if(indexes!=null)for(File f:indexes)if(f.isFile()&&!f.getName().equals("tag-library.json"))total+=f.length();return total;}
     long freeBytes(){return root.getUsableSpace();}
     static String human(long size){if(size>=1024L*1024*1024)return String.format(Locale.GERMAN,"%.2f GB",size/(1024.0*1024*1024));if(size>=1024L*1024)return String.format(Locale.GERMAN,"%.1f MB",size/(1024.0*1024));if(size>=1024)return String.format(Locale.GERMAN,"%.0f KB",size/1024.0);return size+" B";}
     synchronized void prune(Snapshot retained){
         Snapshot active=current;Set<String> keep=new HashSet<>();if(active!=null)keep.addAll(active.names);if(retained!=null)keep.addAll(retained.names);
         File[] files=media.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&!keep.contains(f.getName()))f.delete();
-        File[] index=root.listFiles();if(index!=null)for(File f:index)if(f.isFile()&&!f.getName().equals("current")&&(active==null||!f.equals(active.file))&&(retained==null||!f.equals(retained.file)))f.delete();
+        File[] index=root.listFiles();if(index!=null)for(File f:index)if(f.isFile()&&!f.getName().equals("current")&&!f.getName().equals("tag-library.json")&&(active==null||!f.equals(active.file))&&(retained==null||!f.equals(retained.file)))f.delete();
     }
     synchronized void clear()throws IOException{
         File pointer=new File(root,"current");

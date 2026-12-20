@@ -2,6 +2,15 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.1 — Media & Editing Improvements
+
+- MP4/WebM gallery posters and bounded, visibility-aware autoplay, with static, visible and downloaded-only preview modes, loop and mute options. Media wall respects gallery playback settings and stays muted.
+- Direct pencil actions for titles, descriptions, tags, ratings, source links and folder assignments; open only the requested field. Conflict resolution retains the complete form.
+- Searchable tag suggestions based on all accessible library items, including media not downloaded on Android. The per-pairing list is refreshed during metadata sync and cached independently of media files.
+- Home dashboard with live/offline library access, synchronization, offline counts and update status. Connection details and pairing management are in the settings menu.
+- Install & restart requests a graceful Eagle window close, waits for full exit, installs verified files, backs up the old plugin and attempts to relaunch the same Eagle executable. If Eagle stays in the tray, exit it manually; no forced shutdown.
+- Existing app identity, signing certificate, edit journal, library permission and pairing are preserved.
+
 ## v0.8.0 — Editing & Two-Way Sync
 
 - Native Android editor for titles, full descriptions, tags, ratings, source links and folder assignments.

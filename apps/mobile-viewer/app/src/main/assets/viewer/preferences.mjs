@@ -18,6 +18,7 @@ export const sortOptions=[
 export const defaults=Object.freeze({
  columns:'auto',spacing:'standard',focusControls:'4',wallControls:'2',fit:'contain',sort:'import-desc',
  showFormat:true,showSync:true,showTitle:true,showTags:true,
+ galleryVideo:'visible',galleryVideoLoop:true,galleryVideoMuted:true,
  gifGallery:true,gifDetail:true,gifEngine:'native',gifLoop:true,gifRate:1,videoAutoplay:false,videoLoop:false,videoMuted:false,videoRate:1
 });
 const oneOf=(x,values,fallback)=>values.includes(x)?x:fallback;
@@ -34,6 +35,9 @@ export function normalizePreferences(raw={}){
     showSync:typeof raw.showSync==='boolean'?raw.showSync:defaults.showSync,
     showTitle:typeof raw.showTitle==='boolean'?raw.showTitle:defaults.showTitle,
     showTags:typeof raw.showTags==='boolean'?raw.showTags:defaults.showTags,
+    galleryVideo:oneOf(raw.galleryVideo,['static','visible','offline'],defaults.galleryVideo),
+    galleryVideoLoop:typeof raw.galleryVideoLoop==='boolean'?raw.galleryVideoLoop:defaults.galleryVideoLoop,
+    galleryVideoMuted:typeof raw.galleryVideoMuted==='boolean'?raw.galleryVideoMuted:defaults.galleryVideoMuted,
     gifGallery:typeof raw.gifGallery==='boolean'?raw.gifGallery:defaults.gifGallery,
     gifDetail:typeof raw.gifDetail==='boolean'?raw.gifDetail:defaults.gifDetail,
     gifEngine:oneOf(raw.gifEngine,['native','experimental'],defaults.gifEngine),

@@ -42,7 +42,7 @@ export function replaceWallTile(pool,current,id,random=Math.random){
 
 // A wall owns its own immutable-at-open filter snapshot, media nodes and UI.
 // It never changes the library/gallery order and releases media on close.
-export function createMediaWall({document,storage,fetchRows,getPreferences,random=Math.random}){
+export function createMediaWall({document,storage,fetchRows,getPreferences,isLocal=()=>false,random=Math.random}){
   const $=id=>document.getElementById(id);
   const dialog=$('wall-dialog'),stage=$('wall-stage'),grid=$('wall-grid'),toolbar=$('wall-toolbar');
   let prefs;try{prefs=normalizeWallSettings(JSON.parse(storage.getItem(key)||'{}'))}catch{prefs=normalizeWallSettings()}
@@ -87,7 +87,7 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,rando
       surface.replaceChildren(img);img.src=(original?'/api/media/':'/api/poster/')+row.id;
     }
     if(videoExts.has(row.ext)){
-      const video=make('video');applyVideoPreferences(video,{...getPreferences(),videoMuted:true});
+      const video=make('video');applyVideoPreferences(video,{...getPreferences(),videoAutoplay:getPreferences().galleryVideo==='visible'||getPreferences().galleryVideo==='offline'&&isLocal(row.id)||getPreferences().videoAutoplay,videoLoop:getPreferences().galleryVideoLoop||getPreferences().videoLoop,videoMuted:true});
       // Multiple videos may autoplay, but never start multiple soundtracks.
       video.setAttribute('aria-label',row.name||'Video');video.onerror=()=>{if(video.parentNode===surface){video.onerror=null;video.pause();video.removeAttribute('src');video.load();image(false)}};
       video.poster='/api/poster/'+row.id;surface.append(video);video.src='/api/media/'+row.id;

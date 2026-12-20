@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>WingShelf Connect</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.8.0</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
+<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · v0.8.1</p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
 <main>
 <section class="service card">
   <div class="service-head"><div><p class="eyebrow">Connection service</p><h2 id="library-name">Detecting library</h2><p id="service-message" role="status">Initializing plugin …</p></div><div class="service-actions"><button id="start" class="primary" disabled>Start</button><button id="stop" disabled>Stop</button></div></div>
@@ -52,7 +52,7 @@
 <section class="card updates-card">
   <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-channel-label">Stable</span></div>
   <div class="version-grid">
-    <div><span>Installed version</span><strong id="update-version">v0.8.0</strong></div>
+    <div><span>Installed version</span><strong id="update-version">v0.8.1</strong></div>
     <div><span>Available version</span><strong id="update-available">—</strong></div>
   </div>
   <div class="update-feedback" id="update-feedback" data-state="idle">
@@ -61,10 +61,10 @@
   </div>
   <div class="update-actions">
     <button id="update-download" class="primary wide" disabled hidden>Download update</button>
-    <button id="update-install" class="primary wide" disabled hidden>Install plugin update</button>
+    <button id="update-install" class="primary wide" disabled hidden>Install &amp; restart</button>
     <button id="update-check" class="wide" disabled>Check for updates</button>
   </div>
-  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.8.0</h3><p id="update-notes">Edit media information, sync changes in both directions, queue offline edits, resolve conflicts and enjoy simpler software updates.</p></section>
+  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.8.1</h3><p id="update-notes">Video previews, direct field editing, synchronized tags, a new Home dashboard and assisted Eagle restart.</p></section>
   <button id="update-repository" class="repository-link" type="button">Full version history on GitHub ↗</button>
   <details class="update-advanced"><summary>Advanced update settings</summary>
     <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>

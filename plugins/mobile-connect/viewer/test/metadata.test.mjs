@@ -62,3 +62,17 @@ test('read-only defaults reject edits even with a valid paired token',async()=>{
   assert.equal((await fetch(f.url+'/api/mobile/sync/metadata',{method:'POST',headers,body:JSON.stringify({ids:['MOTION'],refresh:true})})).status,200);
  }finally{await f.close()}
 });
+
+test('tag catalog is paired bearer-only, complete across accessible media and excludes protected tags',async()=>{
+ const f=await makeFixture({testMode:true,mobileFactory});
+ try{
+  const d=f.mobile.pair(f.mobile.issue().value,'Device'),url=f.url+'/api/mobile/sync/tags?refresh=1';
+  assert.equal((await fetch(url)).status,401);
+  assert.equal((await fetch(url,{headers:{Cookie:'eagle_device='+d.token}})).status,401);
+  const headers={Authorization:'Bearer '+d.token};
+  const r=await fetch(url,{headers});assert.equal(r.status,200);assert.deepEqual((await r.json()).tags,['Color','Motion','Nature']);
+  f.items.find(x=>x.id==='COAST').tags.push('New library tag');
+  assert((await (await fetch(url,{headers})).json()).tags.includes('New library tag'));
+  f.mobile.revoke(d.deviceId);assert.equal((await fetch(url,{headers})).status,401);
+ }finally{await f.close()}
+});
