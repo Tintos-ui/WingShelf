@@ -14,6 +14,7 @@
 ![Windows](https://img.shields.io/badge/Desktop-Windows-0078D4)
 ![License MIT](https://img.shields.io/badge/License-MIT-blue)
 ![Local first](https://img.shields.io/badge/Local-first-64748b)
+![AI developed](https://img.shields.io/badge/Code-100%25_AI--developed-7c3aed)
 
 </div>
 
@@ -78,7 +79,7 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-WingShelf is actively evolving. Planned areas include mobile plugins, a Firefox extension and AI integration. These are roadmap ideas, not currently available features.
+WingShelf is actively evolving. Planned areas include mobile plugins, mobile browser extensions for media capture, advanced search and local AI integration. These are roadmap ideas, not currently available features.
 
 Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
@@ -97,6 +98,20 @@ Found a bug or have an idea? Feedback from Eagle users is welcome. Please includ
 - [Update manager and acceptance](docs/UPDATES.md)
 - [Release process](docs/RELEASES.md)
 - [Roadmap](docs/ROADMAP.md)
+
+## AI-driven development
+
+WingShelf is a **100% AI-developed software project**, with human-led product direction, requirements, testing and release decisions. AI is used to implement the software and support documentation and maintenance.
+
+| Development metric | Status |
+| --- | --- |
+| Development tools | OpenAI ChatGPT and Codex |
+| Exact model versions | Not yet systematically recorded |
+| Cumulative input and output tokens | Historical totals unavailable |
+| Development time and cost | Not yet systematically recorded |
+| Reporting baseline | v0.8.2 |
+
+Development metrics will be updated for future releases when reliable usage records are available. Historical figures are not estimated or presented as measured data.
 
 ## For developers
 
