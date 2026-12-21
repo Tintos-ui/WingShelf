@@ -51,8 +51,12 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 - The active catalog omitted Trash items in real use. Add a scoped read-only compatibility reader for the Eagle item metadata layout, with bounded preview and explicit incomplete-result handling. Keep Eagle authoritative for all writes. No unsupported restore, permanent-delete or auto-purge.
 - The documented Tag API does not expose a deletion method; offer previewed removal of exact tag assignments from matching active media instead, preserving native tag definitions and groups. No direct file writes.
 
-## v0.8.9 — mobile refinement (development)
+## v0.8.9 — mobile refinement
 - Keep the established long-press selection and normal viewer. A compact bottom action bar exposes secondary operations on demand, while the tag manager retains its existing safe workflows. Do not equate an accepted feature with a frozen design.
 - Keep folder appearance and Quick Access preferences separate from Eagle metadata until specific supported color/icon interoperability is verified. Android stores them by paired library in its existing private organization store; no additional desktop writes, library migrations or elevated permissions.
 - Recent search history records completed interactions (Enter, leaving the search field or deliberately reopening a recent query), not debounce requests. Preserve saved search profiles independently; expose history clearing and opt-out.
 - Unassigned-folder and file-property filters use the same normalized model in online and offline gallery queries, saved searches and temporary galleries.
+
+## Design and development approval
+
+- Finalize design with the maintainer before implementation; propose visuals for significant UI changes. Design agreement alone is not development approval. Obtain explicit authorization to develop and to publish a release.

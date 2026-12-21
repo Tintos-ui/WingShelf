@@ -63,6 +63,8 @@ The managed server's Trash route is paired-only, online-only, scoped to the cano
 Tag Manager separates viewport header, scrolling content and bounded action footer. Global removal of exact tag assignments reuses the existing metadata editor, per-item base checks, fresh permission checks, fingerprint preview and partial-result reporting. It does not remove tag definitions or files. Old favorite-tag storage and legacy API responses are preserved; the new UI shows recent tags only.
 
 
-### v0.8.9 development: read-only Trash media
+### v0.8.9: read-only Trash media
 
 The Trash deck is separate from the active gallery, filter, journal and download state. Paired, scope-checked `/api/trash/item`, `/api/trash/thumb`, `/api/trash/poster` and `/api/trash/media` routes serve deleted entries only. Resolve the original from the exact item directory using the documented thumbnail hint when safe, the known extension and exact or unambiguous original filename, and thumbnail variants based on the actual filename. Explicit active status, active-catalog conflicts, unknown memberships, path redirects, symlinks and revoked pairing are denied. Small gallery posters are bounded to 12 MiB; original media is read-only range streamed from a validated handle. The shared viewer reuses swipe, zoom, fullscreen and GIF/video settings; the read-only Trash grid holds one 120-item page and returns to it on Back. No active native video-frame cache, metadata edits, download, or automatic sync from Trash. Real Eagle/WebView acceptance remains pending. No direct file writes, speculative restore, or permanent-delete operation.
+
+Folder appearance, pinned folders and saved-search shortcuts are stored in the private Android organization store per paired library. Search history records completed interactions only, remains independently configurable, and uses the shared online/offline filter model. No new Eagle folder metadata mutations are introduced.
