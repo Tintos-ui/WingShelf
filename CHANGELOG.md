@@ -2,6 +2,17 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.8 — Refinement & Bug Fixes
+
+- Open Tag Manager directly to compact All Tags, Groups and Ungrouped tabs. Select with a dedicated checkbox or long press; normal tag taps still show associated media. Keep Merge Tags and Merge History in the overflow menu.
+- Fit the manager into the actual mobile viewport, with independently scrolling content and a bounded in-view selection footer. Use shared mobile controls, visual group color swatches, visible selection counts and explicit group membership review.
+- Remove tag favorites from the UI, including starred suggestions. Keep recent tag suggestions, saved-search favorites and existing persisted data.
+- Preview and confirm removing 1–20 exact selected tags from matching active media. Preserve other tags, media files and group definitions. Recheck permissions and fingerprint, report partial completion; this is not deletion of a native tag definition.
+- Read-only Trash grid now reads deleted item metadata within the currently authorized Eagle library. It can enumerate items omitted by the active Eagle API, including desktop-originated deletions, and reflect restoration/permanent deletion on reload. Page 120 rows at a time; load bounded static previews where available. Over-limit scans, unavailable files and skipped unsafe/unknown entries report status rather than silently presenting a complete catalog.
+- Keep native Move to Trash through Eagle's documented API only. No library file writes, speculative restore or permanent-delete operation, or auto-purge. Protected folder scope and device revocation remain enforced.
+- Clarify sidebar folder depth and compact download status; use a distinct icon for Remove Download.
+- v0.8.7 device feedback confirms nested folders, assignment, Move to Trash and Remove Download with auto-sync. Physical v0.8.8 Android layout, on-disk Trash behavior and guided upgrade acceptance still pending.
+
 ## v0.8.7 — Library Management & UX
 
 - Live gallery search processes Android keyboard composition updates as well as committed text; debounce and stale-request protection are retained.

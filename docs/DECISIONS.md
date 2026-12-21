@@ -42,3 +42,11 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 - Distinguish Remove Download (local storage, persistent item exclusion) from Move to Trash (library mutation). Eagle owns Trash. Only supported native operations are used; no auto-purge, direct disk mutation, or fabricated restore/delete API.
 - Replace attempted automatic shutdown/restart with a guided manual exit and restart because real device acceptance showed the automatic path was unreliable. Retain signature, backup and startup verification.
 - Multi-library pairing and independent storage are a separate v0.9.0 milestone, not part of this release.
+
+
+## v0.8.8 — refinement decisions (2026-12-21)
+
+- Prefer direct organization tabs, explicit checkbox selection, compact list rows and bounded scrolling action controls. Keep merge history in overflow.
+- Remove tag favorites from current UI, not historical stored data or saved-search favorites. Use visual group color choices.
+- The active catalog omitted Trash items in real use. Add a scoped read-only compatibility reader for the Eagle item metadata layout, with bounded preview and explicit incomplete-result handling. Keep Eagle authoritative for all writes. No unsupported restore, permanent-delete or auto-purge.
+- The documented Tag API does not expose a deletion method; offer previewed removal of exact tag assignments from matching active media instead, preserving native tag definitions and groups. No direct file writes.

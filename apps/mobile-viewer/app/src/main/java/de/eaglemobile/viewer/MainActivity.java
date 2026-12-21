@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
-        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.7",12,BLUE),0);return content;
+        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.8",12,BLUE),0);return content;
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
@@ -222,7 +222,7 @@ public final class MainActivity extends Activity {
             String op=command.optString("op");boolean trash="trash-command".equals(kind);
             if(trash&&(!"trash-move".equals(op)||command.optJSONArray("ids")==null||command.optJSONArray("ids").length()<1||command.optJSONArray("ids").length()>100)){organizationResult(kind,false,"Invalid Trash selection.");return;}
             if(!trash&&op.startsWith("trash-")){organizationResult(kind,false,"Invalid operation.");return;}
-            String detail=trash?"Move "+command.optJSONArray("ids").length()+" selected media items to Eagle’s Trash? This changes the desktop library, not just this device. Restore or permanently delete them in Eagle Desktop.":op.equals("tag-split")?"Split "+command.optString("target")+" on "+command.optInt("affected")+" media items? All constituent tags will be assigned to every current matching item; unrelated tags stay unchanged.":op.equals("folder-create")?"Create the selected media folder?":op.equals("folder-save")?"Save changes to this media folder?":op.equals("tag-merge-many")?"Merge "+command.optJSONArray("sources")+" into '"+command.optString("target")+"'? This affects "+command.optInt("affected")+" media items across the entire library. WingShelf records confirmed merges for splitting. Splitting assigns every constituent to every current item, not the original assignments.":op.equals("tag-merge")?"Merge '"+command.optString("source")+"' into '"+command.optString("target")+"' across the entire library? This cannot be undone.":op.equals("tag-rename")?"Rename '"+command.optString("source")+"' to '"+command.optString("name")+"' across the entire library?":op.equals("group-delete")?"Remove this tag group? The tags on media are not deleted.":"Save changes to this Eagle tag group?";
+            String detail=trash?"Move "+command.optJSONArray("ids").length()+" selected media items to Eagle’s Trash? This changes the desktop library, not just this device. Restore or permanently delete them in Eagle Desktop.":op.equals("tag-remove-media")?"Remove "+command.optJSONArray("tags")+" from "+command.optInt("affected")+" active media items? Media files, other tags and tag groups stay unchanged.":op.equals("tag-split")?"Split "+command.optString("target")+" on "+command.optInt("affected")+" media items? All constituent tags will be assigned to every current matching item; unrelated tags stay unchanged.":op.equals("folder-create")?"Create the selected media folder?":op.equals("folder-save")?"Save changes to this media folder?":op.equals("tag-merge-many")?"Merge "+command.optJSONArray("sources")+" into '"+command.optString("target")+"'? This affects "+command.optInt("affected")+" media items across the entire library. WingShelf records confirmed merges for splitting. Splitting assigns every constituent to every current item, not the original assignments.":op.equals("tag-merge")?"Merge '"+command.optString("source")+"' into '"+command.optString("target")+"' across the entire library? This cannot be undone.":op.equals("tag-rename")?"Rename '"+command.optString("source")+"' to '"+command.optString("name")+"' across the entire library?":op.equals("group-delete")?"Remove this tag group? The tags on media are not deleted.":"Save changes to this Eagle tag group?";
             AlertDialog dialog=new AlertDialog.Builder(this).setTitle(trash?"Move to Eagle Trash?":op.startsWith("folder-")?"Update Eagle folder?":"Update Eagle tag library?").setMessage(detail).setNegativeButton("Cancel",(d,w)->organizationResult(kind,false,"Cancelled.")).setPositiveButton("Apply",(d,w)->{
                 if(gen!=generation||bound!=connection||!canEdit()||metadataBusy||syncing||catalogLoading||journal.count()>0||!online||!localNetwork()){organizationResult(kind,false,"Library or sync state changed. Retry.");return;}
                 metadataBusy=true;metadataWriting=true;updateViewerBar();
@@ -390,7 +390,7 @@ public final class MainActivity extends Activity {
         Button syncNow=button("Sync metadata now",false,()->runMetadataSync(true));syncNow.setEnabled(online&&metadataSupported&&!syncing&&!metadataBusy&&!catalogLoading&&editJournal!=null);if(online&&metadataSupported)add(sync,syncNow,10);
         add(sync,button("Manage synchronization  ›",false,()->{syncReturn="connection";showSyncScreen();}),8);add(p,sync,12);
         LinearLayout software=homeCard();add(software,title("Software updates",19),0);
-        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.7 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
+        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.8 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
         add(software,button(update!=null?"View update  ›":"Software updates  ›",false,this::openUpdates),8);add(p,software,12);
     }
     private void disposeViewer(){
@@ -618,7 +618,7 @@ public final class MainActivity extends Activity {
         add(p,label(releaseChannel().equals("beta")?"Beta channel":"Stable channel",13,BLUE),5);
         LinearLayout versions=new LinearLayout(this);versions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.rightMargin=dp(8);
-        versions.addView(versionCard("Installed version","0.8.7",false),left);
+        versions.addView(versionCard("Installed version","0.8.8",false),left);
         versions.addView(versionCard("Available version",update!=null?update.version:updateMessage.startsWith("No newer")?"Up to date":"—",true),new LinearLayout.LayoutParams(0,-2,1));add(p,versions,18);
         add(p,label(updateMessage.isEmpty()?"Check for new versions.":updateMessage,15,TEXT),14);
         if(updateBusy){ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(p,progress,8);}
@@ -630,8 +630,8 @@ public final class MainActivity extends Activity {
         }
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
-        add(notes,title("What's new in "+(update!=null?update.version:"0.8.7"),19),0);
-        add(notes,label(update!=null?update.notes:"• Library management and improved live search.\n• Dedicated Tag Manager and Folder Manager.\n• Online Move to Trash and reported Trash items.\n• Remove Download, selection-aware tag removal and Home shortcut.\n• Guided desktop updates; Restore and permanent deletion remain in Eagle Desktop.",15,TEXT),10);
+        add(notes,title("What's new in "+(update!=null?update.version:"0.8.8"),19),0);
+        add(notes,label(update!=null?update.notes:"• Redesigned, viewport-contained Tag Manager with direct tabs and color swatches.\n• Contextual selection, previewed removal from active media, and recent tags.\n• Live, read-only Trash grid with bounded previews.\n• Clearer folder hierarchy and Remove Download icons.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);

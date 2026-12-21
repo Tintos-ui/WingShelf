@@ -40,12 +40,12 @@ WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool
 | Folder Manager | Browse the folder hierarchy, see media counts, create root or nested folders and edit names and descriptions when authorized. |
 | Live & advanced search | See text results as you type, including Android keyboard composition; combine case-insensitive tag filters (AND/OR/NOT), media type, rating, size, dates and offline availability. |
 | Saved searches | Save, reuse, rename and favorite filter + sort profiles on your device, online or offline. |
-| Tag organization | Dedicated Tag Manager with All Tags, Tag Groups, Ungrouped Tags, Favorites and Merge History; rename tags, preview and merge up to 20 tags, and split recorded merges across currently matching media when authorized. |
+| Tag organization | Compact Tag Manager with direct All Tags, Groups and Ungrouped tabs, selection actions, visual group colors, and Merge History. Rename, preview merges/splits, and remove selected tags from matching active media with explicit confirmation. |
 | Device preferences | Separate Gallery, Viewer, GIFs and Videos tabs with category-specific defaults. |
 | Custom collections | Select multiple items, reorder locally and open temporary galleries. |
 | Offline library | Save selected media or folders to your device. Remove Download retains the desktop item and excludes individual downloads from automatic sync. |
-| Trash | Move up to 100 selected items to Eagle’s Trash when explicitly authorized; browse items reported by the Eagle API. Restore and permanent deletion remain in Eagle Desktop. |
-| Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. Remove only assigned tags with selection-specific counts; use favorite/recent suggestions and copy/paste tags additively or by explicit replacement on one or multiple items. |
+| Trash | Authorized Move to Trash for up to 100 selected items; live, paged, read-only Trash grid with bounded static previews, including desktop-deleted items exposed by Eagle's on-disk deleted metadata. Restore/permanent deletion remain desktop actions. |
+| Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. Remove only assigned tags with selection-specific counts; use recent tag suggestions and copy/paste tags additively or by explicit replacement on one or multiple items. |
 | Two-way metadata sync | Queue offline edits, synchronize on reconnect and review conflicting changes. |
 | Device pairing | Connect using a one-time QR code and manage authorized devices from Eagle. |
 | Software updates | Check for signed Stable or opt-in Beta releases; guided desktop installation waits for a manual Eagle exit and restart. |
@@ -89,7 +89,7 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-**Latest release: [v0.8.7 — Library Management & UX](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.7).** Dedicated folder and tag managers, corrected live search during keyboard composition, contextual tag removal, Home navigation, authorized Move to Trash and guided desktop updates. Physical Android/Eagle acceptance remains pending; the Trash view reports only items exposed by Eagle. Restore and permanent deletion remain desktop actions.
+**Latest release: [v0.8.8 — Refinement & Bug Fixes](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.8).** Redesigned Tag Manager with an accessible action footer, visual tag group colors, contextual selection and previewed tag removal; clearer folder navigation and read-only Trash thumbnails from the paired library. Real Android layout and Eagle Trash-format acceptance remain pending.
 
 WingShelf is actively evolving. The next major milestone is Multi-Library Support (v0.9.0). Other planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
@@ -97,7 +97,7 @@ Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issue
 
 ## Releases and feedback
 
-The current stable version is **v0.8.7**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+The current stable version is **v0.8.8**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 

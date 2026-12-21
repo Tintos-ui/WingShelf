@@ -12,6 +12,7 @@ import metadata from '../js/metadata.cjs';
 import merged from '../js/merged-tags.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
 import {normalizeFolders} from './folder-tree.mjs';
+import {scanTrash,trashPreview} from './trash-catalog.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -26,7 +27,7 @@ const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.sta
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
 export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,pairedOnly=false}={}){
-  const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null,organizationBusy=false;
+  const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null,organizationBusy=false,trashBusy=false;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
   if(!pairedOnly&&!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
   async function eagle(endpoint,params={}){
@@ -251,6 +252,29 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
                 if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
                 operation=await organizationBridge({op:'tag-split-finish',target:record.target,constituents:record.constituents},visible,true);
               }catch(error){operation={ok:false,appliedCount:applied,error:'Split stopped: '+error.message+'. Refresh and preview the remaining items.'}}
+            }else if(command.op==='tag-remove-media'){
+              if(!global)fail(403,'Global changes are unavailable while protected folders exist.');
+              const tags=command.tags;
+              if(!Array.isArray(tags)||tags.length<1||tags.length>20||new Set(tags).size!==tags.length||tags.some(t=>typeof t!=='string'||!t||t.length>256||!visible.includes(t)))fail(400,'Choose 1–20 assigned tags with their exact spelling.');
+              const chosen=new Set(tags),matched=[...c.items.values()].filter(row=>row.tags.some(t=>chosen.has(t)));
+              const changes=matched.map(row=>({id:row.id,base:{tags:row.tags},patch:{tags:row.tags.filter(t=>!chosen.has(t))}}));
+              for(const edit of changes)metadata.validate(edit);
+              const fingerprint=createHash('sha256').update(JSON.stringify([tags,matched.map(row=>[row.id,[...row.tags].sort()]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex');
+              if(route.endsWith('/preview'))return json(res,200,{tags,fingerprint,affected:changes.length});
+              if(command.fingerprint!==fingerprint||command.affected!==changes.length)fail(409,'Affected items changed. Preview the removal again.');
+              let appliedCount=0;const deadline=Date.now()+75000;
+              try{
+                for(const edit of changes){
+                  if(res.destroyed||Date.now()>deadline)fail(409,'Removal paused to keep the connection responsive.');
+                  if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+                  const live=await folderInfo(),liveAllowed=new Set(live.folders.map(f=>f.id));
+                  if(live.blocked.size)fail(403,'Protected folders appeared during removal.');
+                  const result=await metadataEditor({...edit,tagCatalogVisible:true},[...liveAllowed]);
+                  if(result?.status!=='saved')fail(409,'An item changed during removal.');
+                  appliedCount++;
+                }
+                operation={ok:true,appliedCount};
+              }catch(error){operation={ok:false,appliedCount,error:'Removal stopped: '+error.message+'. Refresh and preview remaining items.'}}
             }else if(command.op==='trash-move'){
                if(route.endsWith('/preview')||!global)fail(403,'Trash operations require the unrestricted live library.');
                if(!Array.isArray(command.ids)||!command.ids.length||command.ids.length>100||new Set(command.ids).size!==command.ids.length||command.ids.some(id=>!validId(id)||!c.items.has(id)))fail(400,'Select 1–100 available media items.');
@@ -375,15 +399,42 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         const options=connectionOptions({host:config.host??'127.0.0.1',port:req.socket.localPort,localAddress:req.socket.localAddress,interfaces:(testMode||restrictLAN)?testNetworkInterfaces(safeInterfaces(networkInterfaces)):safeInterfaces(networkInterfaces)});
         return json(res,200,{options,localOnly:options.length===0});
       }
-      if(route==='/api/trash'&&method==='GET'){
-        if(!mobileAuth.device||!organizationBridge)fail(403,'Connect a paired device to an updated desktop.');
+      if((route==='/api/trash'||route.startsWith('/api/trash/thumb/'))&&method==='GET'){
+        if(!mobileAuth.device||!organizationBridge||!expectedLibraryRoot)fail(403,'Connect a paired device to an updated desktop.');
         if(metadataScope)await metadataScope();
         const {blocked,folders}=await folderInfo();
         if(blocked.size)fail(403,'Trash is unavailable while protected folders exist.');
-        const result=await organizationBridge({op:'trash-list',allowedFolderIds:folders.map(f=>f.id)},[],true);
-        if(metadataScope)await metadataScope();
-        if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
-        return json(res,200,result);
+        const allowed=new Set(folders.map(f=>f.id));
+        const recheck=async(rows)=>{
+          if(metadataScope)await metadataScope();
+          const fresh=await folderInfo(),live=new Set(fresh.folders.map(f=>f.id));
+          if(fresh.blocked.size||rows.some(x=>x.folders.some(id=>!live.has(id))))fail(409,'Library permissions changed. Refresh Trash.');
+          if(metadataScope)await metadataScope();
+          if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+        };
+        if(route.startsWith('/api/trash/thumb/')){
+          const id=route.slice('/api/trash/thumb/'.length);
+          if(!validId(id))fail(404,'Trash item unavailable.');
+          // If the live API currently knows this ID is active, deny the preview
+          // even while its on-disk deleted flag is still being flushed.
+          const current=await eagle('item/info',{id}).catch(()=>null);
+          if(current?.id===id&&!current.isDeleted)fail(404,'Trash item unavailable.');
+          const preview=await trashPreview(expectedLibraryRoot,id,allowed).catch(e=>{if(e.status)throw e;fail(404,'Trash preview unavailable.');});
+          await recheck([preview]);
+          res.writeHead(200,{'Content-Type':preview.type,'Content-Length':preview.bytes.length,'Cache-Control':'no-store'});
+          return res.end(preview.bytes);
+        }
+        const offset=Number(u.searchParams.get('offset')||0);
+        if(!Number.isSafeInteger(offset)||offset<0||offset>400000)fail(400,'Invalid Trash page.');
+        if(trashBusy)fail(409,'Trash is already being refreshed. Retry in a moment.');
+        trashBusy=true;
+        try{
+          const c=await catalog(true);
+          if(c.blocked.size)fail(403,'Trash is unavailable while protected folders exist.');
+          const result=await scanTrash(expectedLibraryRoot,new Set(c.items.keys()),allowed);
+          await recheck(result.items);
+          return json(res,200,{items:result.items.slice(offset,offset+120).map(({folders,...row})=>row),total:result.items.length,skipped:result.skipped,offset,more:offset+120<result.items.length});
+        }finally{trashBusy=false}
       }
       if(route==='/api/catalog'){const c=await catalog(u.searchParams.get('refresh')==='1');const folders=mobileAuth.device?syncCatalog(c,ext=>Boolean(mime[ext])).folders:c.folders.map(({parentId,...f})=>f);return json(res,200,{folders,tags:c.tags,total:c.items.size})}
       if(route==='/api/items-by-id'){
