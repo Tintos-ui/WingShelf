@@ -171,6 +171,30 @@ public final class DeviceLabTest {
         fail("WebView timeout at " + label);
     }
 
+    // Native action links require a real Android touch, not a script-dispatched click.
+    private void tapWebAction(ActivityScenario<MainActivity> activity, String selector) throws Exception {
+        CountDownLatch ready = new CountDownLatch(1);
+        int[] point = {-1,-1};
+        activity.onActivity(a -> {
+            WebView view = web(a.getWindow().getDecorView());
+            if (view == null) { ready.countDown(); return; }
+            view.evaluateJavascript("(()=>{const e=document.querySelector("+JSONObject.quote(selector)+");"
+                + "if(!e)return null;e.scrollIntoView({block:'center',inline:'center'});"
+                + "const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,innerWidth];})()", value -> {
+                    try {
+                        org.json.JSONArray result = new org.json.JSONArray(value);
+                        int[] location = new int[2]; view.getLocationOnScreen(location);
+                        double scale = view.getWidth()/result.getDouble(2);
+                        point[0] = location[0]+(int)Math.round(result.getDouble(0)*scale);
+                        point[1] = location[1]+(int)Math.round(result.getDouble(1)*scale);
+                    } catch(Exception ignored) { }
+                    finally { ready.countDown(); }
+                });
+        });
+        assertTrue("Action position not available: " + selector, ready.await(5, TimeUnit.SECONDS) && point[0]>=0 && point[1]>=0);
+        assertTrue("Native tap failed: " + selector, device.click(point[0],point[1]));
+    }
+
     private void waitForConnection(boolean online) {
         long end = SystemClock.elapsedRealtime() + 45000;
         while (SystemClock.elapsedRealtime() < end) {
@@ -273,7 +297,7 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "Trash source", "document.querySelector('" + tile + " img')?.naturalWidth>0");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
                 waitForPage(scenario, "move action", "document.querySelector('#detail').open && !document.querySelector('#trash-item').hidden");
-                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-item")).perform(webClick());
+                tapWebAction(scenario, "#trash-item");
                 UiObject2 move = device.wait(Until.findObject(By.text("Move").enabled(true)), 15000);
                 assertNotNull("Native move confirmation", move); move.click();
                 waitForPage(scenario, "item excluded", "document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('" + tile + "') && !document.querySelector('#detail').open");
@@ -286,7 +310,7 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario, "return to local Trash", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-check')!==null");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());
-                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-restore")).perform(webClick());
+                tapWebAction(scenario, "#trash-restore");
                 UiObject2 restore = device.wait(Until.findObject(By.text("Restore").enabled(true)), 15000);
                 assertNotNull("Native restore confirmation", restore); restore.click();
                 waitForPage(scenario, "restored local original", "document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('" + tile + " img')?.naturalWidth>0");
