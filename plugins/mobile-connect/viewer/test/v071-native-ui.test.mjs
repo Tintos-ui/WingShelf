@@ -13,7 +13,7 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
  ]};
  const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map();
  const nativeFetch=globalThis.fetch,local=createOfflineApi(snapshot);
- let status={ready:true,online:true,syncing:false,ids:['GIF'],time:Date.now(),folders:{F:1,P:1}};
+ let status={ready:true,online:true,syncing:false,videoFrames:true,ids:['GIF'],time:Date.now(),folders:{F:1,P:1}};
  globalThis.document=document;
  globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
  globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,10),cancelAnimationFrame:id=>clearTimeout(id)};
@@ -61,7 +61,7 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
   hit('GIF').click();await until(()=>$('detail').open,'detail');$('fullscreen').click();await delay(20);
   assert(document.fullscreenElement);assert(!$('detail').classList.contains('focus-ui'),'immediate hiding preference');assert($('gif-controls').hidden,'native GIF controls hidden');assert.match($('detail-offline-status').textContent,/Saved offline/);assert($('detail-offline-status').querySelector('svg'));assert(window.eagleMobileBack());assert(!document.fullscreenElement);assert($('detail').open);
   assert(window.eagleMobileBack());assert(!$('detail').open);
-  hit('VIDEO').click();await until(()=>$('detail').open,'detail 2');assert.equal($('media').querySelector('video').poster,'/api/poster/VIDEO');$('detail-offline-action').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'add-items',ids:['VIDEO']});
+  hit('VIDEO').click();await until(()=>$('detail').open,'detail 2');assert.equal($('media').querySelector('video').poster,'/__eagle_mobile/frame/VIDEO');$('detail-offline-action').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'add-items',ids:['VIDEO']});
   assert(window.eagleMobileBack());
   // The actual detail button is only shown with the paired native capability.
   await until(()=>ids().length===2,'gallery ready for metadata');
@@ -75,7 +75,7 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
   status={...status,edits:{GIF:{patch:{annotation:'Offline draft'},conflict:false}}};
   await window.eagleMobileInlineResult({requestId:action.requestId,ok:true});
   assert($('actions-annotation').hidden);
-  $('rating-stars').children[4].click();action=window.eagleMobileTakeAction();assert.equal(action.field,'rating');assert.equal(action.observed,3);assert.equal(action.value,5);
+  $('rating-stars').children[0].children[4].click();action=window.eagleMobileTakeAction();assert.equal(action.field,'rating');assert.equal(action.observed,3);assert.equal(action.value,5);
   await window.eagleMobileInlineResult({requestId:action.requestId,ok:false,error:'Test rejection'});
   assert.match($('inline-feedback').textContent,/Test rejection/);
   const plus=$('item-tags').querySelector('.picker-plus');plus.click();assert($('metadata-picker').open);

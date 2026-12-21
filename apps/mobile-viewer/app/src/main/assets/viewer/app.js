@@ -60,6 +60,22 @@ function actionIcon(node,name,label){node.replaceChildren(icon(name),el('span','
 const offlineMode=typeof location!=='undefined'&&location.protocol==='https:'&&/^offline-[a-f0-9]{24}\.eagle\.invalid$/.test(location.hostname);
 let offlineApiPromise=null;
 const nativeMode=typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('native')==='1';
+// Android sends its configuration orientation; the web fallback uses Screen
+// Orientation, which does not change just because the IME shrinks the viewport.
+let nativeOrientation=false;
+function setDeviceOrientation(value){
+  if(value!=='portrait'&&value!=='landscape')return;
+  document.documentElement.dataset.deviceOrientation=value;
+}
+function detectDeviceOrientation(){
+  if(nativeOrientation)return;
+  const type=window.screen?.orientation?.type;
+  if(type)setDeviceOrientation(type.startsWith('landscape')?'landscape':'portrait');
+  else if(window.screen?.width&&window.screen?.height)setDeviceOrientation(screen.width>screen.height?'landscape':'portrait');
+}
+window.eagleMobileDeviceOrientation=value=>{nativeOrientation=true;const changed=document.documentElement.dataset.deviceOrientation!==value;setDeviceOrientation(value);if(changed)requestAnimationFrame(()=>orientationChanged())};
+detectDeviceOrientation();
+
 let nativeStatusEpoch=0,nativeStatus=null,localIds=new Set(),offlineOnly=false,nativeRefreshPending=false,pendingNativeAction=null,metadataRefreshPending=false;
 const limitLocal=ids=>offlineOnly?ids.filter(id=>localIds.has(id)):ids;
 const editFields=['name','annotation','tags','rating','url','folders'];
@@ -87,13 +103,14 @@ let detailRow=null,picker=null,inlinePending=null,inlineSeq=0;
 const textDrafts=new Map();
 const textFields=['name','annotation','url'];
 const inlineAllowed=()=>Boolean(nativeStatus?.inlineEditing&&nativeStatus?.editing&&detailRow&&supported(detailRow)&&!nativeStatus.edits?.[detailRow.id]?.conflict);
-const inlineReady=()=>inlineAllowed()&&!nativeStatus.metadataBusy&&!nativeStatus.syncing&&!inlinePending;
+const inlineReady=()=>inlineAllowed()&&!(nativeStatus.inlineBusy??nativeStatus.metadataBusy)&&!nativeStatus.syncing&&!inlinePending;
 const draftKey=(id,field)=>id+'\0'+field;
-function fieldValue(row,field){return row[field]??(field==='rating'?0:field==='tags'||field==='folders'?[]:'')}
+const normalizedRating=value=>Math.max(0,Math.min(5,Math.round(Number(value)||0)));
+function fieldValue(row,field){return field==='rating'?normalizedRating(row[field]):row[field]??(field==='tags'||field==='folders'?[]:'')}
 function sameField(a,b){return Array.isArray(a)&&Array.isArray(b)?JSON.stringify([...a].sort())===JSON.stringify([...b].sort()):a===b}
 function inlineFeedback(message=''){const n=$('inline-feedback');n.hidden=!message;n.textContent=message}
 function setAction(node,field,value,base,id=detailRow?.id,label=detailRow?.name||''){
-  node.href='eaglemobile://viewer/action';
+  node.href='eaglemobile://viewer/action?edit='+String(inlineSeq+1);
   node.setAttribute('aria-disabled',String(!inlineReady()));
   node.onclick=e=>{
     if(!inlineReady()||detailRow?.id!==id){e.preventDefault();inlineFeedback('Wait for synchronization or enable library editing.');return}
@@ -137,9 +154,33 @@ function refreshTextControls(x,allowed){
     setAction($('save-'+field),field,()=>textDrafts.get(key)?.value??current,()=>textDrafts.get(key)?.base??current,x.id,x.name);
   }
 }
+// Keep the same five accessible DOM nodes through catalog/journal refreshes.
+function paintRating(x,allowed,rating){
+  const host=$('rating-stars');
+  if(!host.children.length){
+    const row=el('div','rating-buttons');
+    for(let i=1;i<=5;i++){
+      const star=el('a','rating-star','☆');star.setAttribute('role','button');star.dataset.rating=String(i);
+      row.append(star);
+    }
+    host.append(row,el('span','rating-caption muted'));
+  }
+  host.hidden=false;
+  $('item-rating').hidden=true;
+  const row=host.firstElementChild;
+  for(let i=1;i<=5;i++){
+    const star=row.children[i-1];
+    star.textContent=i<=rating?'★':'☆';star.classList.toggle('filled',i<=rating);
+    star.setAttribute('aria-label',i===rating?'Clear rating':'Rate '+i+' of 5');
+    star.setAttribute('aria-pressed',String(i===rating));
+    if(allowed)setAction(star,'rating',()=>normalizedRating(fieldValue(withEdits(detailRow),'rating'))===i?0:i,()=>fieldValue(withEdits(detailRow),'rating'),x.id,x.name);
+    else{star.removeAttribute('href');star.setAttribute('aria-disabled','true');star.onclick=null;}
+  }
+  host.lastElementChild.textContent=rating?rating+'/5':'Not rated';
+}
 function paintMetadata(x){
   if(!x)return;
-  const allowed=inlineAllowed(),rating=Math.max(0,Math.min(5,Math.round(Number(x.rating)||0)));
+  const allowed=inlineAllowed(),rating=normalizedRating(x.rating);
   $('item-title').hidden=allowed;
   $('annotation').hidden=allowed;
   $('item-rating').hidden=allowed;
@@ -150,15 +191,7 @@ function paintMetadata(x){
   $('legacy-editor').hidden=allowed||!nativeStatus?.editing||nativeStatus?.edits?.[x.id]?.conflict;
   if(!$('legacy-editor').hidden)nativeLink($('legacy-edit'),'edit-item',[x.id],'Edit information',!nativeStatus.metadataBusy&&!nativeStatus.syncing);
   refreshTextControls(x,allowed);
-  $('rating-stars').replaceChildren();
-  if(allowed){
-    for(let i=1;i<=5;i++){
-      const star=el('a','rating-star'+(i<=rating?' filled':''),i<=rating?'★':'☆');
-      star.setAttribute('aria-label',i===rating?'Clear rating':'Rate '+i+' of 5');
-      star.setAttribute('aria-pressed',String(i===rating));setAction(star,'rating',i===rating?0:i,fieldValue(x,'rating'));$('rating-stars').append(star);
-    }
-    $('rating-stars').append(el('span','muted',rating?rating+'/5':'Not rated'));
-  }
+  paintRating(x,allowed,rating);
   for(const field of ['tags','folders']){
     const list=$('item-'+field),values=fieldValue(x,field);list.replaceChildren();
     for(const value of values){
@@ -222,8 +255,16 @@ window.eagleMobileInlineResult=async result=>{
   clearTimeout(pending.timer);inlinePending=null;
   if(result.ok){
     textDrafts.delete(draftKey(pending.id,pending.field));
+    // Ignore any detail response started before this edit was committed.
+    if(detailRow?.id===pending.id)detailGen++;
+    metadataRefreshPending=true;
+    if(nativeStatus&&Number.isInteger(result.revision)&&result.revision>=(nativeStatus.editRevision??0)){
+      const edits={...nativeStatus.edits};
+      if(result.entry)edits[pending.id]=result.entry;else delete edits[pending.id];
+      nativeStatus={...nativeStatus,edits,editRevision:result.revision};
+    }
     if(picker?.id===pending.id&&picker.field===pending.field)closeMetadataPicker();
-    if(detailRow?.id===pending.id){detailRow={...detailRow,[pending.field]:pending.value};paintMetadata(detailRow);inlineFeedback('Saved locally.')}
+    if(detailRow?.id===pending.id){detailRow={...detailRow,[pending.field]:pending.value};updateDetail(detailRow);inlineFeedback('Saved locally.')}
     await refreshNativeStatus();
   }else{
     if(detailRow?.id===pending.id){paintMetadata(detailRow);inlineFeedback(result.error||'Could not save changes.')}
@@ -264,9 +305,13 @@ async function refreshNativeStatus(){
   try{
     const r=await fetch('/__eagle_mobile/status');if(!r.ok)return;
     const next=await r.json();if(epoch!==nativeStatusEpoch||!Array.isArray(next.ids))return;
+    if(Number.isInteger(next.editRevision)&&next.editRevision<(nativeStatus?.editRevision??0))return;
     const changed=next.ids.length!==localIds.size||next.ids.some(id=>!localIds.has(id));
     const metaChanged=!!nativeStatus&&(next.metadataVersion!==nativeStatus.metadataVersion||next.editRevision!==nativeStatus.editRevision);
     nativeStatus=next;localIds=new Set(next.ids);videoPreviews.refresh();
+    const activeVideo=$('detail').open&&$('media').querySelector('video');
+    if(next.videoFrames&&activeVideo&&activeVideo.paused&&!preferences.videoAutoplay&&!activeVideo.hasAttribute('poster')&&!activeVideo.dataset.played&&activeVideo.currentTime<=.1)
+      activeVideo.poster='/__eagle_mobile/frame/'+items[index].id;
     if(offlineMode&&(metaChanged||!offlineApiPromise||next.edits&&Object.keys(next.edits).length))offlineApiPromise=null;
     if(metaChanged&&!$('app').hidden){
       if($('detail').open&&items[index]){metadataRefreshPending=true;readFullDetail(items[index]);}
@@ -810,8 +855,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.8.2':'Your Eagle library';
-  $('settings-mode').textContent=data.offline?'Offline library · v0.8.2':data.paired?'Paired device · v0.8.2':testMode?'Password-free test mode · v0.8.2':'Device settings · v0.8.2';
+  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.8.3':'Your Eagle library';
+  $('settings-mode').textContent=data.offline?'Offline library · v0.8.3':data.paired?'Paired device · v0.8.3':testMode?'Password-free test mode · v0.8.3':'Device settings · v0.8.3';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -985,14 +1030,23 @@ function insertActive(x,preview=[]){
     panel.append(original);original.src='/api/media/'+x.id;
   }else if(videoExts.has(x.ext)){
     const video=el('video');applyVideoPreferences(video,preferences);
-    // A native video has its own controls. It is never preloaded in side panels.
-    // The initial detail has no neighbouring image yet. Always request a poster.
-    video.poster='/api/poster/'+x.id;
-    // Once a frame is decoded, drop the poster (including Eagle's generic icon).
-    video.addEventListener('loadeddata',()=>{if(video.parentNode===panel&&video.readyState>=2)video.removeAttribute('poster')},{once:true});
+    const nativeFrame=Boolean(nativeMode&&nativeStatus?.videoFrames&&!preferences.videoAutoplay);
+    // The Android endpoint extracts a bounded real frame from the original,
+    // even if WebView never decodes a paused video. No playback is triggered.
+    if(nativeFrame){video.preload='metadata';video.poster='/__eagle_mobile/frame/'+x.id;}
+    else if(!preferences.videoAutoplay){
+      // For an older Android app / browser: explicitly seek a tiny distance
+      // once metadata is ready, rather than relying on autoplay.
+      video.addEventListener('loadedmetadata',()=>{
+        if(video.parentNode===panel&&video.paused&&video.currentTime===0&&Number.isFinite(video.duration)&&video.duration>0){
+          try{video.currentTime=Math.min(.1,video.duration/2)}catch{}
+        }
+      },{once:true});
+    }
+    // Never use Eagle's generic video-thumbnail icon as a paused poster.
+    video.addEventListener('playing',()=>{video.dataset.played='1';video.removeAttribute('poster')},{once:true});
     video.onerror=()=>{if(video.parentNode===panel)panel.replaceChildren(placeholder(x,'Could not play video. Your browser may not support the codec.'))};
     panel.replaceChildren(video);video.src='/api/media/'+x.id;
-    // Audible autoplay may be blocked by Chrome. Native Play remains available.
     if(preferences.videoAutoplay)video.play().catch(()=>{});
   }else{
     panel.replaceChildren(placeholder(x,'This file format cannot be displayed directly in the browser.'));
@@ -1089,9 +1143,8 @@ function offset(x,animate=false){
   $('slide-track').style.setProperty('--drag-x',x);
 }
 function updateDetail(x){
-  x=withEdits(x);
   if(detailRow?.id!==x.id)inlineFeedback();
-  detailRow=x;
+  detailRow=x;x=withEdits(x);
   $('item-title').textContent=x.name||'Untitled';
   $('item-format').textContent=x.ext.toUpperCase();
   $('item-rating').textContent=x.rating?'★'.repeat(Math.max(0,Math.min(5,Math.round(x.rating))))+' · '+x.rating+'/5':'Not rated';
@@ -1129,11 +1182,10 @@ function openDetail(i){
   captureAnchor(items[i].id);viewerEpoch++;detailGen++;
   animating=false;gestureInput.reset();initialViewportScale=window.visualViewport?.scale||1;
   document.body.classList.add('detail-open');
-  setImmersive(false);renderDeck(i);
-  $('detail').showModal();$('detail').scrollTop=0;
+  setImmersive(false);$('detail').showModal();renderDeck(i);$('detail').scrollTop=0;
 }
 function cleanDetail(restore){
-  closeMetadataPicker();detailRow=null;
+  closeMetadataPicker();detailRow=null;$('detail').classList.remove('text-editing');$('detail').style.removeProperty('--edit-media-height');
   const saved=anchor,lastId=items[index]?.id;
   anchor=null;viewerEpoch++;detailGen++;index=-1;animating=false;gestureInput.reset();
   fullscreenControl.leave();stopGif();viewerStatus();cancelTap();zoomInput.reset();setZoom(false);offset('0px');
@@ -1218,10 +1270,28 @@ const zoomInput=attachZoomGestures(viewer,{
   onTap:mediaTap
 });
 document.addEventListener('fullscreenchange',()=>{fullscreenControl.change();requestAnimationFrame(()=>{initialViewportScale=window.visualViewport?.scale||1;applyZoom(zoomValue)})});
-matchMedia('(orientation: landscape)').addEventListener('change',()=>{
+function detailTextFocus(){
+  if(document.activeElement?.matches?.('#detail .inline-text :is(input,textarea)')){
+    const detail=$('detail');
+    if(!detail.classList.contains('text-editing')){
+      detail.style.setProperty('--edit-media-height',viewer.getBoundingClientRect().height+'px');
+      detail.classList.add('text-editing');
+    }
+  }else {$('detail').classList.remove('text-editing');$('detail').style.removeProperty('--edit-media-height')}
+}
+$('detail').addEventListener('focusin',detailTextFocus);
+$('detail').addEventListener('focusout',()=>requestAnimationFrame(detailTextFocus));
+function orientationChanged(){
+  detectDeviceOrientation();
+  $('detail').classList.remove('text-editing');$('detail').style.removeProperty('--edit-media-height');
   if(!$('detail').open)return;
   cancelTap();gestureInput.cancel();zoomInput.reset();
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{initialViewportScale=window.visualViewport?.scale||1;applyZoom(zoomValue)}));
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{initialViewportScale=window.visualViewport?.scale||1;applyZoom(zoomValue);detailTextFocus()}));
+}
+window.screen?.orientation?.addEventListener?.('change',()=>{
+  if(nativeOrientation)return;
+  const previous=document.documentElement.dataset.deviceOrientation;detectDeviceOrientation();
+  if(previous!==document.documentElement.dataset.deviceOrientation)orientationChanged();
 });
 if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if($('detail').open)applyZoom(zoomValue)}).observe(viewer);
 viewer.addEventListener('pointerdown',e=>{if(immersive&&e.target.closest?.('video'))revealFocus()},{passive:true});

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.eaglemobile.viewer" android:versionCode="802" android:versionName="0.8.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.eaglemobile.viewer" android:versionCode="803" android:versionName="0.8.3">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -7,7 +7,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application android:label="WingShelf" android:icon="@drawable/app_icon" android:theme="@style/AppTheme" android:usesCleartextTraffic="true" android:allowBackup="false" android:enableOnBackInvokedCallback="false" android:supportsRtl="true">
         <provider android:name=".UpdateProvider" android:authorities="de.eaglemobile.viewer.update" android:exported="false" android:grantUriPermissions="true"/>
-        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" android:launchMode="singleTop">
+        <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
     </application>

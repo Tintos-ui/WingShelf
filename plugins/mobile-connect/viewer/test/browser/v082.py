@@ -17,11 +17,10 @@ with sync_playwright() as pw:
         page.goto(url+"/?native=1")
         # A real Android WebView handles the custom-scheme click. Capture the
         # exact request in this browser test and return a simulated native ack.
-        page.evaluate("""() => document.addEventListener('click',e=>{const a=e.target.closest('a');if(a?.getAttribute('href')==='eaglemobile://viewer/action'){e.preventDefault();window.testAction=window.eagleMobileTakeAction()}},false)""")
+        page.evaluate("""() => document.addEventListener('click',e=>{const a=e.target.closest('a');if(a?.getAttribute('href')?.startsWith('eaglemobile://viewer/action')){e.preventDefault();window.testAction=window.eagleMobileTakeAction()}},false)""")
         page.locator("[data-item-id=CLIP] .tile-hit").click()
         video=page.locator("#media video")
         video.wait_for()
-        assert video.evaluate("(v)=>v.hasAttribute('poster')||v.readyState>=2")
         page.wait_for_function("document.querySelector('#media video').readyState>=2",timeout=12000)
         assert not video.evaluate("(v)=>v.hasAttribute('poster')"),"decoded frame must replace the poster"
         page.locator("#field-name").scroll_into_view_if_needed()

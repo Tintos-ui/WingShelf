@@ -8,6 +8,11 @@ final class MetadataSync {
     static final String PREFIX="/api/mobile/sync/";
     static final class Result {int sent,conflicts,pulled;String warning="";}
     static Result run(SyncClient.Transport transport,EditJournal journal,OfflineStore store,boolean allowWrite,SyncClient.Cancel cancel)throws Exception{
+        return run(transport,journal,store,allowWrite,cancel,()->{});
+    }
+    // The durable journal is exclusively owned by the push phase. The subsequent
+    // read-only pull can run while new edits are staged for the next sync.
+    static Result run(SyncClient.Transport transport,EditJournal journal,OfflineStore store,boolean allowWrite,SyncClient.Cancel cancel,Runnable writesFinished)throws Exception{
         Result r=new Result();
         if(allowWrite){
             Map<String,JSONObject> saved=new LinkedHashMap<>();
@@ -34,6 +39,7 @@ final class MetadataSync {
                 journal.acknowledgeAll(saved.keySet());r.sent=saved.size();
             }
         }else if(journal.count()>0)r.warning="Editing is disabled on Eagle. Local changes are retained.";
+        writesFinished.run();
         if(store!=null&&store.current!=null){
             List<String> ids=new ArrayList<>(store.current.index.keySet());Collections.sort(ids);
             Map<String,JSONObject> fresh=new HashMap<>();JSONArray folders=null;

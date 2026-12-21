@@ -46,6 +46,12 @@ for(const testMode of [true,false])test('Android HTTP pairing/status/auth, revok
   assert.equal((await get('/api/items',{headers:cookie})).status,200);
   assert.equal((await get('/api/media/MOTION',{headers:cookie})).status,200);
   assert.equal((await get('/api/media/LOCKED',{headers:cookie})).status,404);
+  const head=await get('/api/media/CLIP',{method:'HEAD',headers});
+  assert.equal(head.status,200);assert.match(head.headers.get('etag'),/^"[a-f0-9-]+"$/);assert.match(head.headers.get('content-type'),/^video\//);
+  const bytes=await get('/api/media/CLIP',{headers:{...headers,Range:'bytes=0-31'}});
+  assert.equal(bytes.status,206);assert.equal(bytes.headers.get('etag'),head.headers.get('etag'));
+  assert.equal((await bytes.arrayBuffer()).byteLength,32);
+  assert.equal((await get('/api/media/LOCKED',{method:'HEAD',headers})).status,404);
   assert.equal((await post('/api/item/update',{id:'MOTION'},cookie)).status,405);
   f.mobile.revoke(data.deviceId);
   assert.equal((await get('/api/mobile/status',{headers})).status,401);

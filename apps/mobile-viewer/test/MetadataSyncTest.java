@@ -66,6 +66,23 @@ public final class MetadataSyncTest {
             base=EditJournal.fields(off.row("A"));j.stage("A",base,EditJournal.overlay(base,obj("annotation","Retry")));fake.fail=true;run(fake,j,off,true);
             check(j.count()==1&&j.entry("A").has("error"),"server failure retains draft and status");
             fake.fail=false;run(fake,j,off,true);check(j.count()==0,"server retry");
+            // All values, including clearing and four stars, remain editable.
+            for(String item:Arrays.asList("A","B")){
+                for(int rating:new int[]{4,1,2,3,5,4,0}){
+                    JSONObject previous=EditJournal.fields(off.row(item));
+                    j.stage(item,previous,EditJournal.overlay(previous,obj("rating",rating)));
+                    run(fake,j,off,true);
+                    check(j.count()==0&&off.row(item).getInt("rating")==rating&&fake.remote.get(item).getInt("rating")==rating,"repeat rating "+rating);
+                }
+            }
+            // Stage a new change at the push/pull boundary. The pull must never acknowledge it.
+            final EditJournal queued=j;
+            final JSONObject observed=EditJournal.fields(off.row("A"));
+            MetadataSync.run(fake,j,off,true,new SyncClient.Cancel(),()->{
+                try{queued.stage("A",observed,EditJournal.overlay(observed,obj("rating",4)));}catch(Exception e){throw new RuntimeException(e);}
+            });
+            check(j.count()==1&&j.entry("A").getJSONObject("patch").getInt("rating")==4,"new edit during pull survives");
+            run(fake,j,off,true);check(j.count()==0&&fake.remote.get("A").getInt("rating")==4,"next sync sends staged rating");
             System.out.println("Metadata sync: durable queue, separate pairing, disabled writes, independent fields, lost ack, conflicts, manual merge, retry, no media downloads: PASS");
         }finally{try(java.util.stream.Stream<Path> paths=Files.walk(root.toPath())){paths.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.deleteIfExists(p);}catch(IOException ignored){}});}}
     }

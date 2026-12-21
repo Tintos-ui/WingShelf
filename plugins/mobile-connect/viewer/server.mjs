@@ -316,7 +316,10 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       const {file,type}=await mediaFile(id,what),s=await stat(file);
       if(!s.isFile())fail(404,'File not found.');
       if(what==='poster'&&s.size>2*1024*1024)fail(404,'Static preview is too large.');
-      return streamFile(req,res,file,type,s);
+      // Versioned original identity for the native bounded preview cache.
+      // No filename, library path or credentials are exposed.
+      const etag='"'+s.size.toString(16)+'-'+Math.trunc(s.mtimeMs).toString(16)+'"';
+      return streamFile(req,res,file,type,s,{ETag:etag});
     }catch(e){if(res.headersSent)return res.destroy();json(res,e.status??500,{error:e.status?e.message:'Could not read file or Eagle connection.'});}
   });
 }

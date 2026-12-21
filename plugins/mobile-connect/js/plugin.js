@@ -5,7 +5,7 @@
   const fields=['network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.2',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.3',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -240,7 +240,7 @@
     text('update-channel-label',updatePrefs?.channel==='beta'?'Beta':'Stable');
     text('update-available',candidate?'v'+candidate.version:release?'Up to date':'—');
     text('update-notes-title',"What's new in v"+(candidate?.version||currentVersion));
-    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Gallery video previews.\n• Direct field editing and synchronized tag suggestions.\n• New Android Home dashboard.\n• Install and restart Eagle.'));
+    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Stable portrait editing with the Android keyboard.\n• Persistent editable star ratings.\n• Real paused video previews.\n• Improved Eagle update restart.'));
     $('update-download').hidden=!remote||install;$('update-download').disabled=locked||!remote||install;
     $('update-install').hidden=!install;$('update-install').disabled=locked||!install;
     $('update-download-current').hidden=!release?.available||remote;$('update-download-current').disabled=locked||!release?.available||remote;
@@ -290,8 +290,12 @@
     const deadline=Date.now()+10000;
     while(controller.state.phase==='stopping'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
     if(controller.state.phase!=='stopped')throw Error('Could not stop connection service.');
-    await require(path.join(pluginPath,'js','update-install.cjs')).queue(pluginPath,node.exe);
-    updatePending=true;updateStatus('Update prepared. Eagle will close and restart automatically if possible. If it stays in the tray, exit Eagle completely to continue.','success');syncControls();
+    const installer=require(path.join(pluginPath,'js','update-install.cjs'));
+    const job=await installer.queue(pluginPath,node.exe);
+    updatePending=true;updateStatus('Update prepared. Waiting for Eagle to quit and restart. If Eagle stays in the tray, choose Quit.','success');syncControls();
+    // Try the application's own normal quit only after the external updater
+    // has safely been queued and no WingShelf service operation is running.
+    installer.requestApplicationQuit(job.executable);
   });
   function dispose(){if(dead)return;dead=true;cancelAuto();if(libraryCheckTimer!==null)clearTimeout(libraryCheckTimer);controller?.dispose()}
   async function initialize(plugin){
@@ -313,7 +317,7 @@
       controller.on('change',paint);initialized=true;paintLibrary();fill();paint(controller.state);
       observedLibrary=canonical(getLibrary().path);
       if(settings.autoStart)await probeAuto();
-      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);text('overview-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
+      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);text('overview-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');require(path.join(pluginPath,'js','update-install.cjs')).confirmStartup(currentVersion);readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
     }catch(e){text('status-label','Error');$('status-pill').dataset.phase='error';text('service-message',e.message);syncControls()}
   }
   $('start').onclick=()=>saveAndMaybeStart(true);$('stop').onclick=stopManually;

@@ -89,7 +89,7 @@ Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issue
 
 ## Releases and feedback
 
-The documented stable version is **v0.8.2**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+The documented stable version is **v0.8.3**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 

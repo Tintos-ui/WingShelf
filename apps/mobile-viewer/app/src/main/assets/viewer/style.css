@@ -149,23 +149,23 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 /* Landscape phones: keep the gallery navigation compact and dedicate an
    independently scrollable column to metadata. The media node is not rebuilt. */
 @media(orientation:landscape) and (max-height:650px) and (max-width:1100px){
- .layout{display:block}
- .mobile-only{display:grid}
- .sidebar{display:none;position:fixed;inset:0 auto 0 0;z-index:10;width:min(75vw,330px);height:100dvh;padding:18px;background:var(--panel);box-shadow:0 0 0 100vmax #0009}
- .sidebar.open{display:block}
- main{padding:12px 16px 34px}
- .topbar{padding:8px 14px}
- .gallery{columns:4;column-gap:9px}
- #detail:not(.immersive)[open]{
+ html:not([data-device-orientation=portrait]) .layout{display:block}
+ html:not([data-device-orientation=portrait]) .mobile-only{display:grid}
+ html:not([data-device-orientation=portrait]) .sidebar{display:none;position:fixed;inset:0 auto 0 0;z-index:10;width:min(75vw,330px);height:100dvh;padding:18px;background:var(--panel);box-shadow:0 0 0 100vmax #0009}
+ html:not([data-device-orientation=portrait]) .sidebar.open{display:block}
+ html:not([data-device-orientation=portrait]) main{padding:12px 16px 34px}
+ html:not([data-device-orientation=portrait]) .topbar{padding:8px 14px}
+ html:not([data-device-orientation=portrait]) .gallery{columns:4;column-gap:9px}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive)[open]{
    display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);
    grid-template-rows:auto minmax(0,1fr);width:min(100%,1100px);height:100dvh;overflow:hidden
  }
- #detail:not(.immersive) .detail-top{grid-column:1/-1;position:relative;padding:6px 12px;min-height:52px}
- #detail:not(.immersive) .viewer{min-height:0;height:100%;max-height:none;grid-column:1;grid-row:2}
- #detail:not(.immersive) .details{grid-column:2;grid-row:2;overflow:auto;min-width:0;min-height:0;padding:16px 18px 26px;border-left:1px solid var(--border)}
- #detail:not(.immersive) .details h2{font-size:18px}
- #detail:not(.immersive) .details h3{margin-top:16px}
- #detail:not(.immersive) .annotation{padding:12px}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive) .detail-top{grid-column:1/-1;position:relative;padding:6px 12px;min-height:52px}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive) .viewer{min-height:0;height:100%;max-height:none;grid-column:1;grid-row:2}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive) .details{grid-column:2;grid-row:2;overflow:auto;min-width:0;min-height:0;padding:16px 18px 26px;border-left:1px solid var(--border)}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive) .details h2{font-size:18px}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive) .details h3{margin-top:16px}
+ html:not([data-device-orientation=portrait]) #detail:not(.immersive) .annotation{padding:12px}
 }
 
 /* v0.4 — explicit selection/drag mode, independent from ordinary scrolling. */
@@ -436,3 +436,15 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 .create-tag{color:var(--accent)}
 @media(max-width:620px){.metadata-picker{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:85dvh;border-radius:18px 18px 0 0}.metadata-picker footer{padding-bottom:max(12px,env(safe-area-inset-bottom))}}
 [hidden]{display:none!important}
+
+/* v0.8.3 — stable keyboard layout and persistent star controls. */
+.rating-stars{display:flex;flex-flow:row wrap;gap:4px 10px;align-items:center}
+.rating-buttons{display:grid;grid-template-columns:repeat(5,minmax(0,44px));gap:2px;max-width:100%;width:min(228px,100%);flex:0 1 228px}
+.rating-star{width:100%;height:44px;min-width:0;font-size:clamp(23px,6vw,27px);touch-action:manipulation;user-select:none;line-height:1}
+.rating-star[aria-disabled=true]{pointer-events:auto;opacity:.72}
+.rating-caption{white-space:nowrap;margin:0}
+.inline-text textarea{field-sizing:content;resize:none;min-height:44px;max-height:360px;scroll-margin-block:14px}
+#field-annotation{min-height:92px}
+.inline-actions{position:relative;flex-wrap:wrap;scroll-margin-block-end:16px}
+#detail:not(.immersive).text-editing .inline-text:focus-within{scroll-margin-block-start:64px;scroll-margin-block-end:24px}
+html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .viewer{height:var(--edit-media-height,61dvh);max-height:none;min-height:0}

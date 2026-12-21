@@ -31,6 +31,11 @@ public final class MainActivity extends Activity {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService network=Executors.newSingleThreadExecutor(), decoder=Executors.newSingleThreadExecutor(), syncExecutor=Executors.newSingleThreadExecutor();
     private final AtomicBoolean decoding=new AtomicBoolean();
+    private final VideoFrames videoFrames=new VideoFrames();
+    private final Runnable inlineSync=()->runMetadataSync(false);
+    private void publishOrientation(Configuration c){
+        if(web!=null&&"viewer".equals(screen))web.evaluateJavascript("window.eagleMobileDeviceOrientation&&window.eagleMobileDeviceOrientation('"+(c.orientation==Configuration.ORIENTATION_LANDSCAPE?"landscape":"portrait")+"')",null);
+    }
     private Connection.Store store;
     private volatile Connection connection;
     private FrameLayout root, webSlot;
@@ -56,12 +61,13 @@ public final class MainActivity extends Activity {
     private int generation=0, scanGeneration=0;
     private volatile OfflineStore offlineStore;
     private volatile EditJournal editJournal;
-    private volatile boolean editingAllowed=false,metadataSupported=false,metadataBusy=false,tagCatalogSupported=false;
+    private volatile boolean editingAllowed=false,metadataSupported=false,metadataBusy=false,metadataWriting=false,tagCatalogSupported=false;
     private boolean autoMetadata=true;
     private long lastMetadataRun=0,lastMetadataSuccess=0;
     private SyncClient.Cancel metadataCancel;
     private volatile OfflineStore.Snapshot displayedSnapshot;
-    private boolean offlineView=false, offlineReady=false, authInvalid=false, catalogLoading=false, catalogFailed=false, autoAttempted=false, syncAll=false, autoSync=false;
+    private volatile boolean catalogLoading=false;
+    private boolean offlineView=false, offlineReady=false, authInvalid=false, catalogFailed=false, autoAttempted=false, syncAll=false, autoSync=false;
     private volatile boolean syncing=false;
     private boolean backPending=false;
     private String previousNativeState="";
@@ -85,8 +91,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();syncExecutor.shutdown();super.onDestroy();}
-    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
+    @Override protected void onDestroy(){destroyed=true;generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
+    @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private TextView label(String t,int size,int color){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
@@ -101,7 +107,7 @@ public final class MainActivity extends Activity {
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
-        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.2",12,BLUE),0);return content;
+        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.3",12,BLUE),0);return content;
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
@@ -139,14 +145,14 @@ public final class MainActivity extends Activity {
             OfflineStore.Snapshot current=off==null?null:off.current;if(local&&OfflineStore.sameMedia(displayed,current))snapshot=current;
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
             EditJournal j=editJournal;
-            status.put("inlineEditing",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
+            status.put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(status.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(Exception e){return OfflineResources.error(500,"Status unavailable");}
     }
     private void pushStatus(){
         if(web==null||!"viewer".equals(screen))return;
         OfflineStore off=offlineStore;OfflineStore.Snapshot snap=off==null?null:off.current;
-        String next=online+":"+syncing+":"+(off!=null)+":"+(snap==null?"":snap.file.getName())+":"+editingAllowed+":"+metadataBusy+":"+(editJournal==null?0:editJournal.revision);
+        String next=online+":"+syncing+":"+(off!=null)+":"+(snap==null?"":snap.file.getName())+":"+editingAllowed+":"+metadataBusy+":"+metadataWriting+":"+catalogLoading+":"+(editJournal==null?0:editJournal.revision);
         if(next.equals(previousNativeState))return;previousNativeState=next;
         web.evaluateJavascript("window.eagleMobileRefreshStatus&&window.eagleMobileRefreshStatus()",null);
     }
@@ -174,9 +180,9 @@ public final class MainActivity extends Activity {
     }
     private void handleInlineEdit(JSONObject request){
         String requestId=request.optString("requestId"),error="";
-        boolean ok=false;
+        boolean ok=false;JSONObject accepted=null;long revision=-1;
         try{
-            if(connection==null||offlineStore==null||!canEdit()||syncing||catalogLoading||metadataBusy)throw new Exception("Editing unavailable. Wait for synchronization or enable editing.");
+            if(connection==null||offlineStore==null||!canEdit()||syncing||catalogLoading||metadataWriting)throw new Exception("Editing unavailable. Wait for changes to be sent or enable editing.");
             InlineEdit edit=InlineEdit.parse(request);
             if(offlineView){
                 OfflineStore.Snapshot displayed=displayedSnapshot,current=offlineStore.current;
@@ -186,13 +192,16 @@ public final class MainActivity extends Activity {
             // Eagle's write endpoint independently validates scope, protected folders,
             // field values and conflict baselines before applying any library change.
             editJournal.stage(edit.id,edit.observed,edit.desired);
+            JSONObject entry=editJournal.entry(edit.id);
+            if(entry!=null)accepted=new JSONObject().put("patch",entry.getJSONObject("patch")).put("conflict",entry.has("conflict"));
+            revision=editJournal.revision;
             lastMetadataRun=0;editMessage="Saved locally.";previousNativeState="";ok=true;
         }catch(Exception e){error=e.getMessage()==null?"Could not save changes.":e.getMessage();}
         if(web!=null&&"viewer".equals(screen))try{
-            JSONObject response=new JSONObject().put("requestId",requestId).put("ok",ok).put("error",error);
+            JSONObject response=new JSONObject().put("requestId",requestId).put("ok",ok).put("error",error).put("revision",revision).put("entry",accepted==null?JSONObject.NULL:accepted);
             web.evaluateJavascript("window.eagleMobileInlineResult&&window.eagleMobileInlineResult("+response.toString()+")",null);
         }catch(Exception ignored){}
-        if(ok){pushStatus();runMetadataSync(false);}
+        if(ok){pushStatus();ui.removeCallbacks(inlineSync);ui.postDelayed(inlineSync,1500);}
     }
     private WebResourceResponse nativeTags(Connection bound){
         try{
@@ -280,7 +289,7 @@ public final class MainActivity extends Activity {
         Button syncNow=button("Sync metadata now",false,()->runMetadataSync(true));syncNow.setEnabled(online&&metadataSupported&&!syncing&&!metadataBusy&&!catalogLoading&&editJournal!=null);if(online&&metadataSupported)add(sync,syncNow,10);
         add(sync,button("Manage synchronization  ›",false,()->{syncReturn="connection";showSyncScreen();}),8);add(p,sync,12);
         LinearLayout software=homeCard();add(software,title("Software updates",19),0);
-        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.2 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
+        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.3 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
         add(software,button(update!=null?"View update  ›":"Software updates  ›",false,this::openUpdates),8);add(p,software,12);
     }
     private void disposeViewer(){
@@ -289,7 +298,7 @@ public final class MainActivity extends Activity {
         if(web!=null){web.stopLoading();web.destroy();web=null;}viewer=null;nativeBar=null;webSlot=null;displayedSnapshot=null;loaded=false;retryPage=false;
     }
     private void forget(String msg){
-        generation++;if(update!=null&&update.githubAsset==0)update=null;checking=false;pairing=false;online=false;offlineView=false;offlineReady=false;authInvalid=false;autoAttempted=false;Connection old=connection;OfflineStore previous=offlineStore;EditJournal oldEdits=editJournal;connection=null;offlineStore=null;editJournal=null;editingAllowed=false;metadataSupported=false;tagCatalogSupported=false;metadataBusy=false;folderCatalog=null;
+        generation++;if(update!=null&&update.githubAsset==0)update=null;checking=false;pairing=false;online=false;offlineView=false;offlineReady=false;authInvalid=false;autoAttempted=false;Connection old=connection;OfflineStore previous=offlineStore;EditJournal oldEdits=editJournal;connection=null;offlineStore=null;editJournal=null;editingAllowed=false;metadataSupported=false;tagCatalogSupported=false;metadataBusy=false;metadataWriting=false;ui.removeCallbacks(inlineSync);videoFrames.clear();folderCatalog=null;
         if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();metadataCancel=null;syncCancel=null;catalogCancel=null;syncing=false;catalogLoading=false;
         store.clear();disposeViewer();
         if(old!=null){
@@ -437,6 +446,13 @@ public final class MainActivity extends Activity {
                 boolean same=local?OfflineResources.matches(r.getUrl(),origin):liveOrigin(r.getUrl(),bound);
                 if(same&&"/__eagle_mobile/status".equals(r.getUrl().getPath())&&"GET".equals(r.getMethod()))return nativeStatus(bound,local?localSnapshot:null,local);
                 if(same&&"/__eagle_mobile/tags".equals(r.getUrl().getPath())&&"GET".equals(r.getMethod()))return nativeTags(bound);
+                if(same&&r.getUrl().getPath()!=null&&r.getUrl().getPath().startsWith("/__eagle_mobile/frame/")&&"GET".equals(r.getMethod())){
+                    String id=r.getUrl().getPath().substring("/__eagle_mobile/frame/".length());
+                    if(bound==null||connection!=bound||!OfflineStore.id(id))return OfflineResources.error(403,"Blocked");
+                    // Local snapshots are the only source in offline mode; online
+                    // requests are checked by the paired server on every cache hit.
+                    return videoFrames.serve(bound,local?localStore:null,local?localSnapshot:null,id,local,()->connection==bound);
+                }
                 if(local&&OfflineResources.matches(r.getUrl(),origin)){
                     OfflineStore.Snapshot active=localStore==null?null:localStore.current;
                     return OfflineResources.serve(getAssets(),localStore,"/api/offline/snapshot".equals(r.getUrl().getPath())&&OfflineStore.sameMedia(localSnapshot,active)?active:localSnapshot,r);
@@ -445,7 +461,7 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain","utf-8",403,"Blocked",Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){if(v==web&&nativeFocus)setNativeFocus(false);}
-            @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')}",null);previousNativeState="";pushStatus();}}
+            @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!local&&v==web&&r.isForMainFrame()){retryPage=true;online=false;updateViewerBar();if(offlineAvailable())ui.post(()->{if(v==web&&!offlineView&&!online)showOfflineViewer();});}}
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!local&&v==web&&e.getStatusCode()==401){ui.post(()->check(false));}}
         });
@@ -500,7 +516,7 @@ public final class MainActivity extends Activity {
         add(p,label(releaseChannel().equals("beta")?"Beta channel":"Stable channel",13,BLUE),5);
         LinearLayout versions=new LinearLayout(this);versions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.rightMargin=dp(8);
-        versions.addView(versionCard("Installed version","0.8.2",false),left);
+        versions.addView(versionCard("Installed version","0.8.3",false),left);
         versions.addView(versionCard("Available version",update!=null?update.version:updateMessage.startsWith("No newer")?"Up to date":"—",true),new LinearLayout.LayoutParams(0,-2,1));add(p,versions,18);
         add(p,label(updateMessage.isEmpty()?"Check for new versions.":updateMessage,15,TEXT),14);
         if(updateBusy){ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(p,progress,8);}
@@ -512,8 +528,8 @@ public final class MainActivity extends Activity {
         }
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
-        add(notes,title("What's new in "+(update!=null?update.version:"0.8.2"),19),0);
-        add(notes,label(update!=null?update.notes:"• Direct name, description, source and star rating edits.\n• Multi-line tag and folder selection.\n• Adjustable gallery video preview limit.\n• Redesigned WingShelf Connect; paired access only.",15,TEXT),10);
+        add(notes,title("What's new in "+(update!=null?update.version:"0.8.3"),19),0);
+        add(notes,label(update!=null?update.notes:"• Stable portrait editing with the Android keyboard.\n• Persistent editable star ratings.\n• Real paused video previews.\n• Improved Eagle update restart.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);
@@ -586,18 +602,21 @@ public final class MainActivity extends Activity {
         if(!manual&&lastMetadataRun!=0&&now-lastMetadataRun<120000)return;
         if(editJournal.count()==0&&!offlineAvailable()&&!tagCatalogSupported){if(manual){editMessage="No pending edits or downloaded media to synchronize.";if("sync".equals(screen))showSyncScreen();}return;}
         final Connection c=connection;final EditJournal journal=editJournal;final OfflineStore off=offlineStore;final int gen=generation;final boolean write=editingAllowed;final boolean tagsSupported=tagCatalogSupported;
-        lastMetadataRun=now;metadataBusy=true;editMessage="Synchronizing metadata …";SyncClient.Cancel cancel=new SyncClient.Cancel();metadataCancel=cancel;
+        lastMetadataRun=now;metadataBusy=true;metadataWriting=write;editMessage="Synchronizing metadata …";SyncClient.Cancel cancel=new SyncClient.Cancel();metadataCancel=cancel;
         if("sync".equals(screen))showSyncScreen();else if("connection".equals(screen))showConnection("");else updateViewerBar();
         syncExecutor.execute(()->{
             MetadataSync.Result result=null;Exception failure=null;
             try{
                 SyncClient.WebTransport transport=new SyncClient.WebTransport(c);
-                result=MetadataSync.run(transport,journal,off,write,cancel);
+                result=MetadataSync.run(transport,journal,off,write,cancel,()->ui.post(()->{
+                    if(destroyed||gen!=generation)return;
+                    metadataWriting=false;previousNativeState="";pushStatus();
+                }));
                 if(tagsSupported&&off!=null){try{off.saveTags(transport.get("/api/mobile/sync/tags?refresh="+(off.current==null||off.current.count==0?"1":"0"),TagLibrary.MAX_BYTES,cancel).getJSONArray("tags"));}catch(Connection.HttpError e){if(e.status==401)throw e;result.warning="Tag list not refreshed: "+e.getMessage();}catch(Exception e){result.warning="Tag list not refreshed: "+e.getMessage();}}
             }catch(Exception e){failure=e;}
             final MetadataSync.Result done=result;final Exception error=failure;
             ui.post(()->{
-                if(destroyed||gen!=generation)return;metadataBusy=false;metadataCancel=null;
+                if(destroyed||gen!=generation)return;metadataBusy=false;metadataWriting=false;metadataCancel=null;
                 if(error instanceof Connection.HttpError&&((Connection.HttpError)error).status==401){invalidPairing();return;}
                 editMessage=done==null?(cancel.isCancelled()?"Metadata sync paused. Changes retained.":"Metadata sync incomplete: "+(error==null?"Unknown error":error.getMessage())):"Metadata synced · "+done.sent+" sent · "+done.pulled+" updated"+(done.warning.isEmpty()?"":" · "+done.warning);
                 if(error==null){lastMetadataSuccess=System.currentTimeMillis();syncPrefs().edit().putLong(prefsKey("lastMetadataSuccess"),lastMetadataSuccess).apply();}
@@ -607,6 +626,7 @@ public final class MainActivity extends Activity {
                 else if("viewer".equals(screen)){updateViewerBar();if(done!=null&&done.sent>0&&!offlineView)viewerCommand("window.eagleMobileMetadataChanged&&window.eagleMobileMetadataChanged()");}
                 if(off!=null){OfflineStore.Snapshot retained=displayedSnapshot;syncExecutor.execute(()->off.prune(retained));}
                 maybeAutoSync();
+                if(autoMetadata&&lastMetadataRun==0&&journal.count()>0){ui.removeCallbacks(inlineSync);ui.postDelayed(inlineSync,1500);}
             });
         });
     }

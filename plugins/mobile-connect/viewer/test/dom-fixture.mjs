@@ -20,7 +20,9 @@ function matches(node,selector){
   });
 }
 class Node {
-  constructor(tag,doc){this.tagName=tag.toUpperCase();this.doc=doc;this.children=[];this.parentNode=null;this.className='';this.classList=new Classes(this);this.attrs=new Map();this.listeners=new Map();this.dataset={};this.hidden=false;this.disabled=false;this.style={setProperty:(k,v)=>this.style[k]=String(v)};this.value='';this.scrollTop=0;this.clientWidth=390;this.clientHeight=450;this.complete=true;this.naturalWidth=640;this.naturalHeight=480;this._text=''}
+  constructor(tag,doc){this.tagName=tag.toUpperCase();this.doc=doc;this.children=[];this.parentNode=null;this.className='';this.classList=new Classes(this);this.attrs=new Map();this.listeners=new Map();this.dataset={};this.hidden=false;this.disabled=false;this.style={setProperty:(k,v)=>this.style[k]=String(v),removeProperty:k=>delete this.style[k]};this.value='';this.scrollTop=0;this.clientWidth=390;this.clientHeight=450;this.complete=true;this.naturalWidth=640;this.naturalHeight=480;this._text=''}
+  get firstElementChild(){return this.children[0]??null}
+  get lastElementChild(){return this.children.at(-1)??null}
   get id(){return this.attrs.get('id')||''}
   get textContent(){return this._text+this.children.map(n=>n.textContent).join('')}
   set textContent(t){this.replaceChildren();this._text=String(t)}
@@ -64,6 +66,6 @@ export function createDom(html){
       stack.at(-1).append(node);if(!voids.has(name)&&!tok.endsWith('/>'))stack.push(node);
     }else if(tok.trim()&&!tok.includes('!doctype'))stack.at(-1)._text+=tok;
   }
-  doc.body=doc.querySelector('body');
+  doc.body=doc.querySelector('body');doc.documentElement=doc.querySelector('html');
   return doc;
 }

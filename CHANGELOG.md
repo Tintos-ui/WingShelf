@@ -2,6 +2,14 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.3 — Bug Fixes
+
+- Keep portrait detail editing in portrait when the Android keyboard appears; preserve media height while typing, keep text actions accessible and keep all five stars in one row.
+- Keep rating controls mounted across sync refreshes. Apply local edit acknowledgements immediately and allow edits during the read-only metadata pull; retain conflict checks and the durable journal.
+- Generate real paused video previews from authorized online or downloaded originals, with bounded decoding and memory caching. Unsupported codecs or unusually large range requirements may still require manual playback.
+- Improve Windows update restart: use a verified normal application quit where supported, fall back to a normal window close, wait for full exit and verify the restarted process and loaded plugin version. Upgrading from an older installer may still require one manual restart.
+- No changes to pairing, offline file locations, signing identity or library permissions.
+
 ## v0.8.2 — Interface & Workflow Refinement
 
 - Edit name, description and source link in place, with explicit inline Save/Cancel; tap the stars to set or clear a rating.

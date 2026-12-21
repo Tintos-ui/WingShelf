@@ -1,5 +1,7 @@
 # Metadata editing and synchronization
 
+In v0.8.3, inline editing is temporarily blocked only while pending edits are being sent or catalog/media operations require exclusive access. The subsequent read-only metadata pull does not block new local edits; they remain in the journal for a later sync.
+
 ## Enable editing
 
 1. Open the desired Eagle library. Use a disposable test item or backup before the first write test.

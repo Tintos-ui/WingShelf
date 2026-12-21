@@ -90,3 +90,26 @@ test('automatic restart requests a normal window close only for the captured Eag
    assert.equal(Install.requestGracefulClose(exe,()=>{throw Error('no main window')}),false);
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });
+
+test('restart prefers verified app quit, launches without inherited renderer flags and checks actual startup',async()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-restart-'));
+ try{
+  const exe=path.join(root,'Eagle.exe');fs.writeFileSync(exe,'fixture');
+  let quit=0;
+  assert(Install.requestApplicationQuit(exe,()=>({app:{getPath:()=>exe,quit:()=>quit++}})));
+  assert.equal(quit,1);
+  assert(!Install.requestApplicationQuit(exe,()=>({app:{getPath:()=>path.join(root,'other.exe'),quit:()=>quit++}})));
+  assert.equal(quit,1);
+  assert.equal(Install.resolveExecutable('/not-eagle',123,()=>exe),exe);
+  const opt=Install.launchOptions(exe,{ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:'--require x',Path:'normal'});
+  assert.equal(opt.cwd,root);assert.deepEqual(opt.env,{Path:'normal'});
+  let checks=0,unref=0;
+  const start=(file,args,options)=>{assert.equal(file,exe);assert.equal(options.cwd,root);const p=new EventEmitter();p.unref=()=>unref++;queueMicrotask(()=>p.emit('spawn'));return p};
+  assert(await Install.restartEagle(exe,{start,running:()=>++checks>=2,pause:async()=>{}}));
+  assert.equal(checks,3);assert.equal(unref,1);
+  await assert.rejects(Install.restartEagle(exe,{start,running:()=>false,pause:async()=>{}}),/did not stay running/);
+  fs.writeFileSync(path.join(root,'last-install.json'),JSON.stringify({state:'restarting',version:'0.8.3',backup:'old'}));
+  assert(!Install.confirmStartup('0.8.2',root));assert(Install.confirmStartup('0.8.3',root));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'last-install.json'))).state,'confirmed');
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
+});
