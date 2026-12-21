@@ -77,11 +77,6 @@ export const helpTopics=Object.freeze({
     description:'A recorded merge can be split. Every item currently carrying the merged tag receives all recorded constituent tags. Other tags stay unchanged; the original individual assignments are not restored.',
     example:'Car and Automobile merged into Vehicle. If Vehicle was not selected as a source, splitting replaces Vehicle on every matching item with Car and Automobile.'
   },
-  starred:{
-    title:'Starred tags',
-    description:'Find tags favorited on this device or starred in Eagle. Favorite a tag using the tag manager selection actions.',
-    example:'Star Landscape to make it easy to find when assigning tags to a new photo.'
-  },
   filters:{
     title:'Matching and excluding tags',
     description:'All (AND) requires every included tag. Any (OR) requires at least one included tag. Excluded tags always remove matching media. Tag names match regardless of capitalization.',

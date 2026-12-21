@@ -28,9 +28,9 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
  if(op==='list'){
   const groupRows=groups.map(base).filter(g=>g.id&&g.name).map(g=>({...g,restricted:g.tags.some(t=>!visible.has(t)),tags:g.tags.filter(t=>visible.has(t))})).filter(g=>g.tags.length||!g.restricted);
   const recent=api.tag?.getRecentTags?await api.tag.getRecentTags().catch(()=>[]):[];
-  const starred=api.tag?.getStarredTags?await api.tag.getStarredTags().catch(()=>[]):[];
+  const starred=api.tag?.getStarredTags?await api.tag.getStarredTags().catch(()=>[]):[]; // Legacy clients; v0.8.8 hides tag favorites.
   scope();
-  return {groups:groupRows,tags:[...visible],recent:names(recent).filter(t=>visible.has(t)),starred:names(starred).filter(t=>visible.has(t)),merged:globalAllowed&&mergeStore?mergeStore.read().filter(r=>visible.has(r.target)):[],canManage:!!api.tagGroup?.create&&isAuthorized(),globalAllowed:!!globalAllowed&&!!api.tag?.get&&isAuthorized(),batchMerge:typeof api.tag?.merge==='function',splitMerge:!!mergeStore,trashManage:!!globalAllowed&&typeof api.item?.getById==='function'&&isAuthorized(),trashList:!!globalAllowed&&typeof api.item?.getAll==='function',folderManage:!!globalAllowed&&folders.supported(api)&&isAuthorized()};
+  return {groups:groupRows,tags:[...visible],recent:names(recent).filter(t=>visible.has(t)),starred:names(starred).filter(t=>visible.has(t)),merged:globalAllowed&&mergeStore?mergeStore.read().filter(r=>visible.has(r.target)):[],canManage:!!api.tagGroup?.create&&isAuthorized(),globalAllowed:!!globalAllowed&&!!api.tag?.get&&isAuthorized(),batchMerge:typeof api.tag?.merge==='function',splitMerge:!!mergeStore,trashManage:!!globalAllowed&&typeof api.item?.getById==='function'&&isAuthorized(),trashList:!!globalAllowed,folderManage:!!globalAllowed&&folders.supported(api)&&isAuthorized()};
  }
  authorized();
  if(op.startsWith('tag-')){

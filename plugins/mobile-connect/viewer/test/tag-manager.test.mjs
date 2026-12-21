@@ -26,7 +26,7 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   await import('../public/app.js?tag-manager');
   await until(()=>ids().length===2,'native boot');
   $('tag-manager-open').click();
-  assert.equal($('manager-title').textContent,'Tag Manager');document.querySelector('[data-manager-tab="folders"]').click();
+  assert.equal($('manager-title').textContent,'Tag Manager');assert.ok(!$('manager-tags').parentNode.hidden);document.querySelector('[data-manager-tab="folders"]').click();
   const groups=$('manager-groups'),grid=$('group-grid'),back=()=>window.eagleMobileBack();
   await until(()=>groups.children.length===3,'tag groups');
   const help=$('help-dialog'),info=key=>document.querySelector('[data-help-topic="'+key+'"]');
@@ -44,12 +44,12 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   assert.equal(grid.children.length,2);
   $('group-help').click();verifyHelp('groups');
   $('help-done').click();assert.equal(help.open,false);assert.equal($('manager-title').textContent,'Colors');
-  $('manager-edit').click();assert.equal($('manager-name').value,'Colors');back();
-  const first=grid.children[0];
+  $('manager-edit').click();assert.equal($('manager-name').value,'Colors');assert.equal($('manager-colors').children.length,8);$('manager-colors').children[0].click();assert.equal($('manager-color').value,'red');back();
+  const first=grid.children[0].querySelector('.manager-tag');
   first.onpointerdown({pointerId:1,clientX:5,clientY:2,button:0});
   await delay(550);first.onpointerup();first.onclick({detail:1});
   assert.equal($('manager-count').textContent,'1 selected');
-  grid.children[1].click();assert.equal($('manager-count').textContent,'2 selected');
+  grid.children[1].querySelector('.manager-tag').click();assert.equal($('manager-count').textContent,'2 selected');
   $('group-help').click();verifyHelp('groups');back();
   assert.equal($('manager-count').textContent,'2 selected');
   $('manager-merge').click();assert.equal($('merge-source-selected').children.length,2);
@@ -66,7 +66,7 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   $('manager-group').click();assert.equal($('group-targets').children.length,2);
   $('group-targets').children[1].click();assert.equal($('manager-name').value,'Other');
   assert.equal($('manager-members').querySelectorAll('.selected').length,42);back();
-  grid.children[1].click();$('manager-remove').click();
+  grid.children[1].querySelector('.manager-tag').click();$('manager-remove').click();
   assert.match($('manager-editor-title').textContent,/Remove 1/);
   $('manager-save').click();
   const action=window.eagleMobileTakeAction();
@@ -80,7 +80,7 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   groups.children[1].click();$('group-show').click();
   await until(()=>$('heading').textContent.includes('Other')&&ids().length===2,'second filter batch');
   back();$('tag-manager-open').click();document.querySelector('[data-manager-tab="folders"]').click();
-  groups.children[0].click();grid.children[0].click();
+  groups.children[0].click();grid.children[0].querySelector('.manager-tag').click();
   assert.equal($('tag-manager-dialog').open,false);
   assert.match($('active-filters').textContent,/Motion/);
   $('filter-open').click();
@@ -109,9 +109,17 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   document.querySelector('[data-manager-tab="other"]').click();
   assert.ok($('manager-tags').children.some(x=>x.dataset.tagName==='Yellow'));
   assert.ok(!$('manager-tags').children.some(x=>x.dataset.tagName==='Motion'));
-  back();document.querySelector('[data-manager-tab="starred"]').click();
-  assert.ok($('manager-tags').children.some(x=>x.dataset.tagName==='Blue'));
-  back();document.querySelector('[data-manager-tab="merged"]').click();
+  assert.equal(document.querySelector('[data-manager-tab="starred"]'),null);
+  const yellow=$('manager-tags').children.find(x=>x.dataset.tagName==='Yellow');
+  yellow.querySelector('.manager-check').click();assert.equal($('manager-count').textContent,'1 selected');
+  $('manager-unassign').click();$('unassign-preview').click();
+  assert.deepEqual(window.eagleMobileTakeAction().command,{op:'tag-remove-media',tags:['Yellow']});
+  window.eagleMobileOrganizationResult({kind:'tag-preview',ok:true,preview:{tags:['Yellow'],affected:1,fingerprint:'test-preview'}});
+  assert.equal($('unassign-apply').hidden,false);$('unassign-apply').click();
+  assert.equal(window.eagleMobileTakeAction().command.fingerprint,'test-preview');
+  window.eagleMobileOrganizationResult({kind:'tag-command',ok:false,error:'Cancelled'});back();back();
+
+  back();$('manager-menu').click();document.querySelector('[data-manager-tab="merged"]').click();
   $('merged-list').children[0].click();assert.equal($('merged-name').textContent,'Yellow · 1 media');
   $('split-preview').click();assert.deepEqual(window.eagleMobileTakeAction().command,{op:'tag-split',target:'Yellow'});
   window.eagleMobileOrganizationResult({kind:'tag-preview',ok:true,preview:{target:'Yellow',replacement:['Sun','Gold'],affected:1,changed:1,fingerprint:'test'}});

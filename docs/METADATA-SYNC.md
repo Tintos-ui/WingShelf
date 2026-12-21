@@ -1,16 +1,16 @@
 # Metadata editing and synchronization
 
-## Tag Manager in v0.8.7
+## Tag Manager in v0.8.8
 
-Open **Tag Manager → Tag Groups** and choose a group. Tap a tag to see matching media, or use **Show media** for the union of the group's tags. Groups too large for one search open a temporary gallery with duplicate items removed. **Edit** opens the group settings. Back restores the group list's search and scroll position.
+Open **Tag Manager** to the All Tags tab. Switch directly to Groups or Ungrouped. Search and sort by name, usage or recency. Tap a tag name to browse associated media; tap its checkbox or hold the name to select it. Tap more tags to toggle the selection. The selection footer stays in the dialog while the catalog scrolls independently; Back cancels the selection first.
 
-Hold a tag or tap **Select** to start a selection. Tap more tags to toggle them. Back exits selection before leaving the group.
+- **Add to group** reviews additions to an existing or new group; a tag may belong to more than one group. Choose a color using the visual swatches. Search and select group members and review the count.
+- **Remove from group** preserves tags on media. **Show media** opens matching media; for a group too large for one filter, the app opens a deduplicated temporary gallery.
+- **Rename** is available for one tag; **Merge** preselects up to 20 sources for the preview/confirmation flow. The overflow menu also contains Merge Tags and Merge History.
+- **Remove from media** previews how many active items carry 1–20 exact selected tags, then requests explicit confirmation. Existing metadata conflict checks and per-library permissions apply. This removes assignments, not native tag definitions, and leaves group definitions unchanged. Changes are sequential and partial progress is reported.
+- Recent tag suggestions remain. The tag Favorites screen and favorite action are gone; earlier local favorites are retained in storage for compatibility. Saved-search favorites remain.
 
-- **Group** lets you review additions to an existing or new group.
-- **Remove from group** opens the revised membership for review. Saving leaves the tags on each media item intact.
-- **Merge** preselects up to 20 sources for the existing preview and confirmation flow. With one tag selected, rename and device favorite actions are also available.
-
-The gallery sidebar still expands groups in place. Physical-device acceptance remains open.
+The gallery sidebar still expands groups in place. Physical-device layout acceptance remains open.
 
 ## Live search in v0.8.7
 
@@ -18,7 +18,7 @@ Enter a query in the gallery search field. Results refresh after a short typing 
 
 ## Search and organization (v0.8.5)
 
-Search profiles and optional device-local favorite tags are kept in private app storage scoped to the paired library. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
+Search profiles (including favorite profiles) are kept in private app storage scoped to the paired library. Older favorite-tag data is retained for compatibility but is not shown in v0.8.8. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
 
 The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge/split and media-folder structure edits are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Tag Manager, the Merge Tags action can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
 
@@ -33,7 +33,7 @@ Open Folder Manager from the navigation drawer. Browse or search the folder hier
 
 In Organize → Edit Tags → Remove Tags, only names assigned to the selected items are available, with counts across the selection. Remove Download removes local copies and excludes individual media from future automatic downloads; it does not change Eagle. Saving offline again or resetting exclusions reverses that preference.
 
-Move to Trash is a separate online-only operation. It requires per-library editing permission, no protected folder scope, no pending metadata changes, and explicit confirmation. The Trash view lists only records Eagle reports. Restore and permanent deletion must be performed in Eagle Desktop; no automatic purge occurs. Desktop-originated removal of cached originals is reconciled by media sync.
+Move to Trash is a separate online-only operation. It requires per-library editing permission, no protected folder scope, no pending metadata changes, and explicit confirmation. The online Trash gallery enumerates deleted item records from the authorized library's existing item metadata after a fresh active catalog read. This read-only compatibility path catches desktop-deleted items that the normal Eagle API omits. It shows 120 entries per page and static previews up to 5 MiB when available. Opening/refreshing or changing pages observes the current disk state; recently changed metadata may need time to flush. Missing/unsafe/unknown records are skipped and disclosed. The format is not a documented Trash API, so Windows/Eagle acceptance is required. Restore and permanent deletion must be performed in Eagle Desktop; no automatic purge occurs. Desktop-originated removal of cached originals is reconciled by media sync.
 
 ## Enable editing
 

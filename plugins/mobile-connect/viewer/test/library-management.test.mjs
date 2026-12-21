@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import {writeFile,readFile,rm,mkdir,symlink} from 'node:fs/promises';
 import {normalizeFolders} from '../folder-tree.mjs';
 import {makeFixture} from './mock.mjs';
 import {MobilePairing} from '../mobile-pairing.mjs';
@@ -47,21 +48,78 @@ test('Trash native API prevalidates scope, lists only accessible deleted rows, h
 test('Trash HTTP requires paired native write auth, excludes moved media from gallery and rejects unsupported permanent deletion',async()=>{
  let fx;const bridge=async(request)=>{
   if(request.op==='trash-move'){
-   for(const id of request.ids)fx.items.find(x=>x.id===id).isDeleted=true;
+   for(const id of request.ids){const row=fx.items.find(x=>x.id===id);row.isDeleted=true;await writeFile(path.join(fx.libraryRoot,'images',id+'.info','metadata.json'),JSON.stringify(row));}
    return {ok:true,appliedIds:request.ids};
   }
   if(request.op==='trash-list')return {items:fx.items.filter(x=>x.isDeleted).map(x=>({id:x.id,name:x.name})),total:1};
   return {groups:[],tags:[],trashManage:true,trashList:true};
  };
- fx=await makeFixture({protectedFolders:false,pairedOnly:true,mobileFactory:lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib}),metadataFactory:()=>async()=>({}),organizationBridge:bridge});
+ fx=await makeFixture({protectedFolders:false,hideDeletedFromApi:true,pairedOnly:true,mobileFactory:lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib}),metadataFactory:()=>async()=>({}),organizationBridge:bridge});
  try{
   const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token,'content-type':'application/json'},route=fx.url+'/api/mobile/sync/organization';
   assert.equal((await fetch(fx.url+'/api/trash')).status,401);
   assert.equal((await fetch(route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'trash-move',ids:['MOTION']})})).status,401);
   const r=await fetch(route,{method:'POST',headers:h,body:JSON.stringify({op:'trash-move',ids:['MOTION']})});assert.equal(r.status,200);assert.equal((await r.json()).operation.ok,true);
   assert.deepEqual((await (await fetch(fx.url+'/api/trash',{headers:h})).json()).items.map(x=>x.id),['MOTION']);
+  // A desktop-originated trash action was never sent through WingShelf.
+  const row=fx.items.find(x=>x.id==='COAST');row.isDeleted=true;await writeFile(path.join(fx.libraryRoot,'images','COAST.info','metadata.json'),JSON.stringify(row));
+  assert.deepEqual((await (await fetch(fx.url+'/api/trash',{headers:h})).json()).items.map(x=>x.id).sort(),['COAST','MOTION']);
+  const thumb=await fetch(fx.url+'/api/trash/thumb/MOTION',{headers:h});assert.equal(thumb.status,200);assert.equal(thumb.headers.get('content-type'),'image/jpeg');assert.ok((await thumb.arrayBuffer()).byteLength>0);
+  assert.equal((await fetch(fx.url+'/api/trash/thumb/FOREST',{headers:h})).status,404);
+  assert.equal((await fetch(fx.url+'/api/trash/thumb/MOTION')).status,401);
+  row.isDeleted=false;await writeFile(path.join(fx.libraryRoot,'images','COAST.info','metadata.json'),JSON.stringify(row));
+  assert.deepEqual((await (await fetch(fx.url+'/api/trash',{headers:h})).json()).items.map(x=>x.id),['MOTION']);
+  assert.equal((await fetch(fx.url+'/api/trash/thumb/COAST',{headers:h})).status,404);
   const c=await (await fetch(fx.url+'/api/catalog?refresh=1',{headers:h})).json();assert.equal(c.total,4);
   assert.equal((await fetch(route,{method:'POST',headers:h,body:JSON.stringify({op:'trash-list'})})).status,400);
   assert.equal((await fetch(route,{method:'POST',headers:h,body:JSON.stringify({op:'trash-delete',ids:['MOTION']})})).status,400);
+ }finally{await fx.close()}
+});
+
+test('read-only Trash scan omits unsafe/unknown metadata and follows disk removals without changing live catalog',async()=>{
+ const factory=lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib});
+ const fx=await makeFixture({protectedFolders:false,hideDeletedFromApi:true,pairedOnly:true,mobileFactory:factory,organizationBridge:async()=>({groups:[]})});
+ try{
+  const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token};
+  const images=path.join(fx.libraryRoot,'images');
+  const id='MOUNTAIN',row=fx.items.find(x=>x.id===id);row.isDeleted=true;
+  const file=path.join(images,id+'.info','metadata.json');
+  await writeFile(file,JSON.stringify(row));const before=await readFile(file);
+  await mkdir(path.join(images,'UNKNOWN.info'));
+  await writeFile(path.join(images,'UNKNOWN.info','metadata.json'),JSON.stringify({id:'UNKNOWN',name:'Do not expose',isDeleted:true,folders:['UNKNOWN_FOLDER']}));
+  await symlink(path.join(images,id+'.info'),path.join(images,'REDIRECT.info'),'junction');
+  const get=async()=>await (await fetch(fx.url+'/api/trash',{headers:h})).json();
+  const data=await get();assert.equal(data.total,1);assert.equal(data.skipped,2);assert.equal(data.items[0].id,id);
+  assert.deepEqual(await readFile(file),before,'reader cannot write metadata');
+  for(const key of ['UNKNOWN','REDIRECT'])assert.equal((await fetch(fx.url+'/api/trash/thumb/'+key,{headers:h})).status,404);
+  await rm(path.join(images,id+'.info'),{recursive:true});
+  assert.equal((await get()).total,0);
+  assert.equal((await fetch(fx.url+'/api/trash/thumb/'+id,{headers:h})).status,404);
+ }finally{await fx.close()}
+ const restricted=await makeFixture({pairedOnly:true,mobileFactory:factory,organizationBridge:async()=>({groups:[]})});
+ try{
+  const p=restricted.mobile.pair(restricted.mobile.issue().value,'Test'),h={authorization:'Bearer '+p.token};
+  assert.equal((await fetch(restricted.url+'/api/trash',{headers:h})).status,403);
+  assert.equal((await fetch(restricted.url+'/api/trash/thumb/LOCKED',{headers:h})).status,403);
+ }finally{await restricted.close()}
+});
+
+test('global tag removal previews exact affected media, rejects stale confirmation, preserves unrelated tags',async()=>{
+ const fx=await makeFixture({protectedFolders:false,pairedOnly:true,mobileFactory:lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib}),metadataFactory:({items})=>async edit=>{
+  const row=items.find(x=>x.id===edit.id);
+  if(JSON.stringify(row.tags)!==JSON.stringify(edit.base.tags))return {status:'conflict'};
+  row.tags=edit.patch.tags;return {status:'saved'};
+ },organizationBridge:async()=>({groups:[]})});
+ try{
+  const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token,'content-type':'application/json'},route=fx.url+'/api/mobile/sync/organization';
+  const post=(suffix,body)=>fetch(route+suffix,{method:'POST',headers:h,body:JSON.stringify(body)});
+  const command={op:'tag-remove-media',tags:['Nature']};
+  const preview=await (await post('/preview',command)).json();assert.equal(preview.affected,3);
+  assert.equal(fx.items.find(x=>x.id==='COAST').tags.includes('Nature'),true);
+  assert.equal((await post('',{...command,affected:3,fingerprint:'stale'})).status,409);
+  const applied=await (await post('',{...command,affected:preview.affected,fingerprint:preview.fingerprint})).json();
+  assert.equal(applied.operation.ok,true);assert.equal(applied.operation.appliedCount,3);
+  assert.deepEqual(fx.items.find(x=>x.id==='COAST').tags,['Color']);
+  assert.deepEqual(fx.items.find(x=>x.id==='MOTION').tags,['Motion']);
  }finally{await fx.close()}
 });

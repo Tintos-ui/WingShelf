@@ -7,10 +7,11 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 | Area | Evidence | Next check |
 | --- | --- | --- |
 | Android live typing | v0.8.6 required IME Search during composition; v0.8.7 processes composing input and debounces. | Verify real keyboard insertion, deletion, suggestions, search and Back. |
-| Nested folder catalog | v0.8.6 could create a folder in Eagle without displaying it on Android, even after refresh. v0.8.7 prefers the live folder list, retains protected scope and rechecks writes. | Check empty and populated subfolders on real Eagle; compare desktop and mobile hierarchies. |
+| Nested folder catalog | v0.8.6 could create a folder in Eagle without displaying it on Android, even after refresh. v0.8.7 prefers the live folder list, retains protected scope and rechecks writes. | Maintainer confirmed nested folders and assignment in v0.8.7; continue regression checks. |
 | Windows updater | Automatic restart from v0.8.6 was unreliable. v0.8.7 uses a guided manual exit and restart. | The v0.8.6 → v0.8.7 transition still uses the older installer; quit and reopen Eagle manually if necessary. Check the next upgrade with the revised installer. |
-| Trash | The documented item API supports Move to Trash and a read-only deleted flag, but not dedicated enumeration, restore or permanent delete. The view reports only API-visible items. | Test actual Eagle listing and move with disposable media; restore and empty Trash on desktop. |
-| Download exclusions | Remove Download persists per-item exclusions in the existing selection rules. | Verify auto-sync does not redownload individually excluded media. |
+| Trash | v0.8.7 moved items to desktop Trash successfully but returned zero items. v0.8.8 reads the authorized library's deleted metadata and bounded previews, independent of active-only API listing. No documented restore/permanent-delete operation. | Verify real Eagle on-disk deleted flag, desktop-originated deletion, restores and permanent removals after refreshing. Verify large/unknown layouts and content preview. No automatic purge. |
+| Download exclusions | Maintainer confirmed Remove Download with auto-sync in v0.8.7. Per-item exclusions persist in existing selection rules. | Confirm no regression. |
+| Tag Manager viewport | v0.8.7 action footer was cut off on a physical Android device; new v0.8.8 layout separates header, scrolling catalog and bounded footer. | Test portrait/landscape, open keyboard, long tags, large fonts and every action and Save button. Host DOM tests pass; headless Chromium binary unavailable in build environment. |
 | Temporary gallery test | A handover default-concurrency run timed out in `viewer/test/v041-ui.test.mjs`; the full retry at concurrency 2 passed. | Reproduce and isolate the failure; capture elapsed time, loaded IDs and selection state. Do not merely increase the test timeout. Android impact is unknown. |
 | Large libraries | Representative performance baseline not yet recorded. | Measure first gallery page, filter response, tag catalog refresh, peak preview memory and metadata sync duration. Record library size, device and configuration. |
 
@@ -21,8 +22,8 @@ Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposa
 | Scenario | Expected verification |
 | --- | --- |
 | Upgrades and LAN loss | Installed identity, pairing, offline files, preferences, search profiles and pending edits survive compatible upgrades. Offline browsing remains available. Revoked devices lose live access. |
-| Navigation and search | Drawer destinations, filters, sorting, saved searches and favorites work across equivalent live and downloaded subsets, restart and Back. |
-| Tag groups, merge and split | Verify dedicated manager views, group edits, exact unique counts, explicitly selected destination, stale previews, partial completion, splits and new assignments in Eagle after merge. |
+| Navigation and search | Drawer destinations, filters, sorting, saved searches and saved-search favorites work across equivalent live and downloaded subsets, restart and Back. |
+| Tag groups, merge and split | Verify direct tabs, selectable rows, visual colors, group edits, exact unique counts, selected destination, stale merge/removal previews, partial completion, splits and assignments in Eagle. |
 | Folders and paste | Test creation of top-level and nested folders, rename/description, collapse/expand, explicit parent, protected scope, copy and additive/replacement paste on one/many media, offline conflict handling and sync. |
 | Trash | Explicit online authorization, single/multi selection, confirmation and partial progress; verify reported desktop Trash, remove confirmed local copies; protected libraries remain blocked. |
 | Editing and sync | Default read-only, explicit authorization, offline journal persistence, manual/automatic reconnect, same-field conflicts, independent edits, resolution, bulk tagging and idempotent retry. |
