@@ -38,7 +38,8 @@ cleanup() {
   adb logcat -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
   if (( status != 0 )); then
     adb exec-out run-as "$pkg" cat files/failed.png > "$out/failed.png"
-    [[ -s "$out/failed.png" ]] || adb exec-out screencap -p > "$out/failed.png"
+    is_png "$out/failed.png" || adb exec-out screencap -p > "$out/failed.png"
+    is_png "$out/failed.png" || rm -f "$out/failed.png"
   fi
   exit "$status"
 }
@@ -50,9 +51,12 @@ instrument() {
   # am instrument also returns exit status zero on assertion failure.
   grep -Eq '^OK \(1 test\)' "$out/$stage.log"
 }
+is_png() {
+  test "$(head -c 8 "$1" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
+}
 capture() {
   adb exec-out run-as "$pkg" cat "files/$1.png" > "$out/$1.png"
-  test "$(head -c 8 "$out/$1.png" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
+  is_png "$out/$1.png"
 }
 version_code() {
   adb shell dumpsys package "$pkg" | sed -nE 's/.*versionCode=([0-9]+).*/\1/p' | sort -u

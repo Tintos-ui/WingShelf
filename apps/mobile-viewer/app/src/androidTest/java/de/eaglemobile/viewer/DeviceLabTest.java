@@ -15,6 +15,10 @@ import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 import java.io.File;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -54,7 +58,21 @@ public final class DeviceLabTest {
         String url = new String(Files.readAllBytes(input.toPath()), StandardCharsets.UTF_8).trim();
         Files.delete(input.toPath());
         assertTrue(url.startsWith("eaglemobile://pair?host=10.0.2.2&"));
-        Connection connection = Connection.pair(Connection.Pair.parse(url), "Lab Android");
+        Connection.Pair pair = Connection.Pair.parse(url);
+        // Android may report boot completion before the emulator network is ready.
+        // Probe only TCP readiness. Never retry a one-time pairing request.
+        InetSocketAddress endpoint = new InetSocketAddress("10.0.2.2", URI.create(pair.base).getPort());
+        long deadline = SystemClock.elapsedRealtime() + 45000;
+        while (true) {
+            try (Socket probe = new Socket()) {
+                probe.connect(endpoint, 1500);
+                break;
+            } catch (IOException error) {
+                if (SystemClock.elapsedRealtime() >= deadline) throw error;
+                SystemClock.sleep(500);
+            }
+        }
+        Connection connection = Connection.pair(pair, "Lab Android");
         new Connection.Store(app).save(connection);
         String id = connection.deviceId;
         // Suppress unrelated update traffic and automatic submission of the pending edit.
@@ -135,7 +153,8 @@ public final class DeviceLabTest {
             waitForPage(scenario, mode + " original", "document.querySelector('#detail').open && " +
                 "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
             capture(mode + "-detail");
-            assertTrue(device.pressBack());
+            // UI Automator may report no accessibility event for a DOM-only change.
+            device.pressBack();
             waitForPage(scenario, mode + " back", "!document.querySelector('#detail').open");
             if (online) {
                 UiObject2 settings = device.wait(Until.findObject(By.desc("Settings")), 10000);
