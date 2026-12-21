@@ -119,7 +119,7 @@ def line(text):
 
 def render(report):
     result = [f"# WingShelf {report['version']} · full test checklist", "", f"Commit `{report['sha']}`",
-              "", "Evidence is provisional until the independent audit passes.", ""]
+              "", "Read with audit.json for the same commit. Only a passed audit qualifies the evidence.", ""]
     for row in report["rows"]:
         result.append(f"- [{'x' if row['passed'] else ' '}] **{line(row['group'])}** · "
                       f"{line(row['title'])} ({line(row['evidence'])})")

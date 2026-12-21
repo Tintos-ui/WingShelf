@@ -195,6 +195,7 @@ public final class DeviceLabTest {
             try {
                 waitForConnection(online);
                 exerciseUi(scenario, online);
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {
                 // Capture before close() returns to the launcher. Keep the primary failure.
                 try { capture("failed"); }
@@ -233,6 +234,12 @@ public final class DeviceLabTest {
             } finally {
                 device.setOrientationNatural();
             }
+            waitForPage(scenario, "portrait restored",
+                "innerHeight > innerWidth && document.querySelector('#settings-dialog').open");
+            device.pressBack();
+            waitForPage(scenario, "return to gallery",
+                "!document.querySelector('#settings-dialog').open && document.querySelector('" + tile +
+                " img')?.naturalWidth>0");
         }
     }
 

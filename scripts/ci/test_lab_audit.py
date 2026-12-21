@@ -53,6 +53,14 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "coverage"):
             audit.check_scope({"features": [f]}, {"features": [dict(f, missing=[])]}, ["browser:media"])
 
+    def test_no_redundant_device_check(self):
+        f = dict(name="Parser", tests=["node:example.test.mjs"], device=None)
+        scope = {"features": [f]}
+        with self.assertRaisesRegex(ValueError, "remaining device check"):
+            audit.check_scope(scope, {}, f["tests"])
+        f["automatedOnlyReason"] = "Pure parser with explicit input and output examples."
+        audit.check_scope(scope, {"features": [dict(f, missing=[])]}, f["tests"])
+
     def test_bad_upgrade(self):
         device = self.root / "device-34"
         device.mkdir()
@@ -77,6 +85,17 @@ class AuditTests(unittest.TestCase):
         audit.verify_media(frame, False)
         with self.assertRaisesRegex(ValueError, "wrong media view"):
             audit.verify_media(frame, True)
+
+    def test_renderer_loss(self):
+        log = "".join(f"run started: 1 tests\nfinished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
+                      "run finished: 1 tests, 0 failed, 0 ignored\n"
+                      for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline"))
+        crash = "Renderer process (123) crash detected (code -1)."
+        with self.assertRaisesRegex(ValueError, "failed during interaction"):
+            audit.check_logcat(log + crash, "35")
+        warnings = audit.check_logcat(log + "Closing completed WingShelf scenario\n" + crash, "35")
+        self.assertIn("teardown", warnings[0])
+        self.assertEqual(audit.check_logcat(log, "35"), [])
 
     def test_missing_measurements(self):
         (self.root / "performance.json").write_text(json.dumps(dict(schema=1, status="passed",

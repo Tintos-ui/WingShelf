@@ -8,7 +8,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 - Complete physical-device acceptance of v0.8.9, especially Trash thumbnails and playback, folder appearance, search and selection controls, orientation and guided update compatibility.
 - Measure large-library responsiveness before setting performance targets; investigate the known intermittent temporary-gallery test timeout.
-- Evaluate CI regression checks and reproducible Android build tooling.
+- Extend [Test Lab](TEST_LAB.md) coverage with each feature and calibrate performance thresholds from repeated runs.
 - Improve stability, responsiveness and consistency across images, GIFs and videos.
 - Refine mobile navigation, metadata editing and synchronization workflows.
 - Improve installation, update reliability and user-facing documentation.

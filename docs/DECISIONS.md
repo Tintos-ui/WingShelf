@@ -63,5 +63,6 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 
 ## WingShelf Test Lab (2026-12-21)
 
-- Use standard GitHub-hosted Actions in the existing repository; no additional paid infrastructure initially. Phase 1 establishes builds and existing host tests before v0.9.0.
-- Use Playwright, Espresso-Web and UI Automator in later phases; preserve the real application and simulated Eagle contracts. AI fix/retest loops stay inside approved development scopes. Production signing and publication remain separate. See [Test Lab](TEST_LAB.md).
+- Use standard GitHub-hosted Linux runners in this repository and synthetic fixtures. Avoid new paid infrastructure, external model credentials and maintainer hardware for routine checks.
+- Combine Playwright with Espresso-Web and UI Automator. Re-render a fixed source revision for visual comparisons on the same runner. Keep noisy host performance warnings advisory.
+- Before a version handover, cross-check the full checklist against raw artifacts, then review the actual changes and images. Keep AI correction loops inside approved development assignments. Production signing, publication approval and hands-on acceptance remain separate. See [Test Lab](TEST_LAB.md).

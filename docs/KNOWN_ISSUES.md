@@ -41,7 +41,7 @@ Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposa
 
 ## Development infrastructure
 
-- Phase 1 adds a GitHub Actions workflow and Gradle wrapper; consult [Test Lab](TEST_LAB.md) and the Actions runs for verification evidence. Browser, emulator, visual regression and device performance checks are later phases.
+- [Test Lab](TEST_LAB.md) uses synthetic media, Chrome, two Android emulators and host performance measurements. Real Eagle paths and permissions, device codecs, touch, hardware performance, Windows installation and production-signed upgrade acceptance remain separate. Keep [#9](https://github.com/Tintos-ui/WingShelf/issues/9) open until verified with actual Eagle.
 - The shared viewer entry point and Android MainActivity are substantial modules. Prefer incremental modularization when related changes warrant it, rather than a speculative rewrite.
 
 

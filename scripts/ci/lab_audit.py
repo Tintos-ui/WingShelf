@@ -59,6 +59,28 @@ def lab_results(folder):
     return names
 
 
+def check_logcat(log, api):
+    require("FATAL EXCEPTION" not in log and "ANR in de.eaglemobile.viewer" not in log,
+            f"Android app error on API {api}")
+    stages = ("seedPrevious", "upgradedLive", "disconnectedOffline")
+    require(log.count("run finished: 1 tests, 0 failed, 0 ignored") == len(stages) and
+            all(f"finished: {stage}(de.eaglemobile.viewer.DeviceLabTest)" in log for stage in stages),
+            f"Missing instrumentation results in logcat on API {api}")
+    warnings = []
+    closing = False
+    for row in log.splitlines():
+        if "run started:" in row:
+            closing = False
+        if "Closing completed WingShelf scenario" in row:
+            closing = True
+        if "Renderer process" in row and "crash detected" in row:
+            require(closing, f"WebView renderer failed during interaction on API {api}")
+            warnings.append(f"API {api} reported WebView renderer exit during activity teardown. Inspect logcat.")
+        if "dismissing Pixel Launcher ANR" in row:
+            warnings.append(f"API {api} recovered from an unresponsive system launcher during startup.")
+    return list(dict.fromkeys(warnings))
+
+
 def emulator(folder, api, sha, previous, current):
     path = folder / f"device-{api}"
     data = read(path / "device.json")
@@ -81,13 +103,18 @@ def emulator(folder, api, sha, previous, current):
         require((pic.width > pic.height) == (name == "landscape"), f"Wrong orientation {api} {name}")
         if name != "landscape":
             verify_media(pic, name.endswith("-detail"))
+    return check_logcat((path / "logcat.log").read_text(), api)
 
 
 def check_scope(scope, report, groups):
     names = set()
     for feature in scope["features"]:
         name, tests = feature["name"], feature["tests"]
-        require(name.strip() and name not in names and feature["device"].strip(), "Incomplete feature description")
+        require(name.strip() and name not in names, "Incomplete or duplicate feature description")
+        device = feature["device"]
+        require((isinstance(device, str) and device.strip()) or
+                (device is None and feature.get("automatedOnlyReason", "").strip()),
+                f"Specify the remaining device check or why automation suffices for {name}")
         names.add(name)
         require(tests and len(set(tests)) == len(tests) and all(
             group.split(":")[0] in {"node", "java", "browser", "visual", "device", "performance", "apk"}
@@ -121,11 +148,12 @@ def review(folder, out, sha, jobs):
     inspect("Artifacts", lambda: audit_packages.audit(folder, sha, version))
     visuals = inspect("Playwright", lambda: audit_browser(folder / "browser", sha, BROWSER))
     warnings = inspect("Performance", lambda: audit_performance.audit(folder / "performance", sha))
+    device_warnings = []
     if scope:
         gradle = (ROOT / "apps/mobile-viewer/app/build.gradle").read_text()
         code = re.search(r"\bversionCode\s+(\d+)", gradle)[1]
         for api in PROFILES:
-            inspect("Android " + api, lambda: emulator(folder, api, sha, scope["from"], code))
+            device_warnings.extend(inspect("Android " + api, lambda: emulator(folder, api, sha, scope["from"], code)) or [])
 
     def checklist():
         require((out / "changed-files.txt").read_text().strip() == git("diff", "--name-status", scope["from"], "HEAD"),
@@ -165,7 +193,8 @@ def review(folder, out, sha, jobs):
     if not errors:
         inspect("Cross-check", checklist)
     return dict(schema=1, sha=sha, version=version, status="blocked" if errors else "passed", errors=errors,
-                facts=facts, warnings=warnings or [], physicalAcceptance="pending", signedAssets="separate"), scope
+                facts=facts, warnings=(warnings or []) + device_warnings,
+                physicalAcceptance="pending", signedAssets="separate"), scope
 
 
 def acceptance(result, scope):
@@ -186,7 +215,8 @@ def acceptance(result, scope):
     lines += ["- [ ] " + line(w) for w in result["warnings"]]
     lines += ["", "## Physical acceptance pending", ""]
     if scope and not result["errors"]:
-        lines += ["- [ ] " + line(x["device"]) for x in scope["features"]]
+        checks = dict.fromkeys(line(x["device"]) for x in scope["features"] if x["device"])
+        lines += ["- [ ] " + check for check in checks] or ["No additional feature-specific device checks."]
     else:
         lines += ["Device handover is blocked. Correct the evidence and rerun the complete workflow."]
     return "\n".join(lines) + "\n"
@@ -206,4 +236,10 @@ if __name__ == "__main__":
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             out.write(summary)
+            if result["status"] == "passed":
+                checklist = (args.out / "full-checklist.md").read_text()
+                if len(checklist.encode()) < 800_000:
+                    out.write("\n<details><summary>Full audited checklist</summary>\n\n")
+                    out.write(checklist)
+                    out.write("\n</details>\n")
     raise SystemExit(int(result["status"] != "passed"))
