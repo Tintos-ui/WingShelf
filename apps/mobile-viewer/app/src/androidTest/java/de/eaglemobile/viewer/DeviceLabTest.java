@@ -298,7 +298,7 @@ public final class DeviceLabTest {
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
                 waitForPage(scenario, "move action", "document.querySelector('#detail').open && !document.querySelector('#trash-item').hidden");
                 tapWebAction(scenario, "#trash-item");
-                UiObject2 move = device.wait(Until.findObject(By.text("Move").enabled(true)), 15000);
+                UiObject2 move = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)^move$")).enabled(true)), 15000);
                 assertNotNull("Native move confirmation", move); move.click();
                 waitForPage(scenario, "item excluded", "document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('" + tile + "') && !document.querySelector('#detail').open");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
@@ -311,7 +311,7 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "return to local Trash", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-check')!==null");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());
                 tapWebAction(scenario, "#trash-restore");
-                UiObject2 restore = device.wait(Until.findObject(By.text("Restore").enabled(true)), 15000);
+                UiObject2 restore = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)^restore$")).enabled(true)), 15000);
                 assertNotNull("Native restore confirmation", restore); restore.click();
                 waitForPage(scenario, "restored local original", "document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('" + tile + " img')?.naturalWidth>0");
                 LocalTrashStore trash = new LocalTrashStore(directory("trash"), connection.deviceId);

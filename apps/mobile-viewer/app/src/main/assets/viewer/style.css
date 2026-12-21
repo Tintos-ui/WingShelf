@@ -752,3 +752,13 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 #trash-local-actions a[aria-disabled=true]{opacity:.45;pointer-events:none}
 #settings-dialog .panel-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
 #settings-dialog .panel-tabs>button{font-size:.85rem;min-height:42px;padding:5px 3px;white-space:normal}
+/* Avoid the generic organization-input width, keeping the open target separate. */
+#trash-dialog .trash-check{width:32px;height:32px;left:8px;right:auto;margin:0}
+@media (orientation:landscape) and (max-height:520px){
+ #trash-dialog[open]:has(#trash-local-actions:not([hidden])){display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,30%);grid-template-rows:auto minmax(0,1fr);width:calc(100vw - 16px);max-width:none;height:calc(100dvh - 16px);max-height:none}
+ #trash-dialog[open]:has(#trash-local-actions:not([hidden])) .action-head{grid-column:1/-1}
+ #trash-dialog[open]:has(#trash-local-actions:not([hidden])) .action-body{grid-column:1;grid-row:2;padding:8px 12px;gap:6px}
+ #trash-local-actions:not([hidden]){grid-column:2;grid-row:2;position:static;align-content:start;overflow-y:auto;border-top:0;border-left:1px solid var(--border);padding:8px;gap:6px;min-height:0}
+ #trash-local-actions:not([hidden]) .trash-selection-summary strong{flex-basis:100%}
+ #trash-local-actions:not([hidden]) .trash-action-row{flex-direction:column;align-items:stretch}
+}

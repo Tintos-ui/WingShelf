@@ -27,6 +27,15 @@ test('Local Trash shows native actions, original media and independent restore',
   assert.equal($('media').querySelector('img').src,'/api/trash/media/IMAGE');
   assert(window.eagleMobileBack());assert($('trash-dialog').open);
   $('trash-select-page').click();assert.equal($('trash-selected-count').textContent,'3 selected');
+  $('trash-delete').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'delete',ids:['IMAGE','GIF','VIDEO']});
+  window.eagleMobileOrganizationResult({kind:'local-trash',ok:false,message:'Cancelled.'});
+  await until(()=>$('trash-list').children.length===3,'cancelled delete');
+  $('trash-empty').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'empty',ids:[]});
+  window.eagleMobileOrganizationResult({kind:'local-trash',ok:false,message:'Cancelled.'});
+  await until(()=>$('trash-list').children.length===3,'cancelled empty');
+  $('trash-select-page').click();
   $('trash-restore').click();
   assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'restore',ids:['IMAGE','GIF','VIDEO']});
   rows=[];window.eagleMobileOrganizationResult({kind:'local-trash',ok:true,message:'Restored locally'});
