@@ -101,6 +101,7 @@ Found a bug or have an idea? Feedback from Eagle users is welcome. Please includ
 
 - [Installation](docs/INSTALLATION.md)
 - [Architecture and privacy](docs/ARCHITECTURE.md)
+- [Current project status](docs/PROJECT_STATUS.md) and [known issues](docs/KNOWN_ISSUES.md)
 - [Development, tests and builds](docs/DEVELOPMENT.md)
 - [Metadata editing and synchronization](docs/METADATA-SYNC.md)
 - [Update manager and acceptance](docs/UPDATES.md)
@@ -116,6 +117,8 @@ WingShelf is a **100% AI-developed software project**, with human-led product di
 **Development approach:** Human-directed, AI-engineered.
 
 ## For developers
+
+Start with [the repository guide](AGENTS.md), [engineering requirements](docs/REQUIREMENTS.md) and [decisions](docs/DECISIONS.md). The [handover workflow](docs/HANDOVER.md) explains how development sessions use the current repository and report completed work.
 
 | Component | Source |
 | --- | --- |

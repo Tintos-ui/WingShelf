@@ -1,0 +1,30 @@
+# Handover and session workflow
+
+Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
+
+## Starting a task
+
+1. Read the current main branch commit and latest release, then check relevant issues, PRs and existing decisions.
+2. Confirm the approved scope and target branch. If the task is exploratory, do not implement or publish it without agreement.
+3. Read the area-specific documentation and source needed for the task. Avoid treating archived summaries as current code evidence.
+
+## Completing a task
+
+- Review the diff; run applicable tests and asset checks. Keep release versions unchanged for documentation-only work.
+- Update the affected status, requirements, architecture, known issues, decisions, roadmap or changelog only where durable facts changed. Keep specialized guides accurate.
+- Link the relevant issue/PR and commit. Record unresolved failures and physical-device tests that still need a maintainer.
+
+A compact handover in the working conversation should contain:
+
+```text
+Scope:
+Branch / commit / PR:
+Implementation and documentation changed:
+Verification performed (and not performed):
+Open issues / acceptance:
+Next action or decision needed:
+```
+
+A new session can recover implementation facts and public decisions directly from GitHub using those links. Do not publish private conversation contents, personal preferences unrelated to the product or real library data. Private decision notes may remain outside GitHub; record only the approved, public-safe outcome in the repository.
+
+Current priorities are in [project status](PROJECT_STATUS.md) and [known issues](KNOWN_ISSUES.md). Proposed direction is in the [roadmap](ROADMAP.md).

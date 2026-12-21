@@ -6,7 +6,7 @@ WingShelf is an unofficial Eagle companion. Its Android app can store local copi
 
 Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and the same trusted Wi-Fi/Ethernet network for live access and synchronization. No additional npm install or config.json copying.
 
-1. In the previous plugin, stop the service. Extract the delivered ZIP completely and install the approved .eagleplugin package through Eagle. The plugin ID remains unchanged. If direct updating is unavailable, install the new package after removing the old plugin, or use Eagle's developer options → Import Local Project → select the folder containing `manifest.json`. Settings and device credentials are stored in `%APPDATA%\EagleMobileConnect`.
+1. In the previous plugin, stop the service. Install the approved .eagleplugin package through Eagle. The plugin ID remains unchanged. If direct updating is unavailable, install the new package after removing the old plugin, or use Eagle's developer options → Import Local Project → select the folder containing `manifest.json`. Settings and device credentials are stored in `%APPDATA%\EagleMobileConnect`.
 2. Start the service on Overview. Existing network settings, autostart choices and paired devices remain valid. No browser password is needed.
 3. Install the approved signed Android APK **over the existing app**, without uninstalling it. Package ID and signing certificate must match, and version code must increase. This preserves pairing, offline data and live settings.
 4. Open WingShelf; if pairing is needed, select **Pair device** in WingShelf Connect and scan the short-lived QR code in the Android app. Manual pairing codes are also supported.
@@ -22,7 +22,7 @@ For the update manager, consult [the update guide](../../docs/UPDATES.md).
 
 ## Gallery and focus
 
-- Search library names, tags and descriptions; navigate folders and tags. Filter by media type, sort order and (in the paired live Android view) offline availability. Remove individual filter chips or clear filters. Use Shuffle separately.
+- The dedicated navigation drawer includes media folders, offline media, untagged and five-star media, Tag Folders and saved searches. Open the unified search panel from the search field to combine names, descriptions, tags and source URLs with included/excluded tags, metadata filters, offline availability and sorting. Saved searches are device/library-local. Use Shuffle separately.
 - Organize: tap to select; drag directly from the image to reorder. On a touch device, hold briefly to enter Organize and select the item, then drag. Moving a selected item moves the selected block. Organizing, custom orders and temporary galleries only change the app view; they never modify Eagle.
 - Temporary galleries let you search, filter, shuffle, reorder and remove items without changing the original gallery. The media wall displays up to eight large media items simultaneously; shuffle, replace or remove individual tiles, change columns and Fit/Fill, and use fullscreen.
 - Gallery settings: Standard, Compact (5 px) or Seamless (1 px) spacing. Toggle format, offline status (Android), title and tags independently, or use Media only / All information.
@@ -46,7 +46,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 
 - Use only a trusted local network. HTTP is not TLS-encrypted. Do not forward ports, expose the service to the public internet, or use a public tunnel.
 - Catalog, media and sync endpoints require valid device pairing. The standalone browser viewer is no longer available.
-- There is no write-back, browser import or bidirectional sync. No library data is sent to GitHub. On a library switch the service stops; invalid pairing blocks live access and sync but keeps the already downloaded offline snapshot until you delete it.
+- Paired Android devices can make supported metadata edits only after explicit per-library authorization. Offline edits are journaled and synced with conflict handling through the native Eagle plugin API; direct library-file writes, media import and original-file replacement are not supported. See [metadata synchronization](../../docs/METADATA-SYNC.md). No library data is sent to GitHub. A library switch stops the service; invalid pairing blocks live access and sync but retains the already downloaded offline snapshot until locally removed.
 - Android shortcuts use paired-origin actions rather than an unrestricted JavaScript filesystem bridge. The offline viewer uses a synthetic isolated HTTPS origin; it is not a public web server.
 - See [Architecture](../../docs/ARCHITECTURE.md) and [Development](../../docs/DEVELOPMENT.md).
 
@@ -61,13 +61,14 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 
 ## Test checklist
 
-1. Windows: service status, autostart, pairing QR, browser QR and port conflicts; verify that switching libraries stops access.
+1. Windows: service status, autostart, pairing QR, port conflicts and rejection of unauthenticated production access; verify that switching libraries stops access.
 2. Android: upgrade without uninstalling, reconnect, test top bar and menu, live/offline transition, folder status and direct individual save/remove.
-3. Gallery: select type/sort/offline filters and remove chips, use Shuffle, organize, temporary gallery and media wall. Tap outside the folder drawer, then use Android Back.
+3. Gallery: verify dedicated navigation and unified filters, saved searches, sorting, Shuffle, organize, temporary gallery and media wall. Tap outside the navigation drawer, then use Android Back.
 4. Gallery settings: spacing and metadata switches; restart to check persistence.
 5. Focus: double tap both ways, pinch, swipe, Fit/Fill, rotation; test focus control timing. Native GIFs do not show unsupported frame controls; test an experimental GIF and fallback. Test videos.
 6. Sync: small folder, subfolders, cancellation and retry, individual additions/exclusions, offline mode in airplane mode, and local removal.
-7. Update: follow the [update acceptance guide](../../docs/UPDATES.md).
+7. Editing and organization: verify explicit write opt-in, offline journal, conflict review, Tag Folders and approved tag merges using disposable fixtures. See [metadata synchronization](../../docs/METADATA-SYNC.md).
+8. Update: follow the [update acceptance guide](../../docs/UPDATES.md).
 
 ## Automated tests and optional browser test
 
