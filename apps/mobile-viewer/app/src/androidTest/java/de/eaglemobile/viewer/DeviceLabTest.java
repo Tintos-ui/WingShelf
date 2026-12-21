@@ -195,6 +195,26 @@ public final class DeviceLabTest {
         assertTrue("Native tap failed: " + selector, device.click(point[0],point[1]));
     }
 
+    private void confirmNativeDialog(String title) {
+        long end = SystemClock.elapsedRealtime() + 15000;
+        while (SystemClock.elapsedRealtime() < end) {
+            // Distinguish the native dialog from identically named WebView links.
+            if (device.hasObject(By.text(title))) {
+                UiObject2 positive = device.findObject(By.res("android", "button1").enabled(true));
+                if (positive != null) {
+                    try {
+                        android.graphics.Point center = positive.getVisibleCenter();
+                        if (device.click(center.x, center.y)) return;
+                    } catch (androidx.test.uiautomator.StaleObjectException stale) {
+                        // The dialog accessibility tree is still changing; resolve it again.
+                    }
+                }
+            }
+            SystemClock.sleep(150);
+        }
+        fail("Native confirmation not available: " + title);
+    }
+
     private void waitForConnection(boolean online) {
         long end = SystemClock.elapsedRealtime() + 45000;
         while (SystemClock.elapsedRealtime() < end) {
@@ -298,8 +318,7 @@ public final class DeviceLabTest {
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
                 waitForPage(scenario, "move action", "document.querySelector('#detail').open && !document.querySelector('#trash-item').hidden");
                 tapWebAction(scenario, "#trash-item");
-                UiObject2 move = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)^move$")).enabled(true)), 15000);
-                assertNotNull("Native move confirmation", move); move.click();
+                confirmNativeDialog("Move to Trash?");
                 waitForPage(scenario, "item excluded", "document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('" + tile + "') && !document.querySelector('#detail').open");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#library-links button:last-child")).perform(webClick());
@@ -311,8 +330,7 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "return to local Trash", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-check')!==null");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());
                 tapWebAction(scenario, "#trash-restore");
-                UiObject2 restore = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)^restore$")).enabled(true)), 15000);
-                assertNotNull("Native restore confirmation", restore); restore.click();
+                confirmNativeDialog("Restore on this device?");
                 waitForPage(scenario, "restored local original", "document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('" + tile + " img')?.naturalWidth>0");
                 LocalTrashStore trash = new LocalTrashStore(directory("trash"), connection.deviceId);
                 assertEquals(0, trash.page(0).getInt("total"));
