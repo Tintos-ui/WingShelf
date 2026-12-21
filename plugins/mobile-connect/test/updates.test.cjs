@@ -75,42 +75,24 @@ test('real HTTPS transport works in an Eagle renderer with a foreign URL global 
  assert.equal(calls[1].url,'https://release-assets.githubusercontent.com/test');
 });
 
-test('automatic restart requests a normal window close only for the captured Eagle executable',()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-close-test-'));
- try{
-   const exe=path.join(root,'Eagle.exe');fs.writeFileSync(exe,'fixture');
-   let called=0;
-   const window=Install.captureMainWindow(exe,()=> '123,456');assert.deepEqual(window,{pid:123,handle:'456'});
-   assert(Install.requestGracefulClose(exe,window,(command,args,options)=>{
-     called++;assert(command.endsWith('powershell.exe'));assert(args.at(-1).includes('PostMessage'));assert(args.at(-1).includes('GetForegroundWindow'));assert(args.at(-1).includes('GetWindowThreadProcessId'));assert.equal(options.env.WINGSHELF_WINDOW,'456');
-     assert(!args.at(-1).includes('Stop-Process'));assert.equal(options.env.WINGSHELF_EAGLE_EXE,exe);
-     assert(!args.at(-1).includes(exe)); // executable is data, never interpolated into script
-   }));
-   assert.equal(called,1);
-   assert.equal(Install.requestGracefulClose(path.join(root,'other.exe'),()=>{throw Error('must not launch')}),false);
-   assert.equal(Install.requestGracefulClose(exe,window,()=>{throw Error('no main window')}),false);
- }finally{fs.rmSync(root,{recursive:true,force:true})}
+test('manual update waits for complete Eagle exit, cancellation never permits a swap, no process termination or relaunch',()=>{
+ let active=true,prompts=0;
+ Install.waitForManualExit(()=>active,()=>{prompts++;active=false;return true});
+ assert.equal(prompts,1);
+ Install.waitForManualExit(()=>false,()=>{throw Error('unnecessary prompt')});
+ assert.throws(()=>Install.waitForManualExit(()=>true,()=>false),/cancelled/);
+ assert.throws(()=>Install.waitForManualExit(()=>true,()=>true),/still running/);
+ let script='';assert(Install.promptExit((command,args)=>{assert(command.endsWith('powershell.exe'));script=args.at(-1)}));
+ assert.match(script,/Exit Eagle completely/);assert.match(script,/start Eagle manually/);
+ assert.doesNotMatch(script,/Stop-Process|Start-Process|taskkill/i);
+ Install.notifyInstalled('0.8.7',(command,args,options)=>{assert.match(args.at(-1),/Start Eagle again/);assert.equal(options.env.WINGSHELF_VERSION,'0.8.7')});
 });
-
-test('restart prefers verified app quit, launches without inherited renderer flags and checks actual startup',async()=>{
- const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-restart-'));
+test('loaded plugin confirms a manually installed update and keeps backup',()=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'ws-confirm-test-'));
  try{
-  const exe=path.join(root,'Eagle.exe');fs.writeFileSync(exe,'fixture');
-  let quit=0;
-  assert(Install.requestApplicationQuit(exe,()=>({app:{getPath:()=>exe,quit:()=>quit++}})));
-  assert.equal(quit,1);
-  assert(!Install.requestApplicationQuit(exe,()=>({app:{getPath:()=>path.join(root,'other.exe'),quit:()=>quit++}})));
-  assert.equal(quit,1);
-  assert.equal(Install.resolveExecutable('/not-eagle',123,()=>exe),exe);
-  const opt=Install.launchOptions(exe,{ELECTRON_RUN_AS_NODE:'1',NODE_OPTIONS:'--require x',Path:'normal'});
-  assert.equal(opt.cwd,root);assert.deepEqual(opt.env,{Path:'normal'});
-  let checks=0,unref=0;
-  const start=(file,args,options)=>{assert.equal(file,exe);assert.equal(options.cwd,root);const p=new EventEmitter();p.unref=()=>unref++;queueMicrotask(()=>p.emit('spawn'));return p};
-  assert(await Install.restartEagle(exe,{start,running:()=>++checks>=2,pause:async()=>{}}));
-  assert.equal(checks,3);assert.equal(unref,1);
-  await assert.rejects(Install.restartEagle(exe,{start,running:()=>false,pause:async()=>{}}),/did not stay running/);
-  fs.writeFileSync(path.join(root,'last-install.json'),JSON.stringify({state:'restarting',version:'0.8.3',backup:'old'}));
-  assert(!Install.confirmStartup('0.8.2',root));assert(Install.confirmStartup('0.8.3',root));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'last-install.json'))).state,'confirmed');
+  fs.writeFileSync(path.join(root,'last-install.json'),JSON.stringify({state:'installed',version:'0.8.7',backup:'old'}));
+  assert(!Install.confirmStartup('0.8.6',root));assert(Install.confirmStartup('0.8.7',root));
+  const history=JSON.parse(fs.readFileSync(path.join(root,'last-install.json')));
+  assert.equal(history.state,'confirmed');assert.equal(history.backup,'old');
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });

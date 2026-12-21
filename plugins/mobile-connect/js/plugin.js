@@ -284,20 +284,15 @@
   $('update-file').onchange=()=>updateAction(async()=>{const file=$('update-file').files?.[0];if(!file)return;try{if(file.size>U.MAX)throw Error('Update package is too large.');const raw=require('buffer').Buffer.from(await file.arrayBuffer());if(!channelAllows(U.verifyPackage(raw).m))throw Error('Select the Beta channel before importing a Beta package.');U.stage(raw,currentVersion);readUpdate()}finally{$('update-file').value=''}});
   $('update-install').onclick=()=>updateAction(async()=>{
     if(!channelAllows(updatePackage)||U.compare(updatePackage.version,currentVersion)<=0)return;
-    if(!confirm('Install update and restart Eagle? The connection service will stop, Eagle will be asked to close normally, and the verified update will be installed. If Eagle stays in the tray, exit it completely. Your library and settings remain unchanged.'))return;
+    if(!confirm('Prepare the verified update? The connection service will stop. Exit Eagle completely using the system tray > Quit, wait for the installation confirmation, then start Eagle manually. Your library and settings remain unchanged.'))return;
     const {findNode}=require(path.join(pluginPath,'js','controller.cjs'));
     const node=await findNode(settings.nodePath);stopManually();
     const deadline=Date.now()+10000;
     while(controller.state.phase==='stopping'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
     if(controller.state.phase!=='stopped')throw Error('Could not stop connection service.');
     const installer=require(path.join(pluginPath,'js','update-install.cjs'));
-    const executable=installer.resolveExecutable();let window=null;
-    try{if(typeof eagle.app?.show==='function'){await eagle.app.show();await new Promise(r=>setTimeout(r,450));window=installer.captureMainWindow(executable)}}catch{}
-    const job=await installer.queue(pluginPath,node.exe,undefined,executable,window);
-    updatePending=true;updateStatus('Update prepared. Waiting for Eagle to quit and restart. If Eagle stays in the tray, choose Quit.','success');syncControls();
-    // Try the application's own normal quit only after the external updater
-    // has safely been queued and no WingShelf service operation is running.
-    installer.requestApplicationQuit(job.executable);
+    await installer.queue(pluginPath,node.exe);
+    updatePending=true;updateStatus('Update prepared. Exit Eagle completely, then wait for the installation confirmation before reopening Eagle.','success');syncControls();
   });
   function dispose(){if(dead)return;dead=true;cancelAuto();if(libraryCheckTimer!==null)clearTimeout(libraryCheckTimer);controller?.dispose()}
   async function initialize(plugin){

@@ -6,9 +6,11 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 | Area | Evidence | Next check |
 | --- | --- | --- |
-| Tag matching in v0.8.5 | Case-insensitive filter/assignment fixes pass shared tests in v0.8.6. | Verify live and offline behavior on a physical Android device after updating. |
-| v0.8.6 acceptance | 115/115 Node tests, 8/8 host Java test suites and 18/18 shared assets verified. | Test actual Android/Eagle operation with disposable data; host tests do not exercise platform APIs. |
-| Windows updater | Earlier upgrade path could leave Eagle running; revised normal-exit/tray fallback implemented in v0.8.5. | Test the revised updater using the v0.8.5 → v0.8.6 upgrade. The upgrade from v0.8.4 still uses that version's installer and may need a manual quit. |
+| Android live typing | v0.8.6 required IME Search during composition; v0.8.7 processes composing input and debounces. | Verify real keyboard insertion, deletion, suggestions, search and Back. |
+| Nested folder catalog | v0.8.6 could create a folder in Eagle without displaying it on Android, even after refresh. v0.8.7 prefers the live folder list, retains protected scope and rechecks writes. | Check empty and populated subfolders on real Eagle; compare desktop and mobile hierarchies. |
+| Windows updater | Automatic restart from v0.8.6 was unreliable. v0.8.7 uses a guided manual exit and restart. | The v0.8.6 → v0.8.7 transition still uses the older installer; quit and reopen Eagle manually if necessary. Check the next upgrade with the revised installer. |
+| Trash | The documented item API supports Move to Trash and a read-only deleted flag, but not dedicated enumeration, restore or permanent delete. The view reports only API-visible items. | Test actual Eagle listing and move with disposable media; restore and empty Trash on desktop. |
+| Download exclusions | Remove Download persists per-item exclusions in the existing selection rules. | Verify auto-sync does not redownload individually excluded media. |
 | Temporary gallery test | A handover default-concurrency run timed out in `viewer/test/v041-ui.test.mjs`; the full retry at concurrency 2 passed. | Reproduce and isolate the failure; capture elapsed time, loaded IDs and selection state. Do not merely increase the test timeout. Android impact is unknown. |
 | Large libraries | Representative performance baseline not yet recorded. | Measure first gallery page, filter response, tag catalog refresh, peak preview memory and metadata sync duration. Record library size, device and configuration. |
 
@@ -22,9 +24,10 @@ Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposa
 | Navigation and search | Drawer destinations, filters, sorting, saved searches and favorites work across equivalent live and downloaded subsets, restart and Back. |
 | Tag groups, merge and split | Verify dedicated manager views, group edits, exact unique counts, explicitly selected destination, stale previews, partial completion, splits and new assignments in Eagle after merge. |
 | Folders and paste | Test creation of top-level and nested folders, rename/description, collapse/expand, explicit parent, protected scope, copy and additive/replacement paste on one/many media, offline conflict handling and sync. |
+| Trash | Explicit online authorization, single/multi selection, confirmation and partial progress; verify reported desktop Trash, remove confirmed local copies; protected libraries remain blocked. |
 | Editing and sync | Default read-only, explicit authorization, offline journal persistence, manual/automatic reconnect, same-field conflicts, independent edits, resolution, bulk tagging and idempotent retry. |
 | Media and layout | Category-specific settings resets, keyboard and rotation, focus, swipe/zoom, GIF fallback and frame controls, paused video frames, preview limits, media wall. |
-| Update manager | Normal exit, tray fallback/cancellation, full process exit, backup, relaunch, loaded plugin version and retained pairing. Follow [update checks](UPDATES.md). |
+| Update manager | Manual tray Quit, cancellation, full process exit, backup, manual reopen, loaded plugin version and retained pairing. Follow [update checks](UPDATES.md). |
 
 ## Known design limits
 

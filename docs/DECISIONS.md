@@ -34,3 +34,11 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 - Split previews use current affected items rather than historical item IDs. Each edit preserves unrelated tags, uses optimistic conflict checks and verified native saves; a stale preview or protection change stops the process. Processing is sequential and partial progress is possible.
 - Root and child folder creation plus name/description editing use supported Eagle folder APIs. No media deletion, folder deletion or moving folder nodes in this scope.
 - Paste defaults to add; replace is a separate explicit action. Both use the existing item edit journal, including pending conflict safeguards.
+
+## v0.8.7 — library management decisions (2026-12-21)
+
+- Dedicated Tag Manager and Folder Manager; the fixed Five-Star destination is redundant with rating filters and saved searches. Home resets the active gallery filters only.
+- Use the live folder list to reconcile empty and nested folders, retain protection checks from library info, and never retry a creation automatically when verification is inconclusive.
+- Distinguish Remove Download (local storage, persistent item exclusion) from Move to Trash (library mutation). Eagle owns Trash. Only supported native operations are used; no auto-purge, direct disk mutation, or fabricated restore/delete API.
+- Replace attempted automatic shutdown/restart with a guided manual exit and restart because real device acceptance showed the automatic path was unreliable. Retain signature, backup and startup verification.
+- Multi-library pairing and independent storage are a separate v0.9.0 milestone, not part of this release.

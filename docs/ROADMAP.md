@@ -6,7 +6,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## Near-term priorities
 
-- Complete physical-device acceptance of v0.8.6, including the upgrade from v0.8.5, real Eagle organization writes and updater restart/recovery.
+- Complete physical-device acceptance of v0.8.7, including the upgrade from v0.8.6, real Eagle folder/catalog behavior, keyboard composition, Trash and the guided updater.
 - Measure large-library responsiveness before setting performance targets; investigate the known intermittent temporary-gallery test timeout.
 - Evaluate CI regression checks and reproducible Android build tooling.
 - Improve stability, responsiveness and consistency across images, GIFs and videos.
@@ -18,10 +18,17 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 - Shipped in v0.8.4: compound text and metadata search, included/excluded tags, native tag groups, bulk tag editing and saved search profiles.
 - Shipped in v0.8.5: separated navigation and search, direct saved searches, tabbed preferences and tag management, previewed multi-tag merging.
 - Shipped in **[v0.8.6 — Tag Management & Live Search](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.6)** ([scope](https://github.com/Tintos-ui/WingShelf/issues/2) · [PR](https://github.com/Tintos-ui/WingShelf/pull/5)): live search, case-insensitive tags, an expanded tag manager, merge history and split previews, expandable media folders with root/subfolder creation and editing, and favorite/recent suggestions plus tag copy/paste. Physical-device and real Eagle compatibility checks remain open.
-- Future organization improvements: safe media deletion/trash workflow, optional folder-based auto-tagging, multi-name manual creation and AI-assisted recommendations. These are not part of v0.8.6.
+- Shipped in **[v0.8.7 — Library Management & UX](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.7)**: dedicated managers, live folder refresh, Android IME search fix, contextual bulk tag removal, Home shortcut, Remove Download, authorized Move to Trash and guided manual desktop update. Trash listing depends on Eagle API coverage; restore and permanent deletion are not yet exposed in WingShelf.
+- Future organization improvements: restore/permanent deletion and complete Trash enumeration if supported by documented Eagle APIs, optional folder-based auto-tagging, multi-name manual creation and AI-assisted recommendations.
 - Explore Eagle Smart Folder integration and saved-search interoperability; saved searches are device-local and do not create Eagle Smart Folders.
 
-## Media import — v0.9.x
+## Multi-Library Support — v0.9.0 (planned)
+
+- A library switcher for independently paired Eagle libraries, with separate offline media, permissions, favorites, searches, sync settings and pending edits.
+- Keep the currently active desktop library authoritative; validate supported live switching and preserve existing pairing/data through migration. Start with offline switching between approved libraries if concurrent live access is unavailable.
+- Future independently managed local WingShelf libraries and other sources are exploratory; no cloud account is required.
+
+## Media import — v0.9.x and beyond
 
 - First proposed slice: Android share-menu integration and a media import queue with preview, destination permissions, source URL retention, duplicate detection, retry and explicit approval before transferring to Eagle.
 - Mobile browser extensions that reproduce relevant media-capture and import workflows of Eagle's existing desktop browser extensions.
