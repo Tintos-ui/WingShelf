@@ -51,7 +51,7 @@ test('0.4.1 actual handlers: native GIF default, focus Shuffle stays fullscreen,
     click('clear');await until(()=>ids().length===60,'clear search');
     await sort('custom');await until(()=>ids().length===60&&ids()[0]==='MOTION','custom restored after shuffle');
     assert.deepEqual(ids().slice(0,5),rank);
-    click('edit-gallery');assert.equal($('edit-gallery').textContent,'Organize');
+    click('edit-gallery');assert.equal($('edit-gallery').textContent,'Select & manage');
     for(const id of ['MOTION','MOUNTAIN','COAST'])card(id).querySelector('.tile-hit').click();
     assert.match($('select-all').textContent,/Select all \(70\)/);
     click('open-selection');await until(()=>ids().length===3,'temporary gallery');

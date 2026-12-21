@@ -23,7 +23,7 @@ Use the current repository, not a copied conversation or historical handover arc
 
 ## Working rules
 
-- Discuss substantial product, security or architecture changes with the maintainer before implementation. Keep approved fixes focused and reversible; do not make destructive changes without explicit approval.
+- Discuss and finalize product and UI/UX designs with the maintainer before implementation. Present concrete alternatives and visual mockups for meaningful UI changes when useful. Wait for explicit approval to begin development; approval of a concept or design alone is not permission to modify implementation. Release publication also requires explicit maintainer approval. Keep approved fixes focused and reversible; do not make destructive changes without explicit approval.
 - Work from the current `main` on a dedicated branch for the approved release or docs-only task. Review the diff before integration. Do not publish a release or install an unfinished development branch.
 - Android is the primary UX surface. Preserve existing behavior, pairing, offline data, pending edits, preferences and signing identities. The canonical shared viewer is `plugins/mobile-connect/viewer/public/`; synchronize its Android copy using `scripts/sync_viewer_assets.py`.
 - Use supported Eagle APIs for writes, preserve explicit per-library authorization and conflict handling, and use synthetic/disposable data for testing.

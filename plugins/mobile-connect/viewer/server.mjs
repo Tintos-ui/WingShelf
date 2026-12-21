@@ -12,7 +12,7 @@ import metadata from '../js/metadata.cjs';
 import merged from '../js/merged-tags.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
 import {normalizeFolders} from './folder-tree.mjs';
-import {scanTrash,trashPreview} from './trash-catalog.mjs';
+import {scanTrash,trashAsset,trashItem} from './trash-catalog.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -111,7 +111,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
   function json(res,status,data,extra={}){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...extra});res.end(JSON.stringify(data))}
   async function body(req,max=4096){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>max)fail(413,'Request is too large.');chunks.push(chunk)}try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{fail(400,'Invalid request.')}}
   function authenticated(req){const token=(req.headers.cookie??'').match(/(?:^|;\s*)eagle_session=([a-f0-9]{64})(?:;|$)/)?.[1];const expiry=sessions.get(token);if(expiry>Date.now())return token;if(token)sessions.delete(token);return null}
-  function streamFile(req,res,file,type,s,extra={}){
+  function streamFile(req,res,file,type,s,extra={},handle=null){
+      if(handle){const release=()=>handle.close().catch(()=>{});res.once('finish',release);res.once('close',release)}
       const range=req.headers.range;let start=0,end=s.size-1,status=200;
       if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+s.size});return res.end()}
         if(!m[1])start=Math.max(0,s.size-Number(m[2]));else {start=Number(m[1]);if(m[2])end=Math.min(end,Number(m[2]));}
@@ -120,7 +121,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       const h={...extra,'Content-Type':type,'Accept-Ranges':'bytes','Content-Length':Math.max(0,end-start+1)};
       if(status===206)h['Content-Range']=`bytes ${start}-${end}/${s.size}`;
       res.writeHead(status,h);if(req.method==='HEAD'||s.size===0)return res.end();
-      const stream=createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
+      const stream=handle?handle.createReadStream({start,end,autoClose:false}):createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());stream.pipe(res);
   }
   return http.createServer(async(req,res)=>{
     for(const [k,v] of Object.entries(headers))res.setHeader(k,v);
@@ -399,7 +400,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         const options=connectionOptions({host:config.host??'127.0.0.1',port:req.socket.localPort,localAddress:req.socket.localAddress,interfaces:(testMode||restrictLAN)?testNetworkInterfaces(safeInterfaces(networkInterfaces)):safeInterfaces(networkInterfaces)});
         return json(res,200,{options,localOnly:options.length===0});
       }
-      if((route==='/api/trash'||route.startsWith('/api/trash/thumb/'))&&method==='GET'){
+      const trashMatch=route.match(/^\/api\/trash\/(item|media|thumb|poster)\/([a-zA-Z0-9_-]{1,100})$/);
+      if((route==='/api/trash'&&method==='GET')||(trashMatch&&['GET','HEAD'].includes(method))){
         if(!mobileAuth.device||!organizationBridge||!expectedLibraryRoot)fail(403,'Connect a paired device to an updated desktop.');
         if(metadataScope)await metadataScope();
         const {blocked,folders}=await folderInfo();
@@ -412,17 +414,26 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           if(metadataScope)await metadataScope();
           if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
         };
-        if(route.startsWith('/api/trash/thumb/')){
-          const id=route.slice('/api/trash/thumb/'.length);
-          if(!validId(id))fail(404,'Trash item unavailable.');
-          // If the live API currently knows this ID is active, deny the preview
-          // even while its on-disk deleted flag is still being flushed.
+        if(trashMatch){
+          const [,variant,id]=trashMatch;
+          // Some Eagle builds omit isDeleted from item/info even for deleted
+          // rows. Only an explicit false is authoritative; disk metadata must
+          // independently confirm true and authorized membership each time.
           const current=await eagle('item/info',{id}).catch(()=>null);
-          if(current?.id===id&&!current.isDeleted)fail(404,'Trash item unavailable.');
-          const preview=await trashPreview(expectedLibraryRoot,id,allowed).catch(e=>{if(e.status)throw e;fail(404,'Trash preview unavailable.');});
-          await recheck([preview]);
-          res.writeHead(200,{'Content-Type':preview.type,'Content-Length':preview.bytes.length,'Cache-Control':'no-store'});
-          return res.end(preview.bytes);
+          if(current?.id===id&&current.isDeleted===false)fail(404,'Trash item unavailable.');
+          if(snapshot?.items.has(id)&&current?.isDeleted!==true)fail(404,'Trash item unavailable. Refresh Trash.');
+          if(variant==='item'){
+            const row=await trashItem(expectedLibraryRoot,id,allowed).catch(e=>{if(e.status)throw e;fail(404,'Trash item unavailable.');});
+            await recheck([row]);return json(res,200,row);
+          }
+          // Use Eagle's thumbnail hint where available, but only inside the
+          // exact authorized item directory; disk lookup still handles old APIs.
+          const hint=variant==='media'?null:await eagle('item/thumbnail',{id}).catch(()=>null);
+          const asset=await trashAsset(expectedLibraryRoot,id,allowed,variant,hint).catch(e=>{if(e.status)throw e;fail(404,'Trash media unavailable.');});
+          try{
+            await recheck([asset]);
+            return streamFile(req,res,null,asset.type,asset.stat,{'Cache-Control':'no-store'},asset.handle);
+          }catch(e){await asset.handle.close();throw e}
         }
         const offset=Number(u.searchParams.get('offset')||0);
         if(!Number.isSafeInteger(offset)||offset<0||offset>400000)fail(400,'Invalid Trash page.');

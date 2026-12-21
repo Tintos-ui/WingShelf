@@ -43,5 +43,18 @@ final class OrganizationStore {
     }
     JSONArray favorites()throws Exception{return new JSONArray(read("favorites.json",SEARCH_MAX,"[]"));}
     void saveFavorites(JSONArray data)throws Exception{if(data.length()>5000)throw new IOException("Too many favorites.");for(int i=0;i<data.length();i++){String tag=data.getString(i);if(tag.isEmpty()||tag.length()>256)throw new IOException("Invalid favorite tag.");}write("favorites.json",data.toString(),SEARCH_MAX);}
-    synchronized void clear()throws IOException{for(String name:Arrays.asList("catalog.json","searches.json","favorites.json")){File f=new File(root,name);if(f.exists()&&!f.delete())throw new IOException("Could not remove organization data.");}root.delete();}
+    JSONObject folderDecorations()throws Exception{return new JSONObject(read("folder-appearance.json",SEARCH_MAX,"{}"));}
+    synchronized void saveFolderAppearance(String id,JSONObject appearance)throws Exception{
+        if(!OfflineStore.id(id))throw new IOException("Invalid folder.");
+        String color=appearance.getString("color"),symbol=appearance.getString("symbol");
+        if(!Arrays.asList("default","red","orange","yellow","green","aqua","blue","purple","pink").contains(color)||
+           !Arrays.asList("folder","camera","image","film","music","archive","download","star","book").contains(symbol)||
+           !(appearance.get("pinned") instanceof Boolean))throw new IOException("Invalid folder appearance.");
+        JSONObject all=folderDecorations();boolean pinned=appearance.getBoolean("pinned");
+        if(!pinned&&color.equals("default")&&symbol.equals("folder"))all.remove(id);
+        else all.put(id,new JSONObject().put("color",color).put("symbol",symbol).put("pinned",pinned));
+        if(all.length()>2000)throw new IOException("Maximum 2,000 customized folders.");
+        write("folder-appearance.json",all.toString(),SEARCH_MAX);
+    }
+    synchronized void clear()throws IOException{for(String name:Arrays.asList("catalog.json","searches.json","favorites.json","folder-appearance.json")){File f=new File(root,name);if(f.exists()&&!f.delete())throw new IOException("Could not remove organization data.");}root.delete();}
 }

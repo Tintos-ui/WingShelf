@@ -2,6 +2,16 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.9 — Refinement & Quality of Life
+
+- Trash: improve scoped thumbnail/original resolution for name differences and API responses that omit the deleted flag; explicit active items remain blocked. Stream original media using validated read-only file handles and byte ranges.
+- Open Trash images, GIFs and videos in the existing viewer, including metadata display, swipe within the current page, zoom and fullscreen. Keep Trash separate from active search, edits, downloads and sync. Restore and permanent deletion remain desktop-only until supported operations can be verified.
+- Compact contextual selection controls, Select & Manage, refined Tag Manager actions, clearer Folder Manager hierarchy, balanced small-result grids, and optional Media Wall titles.
+- Folder color/icon customizations and folder/saved-search Quick Access pins stored locally per paired library. Add customizable library shortcuts, uncategorized media and saved-search rename.
+- Search suggestions surface saved and completed recent searches; provide history opt-out and clearing. Collapsible advanced filters include file format, orientation and minimum dimensions, consistently online and offline.
+- General preferences include startup view, optional scrolling toolbar, separate landscape columns, native haptics and keep-awake. Preserve long-press selection, existing pairing and offline data.
+- Real Android and Windows/Eagle acceptance remains pending; folder appearance is device-local and Trash restoration/permanent deletion remain desktop actions.
+
 ## v0.8.8 — Refinement & Bug Fixes
 
 - Open Tag Manager directly to compact All Tags, Groups and Ungrouped tabs. Select with a dedicated checkbox or long press; normal tag taps still show associated media. Keep Merge Tags and Merge History in the overflow menu.

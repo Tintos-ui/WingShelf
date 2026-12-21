@@ -54,6 +54,10 @@ test('live search debounces, rejects stale responses, preserves advanced filters
   await waitIds('BIKE');
   assert.equal(document.activeElement,search);
   assert.equal(search.value,'bi');
+  assert.equal(store.get('ws-search-history:test'),undefined,'live debounce must not record partial queries');
+  search.onkeydown({key:'Enter',preventDefault(){}});
+  assert.deepEqual(JSON.parse(store.get('ws-search-history:test')),['bi']);
+  document.activeElement=search;
   assert.equal($('search-filter-count').textContent,'2','text is not an advanced filter');
   assert(!$('search-clear').hidden);
   const releaseOld=hold('CAR');type('CAR');

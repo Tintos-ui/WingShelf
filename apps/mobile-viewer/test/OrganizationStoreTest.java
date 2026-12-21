@@ -17,6 +17,12 @@ public final class OrganizationStoreTest {
    assert reopened.favorites().getString(0).equals("Nature");
    assert reopened.catalog().getJSONObject("counts").getInt("Nature")==1;
    assert new OrganizationStore(root,b).searches().length()==0;
+   reopened.saveFolderAppearance("FOLDER",new JSONObject().put("color","blue").put("symbol","camera").put("pinned",true));
+   assert new OrganizationStore(root,a).folderDecorations().getJSONObject("FOLDER").getBoolean("pinned");
+   assert new OrganizationStore(root,b).folderDecorations().length()==0;
+   try{reopened.saveFolderAppearance("FOLDER",new JSONObject().put("color","url(foo)").put("symbol","camera").put("pinned",true));throw new AssertionError("Invalid appearance accepted");}catch(JSONException|IOException expected){}
+   reopened.saveFolderAppearance("FOLDER",new JSONObject().put("color","default").put("symbol","folder").put("pinned",false));
+   assert reopened.folderDecorations().length()==0;
    try{reopened.saveSearches(new JSONArray().put(new JSONObject()));throw new AssertionError("Invalid search accepted");}catch(JSONException|IOException expected){}
    assert reopened.searches().length()==1;
    reopened.clear();assert new OrganizationStore(root,a).searches().length()==0;

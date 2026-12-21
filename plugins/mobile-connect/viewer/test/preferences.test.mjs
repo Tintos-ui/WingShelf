@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaults,settingsKey,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences} from '../public/preferences.mjs';
+import {defaults,settingsKey,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from '../public/preferences.mjs';
 import {sortKeys} from '../sort.mjs';
 
 test('device preferences persist, validate invalid data, and reset without touching login config',()=>{
@@ -58,3 +58,15 @@ test('media wall timing is independent of detail focus and persists',()=>{
 });
 
 test('video preview limit normalizes, persists and defaults to four',()=>{for(const n of ['1','2','4','8','16','unlimited'])assert.equal(normalizePreferences({galleryVideoLimit:n}).galleryVideoLimit,n);assert.equal(normalizePreferences({galleryVideoLimit:'999'}).galleryVideoLimit,'4')});
+
+test('refinement preferences migrate safely and folder decoration/history use bounded allowlists',()=>{
+ const prefs=normalizePreferences({columns:'3',landscapeColumns:'5',startup:'uncategorized',sidebarOrder:['trash','bad','trash'],sidebarHidden:['all','trash'],rememberHistory:false});
+ assert.equal(galleryColumns(prefs,'portrait'),'3');assert.equal(galleryColumns(prefs,'landscape'),'5');
+ assert.equal(galleryColumns(normalizePreferences({columns:'2'}),'landscape'),'2');
+ assert.deepEqual(prefs.sidebarOrder,['trash','all','offline','untagged','uncategorized']);assert.deepEqual(prefs.sidebarHidden,['trash']);
+ assert.deepEqual(folderDecoration({color:'url(foo)',symbol:'bad',pinned:'yes'}),{color:'default',symbol:'folder',pinned:false});
+ const filled=normalizeDecorations({'FOLDER':{color:'blue',symbol:'camera',pinned:true},'bad/id':{}});
+ assert.deepEqual(Object.keys(filled),['FOLDER']);assert.equal(filled.FOLDER.symbol,'camera');
+ assert.deepEqual(normalizeHistory([' Coast ',null,'coast','',42,'Forest']),['Coast','Forest']);
+ assert.equal(normalizeHistory(Array.from({length:30},(_,i)=>'query '+i)).length,20);
+});

@@ -1,6 +1,6 @@
 # Metadata editing and synchronization
 
-## Tag Manager in v0.8.8
+## Tag Manager since v0.8.8
 
 Open **Tag Manager** to the All Tags tab. Switch directly to Groups or Ungrouped. Search and sort by name, usage or recency. Tap a tag name to browse associated media; tap its checkbox or hold the name to select it. Tap more tags to toggle the selection. The selection footer stays in the dialog while the catalog scrolls independently; Back cancels the selection first.
 
@@ -18,7 +18,7 @@ Enter a query in the gallery search field. Results refresh after a short typing 
 
 ## Search and organization (v0.8.5)
 
-Search profiles (including favorite profiles) are kept in private app storage scoped to the paired library. Older favorite-tag data is retained for compatibility but is not shown in v0.8.8. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
+Search profiles (including favorite profiles) are kept in private app storage scoped to the paired library. Older favorite-tag data is retained for compatibility but is not shown since v0.8.8. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
 
 The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge/split and media-folder structure edits are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Tag Manager, the Merge Tags action can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
 

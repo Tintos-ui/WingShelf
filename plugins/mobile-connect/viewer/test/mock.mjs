@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {scryptSync,randomBytes,randomInt} from 'node:crypto';
 import {createApp} from '../server.mjs';
 const fixtures=path.join(path.dirname(fileURLToPath(import.meta.url)),'fixtures');
-export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null,organizationBridge=null,pairedOnly=false,protectedFolders=true,liveFolderRows=null,hideDeletedFromApi=false}={}){
+export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null,organizationBridge=null,pairedOnly=false,protectedFolders=true,liveFolderRows=null,hideDeletedFromApi=false,omitDeletedInfoFlag=false}={}){
  const root=await mkdtemp(path.join(tmpdir(),'eagle-test-')),lib=path.join(root,'Demo.library');
  const data=[
  ['MOUNTAIN','Mountain Study','mountain.jpg','jpg',480,640,'Landscape tests\nComplete second line.',['Nature'],['NATURE']],
@@ -30,7 +30,7 @@ export async function makeFixture({extra=0,testMode=false,mobileFactory=null,upd
   if(u.pathname==='/api/library/info')data={folders:[{id:'NATURE',name:'Nature',children:[]},{id:'MOVING',name:'Motion',children:[]},...(protectedFolders?[{id:'LOCK',name:'Locked',password:'hash',children:[{id:'LOCKCHILD',name:'Hidden'}]}]:[])]};
   else if(u.pathname==='/api/folder/list'&&liveFolderRows)data=liveFolderRows();
   else if(u.pathname==='/api/item/list')data=(hideDeletedFromApi?items.filter(x=>!x.isDeleted):items).slice(Number(u.searchParams.get('offset'))||0,(Number(u.searchParams.get('offset'))||0)+(Number(u.searchParams.get('limit'))||200));
-  else if(u.pathname==='/api/item/info')data=items.find(x=>x.id===u.searchParams.get('id')&&(!hideDeletedFromApi||!x.isDeleted));
+  else if(u.pathname==='/api/item/info'){data=items.find(x=>x.id===u.searchParams.get('id')&&(!hideDeletedFromApi||!x.isDeleted));if(data?.isDeleted&&omitDeletedInfoFlag){const {isDeleted,...rest}=data;data=rest}}
   else if(u.pathname==='/api/item/thumbnail')data=paths.get(u.searchParams.get('id'));
   res.setHeader('content-type','application/json');res.end(JSON.stringify({status:data?'success':'error',data}));
  });
