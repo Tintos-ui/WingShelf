@@ -1,12 +1,8 @@
 <div align="center">
 
-<img src="branding/wingshelf-icon.png" alt="WingShelf logo" width="112" height="112">
-
 # WingShelf
 
-### Give your Eagle wings.
-
-**Your Eagle library, right on your Android device.**
+<img src="branding/marketing/hero.webp" alt="WingShelf — Give your Eagle wings. Your Eagle library on Android." width="100%">
 
 [Download WingShelf](https://github.com/Tintos-ui/WingShelf/releases) · [Installation guide](docs/INSTALLATION.md) · [Roadmap](docs/ROADMAP.md) · [Feedback](https://github.com/Tintos-ui/WingShelf/issues)
 
@@ -26,7 +22,11 @@ Browse your favorite images, GIFs and videos, explore folders and tags, save med
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
 
-<!-- Marketing screenshots will be added here using a dedicated demo library. -->
+## WingShelf for Android
+
+![WingShelf Android app showcase: gallery, folders and tags, and media wall](branding/marketing/android-showcase.webp)
+
+*Product illustration based on real app screens with neutral demo media.*
 
 ## Features
 
@@ -45,6 +45,10 @@ WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool
 | Software updates | Check for signed releases through the app and plugin, with Stable and opt-in Beta channels. |
 
 ## How it works
+
+![WingShelf Connect plugin overview: local network access, paired devices and software updates](branding/marketing/connect-showcase.webp)
+
+*WingShelf Connect — the Windows plugin that links your Eagle library to Android.*
 
 | WingShelf Connect | WingShelf for Android |
 | --- | --- |
@@ -103,15 +107,9 @@ Found a bug or have an idea? Feedback from Eagle users is welcome. Please includ
 
 WingShelf is a **100% AI-developed software project**, with human-led product direction, requirements, testing and release decisions. AI is used to implement the software and support documentation and maintenance.
 
-| Development metric | Status |
-| --- | --- |
-| Development tools | OpenAI ChatGPT and Codex |
-| Exact model versions | Not yet systematically recorded |
-| Cumulative input and output tokens | Historical totals unavailable |
-| Development time and cost | Not yet systematically recorded |
-| Reporting baseline | v0.8.2 |
+**Development platform:** OpenAI ChatGPT & Codex.
 
-Development metrics will be updated for future releases when reliable usage records are available. Historical figures are not estimated or presented as measured data.
+**Development approach:** Human-directed, AI-engineered.
 
 ## For developers
 
