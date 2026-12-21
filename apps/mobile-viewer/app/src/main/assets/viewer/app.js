@@ -7,7 +7,7 @@ import {baseZoom,clampZoom,zoomBetween,attachZoomGestures} from './zoom.mjs';
 import {readOrder,saveOrder,orderedIds,mergeKnown,moveGroup,replaceFiltered,shuffleIds,restrictIds} from './gallery-order.mjs';
 import {attachGalleryDrag} from './gallery-drag.mjs';
 import {createMediaWall} from './media-wall.mjs';
-import {folderLocalLabel,mobileBack,bindTagPress} from './mobile-sync-ui.mjs';
+import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
 import {normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches} from './search.mjs';
 import {createOfflineApi} from './offline-api.mjs';
@@ -27,6 +27,7 @@ let connectionRows=[],connectionEpoch=0;
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
 const icons={
+  info:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z','M12 11v5m0-8v.1'],
   star:['m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z'],
   search:['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z','m16 16 4 4'],
   folder:['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10H3z'],
@@ -62,6 +63,37 @@ function icon(name){
 }
 function iconButton(node,name){if(node.dataset.icon!==name){node.replaceChildren(icon(name));node.dataset.icon=name}return node}
 function actionIcon(node,name,label){node.replaceChildren(icon(name),el('span','action-label',label));return node}
+
+// The help dialog sits above the invoking screen. Closing it only unwinds
+// this modal, leaving selection, filters, scroll position and edits intact.
+function closeHelp(){
+ const dialog=$('help-dialog');
+ if(!dialog.open)return false;
+ dialog.close();
+ return true;
+}
+function openHelp(key){
+ const topic=helpTopics[key];
+ if(!topic||$('help-dialog').open)return;
+ $('help-title').textContent=topic.title;
+ $('help-description').textContent=topic.description;
+ $('help-example').textContent=topic.example;
+ $('help-dialog').showModal();
+}
+function configureHelpButton(button,key){
+ const topic=helpTopics[key];
+ if(!topic)return;
+ button.type='button';
+ button.dataset.helpTopic=key;
+ button.setAttribute('aria-label','About '+topic.title);
+ iconButton(button,'info');
+ button.onclick=()=>openHelp(key);
+}
+for(const button of document.querySelectorAll('[data-help-topic]'))configureHelpButton(button,button.dataset.helpTopic);
+$('help-close').onclick=$('help-done').onclick=closeHelp;
+$('help-dialog').addEventListener('cancel',e=>{e.preventDefault();closeHelp()});
+$('help-dialog').addEventListener('click',e=>{if(e.target===$('help-dialog'))closeHelp()});
+
 const offlineMode=typeof location!=='undefined'&&location.protocol==='https:'&&/^offline-[a-f0-9]{24}\.eagle\.invalid$/.test(location.hostname);
 let offlineApiPromise=null;
 const nativeMode=typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('native')==='1';
@@ -294,7 +326,7 @@ function updateNativeDetail(){
 }
 function updateNativeUI(){
   if(!nativeMode)return;
-  $('offline-only').hidden=offlineMode||!nativeStatus;
+  $('offline-filter-row').hidden=$('offline-only').hidden=offlineMode||!nativeStatus;
   $('offline-only').setAttribute('aria-pressed',String(offlineOnly));
   const selected=[...chosen],local=selected.filter(id=>localIds.has(id));
   $('bulk-tags-open').hidden=!nativeStatus?.editing||!selected.length;
@@ -374,7 +406,7 @@ function showLogin(){
   $('boot').hidden=true;$('login').hidden=false;$('password').value='';setPasswordVisible(false);$('password').focus();
 }
 function closeSidebar(){$('sidebar').classList.remove('open');document.body.classList.remove('drawer-open');$('sidebar-backdrop').hidden=true}
-function closeActionMenus(){let closed=false;for(const id of ['filter-dialog','gallery-dialog','saved-dialog','tag-manager-dialog','bulk-tags-dialog'])if($(id).open){$(id).close();closed=true}return closed}
+function closeActionMenus(){let closed=closeHelp();for(const id of ['filter-dialog','gallery-dialog','saved-dialog','tag-manager-dialog','bulk-tags-dialog'])if($(id).open){$(id).close();closed=true}return closed}
 function openActionMenu(id){closeActionMenus();closeSidebar();$(id).showModal()}
 const pureGallery=()=>!preferences.showFormat&&!preferences.showSync&&!preferences.showTitle&&!preferences.showTags;
 function renderActiveFilters(){
@@ -1342,7 +1374,12 @@ function renderTagTree(){
   const section=el('section','tag-group'),head=el('button','tag-group-heading'),body=el('div','tag-group-body'),opened=expandedGroups.has(id)||defaultOpen&&!expandedGroups.has('closed:'+id);
   head.append(el('span','',opened?'▾':'▸'));if(['red','orange','yellow','green','aqua','blue','purple','pink'].includes(color)){const dot=el('span','group-dot');dot.style.backgroundColor=({red:'#ea747a',orange:'#e8a269',yellow:'#e9cd71',green:'#71c49e',aqua:'#69c7d1',blue:'#719be8',purple:'#b69de8',pink:'#dc8fbf'})[color];head.append(dot)}
   head.append(el('span','',name+' · '+values.length));head.setAttribute('aria-expanded',String(!!opened));head.onclick=()=>{if(opened){expandedGroups.delete(id);expandedGroups.add('closed:'+id)}else{expandedGroups.add(id);expandedGroups.delete('closed:'+id)}renderTagTree()};
-  body.hidden=!opened;for(const t of values)body.append(tagButton(t));section.append(head,body);root.append(section);
+  body.hidden=!opened;for(const t of values)body.append(tagButton(t));
+  if(id==='ungrouped'){
+   const heading=el('div','help-heading'),info=el('button','info-btn');
+   configureHelpButton(info,'other');heading.append(head,info);section.append(heading,body);
+  }else section.append(head,body);
+  root.append(section);
  };
  for(const g of organization.groups||[]){for(const t of g.tags)used.add(t);group('group:'+g.id,g.name,g.tags,g.color)}
  group('ungrouped','Other tags',visible.filter(t=>!used.has(t)),null,false);
@@ -1483,6 +1520,9 @@ function managerLayout(){
  const group=currentGroup(),editing=!!managerEdit,detail=!!group&&!editing&&managerTab!=='merge';
  managerDialog.querySelector('.panel-tabs').hidden=editing||detail||fromBatch;
  $('manager-title').textContent=editing?'Edit tags':detail?group.name:fromBatch?'Merge tags':'Manage tags';
+ const helpKey=editing?(managerEdit.op.startsWith('group-')?'groups':null):managerTab==='merge'?'merge':managerTab==='folders'?'groups':'tags';
+ $('manager-help').hidden=detail||!helpKey;
+ if(helpKey)configureHelpButton($('manager-help'),helpKey);
  $('manager-edit').hidden=!detail;
  $('manager-edit').disabled=!managerWritable()||group?.restricted;
  $('group-add').disabled=$('manager-edit').disabled;
@@ -1728,7 +1768,7 @@ if(nativeMode){
   document.body.classList.add('native-app');
   $('offline-only').onclick=()=>{nativeRefreshPending=false;updateFilter({offlineOnly:!offlineOnly})};
   window.eagleMobileBack=()=>mobileBack({
-    closePrompt:()=>closeMetadataPicker()||managerBack()||closeActionMenus(),
+    closePrompt:()=>closeHelp()||closeMetadataPicker()||managerBack()||closeActionMenus(),
     closeSettings:()=>{if(!$('settings-dialog').open)return false;closeSettings();return true},
     closeConnection:()=>{if(!$('connection-dialog').open)return false;closeConnection();return true},
     wallBack:()=>{const consumed=mediaWall.back();if(consumed&&!mediaWall.opened&&nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}return consumed},

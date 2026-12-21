@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createDom} from './dom-fixture.mjs';
 import {createOfflineApi} from '../public/offline-api.mjs';
-import {bindTagPress} from '../public/mobile-sync-ui.mjs';
+import {bindTagPress,helpTopics} from '../public/mobile-sync-ui.mjs';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label){for(let i=0;i<150;i++){if(fn())return;await delay(15)}throw Error('timeout '+label)}
 test('tag manager opens groups, stages changes, and unwinds selection before navigating',async()=>{
@@ -28,17 +28,33 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   $('tag-manager-open').click();
   const groups=$('manager-groups'),grid=$('group-grid'),back=()=>window.eagleMobileBack();
   await until(()=>groups.children.length===3,'tag groups');
+  const help=$('help-dialog'),info=key=>document.querySelector('[data-help-topic="'+key+'"]');
+  const verifyHelp=key=>{
+   assert.equal(help.open,true);
+   assert.equal($('help-title').textContent,helpTopics[key].title);
+   assert.equal($('help-description').textContent,helpTopics[key].description);
+   assert.equal($('help-example').textContent,helpTopics[key].example);
+  };
+  $('manager-help').click();verifyHelp($('manager-help').dataset.helpTopic);
+  assert.equal(back(),true);assert.equal(help.open,false);assert.equal($('tag-manager-dialog').open,true);
   $('manager-search').value='colo';$('manager-search').oninput();groups.scrollTop=14;
   groups.children[0].click();
   assert.equal($('manager-title').textContent,'Colors');
   assert.equal(grid.children.length,2);
+  $('group-help').click();verifyHelp('groups');
+  $('help-done').click();assert.equal(help.open,false);assert.equal($('manager-title').textContent,'Colors');
   $('manager-edit').click();assert.equal($('manager-name').value,'Colors');back();
   const first=grid.children[0];
   first.onpointerdown({pointerId:1,clientX:5,clientY:2,button:0});
   await delay(550);first.onpointerup();first.onclick({detail:1});
   assert.equal($('manager-count').textContent,'1 selected');
   grid.children[1].click();assert.equal($('manager-count').textContent,'2 selected');
+  $('group-help').click();verifyHelp('groups');back();
+  assert.equal($('manager-count').textContent,'2 selected');
   $('manager-merge').click();assert.equal($('merge-source-selected').children.length,2);
+  $('merge-target').value='Vehicle';$('manager-help').click();verifyHelp('merge');
+  help.dispatch('cancel');assert.equal(help.open,false);
+  assert.equal($('merge-target').value,'Vehicle');assert.equal($('merge-source-selected').children.length,2);
   assert.equal($('merge-apply').hidden,true);back();
   $('manager-group').click();assert.equal($('group-targets').children.length,2);
   $('group-targets').children[1].click();assert.equal($('manager-name').value,'Other');
@@ -60,8 +76,22 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   groups.children[0].click();grid.children[0].click();
   assert.equal($('tag-manager-dialog').open,false);
   assert.match($('active-filters').textContent,/Motion/);
+  $('filter-open').click();
+  info('filters').click();verifyHelp('filters');back();assert.equal($('filter-dialog').open,true);
+  info('offline').click();verifyHelp('offline');$('help-close').click();
+  assert.equal($('filter-dialog').open,true);back();
+  $('settings').click();info('gif').click();verifyHelp('gif');back();
+  assert.equal($('settings-dialog').open,true);back();
+  assert.equal($('settings-dialog').open,false);
   await delay(25);
  }finally{globalThis.fetch=nativeFetch;delete globalThis.location;}
+});
+
+test('every help topic includes a title, explanation and example',()=>{
+ for(const [key,topic] of Object.entries(helpTopics)){
+  for(const field of ['title','description','example'])
+   assert.ok(topic[field]?.trim(),key+' missing '+field);
+ }
 });
 
 test('scrolling and pointer cancellation never select a tag',async()=>{

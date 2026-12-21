@@ -886,6 +886,25 @@ public final class MainActivity extends Activity {
         add(p,button("Back to sync",false,this::showSyncScreen),16);
     }
 
+    private LinearLayout helpHeading(String heading,int size,String description,String example){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(title(heading,size),new LinearLayout.LayoutParams(0,-2,1));
+        Button info=button("ⓘ",false,()->showInfo(heading,description,example));
+        info.setContentDescription("About "+heading);info.setTextColor(BLUE);info.setTextSize(20);info.setPadding(0,0,0,0);
+        row.addView(info,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        return row;
+    }
+    private void showInfo(String heading,String description,String example){
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(heading)
+            .setMessage(description+"\n\nExample\n"+example).setPositiveButton("Got it",null).create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        Window window=dialog.getWindow();
+        if(window!=null){
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
     private void showSyncScreen(){
         if(connection==null){showPair("");return;}
         LinearLayout p=page("sync");add(p,title("Sync",28),12);
@@ -895,7 +914,9 @@ public final class MainActivity extends Activity {
         if(offline!=null)add(p,label("Used: "+OfflineStore.human(offline.storedBytes())+" · Free: "+OfflineStore.human(offline.freeBytes()),13,MUTED),8);
         if(snapshot!=null)add(p,button("Open offline library",true,this::showOfflineViewer),16);
         if(online)add(p,button("Open live library",snapshot==null,this::showLiveViewer),10);
-        add(p,title("Library changes",20),24);
+        add(p,helpHeading("Library changes",20,
+            "Metadata sync sends pending edits to Eagle and refreshes library information. It does not download original media. Review conflicts when changes on both devices disagree.",
+            "Change a photo's rating on your phone. The next metadata sync sends the new rating to Eagle."),24);
         if(editJournal==null)add(p,label("Edit queue unavailable.",14,MUTED),8);
         else {
             add(p,label(editJournal.count()+" pending · "+editJournal.conflicts()+" conflicts",17,TEXT),8);
@@ -907,7 +928,9 @@ public final class MainActivity extends Activity {
             if(lastMetadataSuccess>0)add(p,label("Last metadata sync: "+new Date(lastMetadataSuccess),12,MUTED),6);
             if(!editMessage.isEmpty())add(p,label(editMessage,13,BLUE),8);
         }
-        add(p,label("Offline media downloads",18,TEXT),24);
+        add(p,helpHeading("Offline media downloads",18,
+            "Save the entire library, selected folders or individual media to this device for offline access. Automatic downloads run on the local network while the app is open.",
+            "Select the Travel folder and sync before a trip. You can browse the downloaded media without connecting to your PC."),24);
         if(!online)add(p,label(authInvalid?"Invalid pairing. Offline data is retained; pair again in Connection.":"Eagle must be reachable on the local network to download media.",14,MUTED),8);
         if(catalogLoading)add(p,label("Reading folders …",14,MUTED),8);
         else if(folderCatalog!=null){

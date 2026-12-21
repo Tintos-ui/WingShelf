@@ -516,3 +516,24 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 @media(max-width:600px){#tag-manager-dialog[open]{height:100dvh;max-height:100dvh;border-radius:0}}
 @media(max-width:350px){.manager-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-height:460px){#manager-actions .org-heading{display:inline-flex;gap:6px}#manager-batch{display:inline-flex;margin-left:6px}#group-show{width:auto;float:right}}
+
+/* Contextual information uses the same modal for every viewer feature. */
+.help-heading{display:flex;align-items:center;gap:4px;min-width:0}
+.help-heading>h3,.help-heading>.tag-group-heading{flex:1;min-width:0}
+.help-heading h3{margin:0}
+.info-btn{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;min-width:44px;min-height:44px;padding:0;background:transparent;border:1px solid transparent;color:var(--accent)}
+.info-btn .ui-icon{width:20px;height:20px}
+.info-btn:hover{background:var(--panel2);border-color:transparent}
+#help-dialog{width:min(100%,520px);margin:auto auto 0;border-radius:22px 22px 0 0;border-bottom:0;max-height:calc(100dvh - 8px);padding:0;overflow:hidden}
+#help-dialog[open]{display:flex;flex-direction:column}
+#help-dialog .action-head{flex:0 0 auto}
+#help-dialog .help-body{flex:0 1 auto;min-height:0;overflow:auto;line-height:1.55;padding:16px}
+#help-description,#help-example{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.help-example{background:var(--panel2);border-radius:12px;padding:13px 15px;margin-top:12px}
+.help-example h3{margin:0 0 6px;font-size:.92rem;color:var(--accent)}
+#help-dialog .action-footer{position:static;flex:0 0 auto;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+#help-done{background:var(--accent);color:var(--bg);font-weight:600}
+#offline-filter-row #offline-only{width:auto;flex:1}
+#tag-manager-dialog .action-head{gap:4px}
+#manager-detail .help-heading{margin-right:4px}
+@media(max-width:350px){#tag-manager-dialog .action-head{padding-inline:8px}}

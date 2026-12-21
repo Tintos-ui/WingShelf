@@ -48,3 +48,48 @@ export function bindTagPress(button, tap, hold) {
   };
   return cancel;
 }
+
+// Contextual guidance is deliberately read-only. Each topic has a concrete
+// example so the same information sheet can be used throughout the viewer.
+export const helpTopics=Object.freeze({
+  tags:{
+    title:'Using tags',
+    description:'Tap a tag to open the matching media. Hold a tag or tap Select to choose several tags for a group or a merge.',
+    example:'Select Sea and Ocean, then choose Group to organize those tags together.'
+  },
+  groups:{
+    title:'Tag groups',
+    description:'A group organizes related tags. A tag can belong to more than one group. Editing a group leaves the tags on your media unchanged. Show media finds items with any member of the group.',
+    example:'Create Seascapes with Sea and Ocean. A photo tagged Sea, Ocean or both appears once when you choose Show media.'
+  },
+  other:{
+    title:'Other tags',
+    description:'These tags are not assigned to a tag group. They remain available for searching and on the media that use them.',
+    example:'If Sea belongs to Seascapes and Waves belongs to no group, Waves appears in Other tags.'
+  },
+  merge:{
+    title:'Merge tags',
+    description:'Combine tags into a single name across the Eagle library. Preview the affected media before confirming. The original per-item tag assignments are lost when merged.',
+    example:'Before: one photo has Car, another has Automobile.\nAfter merging into Vehicle: both photos have Vehicle.'
+  },
+  filters:{
+    title:'Matching and excluding tags',
+    description:'All (AND) requires every included tag. Any (OR) requires at least one included tag. Excluded tags always remove matching media from the results.',
+    example:'Sea + Sunset\nAll (AND): only images tagged with both.\nAny (OR): images tagged with either or both.\nExclude People: hide items tagged People in either mode.'
+  },
+  offline:{
+    title:'Offline only',
+    description:'Show media already saved on this device. This filter does not download additional files or change the Eagle library.',
+    example:'If 20 of your 100 landscape photos are downloaded, Offline only shows those 20 photos when you browse landscapes.'
+  },
+  bulk:{
+    title:'Edit selected tags',
+    description:'Add or remove tags on all selected media. Existing unrelated tags stay intact. Changes follow the normal metadata synchronization process.',
+    example:'Select three photos and add Landscape. All three receive Landscape while keeping their existing tags.'
+  },
+  gif:{
+    title:'GIF player',
+    description:'Native playback is the default. The experimental player can provide speed and frame controls for supported GIFs. Some files may require native playback.',
+    example:'Choose Experimental to inspect a GIF frame by frame or play it at half speed.'
+  }
+});
