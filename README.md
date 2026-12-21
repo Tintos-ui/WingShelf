@@ -87,6 +87,8 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
+**In development: v0.8.6 — Tag Management & Live Search.** The [draft change set](https://github.com/Tintos-ui/WingShelf/pull/5) adds instant text results, case-insensitive tag workflows, an expanded tag manager (All, Groups, Other, Starred and Merged), recorded merge splitting, media-folder create/edit/subfolders, and tag copy/paste. These are development-branch features, not part of the current signed release. Android build and signed release verification are still pending.
+
 WingShelf is actively evolving. Planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
 Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
