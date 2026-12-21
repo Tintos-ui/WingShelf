@@ -37,6 +37,6 @@ The documented evidence does not establish that the timeout is resolved or the r
 
 ## Next focus
 
-**Stabilization and device acceptance**. See [known issues and acceptance](KNOWN_ISSUES.md) for specific checks. No next release number or feature scope is committed. Work on the next feature phase starts only after scope approval; see the [roadmap](ROADMAP.md).
+**v0.8.6 planning and v0.8.5 acceptance.** [Issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) tracks the working list for live search, tags and folders. v0.8.5 remains the published baseline. Continue the [open device checks](KNOWN_ISSUES.md) as the [roadmap](ROADMAP.md) evolves.
 
 Use the live [issues](https://github.com/Tintos-ui/WingShelf/issues) and [pull requests](https://github.com/Tintos-ui/WingShelf/pulls) for tracked work rather than hard-coding changing counts in this file.

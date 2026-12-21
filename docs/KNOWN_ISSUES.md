@@ -6,6 +6,7 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 | Area | Evidence | Next check |
 | --- | --- | --- |
+| Tag matching in v0.8.5 | A synthetic item tagged `Sea` matches text `SEA`. Including `sea` misses it and excluding `SEA` leaves it visible. Reproduced in the shared search module on Node.js 26.15.1, including a saved include filter. | [Track the fix in #2](https://github.com/Tintos-ui/WingShelf/issues/2) and verify live and offline behavior on Android. |
 | Windows updater | Earlier upgrade path could leave Eagle running; revised normal-exit/tray fallback implemented in v0.8.5. | Test the revised updater when a newer approved signed candidate exists. The upgrade from v0.8.4 still uses that version's installer and may need a manual quit. |
 | Temporary gallery test | A handover default-concurrency run timed out in `viewer/test/v041-ui.test.mjs`; the full retry at concurrency 2 passed. | Reproduce and isolate the failure; capture elapsed time, loaded IDs and selection state. Do not merely increase the test timeout. Android impact is unknown. |
 | Large libraries | Representative performance baseline not yet recorded. | Measure first gallery page, filter response, tag catalog refresh, peak preview memory and metadata sync duration. Record library size, device and configuration. |
