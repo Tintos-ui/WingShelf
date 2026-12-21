@@ -1,0 +1,209 @@
+"""Cross-check raw CI artifacts, jobs and release checklist before handover."""
+import argparse
+import ast
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+import audit_packages
+import audit_performance
+from audit_screens import audit_browser, require, screenshot, verify_media
+from lab_report import ROOT, PLUGIN, BROWSER, DEVICE, JOBS, PROFILES, METRICS, collect, line, read, plan, render
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+
+def node_results(folder):
+    logs = folder / "core-verification/test-lab-results"
+    cases = ET.parse(logs / "node.xml").findall(".//testcase")
+    files = {path.relative_to(ROOT).as_posix() for pattern in (
+        "test/*.test.mjs", "test/*.test.cjs", "viewer/test/*.test.mjs") for path in PLUGIN.glob(pattern)}
+    seen, titles = set(), []
+    for case in cases:
+        found = [p for p in files if case.get("file", "").endswith("/" + p)]
+        require(len(found) == 1 and not len(case) and case.get("name"), "Unknown, skipped or failed Node test")
+        seen.add(found[0])
+        titles.append(("node:" + Path(found[0]).name, case.get("name")))
+    require(seen and seen == files, "Missing Node test files: " + ", ".join(sorted(files - seen)))
+    log = (logs / "node.log").read_text()
+    for key in ("tests", "pass", "fail", "cancelled", "skipped", "todo"):
+        n = len(cases) if key in ("tests", "pass") else 0
+        require(re.findall(rf"^ℹ {key} (\d+)$", log, re.M) == [str(n)], "Node totals disagree for " + key)
+    require("viewer assets match" in (logs / "assets.log").read_text(), "Viewer asset check missing")
+    return titles
+
+
+def host_results(folder):
+    log = (folder / "android-verification/test-lab-results/android-host.log").read_text()
+    suites = sorted(p.stem for p in (ROOT / "apps/mobile-viewer/test").glob("*Test.java"))
+    require(suites and sorted(re.findall(r"^PASS: (.+)$", log, re.M)) == suites and
+            "FAIL:" not in log and f"Host Java suites: {len(suites)}/{len(suites)} passed" in log,
+            "Incomplete JVM suite")
+    return suites
+
+
+def lab_results(folder):
+    log = (folder / "core-verification/test-lab-results/lab-tests.log").read_text()
+    names = [f.name for path in (ROOT / "scripts/ci").glob("test_*.py")
+             for f in ast.walk(ast.parse(path.read_text()))
+             if isinstance(f, ast.FunctionDef) and f.name.startswith("test_")]
+    ok = re.findall(r"^(test_\w+) \([^)]+\) \.\.\. ok$", log, re.M)
+    require(names and Counter(ok) == Counter(names) and log.strip().endswith("OK") and
+            f"Ran {len(names)} tests in " in log, "Incomplete self-tests")
+    return names
+
+
+def emulator(folder, api, sha, previous, current):
+    path = folder / f"device-{api}"
+    data = read(path / "device.json")
+    require(data["sha"] == sha and data["profile"] == api and data["upgradeFrom"] == previous and
+            data["newVersion"] == current and int(data["oldVersion"]) < int(current),
+            f"Wrong upgrade, profile or revision on API {api}")
+    previous_gradle = git("show", previous + ":apps/mobile-viewer/app/build.gradle")
+    require(re.search(r"\bversionCode\s+(\d+)", previous_gradle)[1] == data["oldVersion"],
+            f"Wrong previous version on API {api}")
+    require(set(data["checks"]) == set(DEVICE) and all(v is True for v in data["checks"].values()),
+            f"Device check missing on API {api}")
+    for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline"):
+        log = (path / f"{stage}.log").read_text()
+        require(log.splitlines().count("OK (1 test)") == 1 and "FAILURES" not in log,
+                f"Invalid instrumentation log {api} {stage}")
+    require((path / "logcat.log").is_file() and not (path / "failed.png").exists(),
+            f"Incomplete device diagnostics on API {api}")
+    for name in ("live", "live-detail", "offline", "offline-detail", "landscape"):
+        pic = screenshot(path / f"{name}.png")
+        require((pic.width > pic.height) == (name == "landscape"), f"Wrong orientation {api} {name}")
+        if name != "landscape":
+            verify_media(pic, name.endswith("-detail"))
+
+
+def check_scope(scope, report, groups):
+    names = set()
+    for feature in scope["features"]:
+        name, tests = feature["name"], feature["tests"]
+        require(name.strip() and name not in names and feature["device"].strip(), "Incomplete feature description")
+        names.add(name)
+        require(tests and len(set(tests)) == len(tests) and all(
+            group.split(":")[0] in {"node", "java", "browser", "visual", "device", "performance", "apk"}
+            and group in groups for group in tests), f"Invalid coverage for {name}")
+    require(report["features"] == [dict(feature, missing=[]) for feature in scope["features"]],
+            "Release plan and checklist disagree")
+
+
+def review(folder, out, sha, jobs):
+    errors, facts = [], {}
+
+    def inspect(name, fn):
+        try:
+            return fn()
+        except (ValueError, KeyError, TypeError, IndexError, OSError, AttributeError, ET.ParseError,
+                subprocess.CalledProcessError, AssertionError) as err:
+            errors.append(name + " · " + line(err)[:300])
+
+    def revision():
+        require(re.fullmatch("[0-9a-f]{40}", sha) and git("rev-parse", "HEAD") == sha, "Wrong checkout")
+        require(set(jobs) == set(JOBS) and all(jobs[j] == "success" for j in JOBS),
+                "Jobs not successful: " + ", ".join(j for j in JOBS if jobs.get(j) != "success"))
+
+    inspect("Run", revision)
+    scope = inspect("Version plan", plan)
+    report = inspect("Checklist", lambda: read(out / "report.json"))
+    version = read(PLUGIN / "manifest.json")["version"]
+    nodes = inspect("Node", lambda: node_results(folder))
+    lab = inspect("Lab", lambda: lab_results(folder))
+    suites = inspect("Java", lambda: host_results(folder))
+    inspect("Artifacts", lambda: audit_packages.audit(folder, sha, version))
+    visuals = inspect("Playwright", lambda: audit_browser(folder / "browser", sha, BROWSER))
+    warnings = inspect("Performance", lambda: audit_performance.audit(folder / "performance", sha))
+    if scope:
+        gradle = (ROOT / "apps/mobile-viewer/app/build.gradle").read_text()
+        code = re.search(r"\bversionCode\s+(\d+)", gradle)[1]
+        for api in PROFILES:
+            inspect("Android " + api, lambda: emulator(folder, api, sha, scope["from"], code))
+
+    def checklist():
+        require((out / "changed-files.txt").read_text().strip() == git("diff", "--name-status", scope["from"], "HEAD"),
+                "Incomplete list of changed files")
+        require(report["schema"] == 1 and report["sha"] == sha and report["version"] == version
+                and report["physicalAcceptance"] == "pending", "Wrong checklist identity or physical acceptance")
+        require((out / "full-checklist.md").read_text() == render(report), "Markdown differs from JSON")
+        require(report["warnings"] == warnings, "Missing performance findings")
+        rows = report["rows"]
+        require(rows and all(r["passed"] is True and r["title"] and r["evidence"] for r in rows),
+                "Open or empty automated checks")
+        groups = [f"job:{j}" for j in JOBS] + [group for group, _ in nodes]
+        groups += ["lab:" + name for name in lab]
+        groups += ["core:assets", "core:versions", "core:plugin-sha256",
+                   "apk:app-debug.apk", "apk:app-release-unsigned.apk"]
+        groups += ["java:" + s for s in suites] + ["browser:" + k for k in BROWSER]
+        groups += ["visual:" + k for k in visuals] + ["performance:" + k for k in METRICS]
+        groups += ["device:" + k for api in PROFILES for k in DEVICE]
+        check_scope(scope, report, groups)
+        groups += ["feature"] * len(scope["features"])
+        require(Counter(groups) == Counter(r["group"] for r in rows), "Missing or duplicate checklist rows")
+        titles = Counter(nodes + [("device:" + k, f"API {api} · {k}") for api in PROFILES for k in DEVICE])
+        require(titles == Counter((r["group"], r["title"]) for r in rows
+                                  if r["group"].startswith(("node:", "device:"))), "Test names disagree")
+        metrics = read(folder / "performance/performance.json")["metrics"]
+        details = [(f"performance:{k}", f"{m['label']} · {m['candidate']['median']} {m['unit']}")
+                   for k, m in metrics.items()]
+        details += [("visual:" + k, f"{k.replace('/', ' ')} · {n} pixels changed") for k, n in visuals.items()]
+        details += [("feature", f["name"]) for f in scope["features"]]
+        require(Counter(details) == Counter((r["group"], r["title"]) for r in rows
+                if r["group"].startswith(("visual:", "performance:", "feature"))), "Review values disagree")
+        # Also ensure no text, links or evidence references changed between passes.
+        require(collect(folder, sha, jobs) == report, "Checklist drift between passes")
+        facts.update(rows=len(rows), node=len(nodes), java=len(suites), lab=len(lab), visualPixels=visuals,
+                     browser=len(BROWSER), androidAPIs=PROFILES, features=len(scope["features"]))
+
+    if not errors:
+        inspect("Cross-check", checklist)
+    return dict(schema=1, sha=sha, version=version, status="blocked" if errors else "passed", errors=errors,
+                facts=facts, warnings=warnings or [], physicalAcceptance="pending", signedAssets="separate"), scope
+
+
+def acceptance(result, scope):
+    lines = [f"# WingShelf {result['version']} · {result['status'].upper()}", "", f"Commit `{result['sha']}`", ""]
+    if result["errors"]:
+        lines += ["## Blocked · resolve before handover", ""]
+        lines += ["- [ ] " + err for err in result["errors"]]
+        lines += ["", "Use full-checklist.md and the job artifacts to diagnose missing or failed evidence."]
+    else:
+        f = result["facts"]
+        lines += ["## Automated checks passed", "",
+                  f"{f['rows']} checklist entries including {f['node']} Node tests, {f['lab']} lab checks, {f['java']} JVM suites, "
+                  f"{f['browser']} browser flows, {len(f['visualPixels'])} visual comparisons and "
+                  f"upgrades on Android API {', '.join(PROFILES)}. See full-checklist.md for each result."]
+    lines += ["", "## Open engineering review", "",
+              "- [ ] Review the approved feature list, changed files, screenshots and any performance findings.",
+              "- [ ] Separately verify the final signed assets and obtain explicit publication approval."]
+    lines += ["- [ ] " + line(w) for w in result["warnings"]]
+    lines += ["", "## Physical acceptance pending", ""]
+    if scope and not result["errors"]:
+        lines += ["- [ ] " + line(x["device"]) for x in scope["features"]]
+    else:
+        lines += ["Device handover is blocked. Correct the evidence and rerun the complete workflow."]
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    args.out.mkdir(exist_ok=True, parents=True)
+    result, scope = review(args.folder, args.out, os.environ["GITHUB_SHA"], json.loads(os.environ["LAB_JOBS"]))
+    (args.out / "audit.json").write_text(json.dumps(result, indent=2) + "\n")
+    summary = acceptance(result, scope)
+    (args.out / "acceptance.md").write_text(summary)
+    print(summary)
+    if os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            out.write(summary)
+    raise SystemExit(int(result["status"] != "passed"))

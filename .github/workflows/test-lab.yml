@@ -38,6 +38,12 @@ jobs:
           node --version
           cd plugins/mobile-connect
           node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=../../test-lab-results/node.xml --test-concurrency=2 test/*.test.cjs test/*.test.mjs viewer/test/*.test.mjs 2>&1 | tee ../../test-lab-results/node.log
+      - name: Exercise audit rejection cases and post-signing verifier
+        if: always() && !cancelled()
+        run: |
+          mkdir -p test-lab-results
+          python -m pip install Pillow==11.2.1
+          python -m unittest discover -s scripts/ci -p "test_*.py" -v 2>&1 | tee test-lab-results/lab-tests.log
       - name: Viewer assets and source versions
         if: always() && !cancelled()
         run: |
@@ -233,6 +239,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          ram-size: 3072M
           profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
@@ -277,3 +284,46 @@ jobs:
           if-no-files-found: error
           name: browser
           path: test-lab-results/browser/
+
+  gate:
+    name: Release checklist and independent evidence audit
+    if: always()
+    needs: [core, android, browser, device, performance]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LAB_JOBS: >-
+        {"core":"${{ needs.core.result }}","android":"${{ needs.android.result }}",
+        "browser":"${{ needs.browser.result }}","device":"${{ needs.device.result }}",
+        "performance":"${{ needs.performance.result }}"}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12.8'
+      - run: python -m pip install Pillow==11.2.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: evidence
+      - name: Assemble the complete checklist
+        if: always()
+        run: python scripts/ci/lab_report.py evidence test-lab-results/report
+      - name: Attach the changes since the previous release for scope review
+        if: always()
+        run: |
+          previous=$(PYTHONPATH=scripts/ci python -c "from lab_report import plan; print(plan()['from'])")
+          git merge-base --is-ancestor "$previous" HEAD
+          git diff --name-status "$previous" HEAD > test-lab-results/report/changed-files.txt
+      - name: Independently verify raw evidence and decide handover status
+        if: always()
+        run: python scripts/ci/lab_audit.py evidence test-lab-results/report
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: release-review
+          path: test-lab-results/report/
+          retention-days: 14
+          if-no-files-found: error

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Run only on a fresh, disposable Android emulator. Never overwrite an installed app.
 set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo "This test requires a disposable GitHub-hosted runner." >&2
+  exit 1
+fi
 cd "$(dirname "$0")/../.."
 pkg=de.eaglemobile.viewer
 project=apps/mobile-viewer
@@ -8,7 +12,7 @@ build="$project/build/device-lab"
 apk="$project/app/build/outputs/apk"
 out=test-lab-results/device
 mkdir -p "$out"
-rm -f "$out/device.json"
+rm -f "$out/device.json" "$out/failed.png"
 sha=$(git rev-parse HEAD)
 if [[ ! -s "$build/commit" ]] || [[ "$(cat "$build/commit")" != "$sha" ]]; then
   bash scripts/ci/android-device-build.sh
@@ -20,6 +24,7 @@ installed=$(adb shell pm list packages "$pkg")
 profile=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 tmp=$(mktemp -d)
 server=
+app_uid=
 stop_server() {
   if [[ -n "$server" ]]; then
     kill -TERM "$server"
@@ -35,7 +40,9 @@ cleanup() {
   set +e
   stop_server
   rm -rf "$tmp"
-  adb logcat -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
+  if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
+    adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
+  fi
   if (( status != 0 )); then
     adb exec-out run-as "$pkg" cat files/failed.png > "$out/failed.png"
     is_png "$out/failed.png" || adb exec-out screencap -p > "$out/failed.png"
@@ -62,8 +69,9 @@ version_code() {
   adb shell dumpsys package "$pkg" | sed -nE 's/.*versionCode=([0-9]+).*/\1/p' | sort -u
 }
 
-adb logcat -c
 adb install -t "$build/previous.apk"
+app_uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')
+[[ "$app_uid" =~ ^[0-9]+$ ]] || { echo "Could not determine WingShelf UID"; exit 1; }
 old_version=$(version_code)
 adb install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
 node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android > "$tmp/server.json" &

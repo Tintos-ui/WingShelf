@@ -2,6 +2,9 @@ package de.eaglemobile.viewer;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
@@ -53,6 +56,39 @@ public final class DeviceLabTest {
         assertTrue("Screenshot failed", device.takeScreenshot(directory(label + ".png")));
     }
 
+    private static boolean near(int color, int r, int g, int b) {
+        return Math.abs(Color.red(color) - r) <= 8 && Math.abs(Color.green(color) - g) <= 8
+            && Math.abs(Color.blue(color) - b) <= 8;
+    }
+
+    private void captureMedia(String label, boolean detail) {
+        // The WebView can report a decoded image before Android has drawn the frame.
+        // Check the actual saved PNG. The gallery must also include the Coast palette,
+        // so an old gallery frame cannot be mistaken for the open Mountain original.
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 8;
+        long end = SystemClock.elapsedRealtime() + 30000;
+        File png = directory(label + ".png");
+        do {
+            assertTrue("Screenshot failed", device.takeScreenshot(png));
+            Bitmap image = BitmapFactory.decodeFile(png.getPath(), options);
+            assertNotNull("Invalid screenshot", image);
+            int sky = 0, sun = 0, coast = 0;
+            for (int y = 0; y < image.getHeight(); y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    int pixel = image.getPixel(x, y);
+                    if (near(pixel, 88, 124, 146)) sky++;
+                    if (near(pixel, 232, 206, 169)) sun++;
+                    if (near(pixel, 214, 167, 123)) coast++;
+                }
+            }
+            image.recycle();
+            if (sky >= 100 && sun >= 20 && (detail ? coast < 20 : coast >= 100)) return;
+            SystemClock.sleep(300);
+        } while (SystemClock.elapsedRealtime() < end);
+        fail("No rendered fixture at " + label);
+    }
+
     @Test public void seedPrevious() throws Exception {
         File input = directory("lab-pair");
         String url = new String(Files.readAllBytes(input.toPath()), StandardCharsets.UTF_8).trim();
@@ -84,8 +120,8 @@ public final class DeviceLabTest {
             (done, total, bytes, reused, skipped) -> {});
         assertTrue("No files transferred", result.transferred > 0);
         assertEquals(0, result.snapshot.skipped);
+        assertEquals(5, result.snapshot.index.size());
         assertTrue(result.snapshot.index.containsKey("MOUNTAIN"));
-        assertFalse(result.snapshot.index.containsKey("LOCKED"));
         new EditJournal(directory("edits"), id).stage("MOUNTAIN",
             new JSONObject().put("rating", 2), new JSONObject().put("rating", 5));
     }
@@ -132,42 +168,70 @@ public final class DeviceLabTest {
             if (ready.await(2, TimeUnit.SECONDS) && matched.get()) return;
             SystemClock.sleep(150);
         }
-        capture("failed");
         fail("WebView timeout at " + label);
     }
 
-    private void browse(boolean online) throws Exception {
-        String mode = online ? "live" : "offline";
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            assertTrue("Connection status " + mode, device.wait(Until.hasObject(
-                By.textContains(online ? "Connected to Eagle" : "Available offline")), 30000));
-            UiObject2 open = device.wait(Until.findObject(By.text("Open library").enabled(true)), 15000);
-            assertNotNull("Open library missing", open);
-            open.click();
-            String origin = online ? "location.hostname==='10.0.2.2'" : "location.hostname.endsWith('.eagle.invalid')";
-            String tile = "#gallery [data-item-id=MOUNTAIN] .tile-hit";
-            waitForPage(scenario, mode + " gallery", origin + " && document.querySelector('" + tile +
-                " img')?.naturalWidth>0 && !document.querySelector('[data-item-id=LOCKED]')");
-            capture(mode);
-            onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
-            waitForPage(scenario, mode + " original", "document.querySelector('#detail').open && " +
-                "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
-            capture(mode + "-detail");
-            // UI Automator may report no accessibility event for a DOM-only change.
-            device.pressBack();
-            waitForPage(scenario, mode + " back", "!document.querySelector('#detail').open");
-            if (online) {
-                UiObject2 settings = device.wait(Until.findObject(By.desc("Settings")), 10000);
-                assertNotNull("Native settings missing", settings);
-                settings.click();
-                waitForPage(scenario, "native settings bridge", "document.querySelector('#settings-dialog').open");
-                try {
-                    device.setOrientationLeft();
-                    waitForPage(scenario, "landscape", "innerWidth > innerHeight && document.querySelector('#settings-dialog').open");
-                    capture("landscape");
-                } finally {
-                    device.setOrientationNatural();
+    private void waitForConnection(boolean online) {
+        long end = SystemClock.elapsedRealtime() + 45000;
+        while (SystemClock.elapsedRealtime() < end) {
+            // A cold Google APIs image can display a launcher ANR above our activity.
+            // Never dismiss a WingShelf ANR or an unidentified system dialog.
+            if (device.hasObject(By.pkg("android").textContains("Pixel Launcher isn"))) {
+                UiObject2 close = device.findObject(By.pkg("android").text("Close app"));
+                if (close != null) {
+                    android.util.Log.w("TestRunner", "Cold boot: dismissing Pixel Launcher ANR");
+                    close.click();
+                    continue;
                 }
+            }
+            if (device.wait(Until.hasObject(By.pkg(app.getPackageName()).textContains(
+                    online ? "Connected to Eagle" : "Available offline")), 1000)) return;
+        }
+        fail("Connection status " + (online ? "live" : "offline") + ", foreground " + device.getCurrentPackageName());
+    }
+
+    private void browse(boolean online) throws Exception {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(online);
+                exerciseUi(scenario, online);
+            } catch (Exception | AssertionError failure) {
+                // Capture before close() returns to the launcher. Keep the primary failure.
+                try { capture("failed"); }
+                catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
+    private void exerciseUi(ActivityScenario<MainActivity> scenario, boolean online) throws Exception {
+        String mode = online ? "live" : "offline";
+        UiObject2 open = device.wait(Until.findObject(By.text("Open library").enabled(true)), 15000);
+        assertNotNull("Open library missing", open);
+        open.click();
+        String origin = online ? "location.hostname==='10.0.2.2'" : "location.hostname.endsWith('.eagle.invalid')";
+        String tile = "#gallery [data-item-id=MOUNTAIN] .tile-hit";
+        waitForPage(scenario, mode + " gallery", origin + " && document.querySelector('" + tile +
+            " img')?.naturalWidth>0 && document.querySelectorAll('#gallery .tile-hit').length===5");
+        captureMedia(mode, false);
+        onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
+        waitForPage(scenario, mode + " original", "document.querySelector('#detail').open && " +
+            "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
+        captureMedia(mode + "-detail", true);
+        // UI Automator may report no accessibility event for a DOM-only change.
+        device.pressBack();
+        waitForPage(scenario, mode + " back", "!document.querySelector('#detail').open");
+        if (online) {
+            UiObject2 settings = device.wait(Until.findObject(By.desc("Settings")), 10000);
+            assertNotNull("Native settings missing", settings);
+            settings.click();
+            waitForPage(scenario, "native settings bridge", "document.querySelector('#settings-dialog').open");
+            try {
+                device.setOrientationLeft();
+                waitForPage(scenario, "landscape", "innerWidth > innerHeight && document.querySelector('#settings-dialog').open");
+                capture("landscape");
+            } finally {
+                device.setOrientationNatural();
             }
         }
     }
