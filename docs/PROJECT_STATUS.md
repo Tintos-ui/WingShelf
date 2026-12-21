@@ -39,6 +39,6 @@ v0.8.8 refines the organization UI and replaces the incomplete Trash enumeration
 
 ## Next focus
 
-**v0.8.8 physical-device acceptance of Tag Manager layout, Trash, and upgrade from v0.8.7.** The next planned feature release is v0.9.0 (Multi-Library Support). Continue the [open device checks](KNOWN_ISSUES.md) as the [roadmap](ROADMAP.md) evolves.
+**v0.8.8 physical-device acceptance of Tag Manager layout, Trash, and upgrade from v0.8.7.** The next planned feature release is v0.9.0 (Multi-Library Support & Mobile Media Import). Continue the [open device checks](KNOWN_ISSUES.md) as the [roadmap](ROADMAP.md) evolves.
 
 Use the live [issues](https://github.com/Tintos-ui/WingShelf/issues) and [pull requests](https://github.com/Tintos-ui/WingShelf/pulls) for tracked work rather than hard-coding changing counts in this file.
