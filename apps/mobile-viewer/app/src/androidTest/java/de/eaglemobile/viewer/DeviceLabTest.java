@@ -173,14 +173,29 @@ public final class DeviceLabTest {
 
     // Native action links require a real Android touch, not a script-dispatched click.
     private void tapWebAction(ActivityScenario<MainActivity> activity, String selector) throws Exception {
+        String element = "document.querySelector(" + JSONObject.quote(selector) + ")";
+        // Scroll first, then wait for the real Android frame to settle. On a
+        // slower emulator, tapping during the first scroll frame can hit a
+        // different control even though its DOM position is already updated.
+        CountDownLatch scrolled = new CountDownLatch(1);
+        activity.onActivity(a -> {
+            WebView view = web(a.getWindow().getDecorView());
+            if (view == null) { scrolled.countDown(); return; }
+            view.evaluateJavascript(element+".scrollIntoView({block:'center',inline:'center',behavior:'instant'})", value -> scrolled.countDown());
+        });
+        assertTrue("Scroll did not settle: " + selector, scrolled.await(5, TimeUnit.SECONDS));
+        device.waitForIdle(1500);
+        waitForPage(activity, "action hit target " + selector,
+            "(()=>{const e="+element+";if(!e)return false;const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()");
+        SystemClock.sleep(350);
         CountDownLatch ready = new CountDownLatch(1);
         int[] point = {-1,-1};
         activity.onActivity(a -> {
             WebView view = web(a.getWindow().getDecorView());
             if (view == null) { ready.countDown(); return; }
             view.evaluateJavascript("(()=>{const e=document.querySelector("+JSONObject.quote(selector)+");"
-                + "if(!e)return null;e.scrollIntoView({block:'center',inline:'center'});"
-                + "const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,innerWidth];})()", value -> {
+                + "if(!e)return null;"
+                + "const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;if(!e.contains(document.elementFromPoint(x,y)))return null;return [x,y,innerWidth];})()", value -> {
                     try {
                         org.json.JSONArray result = new org.json.JSONArray(value);
                         int[] location = new int[2]; view.getLocationOnScreen(location);
