@@ -58,3 +58,37 @@ test('native group create, rename, color, membership and delete use only API, st
  await assert.rejects(invoke({op:'group-delete',id:'G',base:initial}),/changed/);
  await invoke({op:'group-delete',id:'G',base:current});assert.equal(groups.length,0);
 });
+
+test('batch merge preview counts distinct media; stale preview and protected scope are rejected',async()=>{
+ const factory=lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib});
+ let commands=0;const bridge=async(request,tags,global)=>{
+  if(request.op==='tag-merge-preview')return {existing:true};
+  if(request.op==='tag-merge-many'){commands++;assert.equal(request.expectedExisting,true);return {ok:true,applied:request.sources}};
+  return {groups:[],tags};
+ };
+ for(const protectedFolders of [false,true]){
+  const fx=await makeFixture({mobileFactory:factory,pairedOnly:true,metadataFactory:()=>async()=>({}),organizationBridge:bridge,protectedFolders});
+  try{
+   const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token,'content-type':'application/json'},route='/api/mobile/sync/organization';
+   const cmd={op:'tag-merge-many',sources:['Nature','Color'],target:'Motion'},post=(url,data)=>fetch(fx.url+url,{method:'POST',headers:h,body:JSON.stringify(data)});
+   const response=await post(route+'/preview',cmd);
+   if(protectedFolders){assert.equal(response.status,403);continue}
+   assert.equal(response.status,200);const preview=await response.json();assert.equal(preview.affected,3);assert.equal(preview.sourceCount,2);
+   assert.equal((await post(route,{...cmd,fingerprint:'wrong',affected:3})).status,409);assert.equal(commands,0);
+   fx.items.find(x=>x.id==='CLIP').tags.push('Color');assert.equal((await post(route,{...cmd,...preview})).status,409);assert.equal(commands,0);
+   const fresh=await (await post(route+'/preview',cmd)).json();assert.equal(fresh.affected,4);
+   const result=await (await post(route,{...cmd,...fresh})).json();assert.equal(result.operation.ok,true);assert.equal(commands,1);
+  }finally{await fx.close()}
+ }
+});
+test('batch merge validates all sources first, supports a new destination and reports partial completion',async()=>{
+ const tags=['Blue','Azure','Ocean'].map(name=>({name,save:async()=>true}));let attempts=0,authorized=true;
+ const api={tag:{get:async()=>tags,merge:async({source,target})=>{attempts++;if(source==='Ocean')throw Error('mock failure');tags.splice(tags.findIndex(t=>t.name===source),1);return {sourceRemoved:true}}},tagGroup:{get:async()=>[]}};
+ const invoke=(request,globalAllowed=true)=>manager.applyOrganization({api,request,visibleTags:tags.map(x=>x.name),globalAllowed,isAuthorized:()=>authorized,sameScope:()=>true});
+ const cmd={op:'tag-merge-many',sources:['Blue','Azure','Ocean'],target:'Water',expectedExisting:false};
+ assert.deepEqual(await invoke({...cmd,op:'tag-merge-preview'}),{existing:false});
+ await assert.rejects(invoke({...cmd,sources:['Blue','Missing']}),/no longer exists/);assert.equal(attempts,0);
+ await assert.rejects(invoke(cmd,false),/protected/);assert.equal(attempts,0);
+ const result=await invoke(cmd);assert.deepEqual(result.applied,['Blue','Azure']);assert.deepEqual(result.remaining,['Ocean']);assert.equal(result.ok,false);assert.deepEqual(tags.map(t=>t.name),['Water','Ocean']);
+ authorized=false;await assert.rejects(invoke({...cmd,sources:['Ocean'],expectedExisting:true}),/disabled/);
+});

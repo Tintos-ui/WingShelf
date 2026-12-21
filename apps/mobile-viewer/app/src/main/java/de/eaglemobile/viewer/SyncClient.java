@@ -39,7 +39,7 @@ final class SyncClient {
             int status=c.getResponseCode();
             if(status!=200){
                 String detail="";
-                if(c.getURL().getPath().contains("/api/mobile/sync/edit")||c.getURL().getPath().endsWith("/metadata"))try(InputStream in=c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                if(c.getURL().getPath().contains("/api/mobile/sync/edit")||c.getURL().getPath().endsWith("/metadata")||c.getURL().getPath().contains("/organization"))try(InputStream in=c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                     if(in!=null){byte[] b=new byte[1024];int n;while((n=in.read(b))!=-1&&out.size()+n<=8192)out.write(b,0,n);detail=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)).optString("error","");}
                 }catch(Exception ignored){}
                 if(!detail.isEmpty())throw new Connection.HttpError(status,detail);

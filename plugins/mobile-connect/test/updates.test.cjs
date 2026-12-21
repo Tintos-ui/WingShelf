@@ -80,14 +80,15 @@ test('automatic restart requests a normal window close only for the captured Eag
  try{
    const exe=path.join(root,'Eagle.exe');fs.writeFileSync(exe,'fixture');
    let called=0;
-   assert(Install.requestGracefulClose(exe,(command,args,options)=>{
-     called++;assert(command.endsWith('powershell.exe'));assert(args.at(-1).includes('CloseMainWindow()'));
+   const window=Install.captureMainWindow(exe,()=> '123,456');assert.deepEqual(window,{pid:123,handle:'456'});
+   assert(Install.requestGracefulClose(exe,window,(command,args,options)=>{
+     called++;assert(command.endsWith('powershell.exe'));assert(args.at(-1).includes('PostMessage'));assert(args.at(-1).includes('GetForegroundWindow'));assert(args.at(-1).includes('GetWindowThreadProcessId'));assert.equal(options.env.WINGSHELF_WINDOW,'456');
      assert(!args.at(-1).includes('Stop-Process'));assert.equal(options.env.WINGSHELF_EAGLE_EXE,exe);
      assert(!args.at(-1).includes(exe)); // executable is data, never interpolated into script
    }));
    assert.equal(called,1);
    assert.equal(Install.requestGracefulClose(path.join(root,'other.exe'),()=>{throw Error('must not launch')}),false);
-   assert.equal(Install.requestGracefulClose(exe,()=>{throw Error('no main window')}),false);
+   assert.equal(Install.requestGracefulClose(exe,window,()=>{throw Error('no main window')}),false);
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });
 

@@ -13,8 +13,9 @@ This roadmap describes proposed development areas rather than committed release 
 ## Organization — v0.8.x
 
 - Shipped in v0.8.4: compound text and metadata search, included/excluded tags, native tag groups, bulk tag editing and saved search profiles.
-- Next: usability refinements, performance on large libraries and bug fixes based on feedback.
-- Explore Eagle Smart Folder integration and saved-search interoperability; saved searches in v0.8.4 are device-local and do not create Eagle Smart Folders.
+- Shipped in v0.8.5: separated navigation and search, direct saved searches, tabbed preferences and tag management, previewed multi-tag merging.
+- Next: performance on large libraries and focused bug fixes based on feedback.
+- Explore Eagle Smart Folder integration and saved-search interoperability; saved searches are device-local and do not create Eagle Smart Folders.
 
 ## Media import — v0.9.x
 

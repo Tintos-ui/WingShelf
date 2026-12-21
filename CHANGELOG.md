@@ -2,6 +2,16 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.5 — Navigation & Organization
+
+- Dedicated library navigation for media folders, offline media, 5-star media, untagged media, expandable Tag Folders and direct access to saved searches.
+- Tap the search field to open the unified text, filter and sort panel. Compact include/exclude tag controls and a persistent results action replace the extra filter button.
+- Manage tags in separate All tags, Tag folders and Merge tags tabs. Tag Folders refer to Eagle's native tag groups, not media folders.
+- Preview how many unique media items will be affected before merging up to 20 source tags into an existing or new destination. Require confirmation and a fresh matching preview; report partial completion if an Eagle API operation fails. Global edits remain disabled for protected libraries.
+- Gallery, Viewer, GIFs and Videos settings tabs with category-specific reset; existing device preferences are retained.
+- For future desktop updates, bring Eagle's main window forward before capturing a validated Windows window handle, request a normal application exit, and offer a visible, cancellable tray-quit fallback. Never forcibly terminate Eagle. The upgrade from v0.8.4 still uses that version's installer and may require manually quitting Eagle once.
+- No changes to app identity, signing key, pairing, offline storage or existing editing permissions.
+
 ## v0.8.4 — Search & Tag Organization
 
 - Shared live and offline search: names, descriptions, tags and source URLs; multiple included tags (all/any), excluded tags, untagged media, type, rating range, size range and import-date range. Combine with folder, offline availability and sorting.

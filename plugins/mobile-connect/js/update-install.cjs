@@ -22,13 +22,69 @@ function history(root,status){U.atomic(path.join(root,'last-install.json'),JSON.
 function validExecutable(executable){
  return typeof executable==='string'&&path.basename(executable).toLowerCase()==='eagle.exe'&&path.isAbsolute(executable)&&fs.existsSync(executable);
 }
-function requestGracefulClose(executable,run=execFileSync){
- if(!validExecutable(executable))return false;
- const ps=path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
- // Only close the installed Eagle executable whose path was captured by the plugin.
- // CloseMainWindow sends the conventional window-close request; never Stop-Process.
- const script='$target=$env:WINGSHELF_EAGLE_EXE; $closed=$false; Get-Process -Name Eagle -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path -eq $target -and $_.MainWindowHandle -ne 0) { if ($_.CloseMainWindow()) { $closed=$true } } }; if ($closed) { exit 0 } else { exit 1 }';
- try{run(ps,['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,WINGSHELF_EAGLE_EXE:executable},windowsHide:true,timeout:10000,stdio:'ignore'});return true}catch{return false}
+const powershell=()=>path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+const windowApi=String.raw`Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class WingShelfWindow {
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, UIntPtr w, IntPtr l);
+}
+'@
+`;
+const validateWindow=String.raw`
+[uint32]$owner=0; [void][WingShelfWindow]::GetWindowThreadProcessId($h,[ref]$owner)
+if ($owner -eq 0) { exit 1 }
+$p=Get-Process -Id $owner -ErrorAction Stop
+if ($p.Path -ine $env:WINGSHELF_EAGLE_EXE) { exit 1 }
+$info=Get-CimInstance Win32_Process -Filter ("ProcessId = "+$owner) -ErrorAction Stop
+if (!$info -or $info.CommandLine -match '(?:^|\s)--type=') { exit 1 }
+$title=New-Object System.Text.StringBuilder 512
+[void][WingShelfWindow]::GetWindowText($h,$title,512)
+if (!$title.Length -or $title.ToString() -match 'WingShelf|Eagle Mobile Connect') { exit 1 }
+`;
+// Eagle.app.show() brings the main application window forward. Capture the
+// actual foreground handle, instead of guessing Process.MainWindowHandle
+// (which may name the plugin window itself).
+function captureMainWindow(executable,run=execFileSync){
+ if(!validExecutable(executable))return null;
+ const script=windowApi+'\n$h=[WingShelfWindow]::GetForegroundWindow()\n'+validateWindow+'\n[Console]::WriteLine(("$owner,"+$h.ToInt64()))';
+ try{const value=String(run(powershell(),['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,WINGSHELF_EAGLE_EXE:executable},encoding:'utf8',windowsHide:true,timeout:10000})).trim(),m=/^(\d+),(\d+)$/.exec(value);return m?{pid:Number(m[1]),handle:m[2]}:null}catch{return null}
+}
+function requestGracefulClose(executable,window,run=execFileSync){
+ if(!validExecutable(executable)||!Number.isInteger(window?.pid)||window.pid<=0||!/^\d+$/.test(window.handle)||window.handle==='0')return false;
+ const script=windowApi+'\n$h=[IntPtr]([Int64]$env:WINGSHELF_WINDOW)\n'+validateWindow+String.raw`
+if ($owner -ne [uint32]$env:WINGSHELF_WINDOW_PID -or $h -ne [WingShelfWindow]::GetForegroundWindow()) { exit 1 }
+# Normal system Close command, equivalent to Alt+F4 on the verified window.
+if ([WingShelfWindow]::PostMessage($h,0x0112,[UIntPtr]0xF060,[IntPtr]::Zero)) { exit 0 }
+exit 1
+`;
+ try{run(powershell(),['-NoProfile','-NonInteractive','-Command',script],{env:{...process.env,WINGSHELF_EAGLE_EXE:executable,WINGSHELF_WINDOW:window.handle,WINGSHELF_WINDOW_PID:String(window.pid)},windowsHide:true,timeout:10000,stdio:'ignore'});return true}catch{return false}
+}
+function promptExit(run=execFileSync){
+ // A visible, cancellable fallback; no forced termination. The timer closes
+ // the notice once the last Eagle process exits.
+ const script=String.raw`
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$f=New-Object Windows.Forms.Form
+$f.Text='WingShelf Connect update';$f.Size=New-Object Drawing.Size(490,210)
+$f.StartPosition='CenterScreen';$f.TopMost=$true
+$l=New-Object Windows.Forms.Label;$l.Location=New-Object Drawing.Point(18,18);$l.Size=New-Object Drawing.Size(440,100)
+$l.Text="Eagle is still running. Exit Eagle completely using its tray icon > Quit. WingShelf will install the verified update and restart Eagle automatically. Cancel leaves the installed plugin unchanged."
+$f.Controls.Add($l)
+$b=New-Object Windows.Forms.Button;$b.Text='Cancel update';$b.Location=New-Object Drawing.Point(18,120);$b.Size=New-Object Drawing.Size(140,32)
+$b.Add_Click({$f.DialogResult=[Windows.Forms.DialogResult]::Cancel;$f.Close()});$f.Controls.Add($b)
+$timer=New-Object Windows.Forms.Timer;$timer.Interval=1000
+$deadline=[DateTime]::UtcNow.AddMinutes(4)
+$timer.Add_Tick({if (!(Get-Process -Name Eagle -ErrorAction SilentlyContinue)) {$f.DialogResult=[Windows.Forms.DialogResult]::OK;$f.Close()} elseif ([DateTime]::UtcNow -gt $deadline) {$f.Close()}})
+$timer.Start();$result=$f.ShowDialog();$timer.Stop();$f.Dispose()
+if($result -eq [Windows.Forms.DialogResult]::OK){exit 0};exit 1
+`;
+ try{run(powershell(),['-NoProfile','-STA','-Command',script],{windowsHide:true,timeout:250000,stdio:'ignore'});return true}catch{return false}
 }
 // Renderer process.execPath is normally Eagle.exe. If an Electron host
 // reports a different executable, resolve only a live Eagle ancestor.
@@ -81,10 +137,10 @@ async function run(job){
  // Give the renderer a moment to request app.quit() before the normal
  // CloseMainWindow fallback. Neither path forcibly terminates Eagle.
  await sleep(1200);
- if(eagleRunning())requestGracefulClose(j.executable);
- const deadline=Date.now()+5*60000;while(eagleRunning()){
-  if(Date.now()>deadline)throw Error('Eagle did not exit in time. Installation cancelled. Quit Eagle completely and retry the update.');await sleep(1000);
- }
+ if(eagleRunning())requestGracefulClose(j.executable,j.window);
+ for(let i=0;i<12&&eagleRunning();i++)await sleep(1000);
+ if(eagleRunning()&&!promptExit())throw Error('Eagle did not exit or update was cancelled. Installed plugin unchanged.');
+ if(eagleRunning())throw Error('Eagle is still running. Installation cancelled.');
  const now=checkTarget(j.target,plugins);if(now.version!==current.version)throw Error('The plugin version has changed.');
  const backup=swap(j.target,pkg,path.join(root,'backups'));
  const installed={version:pkg.m.version,from:current.version,backup};
@@ -104,7 +160,7 @@ function confirmStartup(version,root=U.ROOT()){
  }catch{}
  return false
 }
-function queue(target,node,root=U.ROOT(),executable=resolveExecutable()){
+function queue(target,node,root=U.ROOT(),executable=resolveExecutable(),window=null){
  if(process.platform!=='win32')throw Error('Installation is available only on Windows.');
  const current=checkTarget(target,path.join(process.env.APPDATA,'Eagle','Plugins')),raw=U.boundedFile(path.join(root,'available.emcupdate')),pkg=U.verifyPackage(raw);
  if(U.compare(pkg.m.version,current.version)<=0)throw Error('Already installed or not newer.');
@@ -112,7 +168,7 @@ function queue(target,node,root=U.ROOT(),executable=resolveExecutable()){
  if(fs.existsSync(path.join(root,'install.lock')))throw Error('An installation is already prepared.');
  const jobs=path.join(root,'jobs');fs.mkdirSync(jobs,{recursive:true});const dir=fs.mkdtempSync(path.join(jobs,'job-'));
  for(const f of ['updates.cjs','update-install.cjs'])fs.copyFileSync(path.join(__dirname,f),path.join(dir,f));
- U.atomic(path.join(dir,'package.emcupdate'),raw);U.atomic(path.join(dir,'job.json'),JSON.stringify({target,executable}));
+ U.atomic(path.join(dir,'package.emcupdate'),raw);U.atomic(path.join(dir,'job.json'),JSON.stringify({target,executable,window}));
  const p=spawn(node,[path.join(dir,'update-install.cjs'),path.join(dir,'job.json')],{cwd:dir,detached:true,stdio:'ignore',windowsHide:true});
  return new Promise((resolve,reject)=>{p.once('error',reject);p.once('spawn',()=>{p.unref();resolve({executable})})});
 }
@@ -122,4 +178,4 @@ if(require.main===module){
  run(process.argv[2]).catch(e=>{try{history(root,{state:'error',message:e.message})}catch{}process.exitCode=1})
  .finally(()=>{try{fs.unlinkSync(lock)}catch{}try{fs.rmSync(path.dirname(process.argv[2]),{recursive:true,force:true})}catch{}});
 }
-module.exports={checkTarget,swap,queue,requestGracefulClose,validExecutable,resolveExecutable,requestApplicationQuit,launchOptions,restartEagle,eagleRunning,confirmStartup};
+module.exports={checkTarget,swap,queue,captureMainWindow,promptExit,requestGracefulClose,validExecutable,resolveExecutable,requestApplicationQuit,launchOptions,restartEagle,eagleRunning,confirmStartup};

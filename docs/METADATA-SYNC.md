@@ -1,10 +1,10 @@
 # Metadata editing and synchronization
 
-## Search and organization (v0.8.4)
+## Search and organization (v0.8.5)
 
 Search profiles and optional device-local favorite tags are kept in private app storage scoped to the paired library. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
 
-The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. New tags are created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
+The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Manage tags, the Merge tags tab can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
 
 
 In v0.8.3, inline editing is temporarily blocked only while pending edits are being sent or catalog/media operations require exclusive access. The subsequent read-only metadata pull does not block new local edits; they remain in the journal for a later sync.
@@ -12,8 +12,8 @@ In v0.8.3, inline editing is temporarily blocked only while pending edits are be
 ## Enable editing
 
 1. Open the desired Eagle library. Use a disposable test item or backup before the first write test.
-2. Open WingShelf Connect v0.8.2. Stop the service, open **Settings**, enable **Allow mobile editing** and confirm, then start the service again. The checkbox is scoped to the currently open library and cannot be changed while the service is running.
-3. Open WingShelf v0.8.2 for Android. Existing pairing remains valid. Edit text fields directly and select Save; tap a star to set or clear the rating. Add assignments with + and remove them with ×. The tag and folder picker opens over the detail view.
+2. Open WingShelf Connect. Stop the service, open **Settings**, enable **Allow mobile editing** and confirm, then start the service again. The checkbox is scoped to the currently open library and cannot be changed while the service is running.
+3. Open WingShelf for Android. Existing pairing remains valid. Edit text fields directly and select Save; tap a star to set or clear the rating. Add assignments with + and remove them with ×. The tag and folder picker opens over the detail view.
 4. Save the changes. The device saves a durable draft before sending it. The Sync screen shows pending edits and conflicts, and offers **Sync metadata now**.
 5. The automatic metadata setting is enabled by default; disable it in Sync for manual-only transfer. Metadata sync runs on reconnect, after a local save, and periodically (roughly every two minutes while the app is in the foreground on the local network). It is separate from the existing offline-media download setting.
 

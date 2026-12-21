@@ -17,7 +17,7 @@ function editBridge(request,allowedFolders,scopeOnly=false,organization=false){
  if(editPending)throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
  return new Promise((resolve,reject)=>{
   const requestId=randomBytes(16).toString('hex');
-  const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),20000);
+  const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),request?.op==='tag-merge-many'?90000:20000);
   editPending={requestId,resolve,reject,timeout};
   try{process.send({type:'metadata-edit',requestId,request,allowedFolders,scopeOnly,organization},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
   catch(e){clearTimeout(timeout);editPending=null;reject(e)}

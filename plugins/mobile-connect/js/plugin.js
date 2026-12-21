@@ -5,7 +5,7 @@
   const fields=['network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.4',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.5',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -240,7 +240,7 @@
     text('update-channel-label',updatePrefs?.channel==='beta'?'Beta':'Stable');
     text('update-available',candidate?'v'+candidate.version:release?'Up to date':'—');
     text('update-notes-title',"What's new in v"+(candidate?.version||currentVersion));
-    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Combined search, tag and metadata filters.\n• Saved searches and tag groups.\n• Bulk tag editing and synchronized organization.\n• Consistent version display.'));
+    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Dedicated navigation and unified search.\n• Tag Folders and previewed multi-tag merge.\n• Tabbed device settings.\n• Safer desktop update restart.'));
     $('update-download').hidden=!remote||install;$('update-download').disabled=locked||!remote||install;
     $('update-install').hidden=!install;$('update-install').disabled=locked||!install;
     $('update-download-current').hidden=!release?.available||remote;$('update-download-current').disabled=locked||!release?.available||remote;
@@ -291,7 +291,9 @@
     while(controller.state.phase==='stopping'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
     if(controller.state.phase!=='stopped')throw Error('Could not stop connection service.');
     const installer=require(path.join(pluginPath,'js','update-install.cjs'));
-    const job=await installer.queue(pluginPath,node.exe);
+    const executable=installer.resolveExecutable();let window=null;
+    try{if(typeof eagle.app?.show==='function'){await eagle.app.show();await new Promise(r=>setTimeout(r,450));window=installer.captureMainWindow(executable)}}catch{}
+    const job=await installer.queue(pluginPath,node.exe,undefined,executable,window);
     updatePending=true;updateStatus('Update prepared. Waiting for Eagle to quit and restart. If Eagle stays in the tray, choose Quit.','success');syncControls();
     // Try the application's own normal quit only after the external updater
     // has safely been queued and no WingShelf service operation is running.

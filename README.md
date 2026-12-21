@@ -36,10 +36,11 @@ WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool
 | Images, GIFs & videos | Enjoy animated media, video previews and configurable playback. |
 | Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
 | Media wall | View multiple media items side by side with adjustable columns and fullscreen controls. |
-| Library navigation | Explore folders and tag groups; search titles, descriptions, tags and source links. |
-| Advanced search | Combine included and excluded tags (AND/OR/NOT), media type, rating, size, import date and offline availability. |
+| Library navigation | Browse media folders, Tag Folders, offline media, untagged media and saved searches from a dedicated navigation drawer. |
+| Advanced search | Open the search field to combine text, included/excluded tags (AND/OR/NOT), media type, rating, size, dates and offline availability. |
 | Saved searches | Save, reuse, rename and favorite filter + sort profiles on your device, online or offline. |
-| Tag organization | Search tag groups, counts, recent and favorite tags; bulk-edit selected media and manage Eagle groups when authorized and connected. |
+| Tag organization | Browse and manage native Eagle Tag Folders; rename tags, preview and merge up to 20 tags into one, or bulk-edit selected media when authorized. |
+| Device preferences | Separate Gallery, Viewer, GIFs and Videos tabs with category-specific defaults. |
 | Custom collections | Select multiple items, reorder locally and open temporary galleries. |
 | Offline library | Save selected media or folders to your device and browse without your PC. |
 | Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. |
@@ -86,13 +87,13 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-WingShelf is actively evolving. Planned areas include mobile plugins, mobile browser extensions for media capture, advanced search and local AI integration. These are roadmap ideas, not currently available features.
+WingShelf is actively evolving. Planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
 Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
 ## Releases and feedback
 
-The documented stable version is **v0.8.4**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+The documented stable version is **v0.8.5**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 

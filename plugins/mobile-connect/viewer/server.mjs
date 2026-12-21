@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {readFile,stat,realpath,readdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
-import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
+import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import os from 'node:os';
@@ -197,7 +197,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           snapshot=null;
           return json(res,200,result);
         }
-        if(route==='/api/mobile/sync/organization'&&['GET','POST'].includes(method)){
+        if((route==='/api/mobile/sync/organization'&&['GET','POST'].includes(method))||(route==='/api/mobile/sync/organization/preview'&&method==='POST')){
+          let operation;
           if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
           if(!organizationBridge)fail(501,'Tag management requires an updated desktop plugin.');
           if(metadataScope)await metadataScope();
@@ -205,18 +206,31 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             if(!metadataEditor)fail(403,'Editing is disabled on the desktop.');
             if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
             const command=await body(req,512000);
-            if(!command||command.op==='list')fail(400,'Invalid tag operation.');
+            if(!command||command.op==='list'||command.op==='tag-merge-preview')fail(400,'Invalid tag operation.');
             const c=await catalog(true),fresh=await folderInfo(),allowed=new Set(fresh.folders.map(f=>f.id));
             const visible=[...new Set([...c.items.values()].filter(x=>x.folders.every(id=>allowed.has(id))).flatMap(x=>x.tags))];
             if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
-            await organizationBridge(command,visible,c.blocked.size===0&&fresh.blocked.size===0&&[...c.items.values()].every(row=>row.folders.every(id=>allowed.has(id))));
+            const global=c.blocked.size===0&&fresh.blocked.size===0&&[...c.items.values()].every(row=>row.folders.every(id=>allowed.has(id)));
+            if(command.op==='tag-merge-many'){
+              if(!global)fail(403,'Global changes are unavailable while protected folders exist.');
+              const validation=await organizationBridge({...command,op:'tag-merge-preview'},visible,global);
+              const sources=new Set(command.sources),matched=[...c.items.values()].filter(row=>row.tags.some(t=>sources.has(t)));
+              const fingerprint=createHash('sha256').update(JSON.stringify([command.sources,command.target,validation.existing,matched.map(row=>[row.id,row.tags.filter(t=>sources.has(t)||t===command.target).sort()]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex');
+              if(route.endsWith('/preview'))return json(res,200,{fingerprint,affected:matched.length,sourceCount:sources.size,existing:validation.existing,sources:command.sources,target:command.target});
+              if(command.fingerprint!==fingerprint||command.affected!==matched.length)fail(409,'The tag catalog changed. Preview the merge again.');
+              if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+              operation=await organizationBridge({...command,expectedExisting:validation.existing},visible,global);
+            }else{
+              if(route.endsWith('/preview'))fail(400,'Invalid preview request.');
+              operation=await organizationBridge(command,visible,global);
+            }
             snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null;
           }
           const c=await catalog(method==='POST'||u.searchParams.get('refresh')==='1'),fresh=await folderInfo(),allowed=new Set(fresh.folders.map(f=>f.id)),counts=Object.create(null);
           for(const row of c.items.values())if(row.folders.every(id=>allowed.has(id)))for(const t of new Set(row.tags))counts[t]=(counts[t]||0)+1;
           const org=await organizationBridge({op:'list'},Object.keys(counts),c.blocked.size===0&&fresh.blocked.size===0&&[...c.items.values()].every(row=>row.folders.every(id=>allowed.has(id))));
           for(const t of org.tags||[])if(typeof t==='string'&&!Object.hasOwn(counts,t))counts[t]=0;
-          const result={...org,counts};if(Buffer.byteLength(JSON.stringify(result))>4*1024*1024)fail(413,'Tag organization exceeds 4 MiB.');
+          const result={...org,counts,...(operation?{operation}:{})};if(Buffer.byteLength(JSON.stringify(result))>4*1024*1024)fail(413,'Tag organization exceeds 4 MiB.');
           return json(res,200,result);
         }
         if(route==='/api/mobile/sync/tags'&&method==='GET'){
