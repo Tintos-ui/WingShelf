@@ -26,7 +26,13 @@ test('actual viewer boots from local snapshot alone, searches descriptions, open
   $('search').value='Second line';$('search').oninput();await until(()=>ids().join()==='GIF','full description search');
   click('GIF');await until(()=>$('detail').open&&$('annotation').textContent.includes('Second line'),'GIF description');
   assert.equal($('media').querySelector('img').src,'/api/media/GIF');
-  $('close-detail').click();$('clear').click();await until(()=>ids().length===2,'clear');
+  $('close-detail').click();
+  $('filter-open').click();$('filters').onclick({target:$('filters').querySelector('[data-type="gif"]')});
+  await until(()=>ids().join()==='GIF'&&!$('status').textContent.includes('Loading'),'offline filter');
+  $('filter-done').click();$('search-clear').click();
+  await until(()=>ids().join()==='GIF'&&!$('status').textContent.includes('Loading'),'clear text while keeping GIF filter');
+  assert.equal($('search').value,'');assert.equal($('search-filter-count').textContent,'1');
+  $('clear').click();await until(()=>ids().length===2,'clear all');
   click('VIDEO');await until(()=>$('media').querySelector('video'),'video detail');
   assert.equal($('media').querySelector('video').src,'/api/media/VIDEO');
   $('close-detail').click();assert.deepEqual(calls,['/api/offline/snapshot']);

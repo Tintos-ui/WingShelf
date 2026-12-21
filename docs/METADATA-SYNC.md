@@ -12,6 +12,10 @@ Hold a tag or tap **Select** to start a selection. Tap more tags to toggle them.
 
 The gallery sidebar still expands groups in place. These changes await device testing and have not shipped.
 
+## Live search on the v0.8.6 development branch
+
+Enter a query in the gallery search field. Results refresh after a short typing pause (200 ms), without submitting the field or opening a dialog. The adjacent **Filters** button opens media type, tag matching, rating, size, date, sort and saved-search controls. Its badge counts non-text constraints, including an active folder. The clear-text button removes only the query; the filter panel's **Reset** still clears the entire search. Filters, saved searches and temporary galleries use the same search state. Older asynchronous item responses cannot replace results for a newer query. No automatic tag-suggestion popup was added. Physical Android keyboard and navigation acceptance remains open.
+
 ## Search and organization (v0.8.5)
 
 Search profiles and optional device-local favorite tags are kept in private app storage scoped to the paired library. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
