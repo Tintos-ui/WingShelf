@@ -2,10 +2,13 @@
 
 WingShelf aims to extend Eagle's desktop library workflows to Android while preserving local-first storage, explicit device authorization and user control.
 
-This roadmap describes proposed development areas rather than committed release dates. For completed work and release history, see the [changelog](../CHANGELOG.md).
+This roadmap describes proposed development areas rather than committed release dates or version numbers. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
 ## Near-term priorities
 
+- Finish physical-device acceptance of the current stable release and triage reproducible findings before choosing the next release scope.
+- Measure large-library responsiveness before setting performance targets; investigate the known intermittent temporary-gallery test timeout.
+- Evaluate CI regression checks and reproducible Android build tooling.
 - Improve stability, responsiveness and consistency across images, GIFs and videos.
 - Refine mobile navigation, metadata editing and synchronization workflows.
 - Improve installation, update reliability and user-facing documentation.
@@ -19,7 +22,7 @@ This roadmap describes proposed development areas rather than committed release 
 
 ## Media import — v0.9.x
 
-- Android share-menu integration and a media import queue.
+- First proposed slice: Android share-menu integration and a media import queue with preview, destination permissions, source URL retention, duplicate detection, retry and explicit approval before transferring to Eagle.
 - Mobile browser extensions that reproduce relevant media-capture and import workflows of Eagle's existing desktop browser extensions.
 - Evaluate supported mobile browsers, extension APIs and integration methods.
 - Investigate optional reverse image search and mobile capture tools.
@@ -45,7 +48,7 @@ This roadmap describes proposed development areas rather than committed release 
 - Preserve compatibility with existing paired devices and offline libraries where possible.
 - Keep library writes explicitly authorized and use documented Eagle interfaces.
 - Prioritize security, data integrity and reliable synchronization.
-- Validate new functionality on supported desktop and Android environments before release.
+- Verify automated tests and available staging checks before shipping; record real desktop/Android acceptance separately under [the release process](RELEASES.md).
 
 ## Feedback
 

@@ -1,0 +1,27 @@
+# Product and engineering requirements
+
+Durable requirements. For released coverage, see [project status](PROJECT_STATUS.md); for proposed future features, see [roadmap](ROADMAP.md).
+
+## Product and experience
+
+- WingShelf is a standalone Android application and an unofficial Eagle Desktop companion. Preserve a reliable Eagle integration while expanding independent mobile workflows.
+- Prioritize a coherent, responsive Android experience: clear navigation and search, thumb-friendly controls, adjustable density, accessible actions and predictable Back behavior.
+- Support portrait and landscape, layout changes, system bars and keyboard transitions. Preserve navigation, selection and editing context.
+- Support still images, animated GIFs and video with immersive viewing, Fit/Fill, pinch and swipe. Keep gestures compatible with organizing and bounded resource usage.
+- Make online/offline state, downloads, pending edits, conflicts and partial failures understandable. Allow intentional offline use and manual synchronization.
+- Keep media folders, Tag Folders and saved search profiles conceptually distinct. Make global changes previewable, deliberate and confirmed.
+
+## Data integrity and local-first operation
+
+- Default to paired-device access, local processing and read-only library access unless explicitly authorized per library. Exclude protected content, including indirect catalog or preview exposure.
+- Use supported Eagle APIs for mutations. Keep the durable edit journal, conflict review and appropriately scoped, idempotent retry behavior. Do not silently overwrite conflicting edits.
+- Preserve pairing, signing identity, existing offline data, pending edits, settings and update compatibility. Test upgrades in place and use disposable fixtures for library-write scenarios.
+- Isolate Eagle-specific reads and writes where useful so future sources can coexist. Reuse shared viewer components; add abstractions for concrete needs, not speculative rewrites.
+- Keep real user data and secrets outside the repository and public artifacts. Restrict Connect to trusted private networks; never expose its LAN service publicly.
+
+## Development and delivery
+
+- The maintainer approves important product and architecture decisions. Implement approved scope with sustainable, testable changes and preserve existing features.
+- Keep public materials and technical artifacts in English. Use neutral generated demo media and sanitized feedback examples.
+- Verify source versions, relevant automated tests, asset parity and signed artifacts before shipping. Record physical-device acceptance separately from automated verification.
+- Maintain the current GitHub documentation along with relevant implementation changes. Follow [development](DEVELOPMENT.md), [releases](RELEASES.md) and [repository instructions](../AGENTS.md).

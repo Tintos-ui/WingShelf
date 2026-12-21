@@ -17,13 +17,14 @@ Eagle remains the source library. Optional metadata writes use the authorized na
 ## Structure
 
 - `plugins/mobile-connect/`: retains the relative plugin file layout; `viewer/` contains the Node service, read-only HTTP API adapters, paired-device metadata IPC bridge and tests.
-- `apps/mobile-viewer/`: Gradle/Java project (formerly the android/ subdirectory). Android WebView uses the live interface or local assets for offline access.
+- `apps/mobile-viewer/`: Gradle/Java project. `MainActivity` coordinates native navigation, dialogs and WebView access; `Connection` owns pairing data. `SyncClient`, `OfflineStore` and `OfflineResources` implement offline media access. `EditJournal`, `MetadataSync`, `OrganizationStore` and `TagLibrary` handle persisted edits, metadata, saved profiles and accessible tags.
 - The canonical web assets live in `plugins/mobile-connect/viewer/public/`. Use `scripts/sync_viewer_assets.py` to copy them into the APK assets. There is no second independently maintained web viewer.
-- New plugins will have their own directories under `plugins/`, browser extensions under `extensions/`. Extract shared packages only when needed to preserve the installable plugin layout.
+- `plugins/mobile-connect/viewer/server.mjs` serves paired catalog/media requests and uses the managed worker bridge for native plugin operations. `js/metadata.cjs` and `js/tag-management.cjs` handle the authorized mutations in the Eagle host.
+- Proposed new plugins may live under `plugins/`, browser extensions under `extensions/`. No mobile browser extension or mobile plugin ecosystem ships in the current baseline. Extract shared packages only when needed to preserve the installable plugin layout.
 
 ## Local data and GitHub
 
-GitHub is intended for source code, tests with demo media, documentation and eventually signed release packages. Library contents, tags, descriptions, databases and AI conversations are not synced to GitHub. LAN endpoints remain local; HTTP on the trusted home network is not encrypted with TLS. Since v0.8.2 the production service requires a paired device credential for all catalog, media and shared frontend assets. Legacy browser sign-in and anonymous access are retired, even for migrated test-mode settings. Pairing and local network settings are preserved.
+GitHub is intended for source code, tests with demo media, documentation and signed release packages. Library contents, tags, descriptions, databases and AI conversations are not synced to GitHub. LAN endpoints remain local; HTTP on the trusted home network is not encrypted with TLS. Since v0.8.2 the production service requires a paired device credential for all catalog, media and shared frontend assets. Legacy browser sign-in and anonymous access are retired, even for migrated test-mode settings. Pairing and local network settings are preserved.
 
 GitHub credentials belong only on the authorized development or desktop device. Private desktop release downloads may use a minimally privileged read token. Public update checks on both components need no credentials. Android also retains the paired-desktop fallback. Keep the APK signing key and password backed up separately; a new key would prevent compatible APK updates. Never publish the key, even in a private repository or changelog.
 
@@ -36,3 +37,9 @@ Stable and opt-in Beta checks are independent of library connections and throttl
 ## Metadata synchronization (v0.8.0)
 
 See [Metadata editing and synchronization](METADATA-SYNC.md). The native Android journal is independent of the media snapshot. The service validates native bearer authentication, library scope, visibility and the field allowlist before requesting a serialized native plugin save over private parent/child IPC. Eagle itself saves changes using its Item API. No standalone browser access is exposed.
+
+## Search and organization
+
+The shared search layer runs on the live catalog or the downloaded offline snapshot. Saved search profiles and favorite tags are kept per device/library by the native Android organization store. The accessible tag catalog is cached separately from downloads. Eagle Tag Folders are native tag groups, not media folders. Global tag changes require a live connection, explicit authorization and confirmation; multi-tag merge operations may complete partially. Bulk item tag edits use the same durable journal as individual metadata edits. See [Metadata editing and synchronization](METADATA-SYNC.md).
+
+For current source coverage and verification, see [Project status](PROJECT_STATUS.md). For durable architecture decisions and constraints, see [Decisions](DECISIONS.md) and [Requirements](REQUIREMENTS.md).

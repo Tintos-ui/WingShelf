@@ -8,7 +8,7 @@
 
 ## Development
 
-`main` is the stable baseline. Create a branch per approved version (e.g. `develop/v0.7.5`). Keep version numbers consistent across the plugin manifest, package.json, interface, and Android versionName/versionCode. Never commit credentials or personal content.
+`main` is the stable baseline, including documentation-only updates. Check [the repository guide](../AGENTS.md), [project status](PROJECT_STATUS.md), current issues and release tag. Create a dedicated branch for each approved version (e.g. `develop/vX.Y.Z`) or documentation-only task (e.g. `docs/knowledge-base`). Keep software version numbers consistent across the plugin manifest, package.json, interface, and Android versionName/versionCode; leave them unchanged for docs-only work. Never commit credentials or personal content.
 
 ```sh
 npm --prefix plugins/mobile-connect test
@@ -50,5 +50,11 @@ Debug builds cannot update the already installed signed development/release APK.
 5. Test actual updates, recovery, pairing, offline data, editing, swipe/zoom, rotation, media, focus and LAN loss on real devices. Ship fixes as patch releases.
 
 Signed update packages are created by `scripts/package_update.py` from the plugin and the verified APK. See [UPDATES](UPDATES.md).
+
+## Verification and documentation
+
+Record the test environment, precise commands and results, including failures and untested behavior. Real Android and Windows/Eagle acceptance is separate from simulated or browser tests. Use the [known issues and acceptance checklist](KNOWN_ISSUES.md) and relevant subsystem guides. In the reviewed v0.8.5 baseline, GitHub Actions CI and the Gradle wrapper are not configured; do not imply that hosted or local builds have been run unless they actually have.
+
+After an approved change, review the diff, update only affected project documents and preserve a short [handover](HANDOVER.md). Documentation-only changes do not require new signed binaries or a version bump. The [release process](RELEASES.md) applies when software is shipped.
 
 The repository starts with the current clean WingShelf source baseline. Earlier private milestones are described in the root changelog rather than imported as old commits.

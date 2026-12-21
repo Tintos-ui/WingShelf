@@ -14,4 +14,6 @@ See the [development guide](DEVELOPMENT.md) and [update guide](UPDATES.md).
 
 ## Release documentation checklist
 
-For each published version, update the README feature table and current version, CHANGELOG, ROADMAP, installation/synchronization notes as applicable, and in-app release notes. Keep the GitHub release assets, signed update manifest and checksums aligned with the published commit.
+For each published version, update the README feature table and current version, [CHANGELOG](../CHANGELOG.md), [project status](PROJECT_STATUS.md), roadmap, in-app release notes and affected technical/user guides. Record the released source/tag and exact automated verification results separately from open device acceptance in [known issues](KNOWN_ISSUES.md). Update requirements, architecture and decisions only when the corresponding durable facts change. Keep the GitHub release assets, signed update manifest and checksums aligned with the published commit.
+
+Documentation-only changes may be integrated on their own reviewed branch without changing software versions, release tags, in-app notes or published artifacts. Follow [the handover workflow](HANDOVER.md) when completing either kind of work.

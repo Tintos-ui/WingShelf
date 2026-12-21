@@ -41,10 +41,12 @@ The Android tag picker searches names from all accessible library items, not jus
 
 ## Acceptance checklist
 
-- Install both signed components over v0.8.1; confirm existing pairing and downloaded media remain.
+- Install both signed components over a supported earlier signed version without uninstalling; confirm existing pairing, downloaded media, saved search profiles and pending edits remain.
 - Verify editing is disabled until opt-in. Enable it and test each inline field on a disposable image/GIF/video. Check autocomplete, adding a new tag, removing an assigned tag and using the cached list offline. Confirm that the real Eagle UI reflects the changes.
 - Edit the description in Eagle; run Sync metadata now. Open the offline copy and confirm new metadata without new media transfer.
 - Disable auto metadata sync. Disconnect Wi-Fi, edit a downloaded item, close/reopen the app. Confirm pending changes remain. Reconnect and verify that nothing is transmitted until Sync metadata now.
 - Test conflicting descriptions in both apps. Resolve with Keep mobile, Keep desktop, and Merge manually. Test changes to different fields of the same item.
 - Disable editing on the plugin and restart it. Confirm new writes are blocked and queued drafts remain. Re-enable, then retry.
 - Inspect both Update screens. Confirm versions, release notes, history, channel controls and local update fallback. Check that GitHub reports the installed version or a newer eligible release.
+
+Record real-device results in the current [acceptance and known issues](KNOWN_ISSUES.md) evidence or a linked issue, separate from automated test results.
