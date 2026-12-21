@@ -1,5 +1,17 @@
 # Metadata editing and synchronization
 
+## Tag manager on the v0.8.6 development branch
+
+Open **Manage tags → Tag groups** and choose a group. Tap a tag to see matching media, or use **Show media** for the union of the group's tags. Groups too large for one search open a temporary gallery with duplicate items removed. **Edit** opens the group settings. Back restores the group list's search and scroll position.
+
+Hold a tag or tap **Select** to start a selection. Tap more tags to toggle them. Back exits selection before leaving the group.
+
+- **Group** lets you review additions to an existing or new group.
+- **Remove from group** opens the revised membership for review. Saving leaves the tags on each media item intact.
+- **Merge** preselects up to 20 sources for the existing preview and confirmation flow. With one tag selected, rename and device favorite actions are also available.
+
+The gallery sidebar still expands groups in place. These changes await device testing and have not shipped.
+
 ## Search and organization (v0.8.5)
 
 Search profiles and optional device-local favorite tags are kept in private app storage scoped to the paired library. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.

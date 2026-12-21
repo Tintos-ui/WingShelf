@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createDom} from './dom-fixture.mjs';
+import {createOfflineApi} from '../public/offline-api.mjs';
+import {bindTagPress} from '../public/mobile-sync-ui.mjs';
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,label){for(let i=0;i<150;i++){if(fn())return;await delay(15)}throw Error('timeout '+label)}
+test('tag manager opens groups, stages changes, and unwinds selection before navigating',async()=>{
+ const snapshot={folders:[{id:'P',name:'Parent',depth:0,parentId:null,count:2},{id:'F',name:'Folder',depth:1,parentId:'P',count:2}],items:[
+  {id:'GIF',name:'GIF',annotation:'Full notes',tags:['Motion'],folders:['F'],ext:'gif',width:320,height:220,size:1000,rating:3,importedAt:2,url:''},
+  {id:'VIDEO',name:'Video',annotation:'Video notes',tags:['Motion'],folders:['F'],ext:'mp4',width:320,height:240,size:1000,rating:4,importedAt:1,url:''}
+ ]};
+ const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map();
+ const nativeFetch=globalThis.fetch,local=createOfflineApi(snapshot);
+ const organization={groups:[{id:'a',name:'Colors',tags:['Motion','Blue'],color:'blue'},{id:'b',name:'Other',tags:[...Array.from({length:40},(_,i)=>'Color '+i),'Motion']},{id:'c',name:'Locked',tags:['Motion'],restricted:true}],counts:{Motion:2,Blue:1,Yellow:1},canManage:true,globalAllowed:true,batchMerge:true};
+ const status={editing:true,ready:true,online:true,syncing:false,videoFrames:true,ids:['GIF'],time:Date.now(),folders:{F:1,P:1}};
+ globalThis.document=document;
+ globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
+ globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,10),cancelAnimationFrame:id=>clearTimeout(id)};
+ globalThis.fetch=async (url,options)=>new Response(JSON.stringify(String(url).startsWith('/__eagle_mobile/organization')?{organization}:url==='/__eagle_mobile/status'?status:url==='/api/session'?{authenticated:true,paired:true}:local(url,options)),{headers:{'Content-Type':'application/json'}});
+ globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
+ const $=id=>document.getElementById(id),gallery=$('gallery'),ids=()=>gallery.children.map(n=>n.dataset.itemId);
+
+ try{
+  await import('../public/app.js?tag-manager');
+  await until(()=>ids().length===2,'native boot');
+  $('tag-manager-open').click();
+  const groups=$('manager-groups'),grid=$('group-grid'),back=()=>window.eagleMobileBack();
+  await until(()=>groups.children.length===3,'tag groups');
+  $('manager-search').value='colo';$('manager-search').oninput();groups.scrollTop=14;
+  groups.children[0].click();
+  assert.equal($('manager-title').textContent,'Colors');
+  assert.equal(grid.children.length,2);
+  $('manager-edit').click();assert.equal($('manager-name').value,'Colors');back();
+  const first=grid.children[0];
+  first.onpointerdown({pointerId:1,clientX:5,clientY:2,button:0});
+  await delay(550);first.onpointerup();first.onclick({detail:1});
+  assert.equal($('manager-count').textContent,'1 selected');
+  grid.children[1].click();assert.equal($('manager-count').textContent,'2 selected');
+  $('manager-merge').click();assert.equal($('merge-source-selected').children.length,2);
+  assert.equal($('merge-apply').hidden,true);back();
+  $('manager-group').click();assert.equal($('group-targets').children.length,2);
+  $('group-targets').children[1].click();assert.equal($('manager-name').value,'Other');
+  assert.equal($('manager-members').querySelectorAll('.selected').length,42);back();
+  grid.children[1].click();$('manager-remove').click();
+  assert.match($('manager-editor-title').textContent,/Remove 1/);
+  $('manager-save').click();
+  const action=window.eagleMobileTakeAction();
+  assert.equal(action.command.op,'group-save');assert.deepEqual(action.command.tags,['Blue']);
+  assert.deepEqual(action.command.base.tags,['Motion','Blue']);
+  window.eagleMobileOrganizationResult({kind:'tag-command',ok:false,error:'Cancelled'});
+  back();back();assert.equal($('manager-batch').hidden,true);
+  back();assert.equal($('manager-search').value,'colo');assert.equal(groups.scrollTop,14);
+  $('manager-search').value='';$('manager-search').oninput();groups.children[2].click();
+  assert.equal($('manager-edit').disabled,true);back();
+  groups.children[1].click();$('group-show').click();
+  await until(()=>$('heading').textContent.includes('Other')&&ids().length===2,'second filter batch');
+  back();$('tag-manager-open').click();
+  groups.children[0].click();grid.children[0].click();
+  assert.equal($('tag-manager-dialog').open,false);
+  assert.match($('active-filters').textContent,/Motion/);
+  await delay(25);
+ }finally{globalThis.fetch=nativeFetch;delete globalThis.location;}
+});
+
+test('scrolling and pointer cancellation never select a tag',async()=>{
+ const b={};let held=0,tapped=0;
+ bindTagPress(b,()=>tapped++,()=>held++);
+ const start=()=>b.onpointerdown({button:0,pointerId:4,clientX:1,clientY:0});
+ start();b.onpointermove({pointerId:4,clientX:2,clientY:30});b.onpointerup();b.onclick({detail:1});
+ start();b.onpointercancel();await delay(530);
+ assert.equal(held,0);assert.equal(tapped,0);
+ start();b.onpointerup();b.onclick({detail:1});assert.equal(tapped,1);
+});
