@@ -9,6 +9,7 @@ import {connectionOptions} from './connection.mjs';
 import {sortCatalog} from './sort.mjs';
 import {readFilter,makePredicate} from './public/search.mjs';
 import metadata from '../js/metadata.cjs';
+import merged from '../js/merged-tags.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
 
@@ -24,7 +25,7 @@ const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.sta
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
 export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,pairedOnly=false}={}){
-  const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null;
+  const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null,organizationBusy=false;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
   if(!pairedOnly&&!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
   async function eagle(endpoint,params={}){
@@ -41,7 +42,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         for(const f of list??[]){
           if(!validId(f.id))continue;
           const locked=parentLocked||Boolean(f.password||f.isLocked||f.isPasswordProtected);
-          if(locked)blocked.add(f.id);else folders.push({id:f.id,name:String(f.name??''),depth,parentId});
+          if(locked)blocked.add(f.id);else folders.push({id:f.id,name:String(f.name??''),description:String(f.description??''),depth,parentId});
           walk(f.children,depth+1,locked,f.id);
         }
       }
@@ -191,7 +192,9 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           if(edit.patch.folders?.some(f=>!allowed.has(f)))fail(403,'A folder is unavailable or protected.');
           if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
           // The parent validates again against the actual native Item and library path.
-          const result=await metadataEditor(edit,[...allowed]);
+          // This flag is computed here, never supplied by the device. It
+          // controls whether a canonical spelling may reveal a catalog name.
+          const result=await metadataEditor({...edit,tagCatalogVisible:blocked.size===0},[...allowed]);
           snapshot=null;
           if(pending)await pending.catch(()=>{});
           snapshot=null;
@@ -206,7 +209,10 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             if(!metadataEditor)fail(403,'Editing is disabled on the desktop.');
             if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
             const command=await body(req,512000);
-            if(!command||command.op==='list'||command.op==='tag-merge-preview')fail(400,'Invalid tag operation.');
+            if(!command||['list','tag-merge-preview','tag-split-preview','tag-split-finish'].includes(command.op))fail(400,'Invalid tag operation.');
+            if(organizationBusy)fail(409,'Another organization operation is running.');
+            organizationBusy=true;
+            try{
             const c=await catalog(true),fresh=await folderInfo(),allowed=new Set(fresh.folders.map(f=>f.id));
             const visible=[...new Set([...c.items.values()].filter(x=>x.folders.every(id=>allowed.has(id))).flatMap(x=>x.tags))];
             if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
@@ -214,17 +220,58 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             if(command.op==='tag-merge-many'){
               if(!global)fail(403,'Global changes are unavailable while protected folders exist.');
               const validation=await organizationBridge({...command,op:'tag-merge-preview'},visible,global);
+              if(typeof validation.target==='string')command.target=validation.target;
               const sources=new Set(command.sources),matched=[...c.items.values()].filter(row=>row.tags.some(t=>sources.has(t)));
-              const fingerprint=createHash('sha256').update(JSON.stringify([command.sources,command.target,validation.existing,matched.map(row=>[row.id,row.tags.filter(t=>sources.has(t)||t===command.target).sort()]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex');
+              const fingerprint=createHash('sha256').update(JSON.stringify([command.sources,command.target,validation.existing,validation.prior||[],matched.map(row=>[row.id,row.tags.filter(t=>sources.has(t)||t===command.target).sort()]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex');
               if(route.endsWith('/preview'))return json(res,200,{fingerprint,affected:matched.length,sourceCount:sources.size,existing:validation.existing,sources:command.sources,target:command.target});
               if(command.fingerprint!==fingerprint||command.affected!==matched.length)fail(409,'The tag catalog changed. Preview the merge again.');
               if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
               operation=await organizationBridge({...command,expectedExisting:validation.existing},visible,global);
+            }else if(command.op==='tag-split'){
+              if(!global)fail(403,'Global changes are unavailable while protected folders exist.');
+              const record=await organizationBridge({op:'tag-split-preview',target:command.target},visible,true);
+              const matched=[...c.items.values()].filter(row=>row.tags.includes(record.target));
+              const changes=matched.map(row=>({id:row.id,base:{tags:row.tags},patch:{tags:merged.splitTags(row.tags,record.target,record.replacement)}})).filter(row=>!metadata.equal(row.base.tags,row.patch.tags));
+              for(const edit of changes)metadata.validate(edit);
+              const fingerprint=createHash('sha256').update(JSON.stringify([record,matched.map(row=>[row.id,[...row.tags].sort()]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex');
+              if(route.endsWith('/preview'))return json(res,200,{...record,fingerprint,affected:matched.length,changed:changes.length});
+              if(command.fingerprint!==fingerprint||command.affected!==matched.length)fail(409,'Affected items changed. Preview the split again.');
+              let applied=0;
+              const deadline=Date.now()+75000;
+              try{
+                for(const edit of changes){
+                  if(res.destroyed||Date.now()>deadline)fail(409,'Split paused to keep the connection responsive.');
+                  if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+                  const live=await folderInfo(),liveAllowed=new Set(live.folders.map(f=>f.id));
+                  if(live.blocked.size)fail(403,'Protected folders appeared during split.');
+                  const result=await metadataEditor({...edit,tagCatalogVisible:true},[...liveAllowed]);
+                  if(result?.status!=='saved')fail(409,'An item changed during the split.');
+                  applied++;
+                }
+                snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null;
+                const after=await catalog(true),live=await folderInfo(),liveAllowed=new Set(live.folders.map(f=>f.id));
+                if(after.blocked.size||live.blocked.size||[...after.items.values()].some(row=>!row.folders.every(id=>liveAllowed.has(id))||row.tags.includes(record.target)&&!metadata.equal(row.tags,merged.splitTags(row.tags,record.target,record.replacement))))fail(409,'The library changed. Preview the remaining split.');
+                if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+                operation=await organizationBridge({op:'tag-split-finish',target:record.target,constituents:record.constituents},visible,true);
+              }catch(error){operation={ok:false,appliedCount:applied,error:'Split stopped: '+error.message+'. Refresh and preview the remaining items.'}}
+            }else if(command.op==='folder-create'||command.op==='folder-save'){
+              if(route.endsWith('/preview')||!global)fail(403,'Folder editing requires the unrestricted live library.');
+              const parent=command.parentId??null;
+              if(parent!==null&&!allowed.has(parent))fail(403,'Parent folder is unavailable.');
+              if(command.op==='folder-save'){
+                const row=fresh.folders.find(f=>f.id===command.id);
+                if(!row||row.parentId!==parent||row.name!==command.base?.name||row.description!==command.base?.description)fail(409,'Folder changed. Refresh and retry.');
+              }
+              operation=await organizationBridge({...command,parentId:parent,allowedFolderIds:[...allowed]},visible,global);
+              snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null;
+              const updated=await folderInfo();
+              if(!updated.folders.some(f=>f.id===operation.id&&f.parentId===parent&&f.name===command.name&&f.description===command.description))fail(409,'Folder changes could not be verified. Refresh before retrying.');
             }else{
               if(route.endsWith('/preview'))fail(400,'Invalid preview request.');
               operation=await organizationBridge(command,visible,global);
             }
             snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null;
+            }finally{organizationBusy=false}
           }
           const c=await catalog(method==='POST'||u.searchParams.get('refresh')==='1'),fresh=await folderInfo(),allowed=new Set(fresh.folders.map(f=>f.id)),counts=Object.create(null);
           for(const row of c.items.values())if(row.folders.every(id=>allowed.has(id)))for(const t of new Set(row.tags))counts[t]=(counts[t]||0)+1;

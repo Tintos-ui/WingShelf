@@ -6,8 +6,8 @@ android {
         applicationId 'de.eaglemobile.viewer'
         minSdk 26
         targetSdk 34
-        versionCode 805
-        versionName '0.8.5'
+        versionCode 806
+        versionName '0.8.6'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }

@@ -16,18 +16,45 @@ final class TagLibrary {
         sorted.sort(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
         return sorted;
     }
+    static String key(String text){return text.toLowerCase(Locale.ROOT);}
+    static boolean contains(Collection<String> tags,String text){
+        String folded=key(text);for(String t:tags)if(key(t).equals(folded))return true;return false;
+    }
+    // Exact choices are intentional. Never choose arbitrarily between legacy variants.
     static String canonical(String text,Collection<String> catalog){
-        String q=text.trim();for(String t:catalog)if(t.equals(q))return t;
-        for(String t:catalog)if(t.equalsIgnoreCase(q))return t;
-        return q;
+        String q=text.trim(),folded=key(q);Set<String> matches=new LinkedHashSet<>();
+        for(String t:catalog){if(t.equals(q))return t;if(key(t).equals(folded))matches.add(t);}
+        return matches.size()==1?matches.iterator().next():matches.isEmpty()?q:null;
+    }
+    static Set<String> bulk(Collection<String> original,Collection<String> requested,Collection<String> catalog,boolean add){
+        Set<String> next=new LinkedHashSet<>(original);
+        if(!add){next.removeIf(t->contains(requested,t));return next;}
+        for(String name:requested){
+            if(contains(next,name))continue;
+            String value=canonical(name,catalog);
+            if(value==null)throw new IllegalArgumentException("Choose the exact spelling of an existing tag.");
+            next.add(value);
+        }
+        return next;
     }
     static List<String> suggestions(Collection<String> catalog,Collection<String> selected,String query,int max){
-        String q=query.trim().toLowerCase(Locale.ROOT);
-        Set<String> used=new HashSet<>();for(String t:selected)used.add(t.toLowerCase(Locale.ROOT));
+        String q=key(query.trim());
+        Set<String> used=new HashSet<>();for(String t:selected)used.add(key(t));
         ArrayList<String> out=new ArrayList<>();
-        for(String t:catalog)if(!used.contains(t.toLowerCase(Locale.ROOT))&&t.toLowerCase(Locale.ROOT).contains(q))out.add(t);
-        out.sort(Comparator.comparing((String t)->!t.toLowerCase(Locale.ROOT).startsWith(q)).thenComparing(String.CASE_INSENSITIVE_ORDER).thenComparing(Comparator.naturalOrder()));
+        for(String t:catalog)if(!used.contains(key(t))&&key(t).contains(q))out.add(t);
+        out.sort(Comparator.comparing((String t)->!key(t).equals(q)).thenComparing(t->!key(t).startsWith(q)).thenComparing(String.CASE_INSENSITIVE_ORDER).thenComparing(Comparator.naturalOrder()));
         if(out.size()>max)return new ArrayList<>(out.subList(0,max));
         return out;
+    }
+    static Set<String> replace(Collection<String> original,Collection<String> requested,Collection<String> catalog){
+        Set<String> next=new LinkedHashSet<>();
+        for(String name:requested){
+            if(contains(next,name))continue;
+            String value=canonical(name,catalog);
+            if(value==null)throw new IllegalArgumentException("Choose the exact spelling of an existing tag.");
+            for(String old:original)if(key(old).equals(key(value))){value=old;break;}
+            next.add(value);
+        }
+        return next;
     }
 }

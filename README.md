@@ -36,14 +36,14 @@ WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool
 | Images, GIFs & videos | Enjoy animated media, video previews and configurable playback. |
 | Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
 | Media wall | View multiple media items side by side with adjustable columns and fullscreen controls. |
-| Library navigation | Browse media folders, Tag Folders, offline media, untagged media and saved searches from a dedicated navigation drawer. |
-| Advanced search | Open the search field to combine text, included/excluded tags (AND/OR/NOT), media type, rating, size, dates and offline availability. |
+| Library navigation | Browse expandable media folders, Tag Groups, offline and untagged media, and saved searches from a dedicated navigation drawer. Create root or nested media folders, and edit names and descriptions when authorized. |
+| Live & advanced search | See text results as you type; combine case-insensitive tag filters (AND/OR/NOT), media type, rating, size, dates and offline availability. |
 | Saved searches | Save, reuse, rename and favorite filter + sort profiles on your device, online or offline. |
-| Tag organization | Browse and manage native Eagle Tag Folders; rename tags, preview and merge up to 20 tags into one, or bulk-edit selected media when authorized. |
+| Tag organization | Manage all tags, Tag Groups, ungrouped, starred and merged tags; rename tags, preview and merge up to 20 tags, and split recorded merges across currently matching media when authorized. |
 | Device preferences | Separate Gallery, Viewer, GIFs and Videos tabs with category-specific defaults. |
 | Custom collections | Select multiple items, reorder locally and open temporary galleries. |
 | Offline library | Save selected media or folders to your device and browse without your PC. |
-| Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. |
+| Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. Use starred/recent tag suggestions and copy/paste tags additively or by explicit replacement on one or multiple items. |
 | Two-way metadata sync | Queue offline edits, synchronize on reconnect and review conflicting changes. |
 | Device pairing | Connect using a one-time QR code and manage authorized devices from Eagle. |
 | Software updates | Check for signed releases through the app and plugin, with Stable and opt-in Beta channels. |
@@ -87,7 +87,7 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-**In development: v0.8.6 — Tag Management & Live Search.** The [draft change set](https://github.com/Tintos-ui/WingShelf/pull/5) adds instant text results, case-insensitive tag workflows, an expanded tag manager (All, Groups, Other, Starred and Merged), recorded merge splitting, media-folder create/edit/subfolders, and tag copy/paste. These are development-branch features, not part of the current signed release. Android build and signed release verification are still pending.
+**Latest release: [v0.8.6 — Tag Management & Live Search](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.6).** Live search, case-insensitive tag workflows, the dedicated Tag Manager, recorded merge splitting, media-folder management and tag copy/paste are now available. Physical Android and Eagle acceptance is still being verified.
 
 WingShelf is actively evolving. Planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
@@ -95,7 +95,7 @@ Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issue
 
 ## Releases and feedback
 
-The documented stable version is **v0.8.5**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+The current stable version is **v0.8.6**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 

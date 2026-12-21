@@ -1,11 +1,29 @@
 # Metadata editing and synchronization
 
+## Tag manager in v0.8.6
+
+Open **Manage tags → Tag groups** and choose a group. Tap a tag to see matching media, or use **Show media** for the union of the group's tags. Groups too large for one search open a temporary gallery with duplicate items removed. **Edit** opens the group settings. Back restores the group list's search and scroll position.
+
+Hold a tag or tap **Select** to start a selection. Tap more tags to toggle them. Back exits selection before leaving the group.
+
+- **Group** lets you review additions to an existing or new group.
+- **Remove from group** opens the revised membership for review. Saving leaves the tags on each media item intact.
+- **Merge** preselects up to 20 sources for the existing preview and confirmation flow. With one tag selected, rename and device favorite actions are also available.
+
+The gallery sidebar still expands groups in place. These changes await device testing and have not shipped.
+
+## Live search in v0.8.6
+
+Enter a query in the gallery search field. Results refresh after a short typing pause (200 ms), without submitting the field or opening a dialog. The adjacent **Filters** button opens media type, tag matching, rating, size, date, sort and saved-search controls. Its badge counts non-text constraints, including an active folder. The clear-text button removes only the query; the filter panel's **Reset** still clears the entire search. Filters, saved searches and temporary galleries use the same search state. Older asynchronous item responses cannot replace results for a newer query. No automatic tag-suggestion popup was added. Physical Android keyboard and navigation acceptance remains open.
+
 ## Search and organization (v0.8.5)
 
 Search profiles and optional device-local favorite tags are kept in private app storage scoped to the paired library. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
 
-The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Manage tags, the Merge tags tab can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
+The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge/split and media-folder structure edits are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Manage tags, the Merge tags tab can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
 
+
+Contextual help in v0.8.6 explains tag groups, ungrouped tags, the merge preview, filter matching, bulk tag editing, offline-only filtering, GIF playback and the two sync operations. Each information sheet includes a concrete example and is read-only. Closing it returns to the current screen without discarding selection or draft values. The Merged Tags view includes split-specific help and a concrete preview.
 
 In v0.8.3, inline editing is temporarily blocked only while pending edits are being sent or catalog/media operations require exclusive access. The subsequent read-only metadata pull does not block new local edits; they remain in the journal for a later sync.
 
@@ -37,6 +55,10 @@ Retries after lost acknowledgements are idempotent: if Eagle already holds the d
 
 ## Tags
 
+In v0.8.6, text search, include/exclude filters, AND/OR matching, saved searches and temporary galleries compare tag names without case distinctions. For example, `Sea`, `sea` and `SEA` match the same results. The filter list shows one entry per case-insensitive name. Existing Eagle spelling and exact legacy case variants remain intact; the management views retain those variants for deliberate rename or merge. A case-only rename changes spelling if no other matching tag exists.
+
+When assigning a tag, the picker suggests an existing spelling instead of creating another tag. If several legacy variants match, choose the exact existing name. Bulk add skips an item when it already carries any matching spelling; explicit bulk remove removes matching case variants from the selected items. The desktop rechecks new assignments against the native tag catalog when supported, resolves a unique existing spelling without rewriting unrelated tags, and keeps exact conflict baselines. If the catalog is unavailable in an older Eagle build, cached picker and item-level checks still apply; full library-wide duplicate prevention then cannot be guaranteed. A spelling conflict involving a protected catalog is rejected without exposing hidden tag names. Existing libraries are never automatically merged. Physical Android/Eagle acceptance, including case-only rename in Eagle, is still pending.
+
 The Android tag picker searches names from all accessible library items, not just downloaded media. The cache is private to the pairing and refreshed on metadata sync, including when there are no downloaded items. The live picker combines the accessible gallery catalog with cached tags and pending drafts; metadata sync refreshes the full cache. Existing tags retain their original spelling; new tags are only created by assigning them to the item. Tags found only in protected folders and unused tag-group entries are not exported. The offline gallery filter still lists tags present in downloaded media; the tag editor can use the full cached list. Clearing downloaded media retains the cached tag list; removing the pairing clears it.
 
 ## Acceptance checklist
@@ -50,3 +72,11 @@ The Android tag picker searches names from all accessible library items, not jus
 - Inspect both Update screens. Confirm versions, release notes, history, channel controls and local update fallback. Check that GitHub reports the installed version or a newer eligible release.
 
 Record real-device results in the current [acceptance and known issues](KNOWN_ISSUES.md) evidence or a linked issue, separate from automated test results.
+
+
+### v0.8.6: splitting, folders and tag paste
+
+- **Merged Tags** lists recorded destinations, constituent names and unique media counts. A split previews the current matches, and then assigns all recorded constituents to each matching item. For example, Car + Automobile into Vehicle restores Car and Automobile on every current Vehicle item while leaving Blue or other unrelated tags untouched. Select Vehicle as a source during the merge if it should also remain after splitting. Individual original assignments are not stored. Previous, unrecorded merges are not inferred. A partial failure or bounded processing interval requires a fresh preview of remaining items.
+- In the drawer, expand/collapse nested folders and use **+ New**, a folder's **+** and its edit action. The editor displays its parent; only creation and name/description edits are offered. Structure changes require an editing-enabled, unrestricted live library with no pending metadata edits.
+- The tag picker shows available starred and recent names before the regular list. Copy tags from a media detail, then paste onto a single item or selected gallery items. Add preserves existing tags; Replace all tags explicitly removes unrelated tags. Both stage ordinary conflict-aware edits and reuse existing spelling rather than creating duplicate case variants.
+- These are branch features. Native Java compilation, real Eagle API compatibility, and signed-package/Android verification are pending.

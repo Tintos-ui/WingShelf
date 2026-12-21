@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
-        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.5",12,BLUE),0);return content;
+        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.6",12,BLUE),0);return content;
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
@@ -219,7 +219,7 @@ public final class MainActivity extends Activity {
                     ui.post(()->{if(gen!=generation||destroyed)return;metadataBusy=false;previousNativeState="";updateViewerBar();organizationResult(kind,result!=null,result!=null?"Preview ready.":message,result);});
                 });return;
             }
-            String op=command.optString("op");String detail=op.equals("tag-merge-many")?"Merge "+command.optJSONArray("sources")+" into '"+command.optString("target")+"'? This affects "+command.optInt("affected")+" media items across the entire library. Merges are permanent; Eagle may complete only some operations if an error occurs.":op.equals("tag-merge")?"Merge '"+command.optString("source")+"' into '"+command.optString("target")+"' across the entire library? This cannot be undone.":op.equals("tag-rename")?"Rename '"+command.optString("source")+"' to '"+command.optString("name")+"' across the entire library?":op.equals("group-delete")?"Remove this tag group? The tags on media are not deleted.":"Save changes to this Eagle tag group?";
+            String op=command.optString("op");String detail=op.equals("tag-split")?"Split "+command.optString("target")+" on "+command.optInt("affected")+" media items? All constituent tags will be assigned to every current matching item; unrelated tags stay unchanged.":op.equals("folder-create")?"Create the selected media folder?":op.equals("folder-save")?"Save changes to this media folder?":op.equals("tag-merge-many")?"Merge "+command.optJSONArray("sources")+" into '"+command.optString("target")+"'? This affects "+command.optInt("affected")+" media items across the entire library. WingShelf records confirmed merges for splitting. Splitting assigns every constituent to every current item, not the original assignments.":op.equals("tag-merge")?"Merge '"+command.optString("source")+"' into '"+command.optString("target")+"' across the entire library? This cannot be undone.":op.equals("tag-rename")?"Rename '"+command.optString("source")+"' to '"+command.optString("name")+"' across the entire library?":op.equals("group-delete")?"Remove this tag group? The tags on media are not deleted.":"Save changes to this Eagle tag group?";
             AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Update Eagle tag library?").setMessage(detail).setNegativeButton("Cancel",(d,w)->organizationResult(kind,false,"Cancelled.")).setPositiveButton("Apply",(d,w)->{
                 if(gen!=generation||bound!=connection||!canEdit()||metadataBusy||syncing||catalogLoading||journal.count()>0||!online||!localNetwork()){organizationResult(kind,false,"Library or sync state changed. Retry.");return;}
                 metadataBusy=true;metadataWriting=true;updateViewerBar();
@@ -229,7 +229,7 @@ public final class MainActivity extends Activity {
                         SyncClient.WebTransport transport=new SyncClient.WebTransport(bound);SyncClient.Cancel cancel=new SyncClient.Cancel();
                         JSONObject org=transport.post("/api/mobile/sync/organization",command,OrganizationStore.MAX,cancel);
                         ok=true;organizationStore(bound).saveCatalog(org);
-                        JSONObject operation=org.optJSONObject("operation");if(operation!=null&&!operation.optBoolean("ok",true)){message=operation.optString("error","Merge stopped.")+" Applied: "+operation.optJSONArray("applied")+"; remaining: "+operation.optJSONArray("remaining");}
+                        JSONObject operation=org.optJSONObject("operation");if(operation!=null&&!operation.optBoolean("ok",true)){ok=false;message=operation.optString("error","Operation stopped.");if(operation.has("applied"))message+=" Applied: "+operation.optJSONArray("applied")+"; remaining: "+operation.optJSONArray("remaining");if(operation.has("appliedCount"))message+=" Confirmed items: "+operation.optInt("appliedCount");}
                         if(off.current!=null)MetadataSync.run(transport,journal,off,false,cancel,()->{});
                         if(tagCatalogSupported)off.saveTags(transport.get("/api/mobile/sync/tags?refresh=0",TagLibrary.MAX_BYTES,cancel).getJSONArray("tags"));
                     }catch(Exception e){message=(ok?"Saved in Eagle; refresh incomplete: ":"Tag operation not confirmed: ")+e.getMessage();}
@@ -240,7 +240,7 @@ public final class MainActivity extends Activity {
         }
         try{
             JSONArray selected=request.getJSONArray("ids"),tagArray=request.getJSONArray("tags");String mode=request.getString("mode");
-            if(selected.length()<1||selected.length()>500||tagArray.length()<1||tagArray.length()>40||(!mode.equals("add")&&!mode.equals("remove")))throw new Exception("Invalid bulk selection.");
+            if(selected.length()<1||selected.length()>500||tagArray.length()<1||tagArray.length()>(request.optBoolean("paste")?500:40)||(!mode.equals("add")&&!mode.equals("remove")&&!(request.optBoolean("paste")&&mode.equals("replace"))))throw new Exception("Invalid bulk selection.");
             Set<String> ids=new LinkedHashSet<>(),values=new LinkedHashSet<>();
             for(int i=0;i<selected.length();i++){String id=selected.getString(i);if(!OfflineStore.id(id))throw new Exception("Invalid item.");ids.add(id);}
             for(int i=0;i<tagArray.length();i++){String t=tagArray.getString(i);if(t.isEmpty()||t.length()>256||!t.equals(t.trim())||!t.matches("[^\\x00-\\x1f]+"))throw new Exception("Invalid tag.");values.add(t);}
@@ -255,11 +255,12 @@ public final class MainActivity extends Activity {
                         SyncClient.WebTransport transport=new SyncClient.WebTransport(bound);List<String> selection=new ArrayList<>(ids);
                         for(int i=0;i<selection.size();i+=60){List<String> page=selection.subList(i,Math.min(i+60,selection.size()));JSONObject data=transport.post("/api/mobile/sync/metadata",new JSONObject().put("ids",new JSONArray(page)).put("refresh",i==0),OrganizationStore.MAX,new SyncClient.Cancel());JSONArray list=data.getJSONArray("items");for(int j=0;j<list.length();j++){JSONObject row=list.getJSONObject(j);rows.put(row.getString("id"),row);}}
                     }
+                    List<String> tagCatalog=off.tags();
                     for(String id:ids){
                         if(gen!=generation||bound!=connection||!canEdit())throw new Exception("Library changed.");
                         JSONObject row=rows.get(id),entry=journal.entry(id);if(row==null||entry!=null&&entry.has("conflict")){skipped++;continue;}
                         if(entry!=null)row=EditJournal.overlay(row,entry.getJSONObject("patch"));
-                        Set<String> original=new LinkedHashSet<>(strings(row.optJSONArray("tags"))),next=new LinkedHashSet<>(original);if(mode.equals("add"))next.addAll(values);else next.removeAll(values);
+                        Set<String> original=new LinkedHashSet<>(strings(row.optJSONArray("tags"))),next=mode.equals("replace")?TagLibrary.replace(original,values,tagCatalog):TagLibrary.bulk(original,values,tagCatalog,mode.equals("add"));
                         if(original.equals(next)){skipped++;continue;}
                         InlineEdit edit=InlineEdit.parse(new JSONObject().put("kind","inline-edit").put("ids",new JSONArray(Collections.singleton(id))).put("field","tags").put("requestId","1").put("label",row.optString("name",id)).put("observed",new JSONArray(original)).put("value",new JSONArray(next)));
                         journal.stage(id,edit.observed,edit.desired);changed++;
@@ -381,7 +382,7 @@ public final class MainActivity extends Activity {
         Button syncNow=button("Sync metadata now",false,()->runMetadataSync(true));syncNow.setEnabled(online&&metadataSupported&&!syncing&&!metadataBusy&&!catalogLoading&&editJournal!=null);if(online&&metadataSupported)add(sync,syncNow,10);
         add(sync,button("Manage synchronization  ›",false,()->{syncReturn="connection";showSyncScreen();}),8);add(p,sync,12);
         LinearLayout software=homeCard();add(software,title("Software updates",19),0);
-        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.5 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
+        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.6 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
         add(software,button(update!=null?"View update  ›":"Software updates  ›",false,this::openUpdates),8);add(p,software,12);
     }
     private void disposeViewer(){
@@ -609,7 +610,7 @@ public final class MainActivity extends Activity {
         add(p,label(releaseChannel().equals("beta")?"Beta channel":"Stable channel",13,BLUE),5);
         LinearLayout versions=new LinearLayout(this);versions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.rightMargin=dp(8);
-        versions.addView(versionCard("Installed version","0.8.5",false),left);
+        versions.addView(versionCard("Installed version","0.8.6",false),left);
         versions.addView(versionCard("Available version",update!=null?update.version:updateMessage.startsWith("No newer")?"Up to date":"—",true),new LinearLayout.LayoutParams(0,-2,1));add(p,versions,18);
         add(p,label(updateMessage.isEmpty()?"Check for new versions.":updateMessage,15,TEXT),14);
         if(updateBusy){ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(p,progress,8);}
@@ -621,8 +622,8 @@ public final class MainActivity extends Activity {
         }
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
-        add(notes,title("What's new in "+(update!=null?update.version:"0.8.5"),19),0);
-        add(notes,label(update!=null?update.notes:"• Dedicated navigation and unified search.\n• Tag Folders and previewed multi-tag merge.\n• Tabbed device settings.\n• Safer desktop update restart.",15,TEXT),10);
+        add(notes,title("What's new in "+(update!=null?update.version:"0.8.6"),19),0);
+        add(notes,label(update!=null?update.notes:"• Live search and case-insensitive tags.\n• Dedicated tag manager and recorded merges with split preview.\n• Create and edit media folders.\n• Copy and paste tags.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);
@@ -783,8 +784,10 @@ public final class MainActivity extends Activity {
             List<String> suggestions=TagLibrary.suggestions(catalog,selected,query,8);
             for(String tag:suggestions)results.addView(button("+  "+tag,false,()->{if(selected.size()<500){selected.add(tag);search.setText("");repaint[0].run();}}));
             String candidate=TagLibrary.canonical(query,catalog);
-            boolean duplicate=false;for(String t:selected)if(t.equalsIgnoreCase(candidate))duplicate=true;
-            if(!candidate.isEmpty()&&!duplicate&&!suggestions.contains(candidate)){
+            boolean duplicate=TagLibrary.contains(selected,query);
+            if(candidate==null&&!duplicate)results.addView(label("Choose an existing spelling.",13,MUTED));
+            if(duplicate&&!query.isEmpty())results.addView(label("This tag is already selected.",13,MUTED));
+            if(candidate!=null&&!candidate.isEmpty()&&!duplicate&&!suggestions.contains(candidate)){
                 final String value=candidate;
                 results.addView(button((catalog.contains(value)?"Add tag: ":"Create tag: ")+value,true,()->{if(selected.size()<500){selected.add(value);if(!catalog.contains(value))catalog.add(value);search.setText("");repaint[0].run();}}));
             }
@@ -886,6 +889,25 @@ public final class MainActivity extends Activity {
         add(p,button("Back to sync",false,this::showSyncScreen),16);
     }
 
+    private LinearLayout helpHeading(String heading,int size,String description,String example){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(title(heading,size),new LinearLayout.LayoutParams(0,-2,1));
+        Button info=button("ⓘ",false,()->showInfo(heading,description,example));
+        info.setContentDescription("About "+heading);info.setTextColor(BLUE);info.setTextSize(20);info.setPadding(0,0,0,0);
+        row.addView(info,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        return row;
+    }
+    private void showInfo(String heading,String description,String example){
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(heading)
+            .setMessage(description+"\n\nExample\n"+example).setPositiveButton("Got it",null).create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        Window window=dialog.getWindow();
+        if(window!=null){
+            window.setGravity(Gravity.BOTTOM);
+            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels,dp(520)),WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+    }
     private void showSyncScreen(){
         if(connection==null){showPair("");return;}
         LinearLayout p=page("sync");add(p,title("Sync",28),12);
@@ -895,7 +917,9 @@ public final class MainActivity extends Activity {
         if(offline!=null)add(p,label("Used: "+OfflineStore.human(offline.storedBytes())+" · Free: "+OfflineStore.human(offline.freeBytes()),13,MUTED),8);
         if(snapshot!=null)add(p,button("Open offline library",true,this::showOfflineViewer),16);
         if(online)add(p,button("Open live library",snapshot==null,this::showLiveViewer),10);
-        add(p,title("Library changes",20),24);
+        add(p,helpHeading("Library changes",20,
+            "Metadata sync sends pending edits to Eagle and refreshes library information. It does not download original media. Review conflicts when changes on both devices disagree.",
+            "Change a photo's rating on your phone. The next metadata sync sends the new rating to Eagle."),24);
         if(editJournal==null)add(p,label("Edit queue unavailable.",14,MUTED),8);
         else {
             add(p,label(editJournal.count()+" pending · "+editJournal.conflicts()+" conflicts",17,TEXT),8);
@@ -907,7 +931,9 @@ public final class MainActivity extends Activity {
             if(lastMetadataSuccess>0)add(p,label("Last metadata sync: "+new Date(lastMetadataSuccess),12,MUTED),6);
             if(!editMessage.isEmpty())add(p,label(editMessage,13,BLUE),8);
         }
-        add(p,label("Offline media downloads",18,TEXT),24);
+        add(p,helpHeading("Offline media downloads",18,
+            "Save the entire library, selected folders or individual media to this device for offline access. Automatic downloads run on the local network while the app is open.",
+            "Select the Travel folder and sync before a trip. You can browse the downloaded media without connecting to your PC."),24);
         if(!online)add(p,label(authInvalid?"Invalid pairing. Offline data is retained; pair again in Connection.":"Eagle must be reachable on the local network to download media.",14,MUTED),8);
         if(catalogLoading)add(p,label("Reading folders …",14,MUTED),8);
         else if(folderCatalog!=null){

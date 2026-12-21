@@ -6,8 +6,9 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 | Area | Evidence | Next check |
 | --- | --- | --- |
-| Tag matching in v0.8.5 | A synthetic item tagged `Sea` matches text `SEA`. Including `sea` misses it and excluding `SEA` leaves it visible. Reproduced in the shared search module on Node.js 26.15.1, including a saved include filter. | [Track the fix in #2](https://github.com/Tintos-ui/WingShelf/issues/2) and verify live and offline behavior on Android. |
-| Windows updater | Earlier upgrade path could leave Eagle running; revised normal-exit/tray fallback implemented in v0.8.5. | Test the revised updater when a newer approved signed candidate exists. The upgrade from v0.8.4 still uses that version's installer and may need a manual quit. |
+| Tag matching in v0.8.5 | Case-insensitive filter/assignment fixes pass shared tests in v0.8.6. | Verify live and offline behavior on a physical Android device after updating. |
+| v0.8.6 acceptance | 115/115 Node tests, 8/8 host Java test suites and 18/18 shared assets verified. | Test actual Android/Eagle operation with disposable data; host tests do not exercise platform APIs. |
+| Windows updater | Earlier upgrade path could leave Eagle running; revised normal-exit/tray fallback implemented in v0.8.5. | Test the revised updater using the v0.8.5 → v0.8.6 upgrade. The upgrade from v0.8.4 still uses that version's installer and may need a manual quit. |
 | Temporary gallery test | A handover default-concurrency run timed out in `viewer/test/v041-ui.test.mjs`; the full retry at concurrency 2 passed. | Reproduce and isolate the failure; capture elapsed time, loaded IDs and selection state. Do not merely increase the test timeout. Android impact is unknown. |
 | Large libraries | Representative performance baseline not yet recorded. | Measure first gallery page, filter response, tag catalog refresh, peak preview memory and metadata sync duration. Record library size, device and configuration. |
 
@@ -19,14 +20,15 @@ Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposa
 | --- | --- |
 | Upgrades and LAN loss | Installed identity, pairing, offline files, preferences, search profiles and pending edits survive compatible upgrades. Offline browsing remains available. Revoked devices lose live access. |
 | Navigation and search | Drawer destinations, filters, sorting, saved searches and favorites work across equivalent live and downloaded subsets, restart and Back. |
-| Tag Folders and merge | Correct grouping and distinct affected-item count, existing/new targets, cancellation, stale preview refusal, protected scope and pending edits. Verify results in Eagle. |
+| Tag groups, merge and split | Verify dedicated manager views, group edits, exact unique counts, explicitly selected destination, stale previews, partial completion, splits and new assignments in Eagle after merge. |
+| Folders and paste | Test creation of top-level and nested folders, rename/description, collapse/expand, explicit parent, protected scope, copy and additive/replacement paste on one/many media, offline conflict handling and sync. |
 | Editing and sync | Default read-only, explicit authorization, offline journal persistence, manual/automatic reconnect, same-field conflicts, independent edits, resolution, bulk tagging and idempotent retry. |
 | Media and layout | Category-specific settings resets, keyboard and rotation, focus, swipe/zoom, GIF fallback and frame controls, paused video frames, preview limits, media wall. |
 | Update manager | Normal exit, tray fallback/cancellation, full process exit, backup, relaunch, loaded plugin version and retained pairing. Follow [update checks](UPDATES.md). |
 
 ## Known design limits
 
-- Global tag operations are sequential, not transactional. A partial failure may leave earlier operations applied; refresh and inspect before retrying. Unsupported Eagle API operations fail without direct disk-write fallback.
+- Global tag operations are sequential, not transactional. A partial failure may leave earlier operations applied; refresh and inspect before retrying. A split can stop after a bounded processing interval and be previewed again. Older merges have no record, and a split does not restore original per-item history. File access is never used as a fallback for unsupported Eagle API mutations. Folder structure changes and global merge/split are disabled when protected folders are present.
 - Item edits use optimistic conflict detection; they are not transactional compare-and-swap operations. See [metadata sync](METADATA-SYNC.md).
 - Metadata-only sync does not reconcile media membership or remove missing media files; run media sync for that. Automatic sync is foreground-only. Offline search covers locally available items.
 - Saved search profiles are device/library-local, not Eagle Smart Folders.
