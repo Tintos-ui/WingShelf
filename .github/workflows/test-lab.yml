@@ -100,7 +100,23 @@ jobs:
         run: |
           mkdir -p test-lab-results
           java -version
-          sdkmanager --install 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/34.0.0/aapt" || ! -x "$sdk/build-tools/35.0.0/apksigner" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then
+              manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            fi
+            if [[ ! -x "$manager" ]]; then
+              echo "Required SDK components missing and sdkmanager unavailable" >&2
+              exit 1
+            fi
+            "$manager" --sdk_root="$sdk" --install 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
+          fi
+          test -f "$sdk/platforms/android-35/android.jar"
+          test -x "$sdk/build-tools/34.0.0/aapt"
+          test -x "$sdk/build-tools/35.0.0/apksigner"
           echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
           cd apps/mobile-viewer
           ./gradlew --version
@@ -111,6 +127,7 @@ jobs:
         working-directory: apps/mobile-viewer
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease 2>&1 | tee ../../test-lab-results/gradle.log
       - name: Verify APK identity and test signature
+        if: always() && !cancelled()
         run: |
           tools="$ANDROID_HOME/build-tools/35.0.0"
           debug=apps/mobile-viewer/app/build/outputs/apk/debug/app-debug.apk
