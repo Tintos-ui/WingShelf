@@ -90,7 +90,7 @@ public final class MainActivity extends Activity {
         if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
     }
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
-    @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
+    @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
     @Override protected void onDestroy(){destroyed=true;generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -102,7 +102,7 @@ public final class MainActivity extends Activity {
     }
     private void add(LinearLayout dest,View view,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);dest.addView(view,p);}
     private LinearLayout page(String kind){
-        releaseCamera();if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
+        releaseCamera();if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
@@ -160,7 +160,7 @@ public final class MainActivity extends Activity {
         try{
             JSONObject request=new JSONObject(raw);
             if("inline-edit".equals(request.optString("kind"))){handleInlineEdit(request);return;}
-            String action=request.optString("kind");if(Arrays.asList("searches-save","favorites-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
+            String action=request.optString("kind");if(Arrays.asList("searches-save","favorites-save","folder-appearance-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
         }catch(Exception ignored){}
         if(connection==null||offlineStore==null||syncing||catalogLoading||metadataBusy){Toast.makeText(this,"Please wait, another operation is in progress.",Toast.LENGTH_SHORT).show();return;}
         try{
@@ -190,7 +190,7 @@ public final class MainActivity extends Activity {
                 store.saveCatalog(fresh);org=fresh;
             }catch(Exception e){org.put("stale",true);}
             org.put("canManage",org.optBoolean("canManage")&&online&&canEdit()&&tagOrganizationSupported&&!org.optBoolean("stale"));
-            JSONObject data=new JSONObject().put("organization",org).put("searches",store.searches()).put("favorites",store.favorites());
+            JSONObject data=new JSONObject().put("organization",org).put("searches",store.searches()).put("favorites",store.favorites()).put("folderDecorations",store.folderDecorations());
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(Exception e){return OfflineResources.error(500,"Organization unavailable");}
     }
@@ -203,6 +203,10 @@ public final class MainActivity extends Activity {
         if("favorites-save".equals(kind)){try{organizationStore(connection).saveFavorites(request.getJSONArray("favorites"));organizationResult(kind,true,"Favorites saved on this device.");}catch(Exception e){organizationResult(kind,false,e.getMessage());}return;}
         if("searches-save".equals(kind)){
             try{organizationStore(connection).saveSearches(request.getJSONArray("searches"));organizationResult(kind,true,"Saved on this device.");}catch(Exception e){organizationResult(kind,false,e.getMessage());}return;
+        }
+        if("folder-appearance-save".equals(kind)){
+            try{organizationStore(connection).saveFolderAppearance(request.getString("id"),request.getJSONObject("appearance"));organizationResult(kind,true,"Folder appearance saved on this device.");}
+            catch(Exception e){organizationResult(kind,false,e.getMessage());}return;
         }
         if(!canEdit()||metadataBusy||syncing||catalogLoading||metadataWriting){organizationResult(kind,false,"Editing is unavailable or another operation is running.");return;}
         final Connection bound=connection;final int gen=generation;final OfflineStore off=offlineStore;final EditJournal journal=editJournal;final boolean local=offlineView;
@@ -534,6 +538,12 @@ public final class MainActivity extends Activity {
                     if(request.isForMainFrame()&&v==web&&"viewer".equals(screen)&&v.getUrl()!=null&&(local?OfflineResources.matches(Uri.parse(v.getUrl()),origin):liveOrigin(Uri.parse(v.getUrl()),bound)))setNativeFocus("/focus/on".equals(u.getPath()));
                     return true;
                 }
+                if("eaglemobile".equals(u.getScheme())&&"viewer".equals(u.getHost())&&Arrays.asList("/wake/on","/wake/off","/haptic").contains(u.getPath())){
+                    if(request.isForMainFrame()&&v==web&&"viewer".equals(screen)&&v.getUrl()!=null&&(local?OfflineResources.matches(Uri.parse(v.getUrl()),origin):liveOrigin(Uri.parse(v.getUrl()),bound))){
+                        if("/haptic".equals(u.getPath())){if(foreground&&request.hasGesture())v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);}
+                        else v.setKeepScreenOn(foreground&&"/wake/on".equals(u.getPath()));
+                    }return true;
+                }
                 if("eaglemobile".equals(u.getScheme())&&"viewer".equals(u.getHost())&&"/action".equals(u.getPath())){
                     if(request.isForMainFrame()&&request.hasGesture()&&v==web&&"viewer".equals(screen)&&v.getUrl()!=null&&(local?OfflineResources.matches(Uri.parse(v.getUrl()),origin):liveOrigin(Uri.parse(v.getUrl()),bound))){
                         v.evaluateJavascript("window.eagleMobileTakeAction&&window.eagleMobileTakeAction()",result->{if(v==web&&"viewer".equals(screen))handleNativeAction(result);});
@@ -562,8 +572,8 @@ public final class MainActivity extends Activity {
                 if(!local&&liveOrigin(r.getUrl(),bound))return null;
                 return new WebResourceResponse("text/plain","utf-8",403,"Blocked",Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
             }
-            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){if(v==web&&nativeFocus)setNativeFocus(false);}
-            @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){if(v==web){v.setKeepScreenOn(false);if(nativeFocus)setNativeFocus(false);}}
+            @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')};window.eagleMobileNativeWake=function(on){location.href='eaglemobile://viewer/wake/'+(on?'on':'off')};window.eagleMobileNativeHaptic=function(){location.href='eaglemobile://viewer/haptic'}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!local&&v==web&&r.isForMainFrame()){retryPage=true;online=false;updateViewerBar();if(offlineAvailable())ui.post(()->{if(v==web&&!offlineView&&!online)showOfflineViewer();});}}
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!local&&v==web&&e.getStatusCode()==401){ui.post(()->check(false));}}
         });

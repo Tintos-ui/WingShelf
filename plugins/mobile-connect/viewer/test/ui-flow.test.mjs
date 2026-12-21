@@ -53,6 +53,7 @@ test('actual app handlers: selection gallery, exact GIF pause, focus fit/zoom, g
     assert.match($('selection-count').textContent,/2 selected/);
     assert(gallery.classList.contains('reorder-mode'),'organize directly enables drag');
     assert.equal($('sort-select').value,'import-desc','entering Organize does not change order');
+    assert($('selection-secondary').hidden);click('selection-more');assert(!$('selection-secondary').hidden);click('selection-more');assert($('selection-secondary').hidden);
     assert(!card('MOTION').querySelector('.drag-handle'));
     const handle=card('MOTION').querySelector('.tile-hit');
     document.hitTarget=card('COAST');

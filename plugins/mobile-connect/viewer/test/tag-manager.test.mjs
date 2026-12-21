@@ -14,11 +14,12 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
  const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map();
  const nativeFetch=globalThis.fetch,local=createOfflineApi(snapshot);
  const organization={groups:[{id:'a',name:'Colors',tags:['Motion','Blue'],color:'blue'},{id:'b',name:'Other',tags:[...Array.from({length:40},(_,i)=>'Color '+i),'Motion']},{id:'c',name:'Locked',tags:['Motion'],restricted:true}],counts:{Motion:2,Blue:1,blue:1,Yellow:1},canManage:true,globalAllowed:true,batchMerge:true,splitMerge:true,folderManage:true,merged:[{target:'Yellow',constituents:['Sun','Gold']}],starred:['Blue']};
+ let folderDecorations={};
  const status={editing:true,inlineEditing:true,ready:true,online:true,syncing:false,videoFrames:true,ids:['GIF'],time:Date.now(),folders:{F:1,P:1}};
  globalThis.document=document;
  globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
  globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,10),cancelAnimationFrame:id=>clearTimeout(id)};
- globalThis.fetch=async (url,options)=>new Response(JSON.stringify(String(url).startsWith('/__eagle_mobile/organization')?{organization}:url==='/__eagle_mobile/status'?status:url==='/api/session'?{authenticated:true,paired:true}:local(url,options)),{headers:{'Content-Type':'application/json'}});
+ globalThis.fetch=async (url,options)=>new Response(JSON.stringify(String(url).startsWith('/__eagle_mobile/organization')?{organization,folderDecorations}:url==='/__eagle_mobile/status'?status:url==='/api/session'?{authenticated:true,paired:true}:local(url,options)),{headers:{'Content-Type':'application/json'}});
  globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
  const $=id=>document.getElementById(id),gallery=$('gallery'),ids=()=>gallery.children.map(n=>n.dataset.itemId);
 
@@ -125,7 +126,17 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   window.eagleMobileOrganizationResult({kind:'tag-preview',ok:true,preview:{target:'Yellow',replacement:['Sun','Gold'],affected:1,changed:1,fingerprint:'test'}});
   assert.equal($('split-apply').hidden,false);$('split-apply').click();assert.equal(window.eagleMobileTakeAction().command.fingerprint,'test');
   window.eagleMobileOrganizationResult({kind:'tag-command',ok:false,error:'Cancelled'});back();back();
-  $('folder-manager-open').click();$('folder-create-root').click();assert.match($('folder-edit-parent').textContent,/Library root/);
+  $('folder-manager-open').click();
+  const appearance=$('folder-manager-list').querySelector('[aria-label="Appearance of Folder"]');assert(appearance);
+  appearance.click();assert($('folder-appearance-dialog').open);
+  $('folder-color-options').querySelector('[data-value="purple"]').click();$('folder-symbol-options').querySelector('[data-value="camera"]').click();$('folder-pin').checked=true;
+  assert.equal($('folder-color-options').querySelector('[data-value="purple"]').getAttribute('aria-pressed'),'true');
+  $('appearance-save').click();const appearanceAction=window.eagleMobileTakeAction();
+  assert.deepEqual(appearanceAction,{kind:'folder-appearance-save',id:'F',appearance:{color:'purple',symbol:'camera',pinned:true}});
+  folderDecorations={F:appearanceAction.appearance};window.eagleMobileOrganizationResult({kind:'folder-appearance-save',ok:true});
+  await until(()=>$('folder-manager-dialog').open&&$('quick-access').children.length===1,'folder appearance refreshed');
+  assert.match($('quick-access').textContent,/Folder/);
+  $('folder-create-root').click();assert.match($('folder-edit-parent').textContent,/Library root/);
   $('folder-edit-name').value='Test folder';$('folder-edit-save').click();
   assert.deepEqual(window.eagleMobileTakeAction().command,{op:'folder-create',name:'Test folder',description:'',parentId:null});
   window.eagleMobileOrganizationResult({kind:'tag-command',ok:false,error:'Cancelled'});back();back();

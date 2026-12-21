@@ -42,7 +42,7 @@ export function replaceWallTile(pool,current,id,random=Math.random){
 
 // A wall owns its own immutable-at-open filter snapshot, media nodes and UI.
 // It never changes the library/gallery order and releases media on close.
-export function createMediaWall({document,storage,fetchRows,getPreferences,isLocal=()=>false,random=Math.random}){
+export function createMediaWall({document,storage,fetchRows,getPreferences,isLocal=()=>false,random=Math.random,onState=()=>{}}){
   const $=id=>document.getElementById(id);
   const dialog=$('wall-dialog'),stage=$('wall-stage'),grid=$('wall-grid'),toolbar=$('wall-toolbar');
   let prefs;try{prefs=normalizeWallSettings(JSON.parse(storage.getItem(key)||'{}'))}catch{prefs=normalizeWallSettings()}
@@ -156,7 +156,7 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     rows=[];busy=false;fit=prefs.fit||getPreferences().fit;
     const available=new Set(pool),selected=selection?uniqueIds(selection).filter(id=>available.has(id)):null;
     const next=selected?selected.slice(0,wallLimit):wallShuffle(pool,prefs.count,[],random);
-    dialog.showModal();sessionActive=true;$('app').classList.add('wall-open');setFocus(false);updateControls();
+    dialog.showModal();sessionActive=true;onState();$('app').classList.add('wall-open');setFocus(false);updateControls();
     await change(next,selected?.length>wallLimit?'Showing the first 8 selected items. Shuffle uses the current gallery.':'');
   }
   function cleanup(){
@@ -164,10 +164,10 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     for(const node of [...grid.children])dispose(node);
     rows=[];pool=[];grid.replaceChildren();message();$('app').classList.remove('wall-open');
   }
-  function close(){if(dialog.open){cleanup();dialog.close()}}
+  function close(){if(dialog.open){cleanup();dialog.close();onState()}}
   // Escape/native Back leaves fullscreen before closing the wall.
   dialog.addEventListener('cancel',e=>{e.preventDefault();if(focus)fullscreen.leave();else close()});
-  dialog.onclose=()=>{if(!dialog.open&&sessionActive)cleanup()};
+  dialog.onclose=()=>{if(!dialog.open&&sessionActive){cleanup();onState()}};
   document.addEventListener('fullscreenchange',()=>fullscreen.change());
   stage.addEventListener('click',e=>{
     if(!focus||e.target.closest?.('button,select,label'))return;

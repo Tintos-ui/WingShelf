@@ -43,3 +43,10 @@ Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposa
 
 - There is no committed GitHub Actions workflow or Gradle wrapper in the reviewed baseline. Reproducible CI and build-tool setup are proposed improvements, not completed tasks.
 - The shared viewer entry point and Android MainActivity are substantial modules. Prefer incremental modularization when related changes warrant it, rather than a speculative rewrite.
+
+
+### v0.8.9 refinement candidate — device acceptance
+- Verify search focus suggestions, explicit Enter/blur history, disabling/clearing history, saved-search pin/rename and combined advanced filters online and offline.
+- Verify compact selection actions and overflow, long-press behavior, drag ordering, folder manager hierarchy, local colors/icons/pins after restart and offline switching, sidebar ordering/visibility and startup choices.
+- Verify portrait/landscape columns, two-result layout, toolbar reveal on upward scroll, Media Wall title toggle, haptics and keep-awake in the Android viewer. Native haptics honor the Android system preference and WebView gesture gate.
+- No unsupported Eagle Trash restore/permanent-delete writes, and no inferred deletion status for unreadable metadata. Further disposable-library acceptance is required for actual Eagle Trash previews and all readable entries.

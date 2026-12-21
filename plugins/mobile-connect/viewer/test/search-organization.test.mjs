@@ -132,3 +132,13 @@ test('native tag organization resolves unique target casing but requires a delib
  await invoke({op:'group-create',name:'Test',color:'blue',tags:['blue','BLUE']});
  assert.deepEqual(groups[0].tags,['Blue']);
 });
+
+test('file property and uncategorized filters compose, persist and match offline results',()=>{
+ const rows=[{id:'P',ext:'png',width:1080,height:1920,folders:[]},{id:'L',ext:'png',width:1920,height:1080,folders:['F']},{id:'S',ext:'jpg',width:900,height:900,folders:[]},{id:'U',ext:'png',folders:[]}];
+ const f=normalizeFilter({uncategorized:true,extension:'.PNG',orientation:'portrait',minWidth:1000,minHeight:1800});
+ assert.deepEqual(readFilter(filterParams(f)),f);
+ assert.deepEqual(rows.filter(makePredicate(f)).map(x=>x.id),['P']);
+ assert.deepEqual(createOfflineApi({items:rows,folders:[]})('/api/item-ids?'+filterParams(f)).ids,['P']);
+ assert.deepEqual(rows.filter(makePredicate({orientation:'square'})).map(x=>x.id),['S']);
+ assert.deepEqual(rows.filter(makePredicate({uncategorized:true})).map(x=>x.id),['P','S','U']);
+});
