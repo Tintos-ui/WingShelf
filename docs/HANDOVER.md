@@ -10,7 +10,8 @@ Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_
 
 ## Completing a task
 
-- Review the diff; run applicable tests and asset checks. Keep release versions unchanged for documentation-only work.
+- Review the diff and run applicable tests and asset checks. Keep release versions unchanged for documentation-only work.
+- For a version candidate, follow the [Test Lab handover](TEST_LAB.md). Read the exact run's `release-review` artifact, compare scope and screenshots, and link the long checklist. Report automated passes, open engineering checks and the short physical checklist separately.
 - Update the affected status, requirements, architecture, known issues, decisions, roadmap or changelog only where durable facts changed. Keep specialized guides accurate.
 - Link the relevant issue/PR and commit. Record unresolved failures and physical-device tests that still need a maintainer.
 

@@ -1,41 +1,67 @@
 # WingShelf Test Lab
 
-The approved cloud-first test infrastructure lives in this public repository. Phase 1 uses standard GitHub-hosted Ubuntu runners, with no paid runner or external test service required. No local maintainer device is needed for routine CI. CI artifacts are public-safe synthetic test results and unreleased builds; they are not update packages.
+[Open GitHub Actions](https://github.com/Tintos-ui/WingShelf/actions/workflows/test-lab.yml) and select the run for the exact commit. The [workflow](../.github/workflows/test-lab.yml) runs on pushes to every branch, pull requests and manual dispatch. Superseded runs on the same ref are cancelled. Use a complete run for each candidate, including the final commit on main. A PR run checks GitHub's proposed merge commit.
 
-## Phase 1: reproducible build and CI
+The lab uses standard GitHub-hosted Ubuntu runners, with read-only repository permissions, pinned Actions and no paid test service or model API. It needs no maintainer workstation, personal phone, desktop library, production pairing or signing key. Debug APKs use ephemeral test signing. The release build in CI is unsigned. Artifacts expire after 14 days. Record the run, SHA, reviewed findings and remaining checks in the handover before expiry.
 
-The [Test Lab workflow](../.github/workflows/test-lab.yml) runs on pushes to main and development, CI and documentation branches, pull requests, and manual dispatch. Two independent jobs verify:
+## What to read before handover
 
-- Core: all existing Node tests at concurrency 2, shared viewer asset equality, source version consistency, deterministic plugin packaging and ZIP integrity.
-- Android: SDK 35 (AGP default Build Tools 34 and APK verification tools 35), JDK 17, checksum-verified Gradle 8.9 wrapper, all JVM host suites with assertions enabled, debug and unsigned release builds, APK identities and version metadata, and the debug APK signature. Real JSON and ZXing JARs are pinned by SHA-256; the SDK JAR supplies Android stubs, not platform behavior.
+1. Require success of every job and the final **Release checklist and independent evidence audit**. Expand **Full audited checklist** in the run summary or download the **release-review** artifact. Very large lists are available only in the artifact.
+2. Read `full-checklist.md` and `audit.json`. Check the tested SHA, the previous release, `changed-files.txt`, the approved scope and the feature mappings. A checklist entry may be a test case, a suite, a measurement, a build or a coverage check. The total is not an individual test count.
+3. Inspect the browser reference/candidate/difference images and both Android profiles, especially changed UI. Investigate performance warnings. Check that release-specific features have meaningful assertions. A passing run cannot determine whether the specification itself is complete.
+4. Link the reviewed run and long checklist in Development and Testing. Summarize the passed automation, unresolved engineering work and compact hands-on list in `acceptance.md` separately. Report a blocked candidate with the failed evidence. Never ask the maintainer to repeat automated tests as a substitute for fixing CI.
+5. Verify the actual signed files in the [controlled release process](RELEASES.md). Obtain explicit approval before publication. Physical acceptance follows the established release procedure.
 
-The jobs emit logs, checksums and job summaries; artifacts expire after 14 days. Debug APKs use a disposable debug signing identity and cannot update the official installation. Unsigned release APKs are compilation evidence only. No signing secrets, real Eagle data, release publication or deployment occur in CI. Workflow actions are pinned to full commit SHAs and have read-only repository permissions.
+### Version plan
 
-### Run the checks manually in a development environment
+The developer or agent implementing a new version creates `test-lab/versions/X.Y.Z.json` in the same branch. Follow [the 0.8.9 example](../test-lab/versions/0.8.9.json). Keep the old plans for historical context.
 
-From the repository root, with Node 24.24.0, Python 3.12, JDK 17 and Android SDK Platform/Build Tools 35 installed:
+- Set `version` to the plugin and Android version and `from` to the highest prior merged release tag with a lower Android version code.
+- For each approved change, add a unique `name`, relevant automated `tests` and the remaining device or integration check in `device`. For fully automated cases, set `device` to `null` and explain the evidence in `automatedOnlyReason`. These cases produce no manual task. Write new tests for new behavior and for bugs reproduced while developing. Include regressions of related existing behavior. Use public-safe examples.
+- Use the group identifiers shown in the full checklist, such as `node:virtual-eagle.test.mjs`, `java:OfflineSyncTest`, `browser:trash`, `device:retention`, `visual:compact/gallery` and `performance:filter`. Both emulators must pass a device group. A mapping establishes which evidence to review. It cannot certify unasserted behavior.
+- Missing plans, stale versions, unknown groups, duplicate entries and incomplete automated evidence block handover. Review the version plan whenever scope changes. Keep genuine physical checks short and specific.
+
+### Diagnosis and correction
+
+During an approved development assignment, the agent checks the failed job and raw artifacts, reproduces the problem with neutral fixtures, adds regression coverage, fixes the cause in scope, then pushes and checks the full new run. Recheck the changed files and screenshots after each correction. Record recurring infrastructure failures. Escalate when progress stops or a product, security, cost or scope decision is needed. A rerun alone does not explain an intermittent failure. Never weaken a test, change an expected image automatically or suppress a WingShelf crash to pass CI.
+
+The workflow checks evidence automatically. AI diagnosis and edits run in the authorized development session. GitHub Actions has no write access, AI key, signing credentials or publication step. The audit is a workflow job and a handover requirement. Repository branch protection is administered separately.
+
+## Test coverage and artifacts
+
+| Phase | Evidence | What it exercises |
+| --- | --- | --- |
+| 1 · Core and builds | `core-verification`, `android-verification` | All current Node suites and CI self-tests, synchronized assets, versions, deterministic plugin packaging, JVM host suites with assertions, debug and unsigned release builds, APK identities and debug signature |
+| 2 · Browser | `browser` | Playwright in Chrome, three mobile viewports, gallery and Tag Manager renderings, search history, inline edits, media decoding and selection, read-only Trash and a deliberate layout failure |
+| 3 · Virtual Eagle | Node XML, browser and device logs | Real WingShelf Connect running on loopback with isolated media, simulated Eagle APIs and disposable pairing. Separate tests cover permissions, overlapping IDs, revocation, conflicts, partial writes and network errors |
+| 4 · Android | `device-34`, `device-35` | Fresh x86_64 Pixel 2 and Pixel 6 emulator profiles. Install the previous debug build, pair through the app transport, sync, seed a pending edit, upgrade in place, check stored state and exercise the live and disconnected UI |
+| 5 · Review | `release-review` | Per-case JSON and Markdown, separate raw evidence audit, changed file inventory, engineering follow-up and version-specific device checklist |
+| 6 · Performance | `performance` | A fixed reference versus the candidate on the same runner, using 20,000 synthetic records. Catalog, first page, filter, GIF composition, sync planning and process memory |
+
+### Evidence boundaries
+
+- [Virtual Eagle](../plugins/mobile-connect/viewer/test/virtual-eagle.mjs) uses demo, protected, secondary, edge, gallery and stress profiles. The gallery has 75 playable items. Stress data above the five demo items is metadata only. Real Eagle paths, indexing and Desktop behavior still need a disposable real library. [Issue #9](https://github.com/Tintos-ui/WingShelf/issues/9) remains a practical check.
+- [Browser tests](../plugins/mobile-connect/viewer/test/browser/README.md) simulate Android bridge acknowledgements and organization state. The reference is rendered from a fixed historical source commit in the same browser. Gallery and Tag Manager use a 12-level channel tolerance and a 0.1% changed-pixel limit. A 36-pixel toolbar displacement must fail. Review intentional changes before updating both the source reference and audit pin. Historical versioned browser scripts are not additional passing tests.
+- UI Automator drives native controls, Back and rotation. Espresso-Web opens a tile in the installed app. Tests exercise Android encrypted pairing storage, offline files, sync preferences and the pending journal. PNG checks distinguish gallery, original and loading states using the fixture colors. Review layout manually too. Android camera scanning, real hardware rendering, IME behavior, haptics, vendor-specific codecs and production signing are separate. The launcher recovery handles only the identified Pixel Launcher system dialog. The audit blocks renderer crashes during interaction, flags renderer exits during teardown and reports launcher recovery for review.
+- Benchmark samples alternate the reference and candidate over three rounds. Each has two warmups and seven measurements per timed metric. Memory uses one peak per process. Report median and p95. A median increase over 20% and over 1 ms or 5 MiB raises a review warning. Invalid results block the workflow. Host timing is not phone latency, battery life or frame rate.
+- The second pass reads the raw inputs again. It checks revision markers, job outcomes, discovered test inventories, skips, instrumentation logs, version codes, packages and bundled assets, screenshot contents, pixel differences, raw measurements, scope and checklist consistency. This detects missing or contradictory evidence. It is not a second model, a trusted signer or a substitute for code review.
+- Use only ephemeral synthetic pairing data. Keep credentials, raw network traces, device dumps, private paths and library data out of artifacts. The Android driver requires a fresh emulator on a hosted runner and limits diagnostic logs to the app UID. Never run it against an installed personal copy.
+
+## Reproducing individual checks
+
+Use a full checkout with tags. CI pins Node 24.24.0, Python 3.12.8 and JDK 17. Android uses SDK 35, Build Tools 34 and 35 and the checksum-verified Gradle 8.9 wrapper. Browser playback needs Chrome with H.264. Run from the repository root in an isolated environment.
 
 ```sh
+python -m pip install playwright==1.58.0 Pillow==11.2.1
 (cd plugins/mobile-connect && node --test --test-reporter=spec --test-concurrency=2 test/*.test.cjs test/*.test.mjs viewer/test/*.test.mjs)
+python -m unittest discover -s scripts/ci -p 'test_*.py' -v
 python scripts/sync_viewer_assets.py --check
 python scripts/ci/check_versions.py
 python scripts/package_plugin.py
 bash scripts/ci/android-host-tests.sh
 (cd apps/mobile-viewer && ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease)
+python plugins/mobile-connect/viewer/test/browser/lab.py
+node scripts/ci/performance.mjs
 ```
 
-The host script uses an isolated temporary directory and creates the synthetic QR from the actual desktop QR generator. It executes each `*Test.java` main with `-ea` and reports the total. For offline development, set `HOST_TEST_DEPS_DIR` to a directory containing the two pinned JARs; their checksums are still checked. SDK and JDK must already be installed. Gradle dependencies must be available online or cached for an offline build.
-
-### Evidence and integration rules
-
-Inspect the exact commit's GitHub Actions job status before merging. Distinguish passed, failed, skipped and unexecuted tests. A successful host build is not device or visual acceptance. Never weaken a test, change a reference or disable an authorization check to make CI green. Record outstanding coverage and any infrastructure failure. Release publication and production-signature verification remain separate and require maintainer approval.
-
-## Approved expansion (not implemented in phase 1)
-
-1. Playwright browser and visual regression tests, with approved reference images.
-2. Expand the existing synthetic Eagle fixture into a reproducible Virtual Eagle environment, preserving actual WingShelf Connect authentication and contract checks.
-3. Android emulator instrumentation with Espresso-Web and UI Automator, then representative device profiles and upgrade tests with separate test signing.
-4. Release quality gates, evidence-backed per-feature acceptance lists and bounded AI diagnosis/fix/retest loops within explicitly approved development tasks.
-5. Performance baselines and broader device coverage. Physical cloud devices or paid infrastructure require a separate decision.
-
-See [development](DEVELOPMENT.md), [known issues](KNOWN_ISSUES.md) and [project status](PROJECT_STATUS.md). This infrastructure change does not increment WingShelf's version or replace published release assets.
+For offline JVM tests, set `HOST_TEST_DEPS_DIR` to the directory holding the pinned JSON and ZXing JARs. The script verifies their hashes. For the entire matrix and evidence audit, use **Run workflow** on the exact branch. See [development](DEVELOPMENT.md) and [known issues](KNOWN_ISSUES.md).

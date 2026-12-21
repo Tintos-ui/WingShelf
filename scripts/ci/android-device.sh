@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Run only on a fresh, disposable Android emulator. Never overwrite an installed app.
+set -euo pipefail
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ]]; then
+  echo "This test requires a disposable GitHub-hosted runner." >&2
+  exit 1
+fi
+cd "$(dirname "$0")/../.."
+pkg=de.eaglemobile.viewer
+project=apps/mobile-viewer
+build="$project/build/device-lab"
+apk="$project/app/build/outputs/apk"
+out=test-lab-results/device
+mkdir -p "$out"
+rm -f "$out/device.json" "$out/failed.png"
+sha=$(git rev-parse HEAD)
+if [[ ! -s "$build/commit" ]] || [[ "$(cat "$build/commit")" != "$sha" ]]; then
+  bash scripts/ci/android-device-build.sh
+fi
+previous=$(cat "$build/previous-tag")
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo "Disposable emulator required"; exit 1; }
+installed=$(adb shell pm list packages "$pkg")
+[[ -z "$installed" ]] || { echo "WingShelf is already installed. Use a clean AVD."; exit 1; }
+profile=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+tmp=$(mktemp -d)
+server=
+app_uid=
+stop_server() {
+  if [[ -n "$server" ]]; then
+    kill -TERM "$server"
+    wait "$server"
+    server=
+  fi
+}
+sanitize() {
+  sed -E 's#(https?|eaglemobile)://[^[:space:]]+#<url>#g; s/[a-zA-Z0-9_-]{30,}/<redacted>/g; s/[0-9]{6,}/<number>/g; /[Aa]uthorization|[Bb]earer|[Tt]oken|[Cc]ookie/d'
+}
+cleanup() {
+  local status=$?
+  set +e
+  stop_server
+  rm -rf "$tmp"
+  if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
+    adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
+  fi
+  if (( status != 0 )); then
+    adb exec-out run-as "$pkg" cat files/failed.png > "$out/failed.png"
+    is_png "$out/failed.png" || adb exec-out screencap -p > "$out/failed.png"
+    is_png "$out/failed.png" || rm -f "$out/failed.png"
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+instrument() {
+  local stage=$1
+  timeout 240s adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
+    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$stage.log"
+  # am instrument also returns exit status zero on assertion failure.
+  grep -Eq '^OK \(1 test\)' "$out/$stage.log"
+}
+is_png() {
+  test "$(head -c 8 "$1" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
+}
+capture() {
+  adb exec-out run-as "$pkg" cat "files/$1.png" > "$out/$1.png"
+  is_png "$out/$1.png"
+}
+version_code() {
+  adb shell dumpsys package "$pkg" | sed -nE 's/.*versionCode=([0-9]+).*/\1/p' | sort -u
+}
+
+adb install -t "$build/previous.apk"
+app_uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')
+[[ "$app_uid" =~ ^[0-9]+$ ]] || { echo "Could not determine WingShelf UID"; exit 1; }
+old_version=$(version_code)
+adb install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android > "$tmp/server.json" &
+server=$!
+for _ in {1..120}; do
+  if grep -q '}$' "$tmp/server.json" 2>/dev/null; then break; fi
+  kill -0 "$server"
+  sleep 0.25
+done
+# Keep the disposable pairing code out of CLI arguments, logs and artifacts.
+node -p 'require(process.argv[1]).pairUrl' "$tmp/server.json" | \
+  adb shell -T "run-as $pkg sh -c 'mkdir -p files && cat > files/lab-pair'"
+instrument seedPrevious
+adb shell am force-stop "$pkg"
+adb install -r -t "$apk/debug/app-debug.apk"
+new_version=$(version_code)
+[[ "$old_version" =~ ^[0-9]+$ && "$new_version" =~ ^[0-9]+$ ]] && (( new_version > old_version )) || {
+  echo "Android version code did not increase"
+  exit 1
+}
+instrument upgradedLive
+for name in live live-detail landscape; do capture "$name"; done
+adb shell am force-stop "$pkg"
+stop_server
+instrument disconnectedOffline
+for name in offline offline-detail; do capture "$name"; done
+node --input-type=module - "$sha" "$profile" "$previous" "$old_version" "$new_version" <<'JS' > "$out/device.json"
+const [, , sha, profile, upgradeFrom, oldVersion, newVersion] = process.argv;
+const checks = {pairing: true, live: true, offline: true, upgrade: true, retention: true};
+console.log(JSON.stringify({sha, profile, checks, upgradeFrom, oldVersion, newVersion}, null, 2));
+JS

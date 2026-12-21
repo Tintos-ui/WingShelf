@@ -44,8 +44,8 @@ Debug builds cannot update the already installed signed development/release APK.
 ## Release workflow
 
 1. Approve scope and develop on a dedicated branch.
-2. Run automated tests and asset synchronization; build plugin package and signed APK.
-3. Verify artifact signatures and checksums, and test the upgrade path in the available test environment.
+2. Add the version plan and new tests. Require the complete [Test Lab](TEST_LAB.md) workflow and reviewed evidence on the candidate commit before handover. Build the final plugin package and signed APK separately.
+3. Verify the five signed assets using the [release procedure](RELEASES.md) and obtain explicit publication approval.
 4. Integrate into main, tag the version, create a GitHub release and attach signed artifacts. A release is not merely a commit: the update manager needs finished binaries and a verified manifest/signature mechanism.
 5. Test actual updates, recovery, pairing, offline data, editing, swipe/zoom, rotation, media, focus and LAN loss on real devices. Ship fixes as patch releases.
 
@@ -53,7 +53,7 @@ Signed update packages are created by `scripts/package_update.py` from the plugi
 
 ## Verification and documentation
 
-Record the test environment, precise commands and results, including failures and untested behavior. Real Android and Windows/Eagle acceptance is separate from simulated or browser tests. Use the [known issues and acceptance checklist](KNOWN_ISSUES.md) and relevant subsystem guides. See [WingShelf Test Lab](TEST_LAB.md) for the phase 1 CI workflow, host tests, and exact verification boundaries. Do not imply that hosted or local builds have been run unless they actually have.
+Record the test environment, precise commands and results, including failures and untested behavior. Real Android and Windows/Eagle acceptance is separate from simulated or browser tests. Use the [known issues and acceptance checklist](KNOWN_ISSUES.md) and relevant subsystem guides. See [WingShelf Test Lab](TEST_LAB.md) for the CI workflow, release checklist and exact verification boundaries. Do not imply that hosted or local builds have been run unless they actually have.
 
 After an approved change, review the diff, update only affected project documents and preserve a short [handover](HANDOVER.md). Documentation-only changes do not require new signed binaries or a version bump. The [release process](RELEASES.md) applies when software is shipped.
 

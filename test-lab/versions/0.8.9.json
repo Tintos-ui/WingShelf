@@ -1,0 +1,31 @@
+{
+  "version": "0.8.9",
+  "from": "v0.8.8",
+  "features": [
+    {
+      "name": "Read-only Trash media, navigation and access boundaries",
+      "tests": ["node:trash-viewer.test.mjs", "node:virtual-eagle.test.mjs", "browser:trash"],
+      "device": "With a disposable library on real Eagle, confirm deleted JPG, GIF and MP4 thumbnails, playback and Back. Issue #9 remains open pending this check."
+    },
+    {
+      "name": "Search history, filter state and IME",
+      "tests": ["node:live-search.test.mjs", "browser:search-history", "java:OrganizationStoreTest"],
+      "device": "Use your normal keyboard for suggestions, Enter and Back. Confirm completed search history survives a restart and respects opt-out."
+    },
+    {
+      "name": "Folder appearance, pinned shortcuts and organization",
+      "tests": ["node:library-management.test.mjs", "java:OrganizationStoreTest", "browser:compact"],
+      "device": "Verify nested folder colors, pins and shortcut order after a real desktop reconnect."
+    },
+    {
+      "name": "Selection, layout, touch and playback",
+      "tests": ["node:gestures.test.mjs", "node:zoom.test.mjs", "browser:media", "browser:landscape", "device:live", "device:offline"],
+      "device": "Check long press, swipe, pinch, haptics, screen-awake and actual hardware playback while rotating the phone."
+    },
+    {
+      "name": "Upgrade and offline data retention",
+      "tests": ["device:pairing", "device:retention", "device:upgrade", "java:MetadataSyncTest", "java:OfflineSyncTest"],
+      "device": "Update the official installation without uninstalling. Check existing pairing, pending edits and offline media, then verify the guided Windows restart."
+    }
+  ]
+}

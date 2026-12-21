@@ -30,6 +30,12 @@ Use the current repository, not a copied conversation or historical handover arc
 - Keep code, comments, UI, technical identifiers and public documentation in English. German maintainer discussions are welcome.
 - Never commit actual library media, private conversation history, credentials, signing keys, pairing details or personal configuration. Follow [SECURITY.md](SECURITY.md) for security reports.
 
+## Development and Testing handover
+
+For each new version, the implementing agent owns the [Test Lab](docs/TEST_LAB.md) version plan, new feature tests and regression coverage. Run the entire workflow before presenting a candidate. Verify the exact candidate SHA, both emulator jobs, the full checklist and the independent audit. Inspect the screenshots, performance warnings and changed files against the approved scope. An old green run or a missing result cannot qualify a new build.
+
+Within an approved assignment, diagnose failures, add regression coverage, fix the cause and rerun the complete workflow after each change. Escalate unresolved blockers or decisions outside that scope. Never silently accept a changed baseline, skip a check or grant release approval. Link the reviewed run and long checklist, summarize automated results and unresolved checks, then give only the remaining practical device checks for that version. Keep production signing, explicit publication approval and physical acceptance separate.
+
 ## Before finishing
 
 Check the relevant tests and asset synchronization; document exact commands, results, environment and untested behavior. Update only the affected project documents and any linked guides. Distinguish implemented, released, automatically verified and device-accepted features. Use GitHub Issues for actionable, public-safe bugs or work items; use the roadmap for proposed direction. See [handover](docs/HANDOVER.md) for the minimal completion report.

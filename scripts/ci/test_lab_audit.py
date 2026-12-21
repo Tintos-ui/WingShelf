@@ -1,0 +1,114 @@
+"""Negative controls for false-green evidence and acceptance reports."""
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+
+import audit_packages
+import audit_performance
+import lab_audit as audit
+from lab_report import collect, render
+
+
+class AuditTests(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.sha = "a" * 40
+        self.jobs = dict.fromkeys(audit.JOBS, "success")
+
+    def test_incomplete_run(self):
+        report = collect(self.root, self.sha, self.jobs)
+        self.assertIn("Performance evidence unavailable", render(report))
+        self.assertTrue(all(x["missing"] for x in report["features"]))
+        with patch.object(audit, "git", return_value=self.sha):
+            result, scope = audit.review(self.root, self.root, self.sha, self.jobs)
+        self.assertEqual(result["status"], "blocked")
+        self.assertNotIn("Automated checks passed", audit.acceptance(result, scope))
+
+    def test_skipped_job(self):
+        with patch.object(audit, "git", return_value=self.sha):
+            result, _ = audit.review(self.root, self.root, self.sha, dict(self.jobs, device="skipped"))
+        self.assertIn("device", result["errors"][0])
+
+    def test_stale_revision(self):
+        with patch.object(audit, "git", return_value="b" * 40):
+            result, _ = audit.review(self.root, self.root, self.sha, self.jobs)
+        self.assertIn("Wrong checkout", result["errors"][0])
+
+    def test_skipped_case(self):
+        core = self.root / "core-verification/test-lab-results"
+        core.mkdir(parents=True)
+        (core / "node.xml").write_text('<testsuites><testcase name="sync" '
+            'file="/repo/plugins/mobile-connect/viewer/test/sync.test.mjs"><skipped/></testcase></testsuites>')
+        with self.assertRaisesRegex(ValueError, "skipped"):
+            audit.node_results(self.root)
+
+    def test_unknown_feature_evidence(self):
+        f = dict(name="Media", tests=["browser:unknown"], device="Verify playback")
+        with self.assertRaisesRegex(ValueError, "coverage"):
+            audit.check_scope({"features": [f]}, {"features": [dict(f, missing=[])]}, ["browser:media"])
+
+    def test_no_redundant_device_check(self):
+        f = dict(name="Parser", tests=["node:example.test.mjs"], device=None)
+        scope = {"features": [f]}
+        with self.assertRaisesRegex(ValueError, "remaining device check"):
+            audit.check_scope(scope, {}, f["tests"])
+        f["automatedOnlyReason"] = "Pure parser with explicit input and output examples."
+        audit.check_scope(scope, {"features": [dict(f, missing=[])]}, f["tests"])
+
+    def test_bad_upgrade(self):
+        device = self.root / "device-34"
+        device.mkdir()
+        (device / "device.json").write_text(json.dumps(dict(profile="34", sha=self.sha,
+            upgradeFrom="v0.8.8", newVersion="809", oldVersion="809")))
+        with self.assertRaisesRegex(ValueError, "upgrade"):
+            audit.emulator(self.root, "34", self.sha, "v0.8.8", "809")
+
+    def test_blank_screenshot(self):
+        shot = self.root / "offline.png"
+        Image.new("RGB", (390, 844)).save(shot)
+        with self.assertRaisesRegex(ValueError, "Blank"):
+            audit.screenshot(shot)
+
+    def test_incomplete_frame(self):
+        frame = Image.new("RGB", (390, 844), (12, 14, 21))
+        with self.assertRaisesRegex(ValueError, "loading screen"):
+            audit.verify_media(frame, False)
+        frame.paste((88, 124, 146), (20, 200, 190, 450))
+        audit.verify_media(frame, True)
+        frame.paste((214, 167, 123), (200, 200, 370, 450))
+        audit.verify_media(frame, False)
+        with self.assertRaisesRegex(ValueError, "wrong media view"):
+            audit.verify_media(frame, True)
+
+    def test_renderer_loss(self):
+        log = "".join(f"run started: 1 tests\nfinished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
+                      "run finished: 1 tests, 0 failed, 0 ignored\n"
+                      for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline"))
+        crash = "Renderer process (123) crash detected (code -1)."
+        with self.assertRaisesRegex(ValueError, "failed during interaction"):
+            audit.check_logcat(log + crash, "35")
+        warnings = audit.check_logcat(log + "Closing completed WingShelf scenario\n" + crash, "35")
+        self.assertIn("teardown", warnings[0])
+        self.assertEqual(audit.check_logcat(log, "35"), [])
+
+    def test_missing_measurements(self):
+        (self.root / "performance.json").write_text(json.dumps(dict(schema=1, status="passed",
+            sha=self.sha, baselineSha=audit_performance.BASELINE, workload=audit_performance.WORKLOAD,
+            environment=dict(node="24", cpu="cpu", platform="linux", arch="x64"), metrics={})))
+        with self.assertRaisesRegex(ValueError, "metric set"):
+            audit_performance.audit(self.root, self.sha)
+
+    def test_wrong_package_hash(self):
+        core = self.root / "core-verification/test-lab-results"
+        core.mkdir(parents=True)
+        (core / "core.sha").write_text(self.sha)
+        (core.parent / "test.eagleplugin").write_bytes(b"changed")
+        (core / "hashes").write_text("0" * 64 + "  test.eagleplugin\n")
+        with self.assertRaisesRegex(ValueError, "hashes"):
+            audit_packages.verify_files(self.root, "core", self.sha, "hashes", ["test.eagleplugin"])
