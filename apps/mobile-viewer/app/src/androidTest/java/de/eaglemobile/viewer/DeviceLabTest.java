@@ -260,4 +260,47 @@ public final class DeviceLabTest {
         }
         browse(false);
     }
+    /** Actual native confirmation, local file interception, detail and independent restore. */
+    @Test public void localTrashOffline() throws Exception {
+        Connection connection = retained();
+        new EditJournal(directory("edits"), connection.deviceId).clear();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(false);
+                UiObject2 open = device.wait(Until.findObject(By.text("Open library").enabled(true)), 15000);
+                assertNotNull(open); open.click();
+                String tile = "#gallery [data-item-id=MOUNTAIN] .tile-hit";
+                waitForPage(scenario, "Trash source", "document.querySelector('" + tile + " img')?.naturalWidth>0");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
+                waitForPage(scenario, "move action", "document.querySelector('#detail').open && !document.querySelector('#trash-item').hidden");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-item")).perform(webClick());
+                UiObject2 move = device.wait(Until.findObject(By.text("Move").enabled(true)), 15000);
+                assertNotNull("Native move confirmation", move); move.click();
+                waitForPage(scenario, "item excluded", "document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('" + tile + "') && !document.querySelector('#detail').open");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#library-links button:last-child")).perform(webClick());
+                waitForPage(scenario, "local thumbnail", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-entry .trash-card img')?.naturalWidth>0");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-entry .trash-card")).perform(webClick());
+                waitForPage(scenario, "local original", "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0 && document.querySelector('#media img[data-original=true]').src.includes('/api/trash/media/')");
+                captureMedia("local-trash-detail", true);
+                device.pressBack();
+                waitForPage(scenario, "return to local Trash", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-check')!==null");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-restore")).perform(webClick());
+                UiObject2 restore = device.wait(Until.findObject(By.text("Restore").enabled(true)), 15000);
+                assertNotNull("Native restore confirmation", restore); restore.click();
+                waitForPage(scenario, "restored local original", "document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('" + tile + " img')?.naturalWidth>0");
+                LocalTrashStore trash = new LocalTrashStore(directory("trash"), connection.deviceId);
+                assertEquals(0, trash.page(0).getInt("total"));
+                assertFalse(trash.hidden().contains("MOUNTAIN"));
+                OfflineStore store = new OfflineStore(directory("offline"), connection.deviceId);
+                assertTrue(store.complete(store.current.ref("MOUNTAIN", "media")));
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
 }

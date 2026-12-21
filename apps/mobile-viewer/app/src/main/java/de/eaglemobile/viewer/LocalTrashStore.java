@@ -1,0 +1,126 @@
+package de.eaglemobile.viewer;
+
+import org.json.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+/** Private per-pairing Trash. Its immutable index and files are separate from sync snapshots. */
+final class LocalTrashStore {
+    static final int MAX_HIDDEN=5000;
+    final OfflineStore storage;
+    LocalTrashStore(File base,String deviceId)throws Exception{storage=new OfflineStore(base,deviceId);}
+    private JSONObject empty()throws Exception{
+        return new JSONObject().put("schema",1).put("deviceId",storage.deviceId).put("time",System.currentTimeMillis())
+            .put("skipped",0).put("items",new JSONArray()).put("folders",new JSONArray()).put("hidden",new JSONArray());
+    }
+    private JSONObject doc()throws Exception{
+        if(!storage.loadWarning.isEmpty())throw new IOException("Local Trash is unreadable. Existing files were retained.");
+        JSONObject d=storage.document();return d==null?empty():d;
+    }
+    synchronized Set<String> hidden()throws Exception{
+        JSONObject d=doc();Set<String> ids=new LinkedHashSet<>();JSONArray a=d.optJSONArray("hidden");
+        if(a!=null)for(int i=0;i<a.length();i++){String id=a.getString(i);if(!OfflineStore.id(id)||!ids.add(id)||ids.size()>MAX_HIDDEN)throw new IOException("Invalid Trash exclusions.");}
+        return ids;
+    }
+    static JSONArray mergedFolders(JSONArray a,JSONArray b)throws Exception{
+        Map<String,JSONObject> byId=new LinkedHashMap<>();
+        for(JSONArray source:Arrays.asList(a,b))for(int i=0;i<source.length();i++){JSONObject f=source.getJSONObject(i);byId.put(f.getString("id"),f);}
+        return new JSONArray(byId.values());
+    }
+    static JSONObject emptyOffline(OfflineStore target,JSONArray folders)throws Exception{
+        return new JSONObject().put("schema",1).put("deviceId",target.deviceId).put("time",System.currentTimeMillis())
+            .put("skipped",0).put("items",new JSONArray()).put("folders",folders);
+    }
+    static JSONObject copyRow(OfflineStore from,OfflineStore to,JSONObject row)throws Exception{
+        String id=row.getString("id");JSONObject files=row.getJSONObject("offlineFiles");
+        for(String variant:Arrays.asList("media","thumb","poster"))if(files.has(variant)){
+            OfflineStore.Ref ref=new OfflineStore.Ref(id,files.getJSONObject(variant));
+            if(!from.complete(ref))throw new IOException("Local source file unavailable.");
+            if(!to.complete(ref)){
+                // Where supported, safely share immutable bytes until each store prunes its own link.
+                File part=new File(to.media,ref.name+".trash-part");Files.deleteIfExists(part.toPath());
+                try{
+                    try{Files.createLink(part.toPath(),from.target(ref).toPath());}
+                    catch(IOException|UnsupportedOperationException|SecurityException e){
+                        if(ref.size>Math.max(0,to.freeBytes()-OfflineStore.RESERVE))throw new IOException("Not enough space for Trash. Nothing was moved.");
+                        Files.copy(from.target(ref).toPath(),part.toPath());
+                        try(RandomAccessFile file=new RandomAccessFile(part,"rw")){file.getFD().sync();}
+                    }
+                    to.finalizeFile(part,ref);
+                }finally{Files.deleteIfExists(part.toPath());}
+            }
+        }
+        return new JSONObject(row.toString());
+    }
+    static Map<String,JSONObject> rows(JSONObject d)throws Exception{
+        Map<String,JSONObject> out=new LinkedHashMap<>();JSONArray a=d.getJSONArray("items");
+        for(int i=0;i<a.length();i++){JSONObject row=a.getJSONObject(i);out.put(row.getString("id"),row);}return out;
+    }
+    private void save(JSONObject d,Map<String,JSONObject> rows,Set<String> hidden)throws Exception{
+        d.put("items",new JSONArray(rows.values())).put("hidden",new JSONArray(hidden)).put("time",System.currentTimeMillis());
+        storage.commit(d);storage.prune(null);
+    }
+    synchronized void move(OfflineStore source,Set<String> ids,boolean sendDesktop)throws Exception{
+        if(ids.isEmpty()||ids.size()>100||!storage.deviceId.equals(source.deviceId))throw new IOException("Invalid Trash selection.");
+        JSONObject d=doc(),src=source.document();if(src==null)throw new IOException("Local media is unavailable.");
+        Set<String> h=hidden();Map<String,JSONObject> old=rows(d),available=rows(src);
+        for(String id:ids)if(!OfflineStore.id(id)||h.contains(id)||!available.containsKey(id))throw new IOException("Selection changed. Nothing was moved.");
+        h.addAll(ids);if(h.size()>MAX_HIDDEN)throw new IOException("Trash exclusion limit reached. Restore or re-include items first.");
+        try{
+            for(String id:ids){
+                JSONObject row=copyRow(source,storage,available.get(id));row.remove("localRestored");
+                row.put("trashedAt",System.currentTimeMillis()).put("desktopTrash",sendDesktop?"unconfirmed":"local-only");
+                old.put(id,row);
+            }
+            d.put("folders",mergedFolders(d.getJSONArray("folders"),src.getJSONArray("folders")));
+            save(d,old,h);
+        }catch(Exception e){storage.prune(null);throw e;}
+    }
+    synchronized void markDesktop(Set<String> ids)throws Exception{
+        JSONObject d=doc();Map<String,JSONObject> rows=rows(d);for(String id:ids)if(rows.containsKey(id))rows.get(id).put("desktopTrash","confirmed");save(d,rows,hidden());
+    }
+    synchronized void restore(OfflineStore target,Set<String> ids)throws Exception{
+        if(!storage.deviceId.equals(target.deviceId))throw new IOException("Library changed.");
+        JSONObject d=doc();Map<String,JSONObject> local=rows(d);validateSelection(local,ids);
+        JSONObject dest=target.document();if(dest==null)dest=emptyOffline(target,d.getJSONArray("folders"));
+        Map<String,JSONObject> active=rows(dest);
+        // Commit restored files before removing the protected copy. A crash before
+        // the second commit leaves the item safely in Trash, not lost.
+        for(String id:ids){JSONObject row=copyRow(storage,target,local.get(id));row.remove("trashedAt");row.remove("desktopTrash");row.put("localRestored",true);active.put(id,row);}
+        dest.put("items",new JSONArray(active.values())).put("folders",mergedFolders(dest.getJSONArray("folders"),d.getJSONArray("folders")));
+        target.commit(dest);
+        Set<String> h=hidden();for(String id:ids){local.remove(id);h.remove(id);}save(d,local,h);
+    }
+    synchronized void delete(Set<String> ids,boolean all)throws Exception{
+        JSONObject d=doc();Map<String,JSONObject> local=rows(d);Set<String> h=hidden();
+        if(all){local.clear();}else{validateSelection(local,ids);for(String id:ids)local.remove(id);}
+        // Retain exclusion tombstones after deleting the local files: sync must not redownload them.
+        save(d,local,h);
+    }
+    synchronized void reinclude(Set<String> ids)throws Exception{
+        JSONObject d=doc();Map<String,JSONObject> local=rows(d);Set<String> h=hidden();
+        for(String id:ids){if(local.containsKey(id))throw new IOException("Restore the item from Trash first.");h.remove(id);}save(d,local,h);
+    }
+    synchronized void resetDeleted()throws Exception{
+        JSONObject d=doc();Map<String,JSONObject> local=rows(d);save(d,local,new LinkedHashSet<>(local.keySet()));
+    }
+    private static void validateSelection(Map<String,JSONObject> local,Set<String> ids)throws Exception{
+        if(ids.isEmpty()||ids.size()>100||!local.keySet().containsAll(ids))throw new IOException("Trash selection changed. Refresh first.");
+    }
+    synchronized JSONObject page(int offset)throws Exception{
+        JSONObject d=doc();List<JSONObject> all=new ArrayList<>(rows(d).values());all.sort((a,b)->Long.compare(b.optLong("trashedAt"),a.optLong("trashedAt")));
+        JSONArray page=new JSONArray();long bytes=0;
+        for(int i=offset;i<Math.min(all.size(),offset+120);i++)page.put(publicRow(all.get(i)));
+        OfflineStore.Snapshot snap=storage.current;if(snap!=null)bytes=snap.bytes;
+        return new JSONObject().put("items",page).put("total",all.size()).put("bytes",bytes).put("offset",offset).put("more",offset+120<all.size()).put("local",true).put("deletedExclusions",Math.max(0,hidden().size()-all.size()));
+    }
+    static JSONObject publicRow(JSONObject row)throws Exception{JSONObject copy=new JSONObject(row.toString());copy.remove("offlineFiles");copy.remove("localRestored");return copy;}
+    synchronized JSONObject item(String id)throws Exception{JSONObject row=storage.row(id);if(row==null)throw new IOException("Trash item unavailable.");return publicRow(row);}
+    synchronized void reconcile(OfflineStore active)throws Exception{
+        Set<String> h=hidden();if(h.isEmpty())return;
+        if(active.current==null)active.commit(emptyOffline(active,doc().getJSONArray("folders")));
+        else if(!Collections.disjoint(active.current.index.keySet(),h))active.remove(h,null,false,Collections.emptySet(),Collections.emptySet(),Collections.emptySet(),Collections.emptySet());
+    }
+    synchronized boolean hasData(){return storage.current!=null&&storage.current.count>0;}
+}

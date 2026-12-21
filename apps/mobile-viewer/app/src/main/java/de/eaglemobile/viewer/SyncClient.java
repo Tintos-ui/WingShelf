@@ -118,6 +118,19 @@ final class SyncClient {
             progress.update(completed,total,transferred[0],reused[0],skipped);
         }
         cancel.check();
+        JSONObject old=store.document();
+        if(old!=null){
+            Set<String> excluded=new HashSet<>();JSONArray ex=selection.optJSONArray("excludeItems");
+            if(ex!=null)for(int i=0;i<ex.length();i++)excluded.add(ex.getString(i));
+            boolean retainedRestored=false;Set<String> downloaded=new HashSet<>();for(int i=0;i<rows.length();i++)downloaded.add(rows.getJSONObject(i).getString("id"));JSONArray previous=old.getJSONArray("items");
+            for(int i=0;i<previous.length();i++){JSONObject row=previous.getJSONObject(i);String id=row.getString("id");
+                if(row.optBoolean("localRestored")&&!downloaded.contains(id)&&!excluded.contains(id)){
+                    if(rows.length()>=OfflineStore.MAX_ITEMS)throw new IOException("Offline catalog exceeds the item limit.");
+                    rows.put(row);retainedRestored=true;
+                }
+            }
+            if(retainedRestored)folders=LocalTrashStore.mergedFolders(old.getJSONArray("folders"),folders);
+        }
         JSONObject snapshot=new JSONObject().put("schema",1).put("deviceId",store.deviceId).put("time",System.currentTimeMillis()).put("skipped",skipped).put("folders",folders).put("items",rows);
         OfflineStore.Snapshot s=store.commit(snapshot);
         return new Result(s,transferred[0],reused[0]);

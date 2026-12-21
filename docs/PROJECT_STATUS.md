@@ -13,6 +13,10 @@ Reviewed: **2026-12-21** · Released source: [`v0.8.9`](https://github.com/Tinto
 
 The release tag identifies the software baseline; subsequent documentation-only commits on main do not imply a new software version.
 
+## v0.8.10 candidate
+
+Independent local Android Trash, revised settings categories and direct Media Wall selection access are in development on the candidate branch. The currently published version remains v0.8.9 until Test Lab, production signature and packaging gates pass. Physical Eagle acceptance is still required.
+
 ## Implemented capabilities
 
 | Area | Coverage |

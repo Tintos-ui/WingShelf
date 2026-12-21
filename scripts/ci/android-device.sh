@@ -98,8 +98,11 @@ adb shell am force-stop "$pkg"
 stop_server
 instrument disconnectedOffline
 for name in offline offline-detail; do capture "$name"; done
+adb shell am force-stop "$pkg"
+instrument localTrashOffline
+capture local-trash-detail
 node --input-type=module - "$sha" "$profile" "$previous" "$old_version" "$new_version" <<'JS' > "$out/device.json"
 const [, , sha, profile, upgradeFrom, oldVersion, newVersion] = process.argv;
-const checks = {pairing: true, live: true, offline: true, upgrade: true, retention: true};
+const checks = {pairing: true, live: true, offline: true, upgrade: true, retention: true, "local-trash": true};
 console.log(JSON.stringify({sha, profile, checks, upgradeFrom, oldVersion, newVersion}, null, 2));
 JS

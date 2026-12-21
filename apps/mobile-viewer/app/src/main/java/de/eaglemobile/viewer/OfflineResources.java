@@ -25,7 +25,14 @@ final class OfflineResources {
             if("/api/offline/snapshot".equals(path)){Map<String,String> h=headers();h.put("Content-Length",Long.toString(snapshot.file.length()));return new WebResourceResponse("application/json","utf-8",200,"OK",h,"HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):new FileInputStream(snapshot.file));}
             java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/api/(media|thumb|poster)/([a-zA-Z0-9_-]{1,100})$").matcher(path);
             if(!m.matches())return error(404,"Not found");
-            String variant=m.group(1),id=m.group(2);OfflineStore.Ref ref=snapshot.ref(id,variant);
+            return serveFile(store,snapshot,m.group(1),m.group(2),request);
+        }catch(Exception e){return error(404,"Offline file unavailable");}
+    }
+    static WebResourceResponse serveFile(OfflineStore store,OfflineStore.Snapshot snapshot,String variant,String id,WebResourceRequest request){
+        try{
+            if(store==null||snapshot==null||!OfflineStore.id(id)||!Arrays.asList("media","thumb","poster").contains(variant))return error(404,"File unavailable");
+            if(!"GET".equals(request.getMethod())&&!"HEAD".equals(request.getMethod()))return error(405,"Read only");
+            String method=request.getMethod();OfflineStore.Ref ref=snapshot.ref(id,variant);
             if(ref==null&&"poster".equals(variant)){OfflineStore.Ref thumb=snapshot.ref(id,"thumb");if(thumb!=null&&thumb.type.startsWith("image/")&&!thumb.type.equals("image/gif"))ref=thumb;}
             if(ref==null&&"thumb".equals(variant)){
                 OfflineStore.Ref original=snapshot.ref(id,"media");if(original!=null&&original.type.startsWith("image/"))ref=original;
@@ -38,4 +45,5 @@ final class OfflineResources {
             return new WebResourceResponse(ref.type,null,r.partial?206:200,r.partial?"Partial Content":"OK",h,"HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):r.open(store.target(ref)));
         }catch(Exception e){return error(404,"Offline file unavailable");}
     }
+
 }

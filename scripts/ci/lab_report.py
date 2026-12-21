@@ -11,7 +11,7 @@ PLUGIN = ROOT / "plugins/mobile-connect"
 PROFILES = ("34", "35")
 BROWSER = ("portrait", "compact", "landscape", "search-history", "inline-edit",
            "media", "trash", "visual-negative-control")
-DEVICE = ("pairing", "live", "offline", "upgrade", "retention")
+DEVICE = ("pairing", "live", "offline", "upgrade", "retention", "local-trash")
 METRICS = ("catalog", "firstPage", "filter", "preview", "sync", "memory")
 JOBS = ("core", "android", "device", "browser", "performance")
 

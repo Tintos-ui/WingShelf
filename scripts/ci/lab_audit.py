@@ -62,7 +62,7 @@ def lab_results(folder):
 def check_logcat(log, api):
     require("FATAL EXCEPTION" not in log and "ANR in de.eaglemobile.viewer" not in log,
             f"Android app error on API {api}")
-    stages = ("seedPrevious", "upgradedLive", "disconnectedOffline")
+    stages = ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline")
     require(log.count("run finished: 1 tests, 0 failed, 0 ignored") == len(stages) and
             all(f"finished: {stage}(de.eaglemobile.viewer.DeviceLabTest)" in log for stage in stages),
             f"Missing instrumentation results in logcat on API {api}")
@@ -92,13 +92,13 @@ def emulator(folder, api, sha, previous, current):
             f"Wrong previous version on API {api}")
     require(set(data["checks"]) == set(DEVICE) and all(v is True for v in data["checks"].values()),
             f"Device check missing on API {api}")
-    for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline"):
+    for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline"):
         log = (path / f"{stage}.log").read_text()
         require(log.splitlines().count("OK (1 test)") == 1 and "FAILURES" not in log,
                 f"Invalid instrumentation log {api} {stage}")
     require((path / "logcat.log").is_file() and not (path / "failed.png").exists(),
             f"Incomplete device diagnostics on API {api}")
-    for name in ("live", "live-detail", "offline", "offline-detail", "landscape"):
+    for name in ("live", "live-detail", "offline", "offline-detail", "local-trash-detail", "landscape"):
         pic = screenshot(path / f"{name}.png")
         require((pic.width > pic.height) == (name == "landscape"), f"Wrong orientation {api} {name}")
         if name != "landscape":

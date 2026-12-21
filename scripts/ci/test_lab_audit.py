@@ -89,7 +89,7 @@ class AuditTests(unittest.TestCase):
     def test_renderer_loss(self):
         log = "".join(f"run started: 1 tests\nfinished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
                       "run finished: 1 tests, 0 failed, 0 ignored\n"
-                      for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline"))
+                      for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline"))
         crash = "Renderer process (123) crash detected (code -1)."
         with self.assertRaisesRegex(ValueError, "failed during interaction"):
             audit.check_logcat(log + crash, "35")

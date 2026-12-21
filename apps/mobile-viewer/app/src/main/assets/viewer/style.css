@@ -738,3 +738,17 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 .appearance-options button[aria-pressed=true]{border:2px solid var(--accent);background:var(--accentbg)}
 .appearance-swatch{display:block;width:24px;height:24px;border-radius:50%;background:var(--swatch);border:1px solid #ffffff44}
 .appearance-color[aria-pressed=true] .appearance-swatch{outline:2px solid var(--text);outline-offset:2px}
+
+/* Device-local Trash: media opening and selection are separate touch targets. */
+.trash-entry{position:relative;min-width:0;background:var(--panel);border-radius:12px;overflow:hidden}
+.trash-entry .trash-card{width:100%;height:auto;text-align:left}
+.trash-check{position:absolute;top:8px;right:8px;width:24px;height:24px;accent-color:var(--accent);z-index:2;cursor:pointer}
+.trash-desktop-status{display:block;font-size:.73rem;padding:3px 8px 8px}
+.trash-selection-summary,.trash-action-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trash-selection-summary strong{margin-right:auto}
+#trash-local-actions{display:grid;gap:8px}
+#trash-local-actions[hidden]{display:none}
+.trash-action-row>a{flex:1;text-align:center;min-height:44px}
+#trash-local-actions a[aria-disabled=true]{opacity:.45;pointer-events:none}
+#settings-dialog .panel-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#settings-dialog .panel-tabs>button{font-size:.85rem;min-height:42px;padding:5px 3px;white-space:normal}

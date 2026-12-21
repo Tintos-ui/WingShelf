@@ -1,0 +1,21 @@
+{
+  "version": "0.8.10",
+  "from": "v0.8.9",
+  "features": [
+    {
+      "name": "Independent local Android Trash, media playback, restore and permanent deletion",
+      "tests": ["java:LocalTrashStoreTest", "node:local-trash-viewer.test.mjs", "device:local-trash", "node:virtual-eagle.test.mjs"],
+      "device": "In a disposable Eagle library, move one online-only JPG and an MP4/GIF while connected. Confirm Android thumbnails and playback; Eagle should show both in its Trash. Restore locally, reconnect and sync; separately delete or empty Android Trash and verify no automatic redownload."
+    },
+    {
+      "name": "Settings categories and direct Media Wall access",
+      "tests": ["browser:media", "browser:landscape", "device:live", "node:preferences.test.mjs"],
+      "device": "Check the six settings categories, existing preferences and Media Wall in the selection footer on your actual phone."
+    },
+    {
+      "name": "Existing pairing, data retention and offline access",
+      "tests": ["device:pairing", "device:retention", "device:upgrade", "device:offline", "java:OfflineSyncTest", "java:MetadataSyncTest"],
+      "device": "Install over v0.8.9 without uninstalling; verify pairing, saved searches, downloaded media, pending edit handling and the existing desktop restart workflow."
+    }
+  ]
+}
