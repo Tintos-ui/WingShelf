@@ -6,9 +6,9 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 | Area | Evidence | Next check |
 | --- | --- | --- |
-| Tag matching in v0.8.5 | Reproduced on synthetic data. Case-insensitive filter/assignment fixes pass shared tests on the v0.8.6 branch. | Verify actual live and offline Android behavior before releasing the new build. |
-| v0.8.6 candidate build | 115/115 Node tests and 18/18 shared assets verified. Android JDK/Gradle/SDK and signing pipeline unavailable in the development environment. | Compile, run Java suites, verify signed artifacts and check real Eagle operations with disposable data. |
-| Windows updater | Earlier upgrade path could leave Eagle running; revised normal-exit/tray fallback implemented in v0.8.5. | Test the revised updater when a newer approved signed candidate exists. The upgrade from v0.8.4 still uses that version's installer and may need a manual quit. |
+| Tag matching in v0.8.5 | Case-insensitive filter/assignment fixes pass shared tests in v0.8.6. | Verify live and offline behavior on a physical Android device after updating. |
+| v0.8.6 acceptance | 115/115 Node tests, 8/8 host Java test suites and 18/18 shared assets verified. | Test actual Android/Eagle operation with disposable data; host tests do not exercise platform APIs. |
+| Windows updater | Earlier upgrade path could leave Eagle running; revised normal-exit/tray fallback implemented in v0.8.5. | Test the revised updater using the v0.8.5 → v0.8.6 upgrade. The upgrade from v0.8.4 still uses that version's installer and may need a manual quit. |
 | Temporary gallery test | A handover default-concurrency run timed out in `viewer/test/v041-ui.test.mjs`; the full retry at concurrency 2 passed. | Reproduce and isolate the failure; capture elapsed time, loaded IDs and selection state. Do not merely increase the test timeout. Android impact is unknown. |
 | Large libraries | Representative performance baseline not yet recorded. | Measure first gallery page, filter response, tag catalog refresh, peak preview memory and metadata sync duration. Record library size, device and configuration. |
 

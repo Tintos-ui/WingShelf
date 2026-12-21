@@ -6,7 +6,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## Near-term priorities
 
-- Complete v0.8.6 Android build, signed packaging and regression checks; continue device acceptance of v0.8.5 and the next release.
+- Complete physical-device acceptance of v0.8.6, including the upgrade from v0.8.5, real Eagle organization writes and updater restart/recovery.
 - Measure large-library responsiveness before setting performance targets; investigate the known intermittent temporary-gallery test timeout.
 - Evaluate CI regression checks and reproducible Android build tooling.
 - Improve stability, responsiveness and consistency across images, GIFs and videos.
@@ -17,7 +17,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 - Shipped in v0.8.4: compound text and metadata search, included/excluded tags, native tag groups, bulk tag editing and saved search profiles.
 - Shipped in v0.8.5: separated navigation and search, direct saved searches, tabbed preferences and tag management, previewed multi-tag merging.
-- **v0.8.6 — Tag Management & Live Search (development branch; not released)**: [scope](https://github.com/Tintos-ui/WingShelf/issues/2) · [draft PR](https://github.com/Tintos-ui/WingShelf/pull/5). Source implementation covers live search, case-insensitive tags, an expanded tag manager, merge history and split previews, expandable media folders with root/subfolder creation and editing, and favorite/recent suggestions plus tag copy/paste. Android build, real Eagle compatibility and signed-release verification remain open.
+- Shipped in **[v0.8.6 — Tag Management & Live Search](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.6)** ([scope](https://github.com/Tintos-ui/WingShelf/issues/2) · [PR](https://github.com/Tintos-ui/WingShelf/pull/5)): live search, case-insensitive tags, an expanded tag manager, merge history and split previews, expandable media folders with root/subfolder creation and editing, and favorite/recent suggestions plus tag copy/paste. Physical-device and real Eagle compatibility checks remain open.
 - Future organization improvements: safe media deletion/trash workflow, optional folder-based auto-tagging, multi-name manual creation and AI-assisted recommendations. These are not part of v0.8.6.
 - Explore Eagle Smart Folder integration and saved-search interoperability; saved searches are device-local and do not create Eagle Smart Folders.
 

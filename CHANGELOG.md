@@ -2,7 +2,7 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## Unreleased — v0.8.6 · Tag Management & Live Search
+## v0.8.6 — Tag Management & Live Search
 
 - Live gallery search as text is entered; preserve advanced filter and sort access and existing Back behavior.
 - Case-insensitive text, tag filters and duplicate-prevention during assignment, while retaining actual Eagle spelling and protecting ambiguous legacy identities.
@@ -10,7 +10,7 @@ WingShelf began as a private, read-only Eagle mobile viewer. Releases before the
 - Record confirmed merges on the desktop per library; allow an explicitly selected destination among constituents. Preview and split current matching media into all recorded constituent tags without per-item history. Keep unrelated tags and report partial completion.
 - Expandable media-folder hierarchy, explicit root/subfolder creation and folder name/description editing through Eagle's API.
 - Favorite/recent tag shortcuts; copy tags from one media item and paste additively or explicitly replace tags on one or multiple selected items using the existing edit journal.
-- Source candidate only. Android compilation, signed artifact verification and real-device/Eagle acceptance remain pending.
+- No changes to the Android application identity, original signing key, pairing or existing offline data locations. Physical Android and Windows/Eagle acceptance remains pending.
 
 ## v0.8.5 — Navigation & Organization
 
