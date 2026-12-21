@@ -1,0 +1,159 @@
+name: WingShelf Test Lab
+
+on:
+  push:
+    branches: [main, 'develop/**', 'ci/**', 'docs/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-lab-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests and plugin package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12.8'
+      - name: Node tests
+        run: |
+          mkdir -p test-lab-results
+          node --version
+          cd plugins/mobile-connect
+          node --test --test-reporter=spec --test-concurrency=2 test/*.test.cjs test/*.test.mjs viewer/test/*.test.mjs 2>&1 | tee ../../test-lab-results/node.log
+      - name: Viewer assets and source versions
+        if: always() && !cancelled()
+        run: |
+          mkdir -p test-lab-results
+          python scripts/sync_viewer_assets.py --check | tee test-lab-results/assets.log
+          python scripts/ci/check_versions.py | tee test-lab-results/versions.log
+      - name: Deterministic plugin packaging
+        if: always() && !cancelled()
+        run: |
+          mkdir -p test-lab-results
+          python scripts/package_plugin.py
+          sha256sum dist/*.eagleplugin > test-lab-results/plugin-sha256.txt
+          python scripts/package_plugin.py
+          sha256sum -c test-lab-results/plugin-sha256.txt
+          python -m zipfile -t dist/*.eagleplugin
+      - name: Core summary
+        if: always()
+        run: |
+          echo '### Core verification' >> "$GITHUB_STEP_SUMMARY"
+          for log in node assets versions; do
+            if [[ -f test-lab-results/$log.log ]]; then
+              echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 12 "test-lab-results/$log.log" >> "$GITHUB_STEP_SUMMARY"
+              echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo 'See job status and artifacts for complete evidence. No release published.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: core-verification
+          path: |
+            test-lab-results/
+            dist/*.eagleplugin
+          retention-days: 14
+          if-no-files-found: warn
+  android:
+    name: Android host tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12.8'
+      - name: Setup SDK and validate wrapper
+        run: |
+          mkdir -p test-lab-results
+          java -version
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/34.0.0/aapt" || ! -x "$sdk/build-tools/35.0.0/apksigner" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then
+              manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            fi
+            if [[ ! -x "$manager" ]]; then
+              echo "Required SDK components missing and sdkmanager unavailable" >&2
+              exit 1
+            fi
+            "$manager" --sdk_root="$sdk" --install 'platforms;android-35' 'build-tools;34.0.0' 'build-tools;35.0.0'
+          fi
+          test -f "$sdk/platforms/android-35/android.jar"
+          test -x "$sdk/build-tools/34.0.0/aapt"
+          test -x "$sdk/build-tools/35.0.0/apksigner"
+          echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+          cd apps/mobile-viewer
+          ./gradlew --version
+      - name: JVM host tests
+        run: scripts/ci/android-host-tests.sh 2>&1 | tee test-lab-results/android-host.log
+      - name: Build debug and unsigned release APK
+        if: always() && !cancelled()
+        working-directory: apps/mobile-viewer
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleRelease 2>&1 | tee ../../test-lab-results/gradle.log
+      - name: Verify APK identity and test signature
+        if: always() && !cancelled()
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          debug=apps/mobile-viewer/app/build/outputs/apk/debug/app-debug.apk
+          release=apps/mobile-viewer/app/build/outputs/apk/release/app-release-unsigned.apk
+          python scripts/ci/check_versions.py --aapt "$tools/aapt" "$debug" "$release" | tee test-lab-results/apk-versions.log
+          "$tools/apksigner" verify --print-certs "$debug" | tee test-lab-results/debug-signature.log
+          sha256sum "$debug" "$release" > test-lab-results/apk-sha256.txt
+      - name: Android summary
+        if: always()
+        run: |
+          echo '### Android verification (host only; no emulator)' >> "$GITHUB_STEP_SUMMARY"
+          for log in android-host gradle apk-versions; do
+            if [[ -f test-lab-results/$log.log ]]; then
+              echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 12 "test-lab-results/$log.log" >> "$GITHUB_STEP_SUMMARY"
+              echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo 'Debug APK is test-signed; release APK is unsigned. No device acceptance or production signing.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: android-verification
+          path: |
+            test-lab-results/
+            apps/mobile-viewer/app/build/outputs/apk/debug/app-debug.apk
+            apps/mobile-viewer/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 14
+          if-no-files-found: warn

@@ -14,7 +14,7 @@ Use the current repository, not a copied conversation or historical handover arc
 | --- | --- |
 | Product and engineering constraints | [Requirements](docs/REQUIREMENTS.md) |
 | Code boundaries and data flow | [Architecture](docs/ARCHITECTURE.md) |
-| Build, tests and packaging | [Development](docs/DEVELOPMENT.md) |
+| Build, tests and packaging | [Development](docs/DEVELOPMENT.md), [Test Lab](docs/TEST_LAB.md) |
 | Confirmed design and workflow decisions | [Decisions](docs/DECISIONS.md) |
 | Open checks and known limits | [Known issues](docs/KNOWN_ISSUES.md) |
 | Proposed future scope | [Roadmap](docs/ROADMAP.md) |

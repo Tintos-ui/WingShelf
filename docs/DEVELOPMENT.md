@@ -35,11 +35,11 @@ This creates `dist/WingShelf-Connect-v<VERSION>.eagleplugin` from the plugin sou
 Open `apps/mobile-viewer` in Android Studio and use the JDK, Gradle and SDK versions above. Alternatively use installed Gradle from that directory:
 
 ```sh
-gradle :app:assembleDebug
-gradle :app:assembleRelease
+./gradlew :app:assembleDebug
+./gradlew :app:assembleRelease
 ```
 
-Debug builds cannot update the already installed signed development/release APK. For genuine updates, sign the release APK with the original separate PKCS#12 signing key (zipalign before apksigner, then apksigner verify --print-certs). Never put the key or password in the repository, scripts or shell history; use secure password entry and a separate backup. The standard Gradle release build requires a controlled signing process; automatic release signing has not been configured. The historical project does not include a Gradle wrapper.
+Debug builds cannot update the already installed signed development/release APK. For genuine updates, sign the release APK with the original separate PKCS#12 signing key (zipalign before apksigner, then apksigner verify --print-certs). Never put the key or password in the repository, scripts or shell history; use secure password entry and a separate backup. The standard Gradle release build requires a controlled signing process; automatic release signing has not been configured. The committed Gradle 8.9 wrapper verifies its distribution checksum. Use `gradlew.bat` on Windows.
 
 ## Release workflow
 
@@ -53,7 +53,7 @@ Signed update packages are created by `scripts/package_update.py` from the plugi
 
 ## Verification and documentation
 
-Record the test environment, precise commands and results, including failures and untested behavior. Real Android and Windows/Eagle acceptance is separate from simulated or browser tests. Use the [known issues and acceptance checklist](KNOWN_ISSUES.md) and relevant subsystem guides. In the reviewed v0.8.5 baseline, GitHub Actions CI and the Gradle wrapper are not configured; do not imply that hosted or local builds have been run unless they actually have.
+Record the test environment, precise commands and results, including failures and untested behavior. Real Android and Windows/Eagle acceptance is separate from simulated or browser tests. Use the [known issues and acceptance checklist](KNOWN_ISSUES.md) and relevant subsystem guides. See [WingShelf Test Lab](TEST_LAB.md) for the phase 1 CI workflow, host tests, and exact verification boundaries. Do not imply that hosted or local builds have been run unless they actually have.
 
 After an approved change, review the diff, update only affected project documents and preserve a short [handover](HANDOVER.md). Documentation-only changes do not require new signed binaries or a version bump. The [release process](RELEASES.md) applies when software is shipped.
 
