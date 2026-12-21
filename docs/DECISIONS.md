@@ -60,3 +60,8 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 ## Design and development approval
 
 - Finalize design with the maintainer before implementation; propose visuals for significant UI changes. Design agreement alone is not development approval. Obtain explicit authorization to develop and to publish a release.
+
+## WingShelf Test Lab (2026-12-21)
+
+- Use standard GitHub-hosted Actions in the existing repository; no additional paid infrastructure initially. Phase 1 establishes builds and existing host tests before v0.9.0.
+- Use Playwright, Espresso-Web and UI Automator in later phases; preserve the real application and simulated Eagle contracts. AI fix/retest loops stay inside approved development scopes. Production signing and publication remain separate. See [Test Lab](TEST_LAB.md).

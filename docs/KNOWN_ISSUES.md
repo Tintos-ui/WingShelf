@@ -41,7 +41,7 @@ Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposa
 
 ## Development infrastructure
 
-- There is no committed GitHub Actions workflow or Gradle wrapper in the reviewed baseline. Reproducible CI and build-tool setup are proposed improvements, not completed tasks.
+- Phase 1 adds a GitHub Actions workflow and Gradle wrapper; consult [Test Lab](TEST_LAB.md) and the Actions runs for verification evidence. Browser, emulator, visual regression and device performance checks are later phases.
 - The shared viewer entry point and Android MainActivity are substantial modules. Prefer incremental modularization when related changes warrant it, rather than a speculative rewrite.
 
 

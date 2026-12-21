@@ -40,3 +40,7 @@ v0.8.9 extends the scoped read-only Trash reader with thumbnails, posters, origi
 - Maintainer testing of v0.8.8 confirmed improved Tag Manager and nested folders but missing Trash thumbnails. Retest v0.8.9 on Android with current Eagle and disposable fixtures; validate Trash previews/playback, all contextual actions, settings, search and update retention. Keep [#9](https://github.com/Tintos-ui/WingShelf/issues/9) open until physical-device confirmation.
 - Multi-Library Support is the planned v0.9.0 milestone; finalize design and obtain explicit development approval before implementation.
 - Continue the [open device checks](KNOWN_ISSUES.md) and live [issues](https://github.com/Tintos-ui/WingShelf/issues) / [pull requests](https://github.com/Tintos-ui/WingShelf/pulls).
+
+## Development infrastructure
+
+Phase 1 of [WingShelf Test Lab](TEST_LAB.md) adds a checksum-verified Gradle wrapper and GitHub Actions workflow for existing host tests, assets, packaging and Android builds. See the exact [Actions runs](https://github.com/Tintos-ui/WingShelf/actions) for CI evidence; no new software release or device acceptance is implied.
