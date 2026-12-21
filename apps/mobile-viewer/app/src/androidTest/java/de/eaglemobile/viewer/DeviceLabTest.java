@@ -288,7 +288,8 @@ public final class DeviceLabTest {
             waitForPage(scenario, "native settings bridge", "document.querySelector('#settings-dialog').open");
             try {
                 device.setOrientationLeft();
-                waitForPage(scenario, "landscape", "innerWidth > innerHeight && document.querySelector('#settings-dialog').open");
+                waitForPage(scenario, "landscape", "innerWidth > innerHeight && document.querySelector('#settings-dialog').open && document.querySelector('#settings-dialog .settings-body').clientHeight >= 72");
+                SystemClock.sleep(350);
                 capture("landscape");
             } finally {
                 device.setOrientationNatural();

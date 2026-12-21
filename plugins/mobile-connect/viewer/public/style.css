@@ -762,3 +762,15 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
  #trash-local-actions:not([hidden]) .trash-selection-summary strong{flex-basis:100%}
  #trash-local-actions:not([hidden]) .trash-action-row{flex-direction:column;align-items:stretch}
 }
+/* Native landscape WebViews have less vertical space after the system/app bars. */
+@media (orientation:landscape) and (max-height:520px){
+ #settings-dialog[open]{width:calc(100vw - 16px);max-width:1000px;height:calc(100dvh - 16px);max-height:none}
+ #settings-dialog .settings-head{padding:8px 12px;min-height:0}
+ #settings-dialog .settings-head h2{font-size:1.15rem;margin:0}
+ #settings-dialog .settings-head p{margin:3px 0 0}
+ #settings-dialog .panel-tabs{grid-template-columns:repeat(6,minmax(0,1fr));padding:4px 8px;gap:4px;flex-shrink:0}
+ #settings-dialog .panel-tabs>button{min-height:42px}
+ #settings-dialog .settings-body{flex:1 1 0;min-height:0;overflow-y:auto}
+ #settings-dialog .settings-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px}
+ #settings-dialog .settings-footer p{margin:0}
+}
