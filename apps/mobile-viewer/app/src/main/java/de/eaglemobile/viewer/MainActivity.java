@@ -15,6 +15,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import org.json.*;
 import java.io.File;
+import java.io.IOException;
 import android.os.*;
 import android.view.*;
 import android.webkit.*;
