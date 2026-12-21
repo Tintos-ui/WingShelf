@@ -17,6 +17,8 @@ public class TagLibraryTest {
         check(TagLibrary.bulk(Arrays.asList("Car","car"),Arrays.asList("CAR","Blue"),duplicates,true).equals(new LinkedHashSet<>(Arrays.asList("Car","car","Blue"))),"preserve legacy assignments and add case-insensitively");
         check(TagLibrary.bulk(Arrays.asList("Car","car","Blue"),Arrays.asList("CAR"),duplicates,false).equals(Collections.singleton("Blue")),"explicit bulk removal matches all case variants");
         check(TagLibrary.bulk(Collections.emptyList(),Arrays.asList("LANDSCAPE","landscape"),tags,true).equals(Collections.singleton("Landscape")),"reuse spelling and avoid duplicates");
+        check(TagLibrary.replace(Arrays.asList("Car","Old"),Arrays.asList("car","Blue","BLUE"),duplicates).equals(new LinkedHashSet<>(Arrays.asList("Car","Blue"))),"replace keeps matching spelling, drops other tags, avoids duplicate additions");
+        check(TagLibrary.replace(Collections.emptyList(),Arrays.asList("NATURE","Nature"),tags).equals(Collections.singleton("Nature")),"paste uses canonical spelling");
         check(TagLibrary.suggestions(tags,Collections.singleton("nature"),"a",10).equals(Arrays.asList("Landscape","Mountains")),"search without selected tag");
         check(TagLibrary.suggestions(tags,Collections.emptySet(),"",1).size()==1,"bounded suggestions");
         File tmp=Files.createTempDirectory("wingshelf-tags").toFile();

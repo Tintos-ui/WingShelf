@@ -26,6 +26,14 @@ The release tag identifies the software baseline; subsequent documentation-only 
 
 v0.8.5 adds dedicated navigation, unified search/filter/sort, reorganized tag management and settings, and revised desktop updater exit handling. See [CHANGELOG](../CHANGELOG.md) for full released changes.
 
+## Development branch — v0.8.6
+
+[Draft PR #5](https://github.com/Tintos-ui/WingShelf/pull/5) implements the approved [organization scope](https://github.com/Tintos-ui/WingShelf/issues/2). See the Unreleased section of the [changelog](../CHANGELOG.md). The working source targets version 0.8.6 (Android code 806); main and published signed artifacts remain v0.8.5.
+
+- Automated Node.js 26.15.1/Windows: 115/115 tests passed at concurrency 2, using synthetic data, including merge persistence, split preview and replacement, folder operations, tag manager and live search. Android asset sync: 18/18 match.
+- Native Java paste/replace and organization changes were edited and unit assertions added; not compiled or executed here. The Android SDK, JDK and Gradle toolchain were unavailable. Real Eagle APIs and installed Android behavior must be checked with disposable library data. No new APK, plugin release, signed update package, or manifest has been published.
+- Release gates: build/test native components, assemble signed artifacts with existing identities, verify version/checksums/manifests, then publish. Physical device acceptance stays separately tracked.
+
 ## Verification
 
 - The v0.8.5 release records 104 JavaScript tests, seven Java test suites, mobile Chromium regression checks, package signatures and upgrade staging passing.
@@ -37,6 +45,6 @@ The documented evidence does not establish that the timeout is resolved or the r
 
 ## Next focus
 
-**v0.8.6 planning and v0.8.5 acceptance.** [Issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) tracks the working list for live search, tags and folders. v0.8.5 remains the published baseline. Continue the [open device checks](KNOWN_ISSUES.md) as the [roadmap](ROADMAP.md) evolves.
+**v0.8.6 build and release verification; v0.8.5 acceptance.** [Issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) tracks the working list for live search, tags and folders. v0.8.5 remains the published baseline. Continue the [open device checks](KNOWN_ISSUES.md) as the [roadmap](ROADMAP.md) evolves.
 
 Use the live [issues](https://github.com/Tintos-ui/WingShelf/issues) and [pull requests](https://github.com/Tintos-ui/WingShelf/pulls) for tracked work rather than hard-coding changing counts in this file.

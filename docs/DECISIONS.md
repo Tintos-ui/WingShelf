@@ -25,3 +25,12 @@ This single rule needs only a mapping of tag names. It applies to items tagged b
 ## Future decision records
 
 Add a short dated entry only when a consequential choice has been approved. State the decision, alternatives considered, rationale, trade-offs and relevant issue or commit. Amend or supersede outdated decisions; do not record every routine code change.
+
+
+### v0.8.6 organization decisions (development branch)
+
+- Tag groups organize tags without changing media assignments. Merges instead use native Eagle mutations. No synonym system or per-item merge history is planned.
+- A desktop-local, library-scoped record stores only confirmed constituent names and the destination. Selected destinations count as a constituent; unselected destinations are removed during a split. Repeated merges into the same destination accumulate confirmed constituents. Renaming a merged destination moves its record; nested records remain dormant until their tag is available again. Legacy same-case variants are not recreated arbitrarily, and old unrecorded merges are not inferred.
+- Split previews use current affected items rather than historical item IDs. Each edit preserves unrelated tags, uses optimistic conflict checks and verified native saves; a stale preview or protection change stops the process. Processing is sequential and partial progress is possible.
+- Root and child folder creation plus name/description editing use supported Eagle folder APIs. No media deletion, folder deletion or moving folder nodes in this scope.
+- Paste defaults to add; replace is a separate explicit action. Both use the existing item edit journal, including pending conflict safeguards.

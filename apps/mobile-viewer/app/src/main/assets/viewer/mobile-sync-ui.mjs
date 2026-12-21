@@ -69,8 +69,18 @@ export const helpTopics=Object.freeze({
   },
   merge:{
     title:'Merge tags',
-    description:'Combine tags into a single name across the Eagle library. Preview the affected media before confirming. The original per-item tag assignments are lost when merged.',
+    description:'Combine tags into a single name across the Eagle library. Preview the affected media before confirming. WingShelf records the constituent tags, not the original per-item assignments.',
     example:'Before: one photo has Car, another has Automobile.\nAfter merging into Vehicle: both photos have Vehicle.'
+  },
+  merged:{
+    title:'Merged tags',
+    description:'A recorded merge can be split. Every item currently carrying the merged tag receives all recorded constituent tags. Other tags stay unchanged; the original individual assignments are not restored.',
+    example:'Car and Automobile merged into Vehicle. If Vehicle was not selected as a source, splitting replaces Vehicle on every matching item with Car and Automobile.'
+  },
+  starred:{
+    title:'Starred tags',
+    description:'Find tags favorited on this device or starred in Eagle. Favorite a tag using the tag manager selection actions.',
+    example:'Star Landscape to make it easy to find when assigning tags to a new photo.'
   },
   filters:{
     title:'Matching and excluding tags',

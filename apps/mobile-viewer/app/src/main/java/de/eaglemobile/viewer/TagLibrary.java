@@ -46,4 +46,15 @@ final class TagLibrary {
         if(out.size()>max)return new ArrayList<>(out.subList(0,max));
         return out;
     }
+    static Set<String> replace(Collection<String> original,Collection<String> requested,Collection<String> catalog){
+        Set<String> next=new LinkedHashSet<>();
+        for(String name:requested){
+            if(contains(next,name))continue;
+            String value=canonical(name,catalog);
+            if(value==null)throw new IllegalArgumentException("Choose the exact spelling of an existing tag.");
+            for(String old:original)if(key(old).equals(key(value))){value=old;break;}
+            next.add(value);
+        }
+        return next;
+    }
 }

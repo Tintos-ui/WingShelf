@@ -550,3 +550,7 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 #filter-symbol{display:grid;place-items:center}
 #filter-open.has-filters{background:var(--accentbg);border-color:var(--accent);color:var(--accent)}
 #search-filter-count{position:absolute;right:2px;top:2px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 3px;border-radius:20px;background:var(--accent);color:var(--bg);font-size:10px;font-weight:700;line-height:1}
+
+#tag-manager-dialog .panel-tabs{flex-wrap:wrap}#tag-manager-dialog .panel-tabs button{flex:1 1 28%}.picker-section-label{width:100%;font-size:.8rem;color:var(--muted);margin:8px 0 2px}.org-list .org-row-name small{display:block;text-align:left;margin-top:4px;overflow-wrap:anywhere}#merged-detail .org-heading{flex-wrap:wrap}
+
+.folder-expand{flex:0 0 24px;padding:4px 0;background:transparent;border:0;color:var(--muted)}.folder-row button.folder-action{min-width:28px;padding:2px 6px}.folder-row .folder{min-width:0}#paste-preview{overflow-wrap:anywhere}#folder-edit-dialog textarea{display:block;width:100%;min-height:80px;resize:vertical}

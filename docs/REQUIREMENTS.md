@@ -25,3 +25,10 @@ Durable requirements. For released coverage, see [project status](PROJECT_STATUS
 - Keep public materials and technical artifacts in English. Use neutral generated demo media and sanitized feedback examples.
 - Verify source versions, relevant automated tests, asset parity and signed artifacts before shipping. Record physical-device acceptance separately from automated verification.
 - Maintain the current GitHub documentation along with relevant implementation changes. Follow [development](DEVELOPMENT.md), [releases](RELEASES.md) and [repository instructions](../AGENTS.md).
+
+
+## Tag and folder management
+
+- Match text and tags independently of capitalization, preserve canonical Eagle spelling and do not silently create case-only duplicate tags.
+- Keep groups, favorites, ungrouped tags and recorded merged tags distinguishable. Groups do not mutate media assignments. A split assigns all recorded constituent tags to every item currently carrying the merged destination, without historical per-item reconstruction.
+- Provide clear, authorized root/subfolder creation and folder editing, a visible parent, and explicit paste-add versus paste-replace actions. Respect protected folders, offline state, conflict detection and current library identity.

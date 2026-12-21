@@ -5,7 +5,7 @@
   const fields=['network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.5',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.6',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -240,7 +240,7 @@
     text('update-channel-label',updatePrefs?.channel==='beta'?'Beta':'Stable');
     text('update-available',candidate?'v'+candidate.version:release?'Up to date':'—');
     text('update-notes-title',"What's new in v"+(candidate?.version||currentVersion));
-    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Dedicated navigation and unified search.\n• Tag Folders and previewed multi-tag merge.\n• Tabbed device settings.\n• Safer desktop update restart.'));
+    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Live search and case-insensitive tags.\n• Dedicated tag manager and recorded merges with split preview.\n• Create and edit media folders.\n• Copy and paste tags.'));
     $('update-download').hidden=!remote||install;$('update-download').disabled=locked||!remote||install;
     $('update-install').hidden=!install;$('update-install').disabled=locked||!install;
     $('update-download-current').hidden=!release?.available||remote;$('update-download-current').disabled=locked||!release?.available||remote;
@@ -314,7 +314,7 @@
         const sameScope=()=>active()&&!dead&&store.sameLibrary(canonical(getLibrary().path),libraryRoot);
         if(m.scopeOnly===true){if(!sameScope())throw Object.assign(Error('The authorized library has changed.'),{status:409});return true;}
         const isAuthorized=()=>sameScope()&&store.sameLibrary(settings.editLibrary,libraryRoot);
-        if(m.organization===true)return require(path.join(pluginPath,'js','tag-management.cjs')).applyOrganization({api:eagle,request:m.request,visibleTags:m.allowedFolders,globalAllowed:m.request.globalAllowed===true,isAuthorized,sameScope});
+        if(m.organization===true)return require(path.join(pluginPath,'js','tag-management.cjs')).applyOrganization({api:eagle,request:m.request,visibleTags:m.allowedFolders,globalAllowed:m.request.globalAllowed===true,isAuthorized,sameScope,mergeStore:require(path.join(pluginPath,'js','merged-tags.cjs')).open(libraryRoot)});
         return applyEdit({api:eagle,request:m.request,allowedFolders:m.allowedFolders,libraryRoot,isAuthorized});
       }});
       controller.on('change',paint);initialized=true;paintLibrary();fill();paint(controller.state);
