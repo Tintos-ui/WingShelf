@@ -16,7 +16,9 @@ Records established choices and their rationale. Proposed features and unapprove
 
 Keep tag groups for browsing related terms and merges for consolidating names. A separate synonym system is outside this scope.
 
-**Split merged tag** will assign all constituent names to every item currently carrying the destination, including later additions. A mapping of tag names avoids keeping a snapshot of each item's prior assignments. The trade-off is that items can gain tags they never had. The preview must show that effect before confirmation. Destination retention remains open. See [issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) for the implementation checklist.
+**Split merged tag** will replace the destination on every item that currently carries it with the tags selected for the merge. Keep unrelated tags. The destination survives only if it was itself selected, even when it already existed in Eagle. For example, splitting `Vehicle` yields `Car` and `Automobile` if those were the two selections. Selecting all three retains `Vehicle` as well.
+
+This single rule needs only a mapping of tag names. It applies to items tagged before or after the merge, so items can gain tags they never had or lose a pre-existing destination. Preview the resulting tag set and affected item count before confirmation. See [issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) for the implementation checklist.
 
 ## Future decision records
 
