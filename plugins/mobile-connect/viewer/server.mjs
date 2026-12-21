@@ -11,6 +11,7 @@ import {readFilter,makePredicate} from './public/search.mjs';
 import metadata from '../js/metadata.cjs';
 import merged from '../js/merged-tags.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
+import {normalizeFolders} from './folder-tree.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
 
 const here=path.dirname(fileURLToPath(import.meta.url));
@@ -37,28 +38,24 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
   async function folderInfo(){
       const info=await eagle('library/info');
       if(!Array.isArray(info?.folders))fail(502,'Eagle did not return a valid folder list.');
-      const blocked=new Set(),folders=[];
-      function walk(list,depth=0,parentLocked=false,parentId=null){
-        for(const f of list??[]){
-          if(!validId(f.id))continue;
-          const locked=parentLocked||Boolean(f.password||f.isLocked||f.isPasswordProtected);
-          if(locked)blocked.add(f.id);else folders.push({id:f.id,name:String(f.name??''),description:String(f.description??''),depth,parentId});
-          walk(f.children,depth+1,locked,f.id);
-        }
-      }
-      walk(info.folders);return {blocked,folders};
+      // /folder/list reflects native-created subfolders independently of the
+      // library-info snapshot. Retain the latter's protection flags.
+      let live=info.folders;
+      try{const rows=await eagle('folder/list');if(Array.isArray(rows))live=rows}catch{}
+      return normalizeFolders(info.folders,live);
   }
   async function catalog(force=false){
     if(!force&&snapshot&&Date.now()-snapshot.time<60000)return snapshot;
     if(pending)return pending;
     pending=(async()=>{
       const {blocked,folders}=await folderInfo();
+      const allowed=new Set(folders.map(f=>f.id));
       const items=new Map();let offset=0;
       for(let page=0;page<2000;page++){
         const rows=await eagle('item/list',{limit:200,offset,orderBy:'-CREATEDATE'});
         if(!Array.isArray(rows))fail(502,'Invalid Eagle item list.');
         let added=0;
-        for(const x of rows){if(!validId(x.id)||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)))continue; if(!items.has(x.id)){added++;items.set(x.id,clean(x));}}
+        for(const x of rows){if(!validId(x.id)||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)||!allowed.has(f)))continue; if(!items.has(x.id)){added++;items.set(x.id,clean(x));}}
         if(rows.length<200)break;
         if(page===1999)fail(502,'Library exceeds the prototype limit of 400,000 items.');
         offset+=rows.length;
@@ -209,7 +206,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             if(!metadataEditor)fail(403,'Editing is disabled on the desktop.');
             if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
             const command=await body(req,512000);
-            if(!command||['list','tag-merge-preview','tag-split-preview','tag-split-finish'].includes(command.op))fail(400,'Invalid tag operation.');
+            if(!command||typeof command.op!=='string'||command.op.startsWith('trash-')&&command.op!=='trash-move'||['list','tag-merge-preview','tag-split-preview','tag-split-finish'].includes(command.op))fail(400,'Invalid tag operation.');
             if(organizationBusy)fail(409,'Another organization operation is running.');
             organizationBusy=true;
             try{
@@ -254,7 +251,11 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
                 if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
                 operation=await organizationBridge({op:'tag-split-finish',target:record.target,constituents:record.constituents},visible,true);
               }catch(error){operation={ok:false,appliedCount:applied,error:'Split stopped: '+error.message+'. Refresh and preview the remaining items.'}}
-            }else if(command.op==='folder-create'||command.op==='folder-save'){
+            }else if(command.op==='trash-move'){
+               if(route.endsWith('/preview')||!global)fail(403,'Trash operations require the unrestricted live library.');
+               if(!Array.isArray(command.ids)||!command.ids.length||command.ids.length>100||new Set(command.ids).size!==command.ids.length||command.ids.some(id=>!validId(id)||!c.items.has(id)))fail(400,'Select 1–100 available media items.');
+               operation=await organizationBridge({op:'trash-move',ids:command.ids,allowedFolderIds:[...allowed]},visible,global);
+             }else if(command.op==='folder-create'||command.op==='folder-save'){
               if(route.endsWith('/preview')||!global)fail(403,'Folder editing requires the unrestricted live library.');
               const parent=command.parentId??null;
               if(parent!==null&&!allowed.has(parent))fail(403,'Parent folder is unavailable.');
@@ -373,6 +374,16 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       if(route==='/api/connection'){
         const options=connectionOptions({host:config.host??'127.0.0.1',port:req.socket.localPort,localAddress:req.socket.localAddress,interfaces:(testMode||restrictLAN)?testNetworkInterfaces(safeInterfaces(networkInterfaces)):safeInterfaces(networkInterfaces)});
         return json(res,200,{options,localOnly:options.length===0});
+      }
+      if(route==='/api/trash'&&method==='GET'){
+        if(!mobileAuth.device||!organizationBridge)fail(403,'Connect a paired device to an updated desktop.');
+        if(metadataScope)await metadataScope();
+        const {blocked,folders}=await folderInfo();
+        if(blocked.size)fail(403,'Trash is unavailable while protected folders exist.');
+        const result=await organizationBridge({op:'trash-list',allowedFolderIds:folders.map(f=>f.id)},[],true);
+        if(metadataScope)await metadataScope();
+        if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+        return json(res,200,result);
       }
       if(route==='/api/catalog'){const c=await catalog(u.searchParams.get('refresh')==='1');const folders=mobileAuth.device?syncCatalog(c,ext=>Boolean(mime[ext])).folders:c.folders.map(({parentId,...f})=>f);return json(res,200,{folders,tags:c.tags,total:c.items.size})}
       if(route==='/api/items-by-id'){

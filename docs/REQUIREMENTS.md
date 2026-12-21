@@ -32,3 +32,6 @@ Durable requirements. For released coverage, see [project status](PROJECT_STATUS
 - Match text and tags independently of capitalization, preserve canonical Eagle spelling and do not silently create case-only duplicate tags.
 - Keep groups, favorites, ungrouped tags and recorded merged tags distinguishable. Groups do not mutate media assignments. A split assigns all recorded constituent tags to every item currently carrying the merged destination, without historical per-item reconstruction.
 - Provide clear, authorized root/subfolder creation and folder editing, a visible parent, and explicit paste-add versus paste-replace actions. Respect protected folders, offline state, conflict detection and current library identity.
+
+- Distinguish local download removal and authorized, reversible library Trash operations. Do not automatically purge Trash or use undocumented/disk-level operations for restoration or permanent deletion.
+- Keep the live folder catalog and physical-device hierarchy consistent, including empty folders. Unknown or protected ancestors must not grant access.

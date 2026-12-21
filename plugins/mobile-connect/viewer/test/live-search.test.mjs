@@ -45,7 +45,7 @@ test('live search debounces, rejects stale responses, preserves advanced filters
   assert.equal($('search-filter-count').textContent,'2');
   document.activeElement=search;search.blur=()=>{document.activeElement=null};
   const releaseCar=hold('car');
-  type('c');type('ca');type('car');
+  search.value='c';search.oninput({isComposing:true});search.value='ca';search.oninput({isComposing:true});search.value='car';search.oninput({isComposing:true});
   await until(()=>requested.includes('car'),'debounced request');
   assert(!requested.includes('c')&&!requested.includes('ca'));
   type('bi');
@@ -76,5 +76,6 @@ test('live search debounces, rejects stale responses, preserves advanced filters
   assert.equal(search.value,'Car');assert.equal($('search-filter-count').textContent,'2');
   type('Bike');$('search-clear').click();await waitIds('CAR,BIKE');await delay(250);
   assert.equal(ids(),'CAR,BIKE','clearing cancels a queued query');
+  window.eagleMobileHome();await waitIds('CAR,BIKE,PHOTO,LOW');assert.equal(search.value,'');assert.equal($('search-filter-count').textContent,'0');assert($('search-filter-count').hidden);
  }finally{globalThis.fetch=nativeFetch;delete globalThis.location;}
 });

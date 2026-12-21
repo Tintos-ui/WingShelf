@@ -13,11 +13,11 @@ import {realpath,stat} from 'node:fs/promises';
 let server=null,timer=null,started=false,closing=false,config=null,statusPending=false,mobile=null;
 let editEnabled=false,editPending=null;
 function editBridge(request,allowedFolders,scopeOnly=false,organization=false){
- if((!scopeOnly&&!editEnabled&&!(organization&&request?.op==='list'))||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
+ if((!scopeOnly&&!editEnabled&&!(organization&&['list','trash-list'].includes(request?.op)))||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
  if(editPending)throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
  return new Promise((resolve,reject)=>{
   const requestId=randomBytes(16).toString('hex');
-  const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),request?.op==='tag-merge-many'?90000:20000);
+  const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),['tag-merge-many','trash-move','trash-list'].includes(request?.op)?90000:20000);
   editPending={requestId,resolve,reject,timeout};
   try{process.send({type:'metadata-edit',requestId,request,allowedFolders,scopeOnly,organization},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
   catch(e){clearTimeout(timeout);editPending=null;reject(e)}

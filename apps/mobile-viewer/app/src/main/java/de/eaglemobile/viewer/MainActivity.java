@@ -107,7 +107,7 @@ public final class MainActivity extends Activity {
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
-        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.6",12,BLUE),0);return content;
+        if(!"connection".equals(kind))add(content,label("WINGSHELF  /  0.8.7",12,BLUE),0);return content;
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
@@ -160,7 +160,7 @@ public final class MainActivity extends Activity {
         try{
             JSONObject request=new JSONObject(raw);
             if("inline-edit".equals(request.optString("kind"))){handleInlineEdit(request);return;}
-            String action=request.optString("kind");if(Arrays.asList("searches-save","favorites-save","tag-command","tag-preview","bulk-tags").contains(action)){handleOrganization(request,action);return;}
+            String action=request.optString("kind");if(Arrays.asList("searches-save","favorites-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
         }catch(Exception ignored){}
         if(connection==null||offlineStore==null||syncing||catalogLoading||metadataBusy){Toast.makeText(this,"Please wait, another operation is in progress.",Toast.LENGTH_SHORT).show();return;}
         try{
@@ -175,7 +175,7 @@ public final class MainActivity extends Activity {
             Set<String> ids=new LinkedHashSet<>();for(int i=0;i<list.length();i++){String id=list.getString(i);if(!OfflineStore.id(id))return;ids.add(id);}
             if(!remove&&(!online||!localNetwork())){Toast.makeText(this,"Connect to Eagle on your local network.",Toast.LENGTH_SHORT).show();return;}
             if(remove){
-                new AlertDialog.Builder(this).setTitle(folder?"Remove folder from device?":"Remove offline media?").setMessage("Only local copies on this device are removed. Eagle remains unchanged. Media included in other offline selections will be retained.").setNegativeButton("Cancel",null).setPositiveButton("Remove from device",(d,w)->applyNativeAction(kind,ids)).show();
+                new AlertDialog.Builder(this).setTitle(folder?"Remove folder downloads?":"Remove downloads?").setMessage("Only local downloads are removed. Eagle remains unchanged. Individual items stay excluded from future automatic downloads until saved again or exclusions are reset. For folders, media included through another selection are retained.").setNegativeButton("Cancel",null).setPositiveButton("Remove Download",(d,w)->applyNativeAction(kind,ids)).show();
             }else applyNativeAction(kind,ids);
         }catch(Exception ignored){}
     }
@@ -206,7 +206,7 @@ public final class MainActivity extends Activity {
         }
         if(!canEdit()||metadataBusy||syncing||catalogLoading||metadataWriting){organizationResult(kind,false,"Editing is unavailable or another operation is running.");return;}
         final Connection bound=connection;final int gen=generation;final OfflineStore off=offlineStore;final EditJournal journal=editJournal;final boolean local=offlineView;
-        if("tag-command".equals(kind)||"tag-preview".equals(kind)){
+        if("tag-command".equals(kind)||"tag-preview".equals(kind)||"trash-command".equals(kind)){
             if(!online||!localNetwork()||!tagOrganizationSupported||local||journal.count()>0){organizationResult(kind,false,"Connect to the live library and synchronize pending changes first.");return;}
             JSONObject command=request.optJSONObject("command");if(command==null){organizationResult(kind,false,"Invalid tag operation.");return;}
             if("tag-preview".equals(kind)){
@@ -219,20 +219,28 @@ public final class MainActivity extends Activity {
                     ui.post(()->{if(gen!=generation||destroyed)return;metadataBusy=false;previousNativeState="";updateViewerBar();organizationResult(kind,result!=null,result!=null?"Preview ready.":message,result);});
                 });return;
             }
-            String op=command.optString("op");String detail=op.equals("tag-split")?"Split "+command.optString("target")+" on "+command.optInt("affected")+" media items? All constituent tags will be assigned to every current matching item; unrelated tags stay unchanged.":op.equals("folder-create")?"Create the selected media folder?":op.equals("folder-save")?"Save changes to this media folder?":op.equals("tag-merge-many")?"Merge "+command.optJSONArray("sources")+" into '"+command.optString("target")+"'? This affects "+command.optInt("affected")+" media items across the entire library. WingShelf records confirmed merges for splitting. Splitting assigns every constituent to every current item, not the original assignments.":op.equals("tag-merge")?"Merge '"+command.optString("source")+"' into '"+command.optString("target")+"' across the entire library? This cannot be undone.":op.equals("tag-rename")?"Rename '"+command.optString("source")+"' to '"+command.optString("name")+"' across the entire library?":op.equals("group-delete")?"Remove this tag group? The tags on media are not deleted.":"Save changes to this Eagle tag group?";
-            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Update Eagle tag library?").setMessage(detail).setNegativeButton("Cancel",(d,w)->organizationResult(kind,false,"Cancelled.")).setPositiveButton("Apply",(d,w)->{
+            String op=command.optString("op");boolean trash="trash-command".equals(kind);
+            if(trash&&(!"trash-move".equals(op)||command.optJSONArray("ids")==null||command.optJSONArray("ids").length()<1||command.optJSONArray("ids").length()>100)){organizationResult(kind,false,"Invalid Trash selection.");return;}
+            if(!trash&&op.startsWith("trash-")){organizationResult(kind,false,"Invalid operation.");return;}
+            String detail=trash?"Move "+command.optJSONArray("ids").length()+" selected media items to Eagle’s Trash? This changes the desktop library, not just this device. Restore or permanently delete them in Eagle Desktop.":op.equals("tag-split")?"Split "+command.optString("target")+" on "+command.optInt("affected")+" media items? All constituent tags will be assigned to every current matching item; unrelated tags stay unchanged.":op.equals("folder-create")?"Create the selected media folder?":op.equals("folder-save")?"Save changes to this media folder?":op.equals("tag-merge-many")?"Merge "+command.optJSONArray("sources")+" into '"+command.optString("target")+"'? This affects "+command.optInt("affected")+" media items across the entire library. WingShelf records confirmed merges for splitting. Splitting assigns every constituent to every current item, not the original assignments.":op.equals("tag-merge")?"Merge '"+command.optString("source")+"' into '"+command.optString("target")+"' across the entire library? This cannot be undone.":op.equals("tag-rename")?"Rename '"+command.optString("source")+"' to '"+command.optString("name")+"' across the entire library?":op.equals("group-delete")?"Remove this tag group? The tags on media are not deleted.":"Save changes to this Eagle tag group?";
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle(trash?"Move to Eagle Trash?":op.startsWith("folder-")?"Update Eagle folder?":"Update Eagle tag library?").setMessage(detail).setNegativeButton("Cancel",(d,w)->organizationResult(kind,false,"Cancelled.")).setPositiveButton("Apply",(d,w)->{
                 if(gen!=generation||bound!=connection||!canEdit()||metadataBusy||syncing||catalogLoading||journal.count()>0||!online||!localNetwork()){organizationResult(kind,false,"Library or sync state changed. Retry.");return;}
                 metadataBusy=true;metadataWriting=true;updateViewerBar();
                 syncExecutor.execute(()->{
-                    String message="Tag library updated.";boolean ok=false;
+                    String message=trash?"Moved to Eagle Trash.":op.startsWith("folder-")?"Folder updated.":"Tag library updated.";boolean ok=false;
                     try{
                         SyncClient.WebTransport transport=new SyncClient.WebTransport(bound);SyncClient.Cancel cancel=new SyncClient.Cancel();
                         JSONObject org=transport.post("/api/mobile/sync/organization",command,OrganizationStore.MAX,cancel);
                         ok=true;organizationStore(bound).saveCatalog(org);
                         JSONObject operation=org.optJSONObject("operation");if(operation!=null&&!operation.optBoolean("ok",true)){ok=false;message=operation.optString("error","Operation stopped.");if(operation.has("applied"))message+=" Applied: "+operation.optJSONArray("applied")+"; remaining: "+operation.optJSONArray("remaining");if(operation.has("appliedCount"))message+=" Confirmed items: "+operation.optInt("appliedCount");}
+                        if(trash&&operation!=null&&operation.has("appliedIds")){
+                            Set<String> confirmed=new LinkedHashSet<>(strings(operation.getJSONArray("appliedIds")));
+                            confirmed.retainAll(strings(command.getJSONArray("ids")));
+                            if(!confirmed.isEmpty()&&off.current!=null){off.remove(confirmed,null,false,Collections.emptySet(),Collections.emptySet(),Collections.emptySet(),Collections.emptySet());off.prune(null);}
+                        }
                         if(off.current!=null)MetadataSync.run(transport,journal,off,false,cancel,()->{});
                         if(tagCatalogSupported)off.saveTags(transport.get("/api/mobile/sync/tags?refresh=0",TagLibrary.MAX_BYTES,cancel).getJSONArray("tags"));
-                    }catch(Exception e){message=(ok?"Saved in Eagle; refresh incomplete: ":"Tag operation not confirmed: ")+e.getMessage();}
+                    }catch(Exception e){message=(ok?"Saved in Eagle; refresh incomplete: ":trash?"Trash operation not confirmed: ":op.startsWith("folder-")?"Folder operation not confirmed: ":"Tag operation not confirmed: ")+e.getMessage();}
                     final boolean success=ok;final String result=message;
                     ui.post(()->{if(gen!=generation||destroyed)return;metadataBusy=false;metadataWriting=false;lastMetadataRun=0;previousNativeState="";updateViewerBar();organizationResult(kind,success,result);});
                 });
@@ -382,7 +390,7 @@ public final class MainActivity extends Activity {
         Button syncNow=button("Sync metadata now",false,()->runMetadataSync(true));syncNow.setEnabled(online&&metadataSupported&&!syncing&&!metadataBusy&&!catalogLoading&&editJournal!=null);if(online&&metadataSupported)add(sync,syncNow,10);
         add(sync,button("Manage synchronization  ›",false,()->{syncReturn="connection";showSyncScreen();}),8);add(p,sync,12);
         LinearLayout software=homeCard();add(software,title("Software updates",19),0);
-        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.6 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
+        add(software,label(update!=null?"Version "+update.version+" available":"Version 0.8.7 · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
         add(software,button(update!=null?"View update  ›":"Software updates  ›",false,this::openUpdates),8);add(p,software,12);
     }
     private void disposeViewer(){
@@ -505,7 +513,7 @@ public final class MainActivity extends Activity {
         displayedSnapshot=localSnapshot;
         viewer=new LinearLayout(this);viewer.setOrientation(LinearLayout.VERTICAL);viewer.setBackgroundColor(BG);
         LinearLayout bar=new LinearLayout(this);nativeBar=bar;bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(10),0,dp(6),0);bar.setBackgroundColor(PANEL);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.app_icon);bar.addView(mark,new LinearLayout.LayoutParams(dp(34),dp(34)));
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.app_icon);mark.setScaleType(ImageView.ScaleType.CENTER_INSIDE);mark.setPadding(dp(5),dp(5),dp(5),dp(5));mark.setContentDescription("All media");mark.setFocusable(true);mark.setOnClickListener(v->viewerCommand("window.eagleMobileHome&&window.eagleMobileHome()"));bar.addView(mark,new LinearLayout.LayoutParams(dp(44),dp(48)));
         LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setGravity(Gravity.CENTER_VERTICAL);identity.setPadding(dp(9),0,dp(3),0);
         TextView name=title("WingShelf",15);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(name);
         statusLabel=label("Connected",11,BLUE);statusLabel.setSingleLine(true);statusLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(statusLabel);
@@ -610,7 +618,7 @@ public final class MainActivity extends Activity {
         add(p,label(releaseChannel().equals("beta")?"Beta channel":"Stable channel",13,BLUE),5);
         LinearLayout versions=new LinearLayout(this);versions.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-2,1);left.rightMargin=dp(8);
-        versions.addView(versionCard("Installed version","0.8.6",false),left);
+        versions.addView(versionCard("Installed version","0.8.7",false),left);
         versions.addView(versionCard("Available version",update!=null?update.version:updateMessage.startsWith("No newer")?"Up to date":"—",true),new LinearLayout.LayoutParams(0,-2,1));add(p,versions,18);
         add(p,label(updateMessage.isEmpty()?"Check for new versions.":updateMessage,15,TEXT),14);
         if(updateBusy){ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);progress.setIndeterminate(true);add(p,progress,8);}
@@ -622,8 +630,8 @@ public final class MainActivity extends Activity {
         }
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
-        add(notes,title("What's new in "+(update!=null?update.version:"0.8.6"),19),0);
-        add(notes,label(update!=null?update.notes:"• Live search and case-insensitive tags.\n• Dedicated tag manager and recorded merges with split preview.\n• Create and edit media folders.\n• Copy and paste tags.",15,TEXT),10);
+        add(notes,title("What's new in "+(update!=null?update.version:"0.8.7"),19),0);
+        add(notes,label(update!=null?update.notes:"• Library management and improved live search.\n• Dedicated Tag Manager and Folder Manager.\n• Online Move to Trash and reported Trash items.\n• Remove Download, selection-aware tag removal and Home shortcut.\n• Guided desktop updates; Restore and permanent deletion remain in Eagle Desktop.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);

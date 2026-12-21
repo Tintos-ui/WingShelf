@@ -3,6 +3,7 @@
 const {tagKey,canonicalName}=require('./tag-names.cjs');
 const merged=require('./merged-tags.cjs');
 const folders=require('./folder-management.cjs');
+const {applyTrash}=require('./trash.cjs');
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const colors=['red','orange','yellow','green','aqua','blue','purple','pink'];
 const valid=s=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=256&&!/[\x00-\x1f]/.test(s);
@@ -14,6 +15,7 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
  const authorized=()=>{scope();if(!isAuthorized())fail(403,'Library editing is disabled.')};
  scope();
  const visible=new Set(names(visibleTags)),op=request?.op;
+ if(op==='trash-list'||op==='trash-move')return applyTrash({api,request,globalAllowed,isAuthorized,sameScope});
  if(op==='folder-create'||op==='folder-save'){
   if(!globalAllowed)fail(403,'Folder changes are unavailable while protected folders exist.');
   return folders.applyFolder({api,request,isAuthorized,sameScope});
@@ -28,7 +30,7 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
   const recent=api.tag?.getRecentTags?await api.tag.getRecentTags().catch(()=>[]):[];
   const starred=api.tag?.getStarredTags?await api.tag.getStarredTags().catch(()=>[]):[];
   scope();
-  return {groups:groupRows,tags:[...visible],recent:names(recent).filter(t=>visible.has(t)),starred:names(starred).filter(t=>visible.has(t)),merged:globalAllowed&&mergeStore?mergeStore.read().filter(r=>visible.has(r.target)):[],canManage:!!api.tagGroup?.create&&isAuthorized(),globalAllowed:!!globalAllowed&&!!api.tag?.get&&isAuthorized(),batchMerge:typeof api.tag?.merge==='function',splitMerge:!!mergeStore,folderManage:!!globalAllowed&&folders.supported(api)&&isAuthorized()};
+  return {groups:groupRows,tags:[...visible],recent:names(recent).filter(t=>visible.has(t)),starred:names(starred).filter(t=>visible.has(t)),merged:globalAllowed&&mergeStore?mergeStore.read().filter(r=>visible.has(r.target)):[],canManage:!!api.tagGroup?.create&&isAuthorized(),globalAllowed:!!globalAllowed&&!!api.tag?.get&&isAuthorized(),batchMerge:typeof api.tag?.merge==='function',splitMerge:!!mergeStore,trashManage:!!globalAllowed&&typeof api.item?.getById==='function'&&isAuthorized(),trashList:!!globalAllowed&&typeof api.item?.getAll==='function',folderManage:!!globalAllowed&&folders.supported(api)&&isAuthorized()};
  }
  authorized();
  if(op.startsWith('tag-')){

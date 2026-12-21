@@ -2,6 +2,17 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.7 — Library Management & UX
+
+- Live gallery search processes Android keyboard composition updates as well as committed text; debounce and stale-request protection are retained.
+- Dedicated Tag Manager with All Tags, Tag Groups, Ungrouped Tags, Favorites and Merge History; Merge Tags is a separate action. Existing merge/split and tag grouping safeguards remain.
+- Folder Manager with hierarchy, counts, search, root/subfolder creation and editing. Prefer the live Eagle folder list while retaining library-info protection, bound post-write verification, and refresh rather than retrying an unconfirmed creation.
+- Home from the WingShelf logo resets to All Media without removing saved searches or preferences. The fixed Five-Star shortcut is removed; rating filters and saved searches remain.
+- Bulk Remove Tags presents the union of tags assigned to the selected media with per-tag item counts. Remove Download keeps the desktop item and the existing per-item exclusion from automatic media sync.
+- Explicit, online-only Move to Trash for up to 100 items through Eagle’s documented native API, with authorization, partial-result reporting and removal of confirmed local downloads. Trash lists up to 1,000 items reported by Eagle; some Eagle versions may omit trashed items from their API data. Restore and permanent deletion are desktop-only; no automatic purge or direct library-file mutation.
+- Guided Windows plugin updates wait for a complete manual Eagle exit, install verified files with backup and request a manual restart. The previous installer is still responsible for upgrades from v0.8.6.
+- Existing Android and plugin identities, original signing key, pairing, offline data paths and edit journal are unchanged. Physical device and real Eagle acceptance remain pending.
+
 ## v0.8.6 — Tag Management & Live Search
 
 - Live gallery search as text is entered; preserve advanced filter and sort access and existing Back behavior.

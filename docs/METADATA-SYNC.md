@@ -1,8 +1,8 @@
 # Metadata editing and synchronization
 
-## Tag manager in v0.8.6
+## Tag Manager in v0.8.7
 
-Open **Manage tags → Tag groups** and choose a group. Tap a tag to see matching media, or use **Show media** for the union of the group's tags. Groups too large for one search open a temporary gallery with duplicate items removed. **Edit** opens the group settings. Back restores the group list's search and scroll position.
+Open **Tag Manager → Tag Groups** and choose a group. Tap a tag to see matching media, or use **Show media** for the union of the group's tags. Groups too large for one search open a temporary gallery with duplicate items removed. **Edit** opens the group settings. Back restores the group list's search and scroll position.
 
 Hold a tag or tap **Select** to start a selection. Tap more tags to toggle them. Back exits selection before leaving the group.
 
@@ -10,22 +10,30 @@ Hold a tag or tap **Select** to start a selection. Tap more tags to toggle them.
 - **Remove from group** opens the revised membership for review. Saving leaves the tags on each media item intact.
 - **Merge** preselects up to 20 sources for the existing preview and confirmation flow. With one tag selected, rename and device favorite actions are also available.
 
-The gallery sidebar still expands groups in place. These changes await device testing and have not shipped.
+The gallery sidebar still expands groups in place. Physical-device acceptance remains open.
 
-## Live search in v0.8.6
+## Live search in v0.8.7
 
-Enter a query in the gallery search field. Results refresh after a short typing pause (200 ms), without submitting the field or opening a dialog. The adjacent **Filters** button opens media type, tag matching, rating, size, date, sort and saved-search controls. Its badge counts non-text constraints, including an active folder. The clear-text button removes only the query; the filter panel's **Reset** still clears the entire search. Filters, saved searches and temporary galleries use the same search state. Older asynchronous item responses cannot replace results for a newer query. No automatic tag-suggestion popup was added. Physical Android keyboard and navigation acceptance remains open.
+Enter a query in the gallery search field. Results refresh after a short typing pause (200 ms), including composition drafts from Android keyboards, without submitting the field or opening a dialog. The adjacent **Filters** button opens media type, tag matching, rating, size, date, sort and saved-search controls. Its badge counts non-text constraints, including an active folder. The clear-text button removes only the query; the filter panel's **Reset** still clears the entire search. Filters, saved searches and temporary galleries use the same search state. Older asynchronous item responses cannot replace results for a newer query. No automatic tag-suggestion popup was added. Physical Android keyboard and navigation acceptance remains open.
 
 ## Search and organization (v0.8.5)
 
 Search profiles and optional device-local favorite tags are kept in private app storage scoped to the paired library. Deleting offline media does not remove them; removing the connection does. The same filters run against the live catalog and the offline snapshot. Offline results necessarily contain downloaded media only. Recent text queries are retained per viewer origin.
 
-The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge/split and media-folder structure edits are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Manage tags, the Merge tags tab can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
+The tag organization catalog is pulled through the authorized native connection and cached separately from media downloads. Tag group changes and global rename/merge/split and media-folder structure edits are available only with a live connection, editing enabled for the current library and no pending metadata edits. Global changes are disabled when protected folders are present. Bulk tag assignment uses the existing conflict-aware journal, not a direct library-file write. In Tag Manager, the Merge Tags action can combine up to 20 source tags into one existing or new destination; the preview counts unique affected media and the server refuses a stale preview. A native confirmation is required. Multiple Eagle operations are sequential, not transactional: if one fails, completed operations remain applied, and the app reports the remaining tags. Refresh the catalog before retrying. Other new tags can be created by assigning them to media. Eagle 4 builds with the documented tag APIs are required for native management; unsupported operations fail without a disk-writing fallback.
 
 
-Contextual help in v0.8.6 explains tag groups, ungrouped tags, the merge preview, filter matching, bulk tag editing, offline-only filtering, GIF playback and the two sync operations. Each information sheet includes a concrete example and is read-only. Closing it returns to the current screen without discarding selection or draft values. The Merged Tags view includes split-specific help and a concrete preview.
+Contextual help in v0.8.6 explains tag groups, ungrouped tags, the merge preview, filter matching, bulk tag editing, offline-only filtering, GIF playback and the two sync operations. Each information sheet includes a concrete example and is read-only. Closing it returns to the current screen without discarding selection or draft values. The Merge History view includes split-specific help and a concrete preview.
 
 In v0.8.3, inline editing is temporarily blocked only while pending edits are being sent or catalog/media operations require exclusive access. The subsequent read-only metadata pull does not block new local edits; they remain in the journal for a later sync.
+
+## Folder Manager, downloads and Trash
+
+Open Folder Manager from the navigation drawer. Browse or search the folder hierarchy; create a root or explicit child and edit the name or description. If a folder operation is not confirmed, refresh and check Eagle before retrying.
+
+In Organize → Edit Tags → Remove Tags, only names assigned to the selected items are available, with counts across the selection. Remove Download removes local copies and excludes individual media from future automatic downloads; it does not change Eagle. Saving offline again or resetting exclusions reverses that preference.
+
+Move to Trash is a separate online-only operation. It requires per-library editing permission, no protected folder scope, no pending metadata changes, and explicit confirmation. The Trash view lists only records Eagle reports. Restore and permanent deletion must be performed in Eagle Desktop; no automatic purge occurs. Desktop-originated removal of cached originals is reconciled by media sync.
 
 ## Enable editing
 

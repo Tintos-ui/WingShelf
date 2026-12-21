@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {normalizeFolders} from '../folder-tree.mjs';
+import {makeFixture} from './mock.mjs';
+import {MobilePairing} from '../mobile-pairing.mjs';
+import trash from '../../js/trash.cjs';
+
+test('live folder tree includes empty and deeply nested rows, honors old and live protection and refuses orphan/cyclic rows',()=>{
+ const old=[{id:'P',name:'Parent'},{id:'LOCK',password:'hash',children:[{id:'L'}]}];
+ const live=[{id:'G',name:'Grandchild',parent:'C'},{id:'P',name:'Parent',children:[{id:'C',name:'Empty child'}]},{id:'LOCK',children:[{id:'L',children:[{id:'H'}]}]},{id:'ORPHAN',parent:'missing'},{id:'A',parent:'B'},{id:'B',parent:'A'}];
+ const {folders,blocked}=normalizeFolders(old,live);
+ assert.deepEqual(folders.map(f=>[f.id,f.parentId,f.depth]),[['P',null,0],['C','P',1],['G','C',2]]);
+ for(const id of ['LOCK','L','H','ORPHAN','A','B'])assert(blocked.has(id),id);
+});
+
+test('fresh live folder list verifies native-created nested empty folders and refreshes the paired catalog',async()=>{
+ const live=[{id:'NATURE',name:'Nature',children:[]},{id:'MOVING',name:'Motion',children:[]}];
+ const bridge=async request=>{
+  if(request.op==='folder-create'){live[0].children.push({id:'CHILD',name:request.name,description:request.description,children:[]});return {ok:true,id:'CHILD'}}
+  return {groups:[],tags:[],folderManage:true};
+ };
+ const fx=await makeFixture({protectedFolders:false,liveFolderRows:()=>live,pairedOnly:true,mobileFactory:lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib}),metadataFactory:()=>async()=>({}),organizationBridge:bridge});
+ try{
+  const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token,'content-type':'application/json'};
+  const r=await fetch(fx.url+'/api/mobile/sync/organization',{method:'POST',headers:h,body:JSON.stringify({op:'folder-create',name:'Empty child',description:'',parentId:'NATURE'})});
+  assert.equal(r.status,200);assert.equal((await r.json()).operation.ok,true);
+  const c=await (await fetch(fx.url+'/api/catalog?refresh=1',{headers:h})).json();
+  assert.deepEqual(c.folders.find(f=>f.id==='CHILD'),{id:'CHILD',name:'Empty child',description:'',parentId:'NATURE',depth:1,count:0,bytes:0});
+ }finally{await fx.close()}
+});
+
+test('Trash native API prevalidates scope, lists only accessible deleted rows, handles partial failure',async()=>{
+ const a={id:'A',name:'A',folders:['P'],isDeleted:false,async moveToTrash(){this.isDeleted=true;return true}};
+ const b={id:'B',name:'B',folders:['P'],isDeleted:false,async moveToTrash(){return false}};
+ const c={id:'C',name:'C',folders:['hidden'],isDeleted:true,async moveToTrash(){throw Error('must not call')}};
+ const all=[a,b,c],api={item:{getById:async id=>all.find(x=>x.id===id),getAll:async()=>all}};
+ const run=(request,auth=true,global=true)=>trash.applyTrash({api,request:{...request,allowedFolderIds:['P']},isAuthorized:()=>auth,sameScope:()=>true,globalAllowed:global});
+ await assert.rejects(run({op:'trash-move',ids:['A','C']}),/unavailable/);assert.equal(a.isDeleted,false);
+ await assert.rejects(run({op:'trash-move',ids:['A']},false),/disabled/);
+ await assert.rejects(run({op:'trash-list'},true,false),/protected/);
+ const outcome=await run({op:'trash-move',ids:['A','B']});assert.equal(outcome.ok,false);assert.deepEqual(outcome.appliedIds,['A']);assert.equal(b.isDeleted,false);
+ assert.deepEqual((await run({op:'trash-list'},false)).items.map(x=>x.id),['A']);
+ await assert.rejects(run({op:'trash-restore',ids:['A']}),/Invalid/);
+});
+
+test('Trash HTTP requires paired native write auth, excludes moved media from gallery and rejects unsupported permanent deletion',async()=>{
+ let fx;const bridge=async(request)=>{
+  if(request.op==='trash-move'){
+   for(const id of request.ids)fx.items.find(x=>x.id===id).isDeleted=true;
+   return {ok:true,appliedIds:request.ids};
+  }
+  if(request.op==='trash-list')return {items:fx.items.filter(x=>x.isDeleted).map(x=>({id:x.id,name:x.name})),total:1};
+  return {groups:[],tags:[],trashManage:true,trashList:true};
+ };
+ fx=await makeFixture({protectedFolders:false,pairedOnly:true,mobileFactory:lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib}),metadataFactory:()=>async()=>({}),organizationBridge:bridge});
+ try{
+  const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token,'content-type':'application/json'},route=fx.url+'/api/mobile/sync/organization';
+  assert.equal((await fetch(fx.url+'/api/trash')).status,401);
+  assert.equal((await fetch(route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'trash-move',ids:['MOTION']})})).status,401);
+  const r=await fetch(route,{method:'POST',headers:h,body:JSON.stringify({op:'trash-move',ids:['MOTION']})});assert.equal(r.status,200);assert.equal((await r.json()).operation.ok,true);
+  assert.deepEqual((await (await fetch(fx.url+'/api/trash',{headers:h})).json()).items.map(x=>x.id),['MOTION']);
+  const c=await (await fetch(fx.url+'/api/catalog?refresh=1',{headers:h})).json();assert.equal(c.total,4);
+  assert.equal((await fetch(route,{method:'POST',headers:h,body:JSON.stringify({op:'trash-list'})})).status,400);
+  assert.equal((await fetch(route,{method:'POST',headers:h,body:JSON.stringify({op:'trash-delete',ids:['MOTION']})})).status,400);
+ }finally{await fx.close()}
+});
