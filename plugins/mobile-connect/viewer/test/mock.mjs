@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {scryptSync,randomBytes,randomInt} from 'node:crypto';
 import {createApp} from '../server.mjs';
 const fixtures=path.join(path.dirname(fileURLToPath(import.meta.url)),'fixtures');
-export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null,organizationBridge=null,pairedOnly=false,protectedFolders=true,liveFolderRows=null,hideDeletedFromApi=false,omitDeletedInfoFlag=false}={}){
+export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null,organizationBridge=null,pairedOnly=false,protectedFolders=true,liveFolderRows=null,hideDeletedFromApi=false,omitDeletedInfoFlag=false,emulator=false,beforeEagle=null}={}){
  const root=await mkdtemp(path.join(tmpdir(),'eagle-test-')),lib=path.join(root,'Demo.library');
  const data=[
  ['MOUNTAIN','Mountain Study','mountain.jpg','jpg',480,640,'Landscape tests\nComplete second line.',['Nature'],['NATURE']],
@@ -25,8 +25,9 @@ export async function makeFixture({extra=0,testMode=false,mobileFactory=null,upd
   let thumbnail=original;if(ext==='mp4'||ext==='gif'){thumbnail=path.join(dir,name+'_thumbnail.jpg');await copyFile(path.join(fixtures,'coast.jpg'),thumbnail)}
   paths.set(id,thumbnail);const n=items.length;items.push({id,name,ext,width,height,annotation,tags,folders,star:id==='CLIP'?5:id==='MOUNTAIN'?2:4,size:id==='CLIP'?500000:10000+n*1000,importedAt:1800000000000-n*1000,mtime:id==='MOTION'?undefined:1700000000000+n*1000,isDeleted:false});await writeFile(path.join(dir,'metadata.json'),JSON.stringify(items.at(-1)));
  }
- const calls=[];const mock=http.createServer((req,res)=>{
+ const calls=[];const mock=http.createServer(async(req,res)=>{
   const u=new URL(req.url,'http://localhost');calls.push([req.method,u.pathname]);let data;
+  if(beforeEagle && await beforeEagle(u,res))return;
   if(u.pathname==='/api/library/info')data={folders:[{id:'NATURE',name:'Nature',children:[]},{id:'MOVING',name:'Motion',children:[]},...(protectedFolders?[{id:'LOCK',name:'Locked',password:'hash',children:[{id:'LOCKCHILD',name:'Hidden'}]}]:[])]};
   else if(u.pathname==='/api/folder/list'&&liveFolderRows)data=liveFolderRows();
   else if(u.pathname==='/api/item/list')data=(hideDeletedFromApi?items.filter(x=>!x.isDeleted):items).slice(Number(u.searchParams.get('offset'))||0,(Number(u.searchParams.get('offset'))||0)+(Number(u.searchParams.get('limit'))||200));
@@ -37,11 +38,11 @@ export async function makeFixture({extra=0,testMode=false,mobileFactory=null,upd
  await new Promise(r=>mock.listen(0,'127.0.0.1',r));
  // Synthetic isolated test addresses and credentials, never derived from the host network.
  const salt=randomBytes(16).toString('hex'),password=randomBytes(24).toString('hex');
- const fixtureLanAddress=[192,168,randomInt(1,255),randomInt(2,255)].join('.');
+ const fixtureLanAddress=emulator?'10.0.2.2':[192,168,randomInt(1,255),randomInt(2,255)].join('.');
  const fixtureVpnAddress=[10,randomInt(1,255),randomInt(1,255),randomInt(2,255)].join('.');
  const mobile=mobileFactory?.(lib);
  const metadataEditor=metadataFactory?.({items,libraryRoot:lib});
- const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{mobile,testMode,pairedOnly,updateSource,metadataEditor,organizationBridge,expectedLibraryRoot:lib,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:fixtureLanAddress,netmask:'255.255.255.0'}],TestVPN:[{family:'IPv4',internal:false,address:fixtureVpnAddress,netmask:'255.255.255.0'}]})});
+ const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{mobile,testMode,pairedOnly,restrictLAN:emulator,updateSource,metadataEditor,organizationBridge,expectedLibraryRoot:lib,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:fixtureLanAddress,netmask:'255.255.255.0'}],TestVPN:[{family:'IPv4',internal:false,address:fixtureVpnAddress,netmask:'255.255.255.0'}]})});
  await new Promise(r=>app.listen(0,'127.0.0.1',r));
  return {mobile,items,paths,fixtureLanAddress,url:'http://127.0.0.1:'+app.address().port,apiBase:'http://127.0.0.1:'+mock.address().port,libraryRoot:lib,password,calls,close:async()=>{app.closeAllConnections();mock.closeAllConnections();await Promise.all([new Promise(r=>app.close(r)),new Promise(r=>mock.close(r))]);await rm(root,{recursive:true,force:true})}};
 }

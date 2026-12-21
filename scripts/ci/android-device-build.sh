@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Build the previous version and the candidate with the same disposable debug signer.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+project=apps/mobile-viewer
+out="$PWD/$project/build/device-lab"
+mkdir -p "$out"
+wrapper="$PWD/$project/gradlew"
+echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+current=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' "$project/app/build.gradle")
+[[ "$current" =~ ^[0-9]+$ ]]
+previous=""
+while read -r tag; do
+  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+  code=$(git show "$tag:$project/app/build.gradle" | sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p')
+  if [[ "$code" =~ ^[0-9]+$ ]] && (( code < current )); then
+    previous="$tag"
+    break
+  fi
+done < <(git tag --merged HEAD --sort=-version:refname)
+[[ -n "$previous" ]] || { echo "No previous version tag. Fetch complete release history." >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git archive "$previous" "$project" | tar -x -C "$tmp"
+"$wrapper" --no-daemon -p "$tmp/$project" :app:assembleDebug
+cp "$tmp/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/previous.apk"
+"$wrapper" --no-daemon -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
+printf '%s\n' "$previous" > "$out/previous-tag"
+git rev-parse HEAD > "$out/commit"
