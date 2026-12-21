@@ -632,11 +632,21 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 .folder-local{font-size:.72rem}
 .trash-tools{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .trash-hint{font-size:.82rem}
-.trash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.trash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.trash-grid[data-columns="1"]{grid-template-columns:minmax(0,1fr)}
+.trash-grid[data-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.trash-grid[data-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.trash-grid[data-columns="4"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+.trash-grid[data-columns="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}
+.trash-grid[data-columns="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}
+.trash-grid[data-spacing="compact"]{gap:4px}.trash-grid[data-spacing="seamless"]{gap:1px}
+.trash-grid[data-columns="auto"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:500px){.trash-grid[data-columns="auto"]{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.trash-grid:is([data-columns="5"],[data-columns="6"]){grid-template-columns:repeat(4,minmax(0,1fr))}}
 .trash-card{display:flex;flex-direction:column;gap:5px;background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:7px;min-width:0}
-.trash-preview{display:grid;place-items:center;aspect-ratio:1;background:var(--bg);border-radius:7px;overflow:hidden;color:var(--muted)}
+.trash-preview{display:grid;place-items:center;width:100%;aspect-ratio:1;background:var(--bg);border-radius:7px;overflow:hidden;color:var(--muted)}
 .trash-preview img{width:100%;height:100%;object-fit:contain}
-.trash-name{font-size:.83rem;overflow-wrap:anywhere}
+.trash-name{font-size:.83rem;overflow-wrap:anywhere;text-align:left}
 @media(max-width:600px){
  #tag-manager-dialog[open],#trash-dialog[open]{position:fixed;inset:0;width:100%;max-width:none;height:auto;max-height:none;margin:0;border:0;border-radius:0}
 }

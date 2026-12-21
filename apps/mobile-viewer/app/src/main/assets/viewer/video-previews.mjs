@@ -4,7 +4,7 @@ export function previewPolicy(mode,local,posterFailed){
   if(mode==='static'&&posterFailed)return 'still';
   return '';
 }
-export function createVideoPreviews({document,preferences,isLocal,blocked,max=4,Observer=globalThis.IntersectionObserver,Mutation=globalThis.MutationObserver}){
+export function createVideoPreviews({document,preferences,isLocal,blocked,mediaUrl=row=>'/api/media/'+row.id,max=4,Observer=globalThis.IntersectionObserver,Mutation=globalThis.MutationObserver}){
   const entries=new Map();let scheduled=false;
   const schedule=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;refresh()})};
   const observer=Observer?new Observer(changes=>{for(const c of changes){const e=entries.get(c.target);if(e)e.visible=c.isIntersecting&&c.intersectionRatio>0} schedule()},{threshold:[0,.01]}):null;
@@ -20,7 +20,7 @@ export function createVideoPreviews({document,preferences,isLocal,blocked,max=4,
       v.playsInline=true;v.controls=false;v.muted=v.defaultMuted=p.galleryVideoMuted||policy==='still';v.loop=p.galleryVideoLoop;v.preload='auto';v.autoplay=policy==='play';v.setAttribute('aria-hidden','true');
       v.onloadeddata=()=>{if(e.video!==v)return;v.hidden=false;if(policy==='still')v.pause()};
       v.onerror=()=>{if(e.video!==v)return;e.failed=true;stop(e);schedule()};
-      thumb.prepend(v);v.src='/api/media/'+e.row.id;
+      thumb.prepend(v);v.src=mediaUrl(e.row);
       if(policy==='play')v.play()?.catch(()=>{/* first frame or poster remains available */});
     }
   }

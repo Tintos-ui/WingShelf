@@ -39,6 +39,10 @@ v0.8.8 refines the organization UI and replaces the incomplete Trash enumeration
 
 ## Next focus
 
-**v0.8.8 physical-device acceptance of Tag Manager layout, Trash, and upgrade from v0.8.7.** The next planned feature release is v0.9.0 (Multi-Library Support). Continue the [open device checks](KNOWN_ISSUES.md) as the [roadmap](ROADMAP.md) evolves.
+Maintainer v0.8.8 device feedback: revised tag manager tabs, group creation, merge/history and folder navigation were positively received; Trash now shows entries but lacks thumbnails ([#9](https://github.com/Tintos-ui/WingShelf/issues/9)). Further task-specific testing remains open.
+
+**v0.8.9 development in progress:** make Trash preview and playback reliable before v0.9.0 (Multi-Library Support). This branch uses separate authenticated read-only Trash media routes and reuses the normal viewer without active media editing/sync. Restore and permanent deletion require verified supported native operations; the documented read-only `isDeleted` property cannot authorize writes. No change to stable release or version numbers yet. Continue the [open device checks](KNOWN_ISSUES.md).
 
 Use the live [issues](https://github.com/Tintos-ui/WingShelf/issues) and [pull requests](https://github.com/Tintos-ui/WingShelf/pulls) for tracked work rather than hard-coding changing counts in this file.
+
+Development slice verification (not a release): 123/123 Node tests passed with `node --test --test-reporter=spec --test-concurrency=2 test/*.test.cjs test/*.test.mjs viewer/test/*.test.mjs` in `plugins/mobile-connect`, including new synthetic HTTP and DOM flows; `python scripts/sync_viewer_assets.py --check` matched 18/18 assets. Native/device playback, actual Eagle thumbnails, and restoration/permanent deletion remain unverified/unimplemented as described above.

@@ -2,6 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## Unreleased — v0.8.9 development
+
+- Trash: improve scoped thumbnail/original resolution for name differences and API responses that omit the deleted flag; explicit active items remain blocked. Stream original media using validated read-only file handles and byte ranges.
+- Open Trash images, GIFs and videos in the existing viewer, including metadata display, swipe within the current page, zoom and fullscreen. Keep Trash separate from active search, edits, downloads and sync. Restore and permanent deletion remain desktop-only until supported operations can be verified.
+- Physical-device acceptance pending. Stable release/version numbers unchanged in this development slice.
+
 ## v0.8.8 — Refinement & Bug Fixes
 
 - Open Tag Manager directly to compact All Tags, Groups and Ungrouped tabs. Select with a dedicated checkbox or long press; normal tag taps still show associated media. Keep Merge Tags and Merge History in the overflow menu.

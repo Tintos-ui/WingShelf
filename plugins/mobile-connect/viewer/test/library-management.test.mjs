@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {writeFile,readFile,rm,mkdir,symlink} from 'node:fs/promises';
+import {writeFile,readFile,rm,mkdir,symlink,rename,copyFile} from 'node:fs/promises';
 import {normalizeFolders} from '../folder-tree.mjs';
 import {makeFixture} from './mock.mjs';
 import {MobilePairing} from '../mobile-pairing.mjs';
@@ -121,5 +121,40 @@ test('global tag removal previews exact affected media, rejects stale confirmati
   assert.equal(applied.operation.ok,true);assert.equal(applied.operation.appliedCount,3);
   assert.deepEqual(fx.items.find(x=>x.id==='COAST').tags,['Color']);
   assert.deepEqual(fx.items.find(x=>x.id==='MOTION').tags,['Motion']);
+ }finally{await fx.close()}
+});
+
+
+test('Trash media supports renamed files, missing API deleted status, scoped range playback and read-only metadata',async()=>{
+ const fx=await makeFixture({protectedFolders:false,omitDeletedInfoFlag:true,pairedOnly:true,mobileFactory:lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib}),organizationBridge:async()=>({groups:[]})});
+ try{
+  const pair=fx.mobile.pair(fx.mobile.issue().value,'Test'),h={authorization:'Bearer '+pair.token};
+  const images=path.join(fx.libraryRoot,'images');
+  for(const id of ['MOUNTAIN','MOTION','CLIP']){const row=fx.items.find(x=>x.id===id);row.isDeleted=true;await writeFile(path.join(images,id+'.info','metadata.json'),JSON.stringify(row))}
+  const mountain=path.join(images,'MOUNTAIN.info');
+  await rename(path.join(mountain,'Mountain Study.jpg'),path.join(mountain,'Truncated.jpg'));
+  const motion=path.join(images,'MOTION.info');
+  await rename(path.join(motion,'Motion Study.gif'),path.join(motion,'Short.gif'));
+  await rename(path.join(motion,'Motion Study_thumbnail.jpg'),path.join(motion,'Short.gif_thumbnail.jpg'));
+  const get=(variant,id,extra={})=>fetch(fx.url+'/api/trash/'+variant+'/'+id,{headers:{...h,...extra}});
+  const list=await (await fetch(fx.url+'/api/trash',{headers:h})).json();assert.equal(list.total,3);
+  assert.equal((await get('thumb','MOUNTAIN')).status,200);
+  const still=await get('poster','MOTION');assert.equal(still.status,200);assert.equal(still.headers.get('content-type'),'image/jpeg');await still.arrayBuffer();
+  const gif=await get('media','MOTION');assert.equal(gif.status,200);assert.equal(gif.headers.get('content-type'),'image/gif');assert.match(Buffer.from(await gif.arrayBuffer()).subarray(0,6).toString(),/^GIF8/);
+  const video=await get('media','CLIP',{range:'bytes=0-31'});assert.equal(video.status,206);assert.match(video.headers.get('content-range'),/^bytes 0-31\//);assert.equal((await video.arrayBuffer()).byteLength,32);
+  const head=await fetch(fx.url+'/api/trash/media/CLIP',{method:'HEAD',headers:h});assert.equal(head.status,200);assert.ok(Number(head.headers.get('content-length'))>32);
+  assert.equal((await get('media','CLIP',{range:'bytes=999999999-'})).status,416);
+  const details=await (await get('item','MOTION')).json();assert.equal(details.annotation,'Animated GIF: moving circle.');assert.deepEqual(details.tags,['Motion']);assert.deepEqual(details.folders,['MOVING']);
+  assert.equal((await fetch(fx.url+'/api/media/MOTION',{headers:h})).status,404);
+  // Unrecognized/ambiguous names must not serve an unrelated file.
+  await copyFile(path.join(mountain,'Truncated.jpg'),path.join(mountain,'Other.jpg'));
+  assert.equal((await get('media','MOUNTAIN')).status,415);
+  await rm(path.join(mountain,'Other.jpg'));
+  await rm(path.join(motion,'Short.gif'));
+  await symlink(path.join(images,'CLIP.info','Video Study.mp4'),path.join(motion,'Short.gif'));
+  assert.notEqual((await get('media','MOTION')).status,200);
+  const clip=fx.items.find(x=>x.id==='CLIP');clip.isDeleted=false; // API reports restore before disk catches up
+  assert.equal((await get('media','CLIP')).status,404);
+  fx.mobile.revoke(pair.deviceId);assert.equal((await get('media','MOUNTAIN')).status,401);
  }finally{await fx.close()}
 });
