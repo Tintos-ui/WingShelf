@@ -1,13 +1,27 @@
 // One filter model for live queries, local snapshots, saved searches and temporary galleries.
 import {imageExts,videoExts} from './navigation.mjs';
 export const filterDefaults=Object.freeze({q:'',folder:'',include:[],exclude:[],match:'all',type:'all',minRating:'',maxRating:'',minSize:'',maxSize:'',from:'',to:'',untagged:false,offlineOnly:false});
-const tagValues=v=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&x.trim()&&x.length<=256&&!/[\x00-\x1f]/.test(x)))].slice(0,40):[];
+// Match names independently of spelling, but never rewrite stored Eagle tags.
+export const tagKey=t=>t.toLowerCase();
+export const hasTag=(names,t)=>Array.from(names).some(n=>tagKey(n)===tagKey(t));
+export function uniqueTagNames(names){
+ const seen=new Set(),out=[];
+ for(const name of names){const key=tagKey(name);if(!seen.has(key)){seen.add(key);out.push(name)}}
+ return out;
+}
+// Exact selected variants stay available for deliberate legacy cleanup.
+// A null result means the user must choose among existing spellings.
+export function canonicalTagName(text,catalog){
+ const q=text.trim(),matches=[...new Set(catalog)].filter(t=>tagKey(t)===tagKey(q));
+ return matches.includes(q)?q:matches.length===1?matches[0]:matches.length?null:q;
+}
+const tagValues=v=>Array.isArray(v)?uniqueTagNames(v.filter(x=>typeof x==='string'&&x.trim()&&x.length<=256&&!/[\x00-\x1f]/.test(x))).slice(0,40):[];
 const allowedType=['all','image','gif','video','other'];
 function decimal(v,min,max){if(v===''||v==null)return '';const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max?String(n):''}
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v?v:''}
 export function normalizeFilter(v={}){
  if(!v||typeof v!=='object')v={};
- const include=tagValues(v.include),exclude=tagValues(v.exclude).filter(t=>!include.includes(t));
+ const include=tagValues(v.include),exclude=tagValues(v.exclude).filter(t=>!hasTag(include,t));
  const minRating=decimal(v.minRating,0,5),maxRating=decimal(v.maxRating,0,5);
  return {q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
   include,exclude,match:v.match==='any'?'any':'all',type:allowedType.includes(v.type)?v.type:'all',minRating,maxRating,
@@ -33,11 +47,15 @@ export const hasFilter=f=>{f=normalizeFilter(f);return Boolean(f.q||f.folder||f.
 const kind=e=>e==='gif'?'gif':videoExts.has(e)?'video':imageExts.has(e)?'image':'other';
 export function makePredicate(filter){
  const f=normalizeFilter(filter),q=f.q.trim().toLowerCase(),from=f.from?Date.parse(f.from+'T00:00:00Z'):null,to=f.to?Date.parse(f.to+'T00:00:00Z')+86400000:null;
+ const include=f.include.map(tagKey),exclude=f.exclude.map(tagKey);
  return x=>{
-  const ts=Array.isArray(x.tags)?x.tags:[],rating=Number(x.rating)||0,size=Number(x.size)||0,imported=Number(x.importedAt)||0;
+  const ts=Array.isArray(x.tags)?x.tags.filter(t=>typeof t==='string'):[],rating=Number(x.rating)||0,size=Number(x.size)||0,imported=Number(x.importedAt)||0;
   if(f.folder&&!x.folders?.includes(f.folder)||f.type!=='all'&&kind(x.ext)!==f.type||f.untagged&&ts.length)return false;
-  if(f.include.length&&!(f.match==='any'?f.include.some(t=>ts.includes(t)):f.include.every(t=>ts.includes(t))))return false;
-  if(f.exclude.some(t=>ts.includes(t)))return false;
+  if(include.length||exclude.length){
+   const keys=new Set(ts.map(tagKey));
+   if(include.length&&!(f.match==='any'?include.some(t=>keys.has(t)):include.every(t=>keys.has(t))))return false;
+   if(exclude.some(t=>keys.has(t)))return false;
+  }
   if(f.minRating!==''&&rating<Number(f.minRating)||f.maxRating!==''&&rating>Number(f.maxRating))return false;
   if(f.minSize!==''&&size<Number(f.minSize)*1048576||f.maxSize!==''&&size>Number(f.maxSize)*1048576)return false;
   if(from!==null&&(!imported||imported<from)||to!==null&&(!imported||imported>=to))return false;
@@ -46,8 +64,8 @@ export function makePredicate(filter){
 }
 export function setTag(f,t,mode){
  const g=normalizeFilter(f),key=mode==='exclude'?'exclude':'include',other=key==='include'?'exclude':'include';
- if(g[key].includes(t))g[key]=g[key].filter(x=>x!==t);
- else if(g[key].length<40){g[key].push(t);g[other]=g[other].filter(x=>x!==t);if(key==='include')g.untagged=false}
+ if(hasTag(g[key],t))g[key]=g[key].filter(x=>tagKey(x)!==tagKey(t));
+ else if(g[key].length<40){g[key].push(t);g[other]=g[other].filter(x=>tagKey(x)!==tagKey(t));if(key==='include')g.untagged=false}
  return normalizeFilter(g);
 }
 export function normalizeSearches(raw){

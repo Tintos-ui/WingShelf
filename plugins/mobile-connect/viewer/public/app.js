@@ -9,7 +9,7 @@ import {attachGalleryDrag} from './gallery-drag.mjs';
 import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
-import {normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches} from './search.mjs';
+import {normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
 import {createOfflineApi} from './offline-api.mjs';
 
 const $=id=>document.getElementById(id);
@@ -261,27 +261,27 @@ function paintPicker(){
   if(!picked.children.length)picked.append(el('span','muted','Nothing selected'));
   const all=field==='tags'?catalog.map(t=>({id:t,name:t})):folders;
   const selectedKeys=new Set([...selected].map(t=>field==='tags'?t.toLowerCase():t));
-  const visible=all.filter(t=>!selectedKeys.has(field==='tags'?t.id.toLowerCase():t.id)&&t.name.toLowerCase().includes(q)).sort((a,b)=>Number(!a.name.toLowerCase().startsWith(q))-Number(!b.name.toLowerCase().startsWith(q))||a.name.localeCompare(b.name)).slice(0,100);
+  const visible=all.filter(t=>!selectedKeys.has(field==='tags'?t.id.toLowerCase():t.id)&&t.name.toLowerCase().includes(q)).sort((a,b)=>Number(a.name.toLowerCase()!==q)-Number(b.name.toLowerCase()!==q)||Number(!a.name.toLowerCase().startsWith(q))-Number(!b.name.toLowerCase().startsWith(q))||a.name.localeCompare(b.name)).slice(0,100);
   for(const t of visible){const b=el('button','tag picker-chip','+ '+t.name);b.onclick=()=>flip(t.id);options.append(b)}
   const typed=$('picker-search').value.trim();
-  if(field==='tags'&&typed&&!catalog.some(t=>t.toLowerCase()===q)&&![...selected].some(t=>t.toLowerCase()===q)){
+  if(field==='tags'&&typed&&!picker.catalogLoading&&!hasTag(catalog,typed)&&!hasTag(selected,typed)){
     const b=el('button','tag picker-chip create-tag','Create “'+typed+'”');b.onclick=()=>{if(selected.size>=500)return;catalog.push(typed);selected.add(typed);$('picker-search').value='';paintPicker()};options.append(b);
   }
-  $('picker-feedback').textContent=visible.length===100?'Search to narrow the results.':!options.children.length?'No matching options.':'';
+  $('picker-feedback').textContent=field==='tags'&&typed&&hasTag(selected,typed)?'This tag is already selected.':field==='tags'&&typed&&canonicalTagName(typed,catalog)===null?'Choose an existing spelling.':picker.catalogLoading?'Checking the library tag list…':visible.length===100?'Search to narrow the results.':!options.children.length?'No matching options.':'';
   const save=$('picker-save');setAction(save,field,()=>[...selected],base,picker.id,picker.label);
   const onClick=save.onclick;save.onclick=e=>{if(sameField([...selected],base)){e.preventDefault();closeMetadataPicker();return}onClick(e)};
 }
 async function openMetadataPicker(field){
   if(!inlineAllowed())return;
   const x=detailRow,base=[...fieldValue(x,field)],epoch=++pickerEpoch;
-  picker={id:x.id,label:x.name,field,base,selected:new Set(base),catalog:[...new Set([...tags,...base])]};
+  picker={id:x.id,label:x.name,field,base,selected:new Set(base),catalog:[...new Set([...allTags(),...base])],catalogLoading:field==='tags'};
   $('picker-title').textContent=field==='tags'?'Add tags':'Folder assignments';$('picker-search').placeholder=field==='tags'?'Search or create a tag…':'Search folders…';$('picker-search').value='';
   $('metadata-picker').showModal();paintPicker();
   if(field==='tags')try{
     const r=await fetch('/__eagle_mobile/tags');if(!r.ok)return;const data=await r.json();
     if(epoch!==pickerEpoch||!picker)return;
     picker.catalog=[...new Set([...picker.catalog,...(Array.isArray(data.tags)?data.tags:[]).filter(t=>typeof t==='string')])];paintPicker();
-  }catch{}
+  }catch{}finally{if(epoch===pickerEpoch&&picker){picker.catalogLoading=false;paintPicker()}}
 }
 $('picker-search').oninput=paintPicker;
 $('picker-close').onclick=$('picker-cancel').onclick=closeMetadataPicker;
@@ -1389,7 +1389,7 @@ for(const control of [$('focus-controls'),$('gif-controls')]){
 }
 const orgDefault=()=>({groups:[],counts:{},recent:[],starred:[],canManage:false,globalAllowed:false});
 const allTags=()=>[...new Set([...tags,...Object.keys(organization.counts||{}),...Object.values(nativeStatus?.edits||{}).flatMap(e=>e.patch?.tags||[])])].sort((a,b)=>a.localeCompare(b));
-function tagButton(t){const f=activeFilter(),b=el('button','tag'+(f.include.includes(t)?' selected':f.exclude.includes(t)?' excluded':''),t);b.onclick=()=>navigateLibrary({include:[t]});b.setAttribute('aria-pressed',String(f.include.includes(t)||f.exclude.includes(t)));return b}
+function tagButton(t){const f=activeFilter(),included=hasTag(f.include,t),excluded=hasTag(f.exclude,t),b=el('button','tag'+(included?' selected':excluded?' excluded':''),t);b.onclick=()=>navigateLibrary({include:[t]});b.setAttribute('aria-pressed',String(included||excluded));return b}
 function renderTagTree(){
  const root=$('tags');root.replaceChildren();const visible=allTags(),available=new Set(visible),used=new Set();
  const group=(id,name,ts,color,defaultOpen=false)=>{
@@ -1418,9 +1418,9 @@ function renderFilterTags(){
  const selected=$('selected-search-tags');selected.replaceChildren();
  for(const mode of ['include','exclude'])for(const t of f[mode]){const b=el('button','tag '+(mode==='include'?'selected':'excluded'),(mode==='exclude'?'Not ':'')+t+' ×');b.onclick=()=>selectTag(t,mode);selected.append(b)}
  const mode=$('filter-tag-mode').value==='exclude'?'exclude':'include';
- for(const t of allTags().filter(t=>t.toLowerCase().includes(q)).slice(0,100)){
-  const b=el('button','tag'+(f.include.includes(t)?' selected':f.exclude.includes(t)?' excluded':''),(mode==='include'?'+ ':'− ')+t);
-  b.setAttribute('aria-pressed',String(f[mode].includes(t)));b.onclick=()=>selectTag(t,mode);root.append(b);
+ for(const t of uniqueTagNames(allTags()).filter(t=>tagKey(t).includes(q)).slice(0,100)){
+  const b=el('button','tag'+(hasTag(f.include,t)?' selected':hasTag(f.exclude,t)?' excluded':''),(mode==='include'?'+ ':'− ')+t);
+  b.setAttribute('aria-pressed',String(hasTag(f[mode],t)));b.onclick=()=>selectTag(t,mode);root.append(b);
  }
 }
 function orgAction(node,request){
@@ -1445,7 +1445,13 @@ async function refreshOrganization(force=false){
 function organizationResult(result){
  orgPending=false;const msg=result.error||result.message||(result.ok?'Saved.':'Operation failed.');
  for(const id of ['saved-feedback','manager-status','bulk-tags-feedback'])$(id).textContent=msg;
- if(result.kind==='tag-preview'){if(result.ok&&result.preview&&JSON.stringify(result.preview.sources)===JSON.stringify([...mergeSources])&&result.preview.target===$('merge-target').value.trim()){mergePreview=result.preview;$('merge-feedback').textContent=result.preview.affected+' unique media items · '+result.preview.sourceCount+' source tags · '+(result.preview.existing?'Existing':'New')+' destination';$('merge-apply').hidden=false}else{$('merge-feedback').textContent=result.ok?'Selection changed. Preview again.':msg;$('merge-apply').hidden=true}return}
+ if(result.kind==='tag-preview'){
+  const requested=mergePreviewRequest;mergePreviewRequest=null;
+  if(result.ok&&result.preview&&requested&&JSON.stringify(result.preview.sources)===JSON.stringify([...mergeSources])&&requested.target===$('merge-target').value.trim()&&typeof result.preview.target==='string'&&tagKey(result.preview.target)===tagKey(requested.target)){
+   mergePreview=result.preview;$('merge-target').value=result.preview.target;
+   $('merge-feedback').textContent=result.preview.affected+' unique media items · '+result.preview.sourceCount+' source tags · '+(result.preview.existing?'Existing':'New')+' destination';$('merge-apply').hidden=false;
+  }else{$('merge-feedback').textContent=result.ok?'Selection changed. Preview again.':msg;$('merge-apply').hidden=true}return
+ }
  if(result.kind==='tag-command'&&managerTab==='merge'){invalidateMerge();$('merge-feedback').textContent=msg;if(result.ok)mergeSources.clear();renderMerge()}
  if(result.ok){if(result.kind==='tag-command'){
   managerEdit=null;resetTagSelection();
@@ -1696,18 +1702,18 @@ function managerRequest(remove=false){
  let command={op};
  if(remove)command={op:'group-delete',id:value.id,base:value};
  else if(op.startsWith('group-')){if(!name)throw Error('Enter a tag folder name.');command={op,id:value?.id,base:value,name,color:$('manager-color').value,tags:[...members]}}
- else if(op==='tag-rename'){if(!name||name===value)throw Error('Enter a different name.');command={op,source:value,name}}
+ else if(op==='tag-rename'){if(!name||name===value)throw Error('Enter a different name.');if(allTags().some(t=>t!==value&&tagKey(t)===tagKey(name)))throw Error('A tag with this name already exists. Use Merge instead.');command={op,source:value,name}}
  else {const target=$('manager-target').value;if(!target)throw Error('Choose a target tag.');command={op,source:value,target}}
  return {kind:'tag-command',command}
 }
-let managerTab='tags',mergeSources=new Set(),mergePreview=null;
+let managerTab='tags',mergeSources=new Set(),mergePreview=null,mergePreviewRequest=null;
 function setManagerTab(tab){
  groupId=null;overview=null;fromBatch=false;resetTagSelection();
  managerTab=tab;managerEdit=null;setTab('manager',tab);renderManager();
  if(tab==='merge')renderMerge();
 }
 for(const b of document.querySelectorAll('[data-manager-tab]'))b.onclick=()=>setManagerTab(b.dataset.managerTab);
-function invalidateMerge(){mergePreview=null;$('merge-apply').hidden=true;$('merge-feedback').textContent=''}
+function invalidateMerge(){mergePreview=null;mergePreviewRequest=null;$('merge-apply').hidden=true;$('merge-feedback').textContent=''}
 function renderMerge(){
  const can=managerWritable()&&organization.globalAllowed&&organization.batchMerge;
  const selected=$('merge-source-selected'),options=$('merge-source-options'),targetOptions=$('merge-target-options'),q=$('merge-source-search').value.toLowerCase();
@@ -1719,15 +1725,26 @@ function renderMerge(){
  $('merge-apply').hidden=!can||!mergePreview;
 }
 $('merge-source-search').oninput=renderMerge;$('merge-target').oninput=invalidateMerge;
-function mergeCommand(){const target=$('merge-target').value.trim(),sources=[...mergeSources];if(!managerWritable()||!organization.globalAllowed||!organization.batchMerge)throw Error('Merge is unavailable.');if(!sources.length||!target||sources.some(t=>t.toLowerCase()===target.toLowerCase()))throw Error('Choose source tags and a different destination tag.');return {op:'tag-merge-many',sources,target}}
-orgAction($('merge-preview'),()=>{invalidateMerge();return {kind:'tag-preview',command:mergeCommand()}});
-orgAction($('merge-apply'),()=>{if(!mergePreview)throw Error('Preview the merge first.');return {kind:'tag-command',command:{...mergeCommand(),fingerprint:mergePreview.fingerprint,affected:mergePreview.affected}}});
+function mergeCommand(){
+ const target=canonicalTagName($('merge-target').value,allTags()),sources=[...mergeSources];
+ if(!managerWritable()||!organization.globalAllowed||!organization.batchMerge)throw Error('Merge is unavailable.');
+ if(target===null)throw Error('More than one existing tag matches. Choose its exact spelling.');
+ if(!sources.length||!target||sources.includes(target))throw Error('Choose source tags and a different destination tag. Use Rename to change only the spelling.');
+ $('merge-target').value=target;return {op:'tag-merge-many',sources,target}
+}
+orgAction($('merge-preview'),()=>{invalidateMerge();mergePreviewRequest=mergeCommand();return {kind:'tag-preview',command:mergePreviewRequest}});
+orgAction($('merge-apply'),()=>{
+ if(!managerWritable()||!organization.globalAllowed||!organization.batchMerge)throw Error('Merge is unavailable.');
+ if(!mergePreview||mergePreview.target!==$('merge-target').value.trim()||JSON.stringify(mergePreview.sources)!==JSON.stringify([...mergeSources]))throw Error('Preview the merge first.');
+ return {kind:'tag-command',command:{op:'tag-merge-many',sources:mergePreview.sources,target:mergePreview.target,fingerprint:mergePreview.fingerprint,affected:mergePreview.affected}}
+});
 function renderBulk(){
  $('bulk-tags-selected').replaceChildren();$('bulk-tags-options').replaceChildren();
  for(const t of bulkTags){const b=el('button','tag selected',t+' ×');b.onclick=()=>{bulkTags.delete(t);renderBulk()};$('bulk-tags-selected').append(b)}
- const q=$('bulk-tags-search').value.trim(),options=allTags().filter(t=>!bulkTags.has(t)&&t.toLowerCase().includes(q.toLowerCase())).slice(0,120);
- if(q&&!allTags().includes(q)&&!bulkTags.has(q)&&$('bulk-tags-mode').value==='add')options.unshift(q);
- for(const t of options){const b=el('button','tag','+ '+t);b.onclick=()=>{if(bulkTags.size<40)bulkTags.add(t);renderBulk()};$('bulk-tags-options').append(b)}
+ const q=$('bulk-tags-search').value.trim(),catalog=allTags(),adding=$('bulk-tags-mode').value==='add';
+ const options=(adding?catalog:uniqueTagNames(catalog)).filter(t=>!hasTag(bulkTags,t)&&tagKey(t).includes(tagKey(q))).slice(0,120);
+ if(q&&!hasTag(catalog,q)&&!hasTag(bulkTags,q)&&adding)options.unshift(q);
+ for(const t of options){const b=el('button','tag','+ '+t);b.onclick=()=>{if(bulkTags.size<40&&!hasTag(bulkTags,t))bulkTags.add(t);renderBulk()};$('bulk-tags-options').append(b)}
 }
 $('filter-tag-mode').onchange=renderFilterTags;
 for(const k of ['match','minRating','maxRating','minSize','maxSize','from','to'])$('filter-'+k).onchange=()=>updateFilter({[k]:$('filter-'+k).value});

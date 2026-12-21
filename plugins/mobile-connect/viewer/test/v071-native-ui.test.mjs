@@ -17,7 +17,7 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
  globalThis.document=document;
  globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
  globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,10),cancelAnimationFrame:id=>clearTimeout(id)};
- globalThis.fetch=async (url,options)=>new Response(JSON.stringify(url==='/__eagle_mobile/status'?status:url==='/api/session'?{authenticated:true,paired:true}:local(url,options)),{headers:{'Content-Type':'application/json'}});
+ globalThis.fetch=async (url,options)=>new Response(JSON.stringify(url==='/__eagle_mobile/status'?status:url==='/__eagle_mobile/tags'?{tags:['Motion','Landscape','Car','car']}:url==='/api/session'?{authenticated:true,paired:true}:local(url,options)),{headers:{'Content-Type':'application/json'}});
  globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
  const $=id=>document.getElementById(id),gallery=$('gallery'),ids=()=>gallery.children.map(n=>n.dataset.itemId);
  const tile=id=>gallery.querySelector('[data-item-id="'+id+'"]'),hit=id=>tile(id).querySelector('.tile-hit');
@@ -80,7 +80,15 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
   assert.match($('inline-feedback').textContent,/Test rejection/);
   const plus=$('item-tags').querySelector('.picker-plus');plus.click();assert($('metadata-picker').open);
   assert(window.eagleMobileBack());assert(!$('metadata-picker').open);assert($('detail').open);
-  plus.click();$('picker-search').value='New tag';$('picker-search').oninput();$('picker-options').querySelector('.create-tag').click();
+  plus.click();await until(()=>$('picker-options').textContent.includes('Landscape'),'tag catalog');
+  $('picker-search').value='MOTION';$('picker-search').oninput();
+  assert(!$('picker-options').querySelector('.create-tag'));assert.match($('picker-feedback').textContent,/already selected/);
+  $('picker-search').value='LANDSCAPE';$('picker-search').oninput();
+  assert(!$('picker-options').querySelector('.create-tag'));assert.equal($('picker-options').children[0].textContent,'+ Landscape');
+  $('picker-options').children[0].click();assert.match($('picker-selected').textContent,/Landscape/);
+  $('picker-selected').children[1].click();
+  $('picker-search').value='CAR';$('picker-search').oninput();assert(!$('picker-options').querySelector('.create-tag'));assert.match($('picker-feedback').textContent,/existing spelling/);
+  $('picker-search').value='New tag';$('picker-search').oninput();$('picker-options').querySelector('.create-tag').click();
   $('picker-save').click();action=window.eagleMobileTakeAction();assert.equal(action.field,'tags');assert.deepEqual(action.observed,['Motion']);assert.deepEqual(action.value,['Motion','New tag']);
   await window.eagleMobileInlineResult({requestId:action.requestId,ok:false,error:'Test rejection'});assert($('metadata-picker').open);$('picker-cancel').click();
   status={...status,editRevision:2,edits:{GIF:{patch:{annotation:'Offline draft'},conflict:false}}};

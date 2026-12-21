@@ -1,5 +1,6 @@
 'use strict';
 // All mutations go through Eagle's documented native API. No library files are written.
+const {tagKey,canonicalName}=require('./tag-names.cjs');
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const colors=['red','orange','yellow','green','aqua','blue','purple','pink'];
 const valid=s=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=256&&!/[\x00-\x1f]/.test(s);
@@ -27,15 +28,17 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
  if(op.startsWith('tag-')){
   if(!globalAllowed)fail(403,'Global changes are unavailable while protected folders exist.');
   if(op==='tag-merge-preview'||op==='tag-merge-many'){
-   if(!Array.isArray(request.sources)||!request.sources.length||request.sources.length>20||request.sources.some(t=>!valid(t))||new Set(request.sources).size!==request.sources.length||!valid(request.target)||request.sources.some(t=>t.toLowerCase()===request.target.toLowerCase()))fail(400,'Choose 1–20 different source tags and a distinct destination.');
+   if(!Array.isArray(request.sources)||!request.sources.length||request.sources.length>20||request.sources.some(t=>!valid(t))||new Set(request.sources).size!==request.sources.length||!valid(request.target))fail(400,'Choose 1–20 different source tags and a distinct destination.');
    if(typeof api.tag?.get!=='function'||typeof api.tag?.merge!=='function')fail(501,'Tag merge requires a newer Eagle build.');
    const all=await api.tag.get();authorized();
    if(!Array.isArray(all))fail(502,'Invalid tag catalog.');
-   const sources=request.sources, target=request.target, existing=all.find(t=>String(t.name).toLowerCase()===target.toLowerCase());
-   if(existing&&existing.name!==target)fail(409,'Use the exact spelling of the existing destination tag: '+existing.name);
+   const sources=request.sources,target=canonicalName(request.target,names(all));
+   if(target===null)fail(409,'More than one existing tag matches. Choose its exact spelling.');
+   if(sources.includes(target))fail(400,'Choose a distinct destination. Use Rename to change only the spelling.');
+   const existing=all.find(t=>t.name===target);
    if(sources.some(t=>!all.some(x=>x.name===t)))fail(409,'A source tag no longer exists. Refresh and retry.');
    if(!existing&&typeof all.find(t=>t.name===sources[0])?.save!=='function')fail(501,'Creating a merged destination requires tag rename support.');
-   if(op==='tag-merge-preview')return {existing:!!existing};
+   if(op==='tag-merge-preview')return {existing:!!existing,target};
    if(request.expectedExisting!==!!existing)fail(409,'Destination changed. Preview the merge again.');
    const applied=[];
    for(const source of sources){
@@ -43,9 +46,9 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
      authorized();
      const live=await api.tag.get();authorized();
      const tag=live.find(t=>t.name===source);if(!tag)fail(409,'Source tag changed.');
-     const destination=live.find(t=>String(t.name).toLowerCase()===target.toLowerCase());
+     const destination=live.find(t=>t.name===target);
      if(!existing&&!applied.length){
-      if(destination)fail(409,'Destination appeared during merge.');
+      if(live.some(t=>tagKey(String(t.name))===tagKey(target)))fail(409,'Destination appeared during merge.');
       tag.name=target;if(await tag.save()===false)fail(502,'Eagle did not save the new tag.');
      }else{
       if(destination?.name!==target)fail(409,'Destination changed during merge.');
@@ -63,13 +66,14 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
   const tag=all.find(t=>t.name===source);if(!tag)fail(409,'Source tag no longer exists.');
   authorized();
   if(op==='tag-rename'){
-   if(all.some(t=>String(t.name).toLowerCase()===target.toLowerCase()))fail(409,'Target tag exists. Use Merge instead.');
+   if(all.some(t=>t.name!==source&&tagKey(String(t.name))===tagKey(target)))fail(409,'Target tag exists. Use Merge instead.');
    if(typeof tag.save!=='function')fail(501,'Tag rename requires a newer Eagle build.');
    tag.name=target;const result=await tag.save();if(result===false)fail(502,'Eagle did not save the tag.');
   }else{
-   if(!visible.has(target)||!all.some(t=>t.name===target))fail(409,'Target tag is unavailable.');
+   const destination=canonicalName(target,names(all));
+   if(!destination||destination===source||!visible.has(destination)||!all.some(t=>t.name===destination))fail(409,'Choose a different existing destination tag.');
    if(typeof api.tag.merge!=='function')fail(501,'Tag merge requires a newer Eagle build.');
-   const result=await api.tag.merge({source,target});if(!result||result.sourceRemoved!==true)fail(502,'Eagle did not confirm the merge.');
+   const result=await api.tag.merge({source,target:destination});if(!result||result.sourceRemoved!==true)fail(502,'Eagle did not confirm the merge.');
   }
  }else{
   if(!api.tagGroup?.create)fail(501,'Tag groups require a newer Eagle build.');
@@ -83,9 +87,11 @@ async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthor
    if(typeof group.remove!=='function')fail(501,'Group deletion is unavailable.');
    if(await group.remove()===false)fail(502,'Eagle did not delete the group.');
   }else{
-   if(!valid(request.name)||!colors.includes(request.color)||!Array.isArray(request.tags)||request.tags.length>5000||request.tags.some(t=>!valid(t)||!visible.has(t)))fail(400,'Invalid group details.');
+   if(!valid(request.name)||!colors.includes(request.color)||!Array.isArray(request.tags)||request.tags.length>5000||request.tags.some(t=>!valid(t)))fail(400,'Invalid group details.');
+   const members=request.tags.map(t=>canonicalName(t,visible));
+   if(members.some(t=>!t||!visible.has(t)))fail(400,'Choose an available tag with its exact spelling.');
    if(groups.some(g=>g!==group&&String(g.name).toLowerCase()===request.name.toLowerCase()))fail(409,'A group with this name already exists.');
-   const changes={name:request.name,color:request.color,tags:names(request.tags)};
+   const changes={name:request.name,color:request.color,tags:names(members)};
    if(op==='group-create'){if(!await api.tagGroup.create(changes))fail(502,'Eagle did not create the group.')}
    else{if(typeof group.save!=='function')fail(501,'Group editing is unavailable.');Object.assign(group,changes);if(await group.save()===false)fail(502,'Eagle did not save the group.')}
   }

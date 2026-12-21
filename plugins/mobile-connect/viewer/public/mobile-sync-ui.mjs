@@ -54,8 +54,8 @@ export function bindTagPress(button, tap, hold) {
 export const helpTopics=Object.freeze({
   tags:{
     title:'Using tags',
-    description:'Tap a tag to open the matching media. Hold a tag or tap Select to choose several tags for a group or a merge.',
-    example:'Select Sea and Ocean, then choose Group to organize those tags together.'
+    description:'Tap a tag to open matching media, regardless of capitalization. Existing spelling is preserved. Hold a tag or tap Select to group, rename or merge existing tags.',
+    example:'Search SEA to find media tagged Sea or sea. To change the spelling of an existing tag, select it and choose Rename.'
   },
   groups:{
     title:'Tag groups',
@@ -74,8 +74,8 @@ export const helpTopics=Object.freeze({
   },
   filters:{
     title:'Matching and excluding tags',
-    description:'All (AND) requires every included tag. Any (OR) requires at least one included tag. Excluded tags always remove matching media from the results.',
-    example:'Sea + Sunset\nAll (AND): only images tagged with both.\nAny (OR): images tagged with either or both.\nExclude People: hide items tagged People in either mode.'
+    description:'All (AND) requires every included tag. Any (OR) requires at least one included tag. Excluded tags always remove matching media. Tag names match regardless of capitalization.',
+    example:'Sea + Sunset\nAll (AND): only images tagged with both.\nAny (OR): images tagged with either or both.\nExclude People: hide items tagged People or people in either mode.'
   },
   offline:{
     title:'Offline only',
@@ -84,8 +84,8 @@ export const helpTopics=Object.freeze({
   },
   bulk:{
     title:'Edit selected tags',
-    description:'Add or remove tags on all selected media. Existing unrelated tags stay intact. Changes follow the normal metadata synchronization process.',
-    example:'Select three photos and add Landscape. All three receive Landscape while keeping their existing tags.'
+    description:'Add or remove tags on all selected media. Adding reuses existing spelling and skips items with a matching tag. Removing matches every capitalization. Unrelated tags stay intact.',
+    example:'Add LANDSCAPE when Landscape exists. Items without it receive Landscape; items tagged landscape stay unchanged.'
   },
   gif:{
     title:'GIF player',

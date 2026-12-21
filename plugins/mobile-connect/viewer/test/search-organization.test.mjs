@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {normalizeFilter,filterParams,readFilter,makePredicate,setTag,normalizeSearches} from '../public/search.mjs';
+import {normalizeFilter,filterParams,readFilter,makePredicate,setTag,normalizeSearches,canonicalTagName,uniqueTagNames} from '../public/search.mjs';
 import {createOfflineApi} from '../public/offline-api.mjs';
 import {makeFixture} from './mock.mjs';
 import {MobilePairing} from '../mobile-pairing.mjs';
@@ -23,6 +23,32 @@ test('compound search roundtrip, AND/OR/NOT, rating, size, imported dates, sourc
  assert.deepEqual(createOfflineApi({items:rows,folders:[]})('/api/item-ids?'+filterParams(f)).ids,['A']);
  assert.deepEqual(normalizeSearches([{id:'demo',name:'Saved',favorite:true,sort:'name-asc',filter:f}])[0].filter,f);
 });
+test('case-insensitive tag filters, exclusions, toggles and saved searches preserve exact stored variants',()=>{
+ const rows=[
+  {id:'A',tags:['Sea','SUNSET'],ext:'jpg'},
+  {id:'B',tags:['sea'],ext:'jpg'},
+  {id:'C',tags:['SEA','people'],ext:'jpg'},
+  {id:'D',tags:['Sunset'],ext:'jpg'}
+ ];
+ const match=f=>rows.filter(makePredicate(f)).map(x=>x.id);
+ assert.deepEqual(match({q:'SEA'}),['A','B','C']);
+ assert.deepEqual(match({include:['sEa']}),['A','B','C']);
+ assert.deepEqual(match({include:['SEA','sunset'],exclude:['People']}),['A']);
+ assert.deepEqual(match({include:['SEA','sunset'],match:'any',exclude:['PEOPLE']}),['A','B','D']);
+ assert.deepEqual(match({exclude:['SEA']}),['D']);
+ const f=normalizeFilter({include:['Sea','SEA','sea'],exclude:['sea','People','PEOPLE']});
+ assert.deepEqual(f.include,['Sea']);assert.deepEqual(f.exclude,['People']);
+ assert.deepEqual(setTag(f,'SEA','include').include,[]);
+ assert.deepEqual(setTag(f,'sea','exclude').include,[]);
+ assert.deepEqual(setTag(f,'sea','exclude').exclude,['People','sea']);
+ const saved=normalizeSearches([{id:'sea',name:'Sea',filter:{include:['SEA'],exclude:['PEOPLE']}}])[0].filter;
+ assert.deepEqual(createOfflineApi({items:rows,folders:[]})('/api/item-ids?'+filterParams(saved)).ids,['A','B']);
+ assert.deepEqual(rows[1].tags,['sea']);
+ assert.deepEqual(uniqueTagNames(['Sea','SEA','Sunset']),['Sea','Sunset']);
+ assert.equal(canonicalTagName('SEA',['Sea']),'Sea');
+ assert.equal(canonicalTagName('SEA',['Sea','sea']),null);
+ assert.equal(canonicalTagName('sea',['Sea','sea']),'sea');
+});
 test('HTTP advanced filters match offline results, native organization is protected and bearer-only',async()=>{
  const factory=lib=>new MobilePairing({file:path.join(path.dirname(lib),'devices.json'),libraryRoot:lib});
  let call;const fx=await makeFixture({mobileFactory:factory,pairedOnly:true,metadataFactory:()=>async()=>({}),organizationBridge:async(request,tags,global)=>{call={request,tags,global};return {groups:[],tags,recent:[],starred:[]}}});
@@ -32,7 +58,7 @@ test('HTTP advanced filters match offline results, native organization is protec
   assert.equal((await fetch(fx.url+route)).status,401);
   const org=await fetch(fx.url+route,{headers:h}).then(r=>r.json());
   assert.equal(org.counts.Nature,3);assert.equal(org.counts.Secret,undefined);assert.equal(call.global,false);
-  const f=normalizeFilter({include:['Nature','Color'],minRating:4,exclude:['Motion']});
+  const f=normalizeFilter({include:['nAtUrE','COLOR'],minRating:4,exclude:['MOTION']});
   const data=await fetch(fx.url+'/api/item-ids?'+filterParams(f),{headers:h}).then(r=>r.json());
   assert.deepEqual(data.ids,['COAST']);
  }finally{await fx.close()}
@@ -86,9 +112,23 @@ test('batch merge validates all sources first, supports a new destination and re
  const api={tag:{get:async()=>tags,merge:async({source,target})=>{attempts++;if(source==='Ocean')throw Error('mock failure');tags.splice(tags.findIndex(t=>t.name===source),1);return {sourceRemoved:true}}},tagGroup:{get:async()=>[]}};
  const invoke=(request,globalAllowed=true)=>manager.applyOrganization({api,request,visibleTags:tags.map(x=>x.name),globalAllowed,isAuthorized:()=>authorized,sameScope:()=>true});
  const cmd={op:'tag-merge-many',sources:['Blue','Azure','Ocean'],target:'Water',expectedExisting:false};
- assert.deepEqual(await invoke({...cmd,op:'tag-merge-preview'}),{existing:false});
+ assert.deepEqual(await invoke({...cmd,op:'tag-merge-preview'}),{existing:false,target:'Water'});
  await assert.rejects(invoke({...cmd,sources:['Blue','Missing']}),/no longer exists/);assert.equal(attempts,0);
  await assert.rejects(invoke(cmd,false),/protected/);assert.equal(attempts,0);
  const result=await invoke(cmd);assert.deepEqual(result.applied,['Blue','Azure']);assert.deepEqual(result.remaining,['Ocean']);assert.equal(result.ok,false);assert.deepEqual(tags.map(t=>t.name),['Water','Ocean']);
  authorized=false;await assert.rejects(invoke({...cmd,sources:['Ocean'],expectedExisting:true}),/disabled/);
+});
+test('native tag organization resolves unique target casing but requires a deliberate choice for legacy variants',async()=>{
+ const tags=['Car','car','Blue','Azure'].map(name=>({name,save:async()=>true})),groups=[];
+ const api={tag:{get:async()=>tags,merge:async({source,target})=>{assert(tags.some(t=>t.name===target));tags.splice(tags.findIndex(t=>t.name===source),1);return {sourceRemoved:true}}},tagGroup:{get:async()=>groups,create:async x=>{groups.push({...x,id:'G'});return groups.at(-1)}}};
+ const invoke=request=>manager.applyOrganization({api,request,visibleTags:tags.map(x=>x.name),globalAllowed:true,isAuthorized:()=>true,sameScope:()=>true});
+ await assert.rejects(invoke({op:'tag-rename',source:'Car',name:'CAR'}),/exists/);
+ await assert.rejects(invoke({op:'tag-merge-preview',sources:['Azure'],target:'CAR'}),/exact spelling/);
+ assert.deepEqual(await invoke({op:'tag-merge-preview',sources:['car'],target:'Car'}),{existing:true,target:'Car'});
+ const splitVariants=await invoke({op:'tag-merge-many',sources:['car'],target:'Car',expectedExisting:true});
+ assert.equal(splitVariants.ok,true);assert(!tags.some(x=>x.name==='car'));
+ await invoke({op:'tag-rename',source:'Car',name:'CAR'});assert(tags.some(t=>t.name==='CAR'));
+ assert.deepEqual(await invoke({op:'tag-merge-preview',sources:['Azure'],target:'car'}),{existing:true,target:'CAR'});
+ await invoke({op:'group-create',name:'Test',color:'blue',tags:['blue','BLUE']});
+ assert.deepEqual(groups[0].tags,['Blue']);
 });

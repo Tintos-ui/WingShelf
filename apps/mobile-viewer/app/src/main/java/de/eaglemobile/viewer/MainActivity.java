@@ -255,11 +255,12 @@ public final class MainActivity extends Activity {
                         SyncClient.WebTransport transport=new SyncClient.WebTransport(bound);List<String> selection=new ArrayList<>(ids);
                         for(int i=0;i<selection.size();i+=60){List<String> page=selection.subList(i,Math.min(i+60,selection.size()));JSONObject data=transport.post("/api/mobile/sync/metadata",new JSONObject().put("ids",new JSONArray(page)).put("refresh",i==0),OrganizationStore.MAX,new SyncClient.Cancel());JSONArray list=data.getJSONArray("items");for(int j=0;j<list.length();j++){JSONObject row=list.getJSONObject(j);rows.put(row.getString("id"),row);}}
                     }
+                    List<String> tagCatalog=off.tags();
                     for(String id:ids){
                         if(gen!=generation||bound!=connection||!canEdit())throw new Exception("Library changed.");
                         JSONObject row=rows.get(id),entry=journal.entry(id);if(row==null||entry!=null&&entry.has("conflict")){skipped++;continue;}
                         if(entry!=null)row=EditJournal.overlay(row,entry.getJSONObject("patch"));
-                        Set<String> original=new LinkedHashSet<>(strings(row.optJSONArray("tags"))),next=new LinkedHashSet<>(original);if(mode.equals("add"))next.addAll(values);else next.removeAll(values);
+                        Set<String> original=new LinkedHashSet<>(strings(row.optJSONArray("tags"))),next=TagLibrary.bulk(original,values,tagCatalog,mode.equals("add"));
                         if(original.equals(next)){skipped++;continue;}
                         InlineEdit edit=InlineEdit.parse(new JSONObject().put("kind","inline-edit").put("ids",new JSONArray(Collections.singleton(id))).put("field","tags").put("requestId","1").put("label",row.optString("name",id)).put("observed",new JSONArray(original)).put("value",new JSONArray(next)));
                         journal.stage(id,edit.observed,edit.desired);changed++;
@@ -783,8 +784,10 @@ public final class MainActivity extends Activity {
             List<String> suggestions=TagLibrary.suggestions(catalog,selected,query,8);
             for(String tag:suggestions)results.addView(button("+  "+tag,false,()->{if(selected.size()<500){selected.add(tag);search.setText("");repaint[0].run();}}));
             String candidate=TagLibrary.canonical(query,catalog);
-            boolean duplicate=false;for(String t:selected)if(t.equalsIgnoreCase(candidate))duplicate=true;
-            if(!candidate.isEmpty()&&!duplicate&&!suggestions.contains(candidate)){
+            boolean duplicate=TagLibrary.contains(selected,query);
+            if(candidate==null&&!duplicate)results.addView(label("Choose an existing spelling.",13,MUTED));
+            if(duplicate&&!query.isEmpty())results.addView(label("This tag is already selected.",13,MUTED));
+            if(candidate!=null&&!candidate.isEmpty()&&!duplicate&&!suggestions.contains(candidate)){
                 final String value=candidate;
                 results.addView(button((catalog.contains(value)?"Add tag: ":"Create tag: ")+value,true,()->{if(selected.size()<500){selected.add(value);if(!catalog.contains(value))catalog.add(value);search.setText("");repaint[0].run();}}));
             }

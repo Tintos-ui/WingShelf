@@ -11,6 +11,12 @@ public class TagLibraryTest {
         check(tags.size()==4,"deduplicate catalog");
         check(TagLibrary.canonical(" landscape ",tags).equals("Landscape"),"preserve known spelling");
         check(TagLibrary.canonical("New tag",tags).equals("New tag"),"new tag");
+        List<String> duplicates=Arrays.asList("Car","car","Blue");
+        check(TagLibrary.canonical("CAR",duplicates)==null,"ambiguous spelling needs explicit choice");
+        check(TagLibrary.canonical("car",duplicates).equals("car"),"exact legacy tag remains selectable");
+        check(TagLibrary.bulk(Arrays.asList("Car","car"),Arrays.asList("CAR","Blue"),duplicates,true).equals(new LinkedHashSet<>(Arrays.asList("Car","car","Blue"))),"preserve legacy assignments and add case-insensitively");
+        check(TagLibrary.bulk(Arrays.asList("Car","car","Blue"),Arrays.asList("CAR"),duplicates,false).equals(Collections.singleton("Blue")),"explicit bulk removal matches all case variants");
+        check(TagLibrary.bulk(Collections.emptyList(),Arrays.asList("LANDSCAPE","landscape"),tags,true).equals(Collections.singleton("Landscape")),"reuse spelling and avoid duplicates");
         check(TagLibrary.suggestions(tags,Collections.singleton("nature"),"a",10).equals(Arrays.asList("Landscape","Mountains")),"search without selected tag");
         check(TagLibrary.suggestions(tags,Collections.emptySet(),"",1).size()==1,"bounded suggestions");
         File tmp=Files.createTempDirectory("wingshelf-tags").toFile();

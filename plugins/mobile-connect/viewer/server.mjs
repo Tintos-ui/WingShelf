@@ -191,7 +191,9 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           if(edit.patch.folders?.some(f=>!allowed.has(f)))fail(403,'A folder is unavailable or protected.');
           if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
           // The parent validates again against the actual native Item and library path.
-          const result=await metadataEditor(edit,[...allowed]);
+          // This flag is computed here, never supplied by the device. It
+          // controls whether a canonical spelling may reveal a catalog name.
+          const result=await metadataEditor({...edit,tagCatalogVisible:blocked.size===0},[...allowed]);
           snapshot=null;
           if(pending)await pending.catch(()=>{});
           snapshot=null;
@@ -214,6 +216,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             if(command.op==='tag-merge-many'){
               if(!global)fail(403,'Global changes are unavailable while protected folders exist.');
               const validation=await organizationBridge({...command,op:'tag-merge-preview'},visible,global);
+              if(typeof validation.target==='string')command.target=validation.target;
               const sources=new Set(command.sources),matched=[...c.items.values()].filter(row=>row.tags.some(t=>sources.has(t)));
               const fingerprint=createHash('sha256').update(JSON.stringify([command.sources,command.target,validation.existing,matched.map(row=>[row.id,row.tags.filter(t=>sources.has(t)||t===command.target).sort()]).sort((a,b)=>a[0].localeCompare(b[0]))])).digest('hex');
               if(route.endsWith('/preview'))return json(res,200,{fingerprint,affected:matched.length,sourceCount:sources.size,existing:validation.existing,sources:command.sources,target:command.target});

@@ -20,6 +20,8 @@ Keep tag groups for browsing related terms and merges for consolidating names. A
 
 This single rule needs only a mapping of tag names. It applies to items tagged before or after the merge, so items can gain tags they never had or lose a pre-existing destination. Preview the resulting tag set and affected item count before confirmation. See [issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) for the implementation checklist.
 
+**Case-insensitive tag names.** Search and include/exclude filters treat case variants as the same name. New assignments reuse known spelling and prevent new case-only duplicates; the exact spelling of existing tags and assignments remains unchanged. If a library already contains variants, keep them as separate native identities for explicit cleanup using Rename or Merge. Never automatically merge them. Explicit bulk removal matches the case-insensitive name. When multiple existing spellings make a write ambiguous, require an exact choice rather than guessing. See [the metadata guide](METADATA-SYNC.md) for protection and older-Eagle limits.
+
 ## Future decision records
 
 Add a short dated entry only when a consequential choice has been approved. State the decision, alternatives considered, rationale, trade-offs and relevant issue or commit. Amend or supersede outdated decisions; do not record every routine code change.

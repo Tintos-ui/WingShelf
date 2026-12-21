@@ -13,7 +13,7 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
  ]};
  const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map();
  const nativeFetch=globalThis.fetch,local=createOfflineApi(snapshot);
- const organization={groups:[{id:'a',name:'Colors',tags:['Motion','Blue'],color:'blue'},{id:'b',name:'Other',tags:[...Array.from({length:40},(_,i)=>'Color '+i),'Motion']},{id:'c',name:'Locked',tags:['Motion'],restricted:true}],counts:{Motion:2,Blue:1,Yellow:1},canManage:true,globalAllowed:true,batchMerge:true};
+ const organization={groups:[{id:'a',name:'Colors',tags:['Motion','Blue'],color:'blue'},{id:'b',name:'Other',tags:[...Array.from({length:40},(_,i)=>'Color '+i),'Motion']},{id:'c',name:'Locked',tags:['Motion'],restricted:true}],counts:{Motion:2,Blue:1,blue:1,Yellow:1},canManage:true,globalAllowed:true,batchMerge:true};
  const status={editing:true,ready:true,online:true,syncing:false,videoFrames:true,ids:['GIF'],time:Date.now(),folders:{F:1,P:1}};
  globalThis.document=document;
  globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
@@ -55,7 +55,13 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   $('merge-target').value='Vehicle';$('manager-help').click();verifyHelp('merge');
   help.dispatch('cancel');assert.equal(help.open,false);
   assert.equal($('merge-target').value,'Vehicle');assert.equal($('merge-source-selected').children.length,2);
-  assert.equal($('merge-apply').hidden,true);back();
+  assert.equal($('merge-apply').hidden,true);
+  $('merge-target').value='yellow';$('merge-target').oninput();$('merge-preview').click();
+  const preview=window.eagleMobileTakeAction();assert.equal(preview.command.target,'Yellow');assert.equal($('merge-target').value,'Yellow');
+  window.eagleMobileOrganizationResult({kind:'tag-preview',ok:true,preview:{sources:preview.command.sources,target:'Yellow',affected:2,sourceCount:2,existing:true,fingerprint:'test'}});
+  assert.equal($('merge-apply').hidden,false);$('merge-apply').click();
+  assert.equal(window.eagleMobileTakeAction().command.target,'Yellow');
+  window.eagleMobileOrganizationResult({kind:'tag-command',ok:false,error:'Cancelled'});back();
   $('manager-group').click();assert.equal($('group-targets').children.length,2);
   $('group-targets').children[1].click();assert.equal($('manager-name').value,'Other');
   assert.equal($('manager-members').querySelectorAll('.selected').length,42);back();
@@ -77,12 +83,23 @@ test('tag manager opens groups, stages changes, and unwinds selection before nav
   assert.equal($('tag-manager-dialog').open,false);
   assert.match($('active-filters').textContent,/Motion/);
   $('filter-open').click();
+  $('filter-tag-search').value='BLUE';$('filter-tag-search').oninput();
+  assert.equal($('filter-tags').children.length,1,'legacy spellings are one search filter');
   info('filters').click();verifyHelp('filters');back();assert.equal($('filter-dialog').open,true);
   info('offline').click();verifyHelp('offline');$('help-close').click();
   assert.equal($('filter-dialog').open,true);back();
   $('settings').click();info('gif').click();verifyHelp('gif');back();
   assert.equal($('settings-dialog').open,true);back();
   assert.equal($('settings-dialog').open,false);
+  await until(()=>ids().length===2,'gallery ready for bulk tags');
+  $('gallery-menu-open').click();$('edit-gallery').click();gallery.children[0].querySelector('.tile-hit').click();
+  $('bulk-tags-mode').value='add';$('bulk-tags-open').click();$('bulk-tags-search').value='BLUE';$('bulk-tags-search').oninput();
+  const options=$('bulk-tags-options').children;
+  assert.deepEqual(options.map(x=>x.textContent).sort(),['+ Blue','+ blue'],'explicit variants, no duplicate creation');
+  options.find(x=>x.textContent==='+ Blue').click();
+  assert.equal($('bulk-tags-options').children.length,0,'both spellings represent the selected tag');
+  $('bulk-tags-save').click();assert.deepEqual(window.eagleMobileTakeAction().tags,['Blue']);
+  window.eagleMobileOrganizationResult({kind:'bulk-tags',ok:false,error:'Cancelled'});back();back();
   await delay(25);
  }finally{globalThis.fetch=nativeFetch;delete globalThis.location;}
 });

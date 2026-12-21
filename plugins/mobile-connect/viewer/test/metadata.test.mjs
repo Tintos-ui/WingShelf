@@ -25,10 +25,29 @@ test('native item save only touches explicitly changed fields, merges independen
  state.filePath=path.join(path.resolve('Another.library'),'images','A.info','Name.jpg');
  await assert.rejects(doEdit(notes),{status:404});assert.equal(saves,2);
 });
+test('native assignment resolves existing spelling, keeps legacy variants and protects hidden tag names',async()=>{
+ const root=path.resolve('Example.library');
+ const state={id:'A',filePath:path.join(root,'images','A.info','Name.jpg'),name:'Name',annotation:'',url:'',tags:['Old','old'],folders:['F'],star:3,isDeleted:false};
+ const catalog=['Old','old','Sea','SecretTag'];let saves=0;
+ const api={tag:{get:async()=>catalog.map(name=>({name}))},item:{getById:async()=>({...state,save:async function(){saves++;state.tags=this.tags;for(const t of this.tags)if(!catalog.includes(t))catalog.push(t);return true}})}};
+ const edit=(base,tags,visible=true)=>metadata.applyEdit({api,request:{id:'A',base:{tags:base},patch:{tags},tagCatalogVisible:visible},allowedFolders:['F'],libraryRoot:root,isAuthorized:()=>true});
+ const before=['Old','old'],desired=['Old','old','SEA','sea','Forest','FOREST'];
+ const result=await edit(before,desired);assert.equal(result.status,'saved');assert.deepEqual(state.tags,['Old','old','Sea','Forest']);
+ assert.equal((await edit(before,desired)).status,'saved');assert.equal(saves,1,'canonicalized retry is idempotent');
+ assert.equal((await edit([...state.tags],[...state.tags,'OLD'])).status,'saved');assert.equal(saves,1,'duplicate already assigned');
+ const previous=[...state.tags];
+ await assert.rejects(edit(previous,[...previous,'secrettag'],false),e=>e.status===409&&!e.message.includes('SecretTag'));
+ assert.equal(saves,1);
+ const conflict=await edit(['Old','old'],['Old','old','Sea']);
+ assert.equal(conflict.status,'conflict');assert.deepEqual(state.tags,previous);
+ state.tags=[];
+ await assert.rejects(edit([],['OLD']),{status:409});assert.equal(saves,1);
+ assert.equal((await edit([],['old'])).status,'saved');assert.deepEqual(state.tags,['old'],'explicit legacy spelling is valid');
+});
 test('metadata HTTP routes require native bearer and opt-in, block protected/deleted items, refresh catalog and preserve read-only browser API',async()=>{
  let saves=0;
  const f=await makeFixture({testMode:true,mobileFactory,metadataFactory:({items,libraryRoot})=>(request,allowedFolders)=>{
-  const api={item:{getById:async id=>{const x=items.find(r=>r.id===id);return x&&{...x,filePath:path.join(libraryRoot,'images',id+'.info',x.name+'.'+x.ext),save:async function(){saves++;for(const k of ['name','annotation','tags','folders','url','star'])x[k]=this[k];return true}}}}};
+  const api={tag:{get:async()=>['Nature','Color','Motion','Secret'].map(name=>({name}))},item:{getById:async id=>{const x=items.find(r=>r.id===id);return x&&{...x,filePath:path.join(libraryRoot,'images',id+'.info',x.name+'.'+x.ext),save:async function(){saves++;for(const k of ['name','annotation','tags','folders','url','star'])x[k]=this[k];return true}}}}};
   return metadata.applyEdit({api,request,allowedFolders,libraryRoot,isAuthorized:()=>true});
  }});
  const native=f.mobile.pair(f.mobile.issue().value,'Device');
@@ -40,6 +59,9 @@ test('metadata HTTP routes require native bearer and opt-in, block protected/del
   assert.equal((await post('edit',request,{Cookie:'eagle_device='+native.token})).status,401);
   assert.equal((await post('edit',{id:'LOCKED',base:{annotation:'Secret'},patch:{annotation:'bad'}})).status,404);
   assert.equal((await post('edit',{id:'MOUNTAIN',base:{folders:['NATURE']},patch:{folders:['LOCKCHILD']}})).status,403);
+  const protectedTag=await post('edit',{id:'MOUNTAIN',base:{tags:f.items[0].tags},patch:{tags:[...f.items[0].tags,'sEcReT']},tagCatalogVisible:true});
+  assert.equal(protectedTag.status,409);
+  assert(!(await protectedTag.text()).includes('Secret'),'device cannot override catalog privacy');
   const context=await post('edit-context',{id:'MOUNTAIN'});assert.equal(context.status,200);assert(!(await context.json()).folders.some(x=>x.id==='LOCKCHILD'));
   await fetch(f.url+'/api/catalog');
   let res=await post('edit',request);assert.equal(res.status,200);assert.equal((await res.json()).status,'saved');assert.equal(saves,1);

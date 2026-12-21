@@ -1,6 +1,7 @@
 'use strict';
 // Only supported metadata fields may cross the privileged Eagle bridge.
 const path=require('path');
+const {addedTags}=require('./tag-names.cjs');
 const id=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v);
 const fields=['name','annotation','tags','rating','url','folders'];
 const err=(status,message)=>Object.assign(new Error(message),{status});
@@ -47,7 +48,18 @@ async function applyEdit({api,request,allowedFolders,libraryRoot,isAuthorized}){
   if(!isAuthorized())throw err(403,'Editing is not enabled for this library.');
   const item=await api.item.getById(r.id);
   if(!isAuthorized()||!item||item.id!==r.id||item.isDeleted||!insideLibrary(libraryRoot,item.filePath,r.id))throw err(404,'Item is unavailable in the authorized library.');
-  const current=metadata(item),p=plan(current,r,allowed);
+  const current=metadata(item);
+  if(current.folders.some(f=>!allowed.has(f))||r.patch.folders?.some(f=>!allowed.has(f)))throw err(403,'A folder is unavailable or protected.');
+  // Resolve only new assignments. Existing case variants remain untouched
+  // unless explicitly removed, and conflict baselines retain exact spelling.
+  if(r.patch.tags?.some(t=>!r.base.tags.includes(t))){
+    const catalog=typeof api.tag?.get==='function'?await api.tag.get():[];
+    if(!Array.isArray(catalog))throw err(502,'Invalid tag catalog.');
+    if(!isAuthorized())throw err(403,'Editing is no longer authorized.');
+    const names=catalog.map(t=>typeof t==='string'?t:t?.name).filter(t=>typeof t==='string');
+    r.patch={...r.patch,tags:addedTags(r.base.tags,r.patch.tags,current.tags,names,request.tagCatalogVisible===true)};
+  }
+  const p=plan(current,r,allowed);
   if(p.conflicts.length)return {status:'conflict',current,fields:p.conflicts};
   if(Object.keys(p.changes).length){
     if(!isAuthorized())throw err(403,'Editing is no longer authorized.');
