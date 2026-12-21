@@ -23,33 +23,40 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 - Future organization improvements: restore/permanent deletion and a fully documented Trash enumeration API if supported by Eagle, optional folder-based auto-tagging, multi-name manual creation and AI-assisted recommendations.
 - Explore Eagle Smart Folder integration and saved-search interoperability; saved searches are device-local and do not create Eagle Smart Folders.
 
-## Multi-Library Support — v0.9.0 (planned)
+## Multi-Library Support & Mobile Media Import — v0.9.0 (planned)
 
+- Combine library selection and Android media import in one feature release; develop and verify the multi-library foundation first.
 - A library switcher for independently paired Eagle libraries, with separate offline media, permissions, saved searches, sync settings and pending edits.
 - Keep the currently active desktop library authoritative; validate supported live switching and preserve existing pairing/data through migration. Start with offline switching between approved libraries if concurrent live access is unavailable.
+- Android share-menu integration and system file/media selection, with a durable import queue, preview, explicit destination library and folder, metadata and source URL retention, duplicate detection, retry and explicit approval before transferring to Eagle.
+- Queue imports while offline or while the destination library is inactive; never silently redirect an import to a different library. Verify supported Eagle import APIs and per-library authorization before implementation.
 - Future independently managed local WingShelf libraries and other sources are exploratory; no cloud account is required.
 
-## Media import — v0.9.x and beyond
+## Web Capture & Browser Integration — v0.9.1 (proposed)
 
-- First proposed slice: Android share-menu integration and a media import queue with preview, destination permissions, source URL retention, duplicate detection, retry and explicit approval before transferring to Eagle.
-- Mobile browser extensions that reproduce relevant media-capture and import workflows of Eagle's existing desktop browser extensions.
-- Evaluate supported mobile browsers, extension APIs and integration methods.
-- Investigate optional reverse image search and mobile capture tools.
-- Authorized imports into Eagle with preview, deduplication and clear transfer status.
+- Evaluate a Firefox for Android extension as the preferred first approach, reusing the v0.9.0 import workflow rather than adding a second importer.
+- Investigate individual and batch media capture, source URL retention, preview, and a secure handoff to WingShelf or the paired Connect service.
+- Compare Android WebExtension API coverage, distribution and permission requirements against an integrated browser or desktop-plugin approach. The browser integration mechanism and site/format coverage remain to be verified.
+- Keep the Android share-menu import path available for browsers without compatible extensions.
 
-## Mobile plugin ecosystem
+## Advanced Organization — next feature phase (proposed v0.9.2)
 
-- Evaluate compatibility with Eagle's desktop plugin API.
-- Develop mobile equivalents of useful Eagle plugins where direct compatibility is not feasible.
-- Explore a mobile extension architecture with explicit permissions and documented interfaces.
+- Audit relevant Eagle Desktop features against current WingShelf coverage and supported APIs before agreeing release scope.
+- Evaluate Smart Folders and saved-search interoperability, automatic tag rules, additional tag management, configurable Quick Actions, bulk rename and other high-value organization workflows.
+- Prioritize mobile usability and avoid duplicating existing functionality.
 
-## Local AI integration — v1.0 and beyond
+## Media tools and mobile plugin ecosystem — later v0.9.x (exploratory)
 
-- Integrate local AI models through Ollama.
+- Investigate optional reverse image search, duplicate detection, OCR, color search and other useful media tools.
+- Evaluate compatibility with Eagle's desktop plugin API and develop original mobile equivalents or supported integrations where direct compatibility is not feasible, respecting licenses.
+- Explore a mobile extension architecture with explicit permissions and documented interfaces. Do not promise universal desktop-plugin compatibility.
+
+## Smart Discovery and AI integration — later v0.9.x / v1.0 and beyond (exploratory)
+
+- Explore semantic media search and indexing, preferably processed on the desktop, including reuse of existing indexes where supported.
+- Integrate local AI models through Ollama; evaluate optional compatible providers and existing local assistant services.
 - Optional AI-assisted tag suggestions and organization, with user approval before metadata changes.
-- Provide an in-app conversational interface with authorized library search tools.
-- Explore semantic media search and indexing, preferably processed on the desktop.
-- Support optional relevant media in AI-generated responses.
+- Provide an in-app conversational interface with authorized library search tools and optional relevant media in AI-generated responses.
 - Maintain explicit data-access permissions and local-first processing.
 
 ## Development principles
