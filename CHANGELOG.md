@@ -2,6 +2,15 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.8.4 — Search & Tag Organization
+
+- Shared live and offline search: names, descriptions, tags and source URLs; multiple included tags (all/any), excluded tags, untagged media, type, rating range, size range and import-date range. Combine with folder, offline availability and sorting.
+- Save, load, rename, delete and favorite up to 50 device/library-scoped search profiles, accessible online and offline. Recent text queries are retained locally by the viewer.
+- Expandable Eagle tag groups, accessible-library counts, recently used tags and favorites; optional device-local favorites and searchable tag manager.
+- Create, rename, recolor, regroup and remove tag groups using Eagle's documented native API. Rename and merge tags globally only when connected, authorized and free of pending edits; confirmation required, blocked if protected folders exist. Group writes are disabled for groups containing unavailable tags. Older Eagle builds may not support all operations.
+- Add or remove tags across up to 500 selected media items using the existing durable metadata journal, including offline editing and conflict protection.
+- Consistent desktop header version. Existing pairing, signing identity, permissions and offline downloads are preserved.
+
 ## v0.8.3 — Bug Fixes
 
 - Keep portrait detail editing in portrait when the Android keyboard appears; preserve media height while typing, keep text actions accessible and keep all five stars in one row.

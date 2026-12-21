@@ -1,0 +1,65 @@
+'use strict';
+// All mutations go through Eagle's documented native API. No library files are written.
+const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
+const colors=['red','orange','yellow','green','aqua','blue','purple','pink'];
+const valid=s=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=256&&!/[\x00-\x1f]/.test(s);
+const names=a=>Array.isArray(a)?[...new Set(a.map(t=>typeof t==='string'?t:t?.name).filter(valid))]:[];
+const base=g=>({id:String(g.id??''),name:String(g.name??''),color:String(g.color??''),tags:names(g.tags)});
+const same=(a,b)=>a&&b&&Array.isArray(b.tags)&&a.id===b.id&&a.name===b.name&&a.color===b.color&&JSON.stringify([...a.tags].sort())===JSON.stringify([...b.tags].sort());
+async function applyOrganization({api,request,visibleTags,globalAllowed,isAuthorized,sameScope}){
+ const scope=()=>{if(!sameScope())fail(409,'Authorized library changed.')};
+ const authorized=()=>{scope();if(!isAuthorized())fail(403,'Library editing is disabled.')};
+ scope();
+ const visible=new Set(names(visibleTags)),op=request?.op;
+ if(globalAllowed&&api.tag?.get){const all=await api.tag.get();for(const t of names(all))visible.add(t);scope();}
+ if(!['list','tag-rename','tag-merge','group-create','group-save','group-delete'].includes(op))fail(400,'Unknown tag operation.');
+ const groups=api.tagGroup?.get?await api.tagGroup.get():[];
+ scope();
+ if(!Array.isArray(groups))fail(502,'Invalid tag group catalog.');
+ if(op==='list'){
+  const groupRows=groups.map(base).filter(g=>g.id&&g.name).map(g=>({...g,restricted:g.tags.some(t=>!visible.has(t)),tags:g.tags.filter(t=>visible.has(t))})).filter(g=>g.tags.length||!g.restricted);
+  const recent=api.tag?.getRecentTags?await api.tag.getRecentTags().catch(()=>[]):[];
+  const starred=api.tag?.getStarredTags?await api.tag.getStarredTags().catch(()=>[]):[];
+  scope();
+  return {groups:groupRows,tags:[...visible],recent:names(recent).filter(t=>visible.has(t)),starred:names(starred).filter(t=>visible.has(t)),canManage:!!api.tagGroup?.create&&isAuthorized(),globalAllowed:!!globalAllowed&&!!api.tag?.get&&isAuthorized()};
+ }
+ authorized();
+ if(op.startsWith('tag-')){
+  if(!globalAllowed)fail(403,'Global changes are unavailable while protected folders exist.');
+  const source=request.source,target=op==='tag-rename'?request.name:request.target;
+  if(!valid(source)||!valid(target)||source===target||!visible.has(source))fail(400,'Invalid source or target tag.');
+  if(!api.tag?.get)fail(501,'This Eagle version does not support tag management.');
+  const all=await api.tag.get();if(!Array.isArray(all))fail(502,'Invalid tag catalog.');
+  const tag=all.find(t=>t.name===source);if(!tag)fail(409,'Source tag no longer exists.');
+  authorized();
+  if(op==='tag-rename'){
+   if(all.some(t=>String(t.name).toLowerCase()===target.toLowerCase()))fail(409,'Target tag exists. Use Merge instead.');
+   if(typeof tag.save!=='function')fail(501,'Tag rename requires a newer Eagle build.');
+   tag.name=target;const result=await tag.save();if(result===false)fail(502,'Eagle did not save the tag.');
+  }else{
+   if(!visible.has(target)||!all.some(t=>t.name===target))fail(409,'Target tag is unavailable.');
+   if(typeof api.tag.merge!=='function')fail(501,'Tag merge requires a newer Eagle build.');
+   const result=await api.tag.merge({source,target});if(!result||result.sourceRemoved!==true)fail(502,'Eagle did not confirm the merge.');
+  }
+ }else{
+  if(!api.tagGroup?.create)fail(501,'Tag groups require a newer Eagle build.');
+  const group=groups.find(g=>String(g.id)===request.id);
+  if(op!=='group-create'){
+   if(!group||!same(base(group),request.base))fail(409,'Group changed. Refresh and retry.');
+   if(base(group).tags.some(t=>!visible.has(t)))fail(403,'Group contains unavailable tags.');
+  }
+  authorized();
+  if(op==='group-delete'){
+   if(typeof group.remove!=='function')fail(501,'Group deletion is unavailable.');
+   if(await group.remove()===false)fail(502,'Eagle did not delete the group.');
+  }else{
+   if(!valid(request.name)||!colors.includes(request.color)||!Array.isArray(request.tags)||request.tags.length>5000||request.tags.some(t=>!valid(t)||!visible.has(t)))fail(400,'Invalid group details.');
+   if(groups.some(g=>g!==group&&String(g.name).toLowerCase()===request.name.toLowerCase()))fail(409,'A group with this name already exists.');
+   const changes={name:request.name,color:request.color,tags:names(request.tags)};
+   if(op==='group-create'){if(!await api.tagGroup.create(changes))fail(502,'Eagle did not create the group.')}
+   else{if(typeof group.save!=='function')fail(501,'Group editing is unavailable.');Object.assign(group,changes);if(await group.save()===false)fail(502,'Eagle did not save the group.')}
+  }
+ }
+ scope();return {ok:true};
+}
+module.exports={applyOrganization};

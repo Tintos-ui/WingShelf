@@ -1,0 +1,63 @@
+// One filter model for live queries, local snapshots, saved searches and temporary galleries.
+import {imageExts,videoExts} from './navigation.mjs';
+export const filterDefaults=Object.freeze({q:'',folder:'',include:[],exclude:[],match:'all',type:'all',minRating:'',maxRating:'',minSize:'',maxSize:'',from:'',to:'',untagged:false,offlineOnly:false});
+const tagValues=v=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&x.trim()&&x.length<=256&&!/[\x00-\x1f]/.test(x)))].slice(0,40):[];
+const allowedType=['all','image','gif','video','other'];
+function decimal(v,min,max){if(v===''||v==null)return '';const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max?String(n):''}
+function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v?v:''}
+export function normalizeFilter(v={}){
+ if(!v||typeof v!=='object')v={};
+ const include=tagValues(v.include),exclude=tagValues(v.exclude).filter(t=>!include.includes(t));
+ const minRating=decimal(v.minRating,0,5),maxRating=decimal(v.maxRating,0,5);
+ return {q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
+  include,exclude,match:v.match==='any'?'any':'all',type:allowedType.includes(v.type)?v.type:'all',minRating,maxRating,
+  minSize:decimal(v.minSize,0,1e9),maxSize:decimal(v.maxSize,0,1e9),from:date(v.from),to:date(v.to),untagged:v.untagged===true,offlineOnly:v.offlineOnly===true};
+}
+export function readFilter(p){
+ const include=[...p.getAll('include'),...(p.get('tag')?[p.get('tag')]:[])],exclude=p.getAll('exclude');
+ if(include.length>40||exclude.length>40||include.some(t=>!tagValues([t]).length)||exclude.some(t=>!tagValues([t]).length))throw Error('Invalid tag filter.');
+ const f=normalizeFilter({q:p.get('q'),folder:p.get('folder'),include,exclude,match:p.get('match'),type:p.get('type'),
+ minRating:p.get('minRating'),maxRating:p.get('maxRating'),minSize:p.get('minSize'),maxSize:p.get('maxSize'),from:p.get('from'),to:p.get('to'),untagged:p.get('untagged')==='1'});
+ return f;
+}
+export function filterParams(f,sort='import-desc'){
+ f=normalizeFilter(f);const p=new URLSearchParams({q:f.q,folder:f.folder,type:f.type,sort});
+ for(const t of f.include)p.append('include',t);for(const t of f.exclude)p.append('exclude',t);
+ if(f.match==='any')p.set('match','any');
+ for(const k of ['minRating','maxRating','minSize','maxSize','from','to'])if(f[k]!=='')p.set(k,f[k]);
+ if(f.untagged)p.set('untagged','1');
+ if(p.toString().length>11000)throw Error('The search is too long. Remove some tags or shorten the text.');
+ return p;
+}
+export const hasFilter=f=>{f=normalizeFilter(f);return Boolean(f.q||f.folder||f.include.length||f.exclude.length||f.type!=='all'||f.minRating!==''||f.maxRating!==''||f.minSize!==''||f.maxSize!==''||f.from||f.to||f.untagged||f.offlineOnly)};
+const kind=e=>e==='gif'?'gif':videoExts.has(e)?'video':imageExts.has(e)?'image':'other';
+export function makePredicate(filter){
+ const f=normalizeFilter(filter),q=f.q.trim().toLowerCase(),from=f.from?Date.parse(f.from+'T00:00:00Z'):null,to=f.to?Date.parse(f.to+'T00:00:00Z')+86400000:null;
+ return x=>{
+  const ts=Array.isArray(x.tags)?x.tags:[],rating=Number(x.rating)||0,size=Number(x.size)||0,imported=Number(x.importedAt)||0;
+  if(f.folder&&!x.folders?.includes(f.folder)||f.type!=='all'&&kind(x.ext)!==f.type||f.untagged&&ts.length)return false;
+  if(f.include.length&&!(f.match==='any'?f.include.some(t=>ts.includes(t)):f.include.every(t=>ts.includes(t))))return false;
+  if(f.exclude.some(t=>ts.includes(t)))return false;
+  if(f.minRating!==''&&rating<Number(f.minRating)||f.maxRating!==''&&rating>Number(f.maxRating))return false;
+  if(f.minSize!==''&&size<Number(f.minSize)*1048576||f.maxSize!==''&&size>Number(f.maxSize)*1048576)return false;
+  if(from!==null&&(!imported||imported<from)||to!==null&&(!imported||imported>=to))return false;
+  return !q||[x.name,x.annotation,x.url,...ts].join(' ').toLowerCase().includes(q);
+ };
+}
+export function setTag(f,t,mode){
+ const g=normalizeFilter(f),key=mode==='exclude'?'exclude':'include',other=key==='include'?'exclude':'include';
+ if(g[key].includes(t))g[key]=g[key].filter(x=>x!==t);
+ else if(g[key].length<40){g[key].push(t);g[other]=g[other].filter(x=>x!==t);if(key==='include')g.untagged=false}
+ return normalizeFilter(g);
+}
+export function normalizeSearches(raw){
+ if(!Array.isArray(raw))return [];
+ const ids=new Set(),out=[];
+ for(const a of raw.slice(0,50)){
+  if(!a||typeof a.id!=='string'||!/^[a-z0-9-]{1,64}$/.test(a.id)||ids.has(a.id)||typeof a.name!=='string'||!a.name.trim()||a.name.length>100)continue;
+  const filter=normalizeFilter(a.filter);
+  try{filterParams(filter)}catch{continue}
+  ids.add(a.id);out.push({id:a.id,name:a.name.trim(),favorite:a.favorite===true,filter,sort:typeof a.sort==='string'?a.sort:'import-desc'});
+ }
+ return out;
+}

@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import os from 'node:os';
 import {connectionOptions} from './connection.mjs';
 import {sortCatalog} from './sort.mjs';
+import {readFilter,makePredicate} from './public/search.mjs';
 import metadata from '../js/metadata.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
@@ -22,7 +23,7 @@ const clean=x=>({id:x.id,name:String(x.name??''),annotation:String(x.annotation?
 const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.startsWith('image/')?'image':'other';
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
-export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,pairedOnly=false}={}){
+export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,pairedOnly=false}={}){
   const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
   if(!pairedOnly&&!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
@@ -135,7 +136,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       const mobileAuth=mobile?.authenticate(req)??{present:false,device:null};
       if(route==='/api/mobile/status'&&method==='GET'&&mobile){
         if(!mobileAuth.device)fail(401,'Device not paired.');
-        return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true,tagCatalog:true});
+        return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true,tagCatalog:true,tagOrganization:!!organizationBridge});
       }
       if(route.startsWith('/api/mobile/update/')){
         if(!mobileAuth.device)fail(401,'Device not paired.');
@@ -194,6 +195,28 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           snapshot=null;
           if(pending)await pending.catch(()=>{});
           snapshot=null;
+          return json(res,200,result);
+        }
+        if(route==='/api/mobile/sync/organization'&&['GET','POST'].includes(method)){
+          if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
+          if(!organizationBridge)fail(501,'Tag management requires an updated desktop plugin.');
+          if(metadataScope)await metadataScope();
+          if(method==='POST'){
+            if(!metadataEditor)fail(403,'Editing is disabled on the desktop.');
+            if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+            const command=await body(req,512000);
+            if(!command||command.op==='list')fail(400,'Invalid tag operation.');
+            const c=await catalog(true),fresh=await folderInfo(),allowed=new Set(fresh.folders.map(f=>f.id));
+            const visible=[...new Set([...c.items.values()].filter(x=>x.folders.every(id=>allowed.has(id))).flatMap(x=>x.tags))];
+            if(!mobile.authenticate(req).device)fail(401,'Device not paired.');
+            await organizationBridge(command,visible,c.blocked.size===0&&fresh.blocked.size===0&&[...c.items.values()].every(row=>row.folders.every(id=>allowed.has(id))));
+            snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null;
+          }
+          const c=await catalog(method==='POST'||u.searchParams.get('refresh')==='1'),fresh=await folderInfo(),allowed=new Set(fresh.folders.map(f=>f.id)),counts=Object.create(null);
+          for(const row of c.items.values())if(row.folders.every(id=>allowed.has(id)))for(const t of new Set(row.tags))counts[t]=(counts[t]||0)+1;
+          const org=await organizationBridge({op:'list'},Object.keys(counts),c.blocked.size===0&&fresh.blocked.size===0&&[...c.items.values()].every(row=>row.folders.every(id=>allowed.has(id))));
+          for(const t of org.tags||[])if(typeof t==='string'&&!Object.hasOwn(counts,t))counts[t]=0;
+          const result={...org,counts};if(Buffer.byteLength(JSON.stringify(result))>4*1024*1024)fail(413,'Tag organization exceeds 4 MiB.');
           return json(res,200,result);
         }
         if(route==='/api/mobile/sync/tags'&&method==='GET'){
@@ -276,7 +299,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,now+12*3600000);
         return json(res,200,{ok:true},{'Set-Cookie':'eagle_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'});
       }
-      const assets={'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
+      const assets={'/search.mjs':['search.mjs','text/javascript; charset=utf-8'],'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
       if(method==='GET'&&assets[route]){const [f,t]=assets[route];res.writeHead(200,{'Content-Type':t});return res.end(await readFile(path.join(here,'public',f)))}
       if(mobileAuth.present&&!mobileAuth.device)fail(401,'Device pairing is no longer valid.');
       if(!pairedOnly&&!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');
@@ -297,12 +320,12 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         return json(res,200,{items:[...new Set(ids)].map(id=>c.items.get(id)).filter(Boolean)});
       }
       if(route==='/api/items'||route==='/api/item-ids'){
-        const c=await catalog(),q=(u.searchParams.get('q')??'').toLowerCase(),folder=u.searchParams.get('folder'),tag=u.searchParams.get('tag'),type=u.searchParams.get('type')??'all';
+        const c=await catalog();let filter;try{filter=readFilter(u.searchParams)}catch(e){fail(400,e.message)}
         const offset=Math.max(0,parseInt(u.searchParams.get('offset'))||0),limit=Math.min(100,Math.max(1,parseInt(u.searchParams.get('limit'))||60));
-        const sort=u.searchParams.get('sort')??'import-desc',cacheKey=JSON.stringify([q,folder,tag,type,sort]);
+        const sort=u.searchParams.get('sort')??'import-desc',cacheKey=JSON.stringify([filter,sort]);
         let ordered=c.ordered.get(cacheKey);
         if(!ordered){
-          const rows=[...c.items.values()].filter(x=>(!folder||x.folders.includes(folder))&&(!tag||x.tags.includes(tag))&&(type==='all'||kind(x.ext)===type)&&(!q||[x.name,x.annotation,...x.tags].join(' ').toLowerCase().includes(q)));
+          const rows=[...c.items.values()].filter(makePredicate(filter));
           ordered=sortCatalog(rows,sort);
         }else c.ordered.delete(cacheKey);
         c.ordered.set(cacheKey,ordered);

@@ -448,3 +448,29 @@ select{font:inherit;color:var(--text);background:var(--panel);border:1px solid v
 .inline-actions{position:relative;flex-wrap:wrap;scroll-margin-block-end:16px}
 #detail:not(.immersive).text-editing .inline-text:focus-within{scroll-margin-block-start:64px;scroll-margin-block-end:24px}
 html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .viewer{height:var(--edit-media-height,61dvh);max-height:none;min-height:0}
+
+/* Search workspace and organization */
+.org-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0}
+.tag-mode-label,.advanced-fields label,.org-dialog label{display:flex;flex-direction:column;gap:5px;font-size:.87rem;color:var(--muted,#a9b5c8)}
+.tag-mode-label{flex-direction:row;align-items:center;justify-content:space-between;margin:9px 0}
+.tag-mode-label select,.advanced-fields input,.advanced-fields select,.org-dialog input:not([type=color]),.org-dialog select,#filter-tag-search{width:100%;min-width:0;box-sizing:border-box}
+.tag-mode-label select{width:auto}
+#tags{display:block}
+.tag-group{display:block;margin:10px 0}
+.tag-group-heading{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px}
+.tag-group-body{display:flex;flex-wrap:wrap;gap:5px;padding:8px 0}
+.tag-group-body[hidden]{display:none}
+.tag.excluded{border-color:#e39191;background:#44252d;color:#ffd2d2}
+.group-dot{width:10px;height:10px;border-radius:50%;flex:none}
+.advanced-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.advanced-fields .check-line{flex-direction:row;align-items:center}
+.advanced-fields .check-line input{width:auto}
+.filter-tag-results,.org-list{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto;margin:8px 0}
+.org-dialog .org-list{max-height:320px}
+.org-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #ffffff15}
+.org-row-name{flex:1;overflow-wrap:anywhere;min-width:85px}
+.org-row button,.org-row a{font-size:.82rem;padding:7px 10px;min-height:36px}
+.org-dialog .action-body{display:flex;flex-direction:column;gap:10px}
+.org-dialog #manager-editor{padding:14px;border:1px solid #ffffff26;border-radius:12px}
+#manager-members,#bulk-tags-options{max-height:230px;overflow:auto}
+#filter-dialog .action-body{max-height:calc(82vh - 60px);overflow:auto}

@@ -11,3 +11,7 @@ The project begins its Git history with the current WingShelf source baseline. E
 - Publish completed, automatically tested versions directly after verifying signed artifacts. Hands-on device testing and community feedback follow publication; ship fixes as patch releases. Keep a verified durable private signing-key backup. See CONTRIBUTING.md for feedback.
 
 See the [development guide](DEVELOPMENT.md) and [update guide](UPDATES.md).
+
+## Release documentation checklist
+
+For each published version, update the README feature table and current version, CHANGELOG, ROADMAP, installation/synchronization notes as applicable, and in-app release notes. Keep the GitHub release assets, signed update manifest and checksums aligned with the published commit.

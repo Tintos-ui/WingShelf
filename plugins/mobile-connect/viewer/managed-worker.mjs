@@ -12,14 +12,14 @@ import path from 'node:path';
 import {realpath,stat} from 'node:fs/promises';
 let server=null,timer=null,started=false,closing=false,config=null,statusPending=false,mobile=null;
 let editEnabled=false,editPending=null;
-function editBridge(request,allowedFolders,scopeOnly=false){
- if((!scopeOnly&&!editEnabled)||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
+function editBridge(request,allowedFolders,scopeOnly=false,organization=false){
+ if((!scopeOnly&&!editEnabled&&!(organization&&request?.op==='list'))||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
  if(editPending)throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
  return new Promise((resolve,reject)=>{
   const requestId=randomBytes(16).toString('hex');
   const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),20000);
   editPending={requestId,resolve,reject,timeout};
-  try{process.send({type:'metadata-edit',requestId,request,allowedFolders,scopeOnly},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
+  try{process.send({type:'metadata-edit',requestId,request,allowedFolders,scopeOnly,organization},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
   catch(e){clearTimeout(timeout);editPending=null;reject(e)}
  });
 }
@@ -57,7 +57,7 @@ async function start(settings,libraryPath){
   config=settings;
   editEnabled=typeof settings.editLibrary==='string'&&path.relative(path.resolve(settings.editLibrary),path.resolve(libraryPath))===''&&!!settings.editLibrary;
   mobile=new MobilePairing({libraryRoot:root});
-  server=createApp(settings,{pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:()=>editBridge(null,null,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
+  server=createApp(settings,{pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:()=>editBridge(null,null,true),organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,false,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
   server.once('error',error=>reportError(error.code==='EADDRINUSE'?'Port '+settings.port+' is in use. Stop the other service or select a different port.':error.code==='EACCES'?'Could not open the port. Select a different port.':'Could not start connection service.'));
   server.listen(settings.port,settings.host,()=>{status('ready');timer=setInterval(()=>status(),5000)});
  }catch(e){reportError(e.code==='ENOENT'?'The authorized library was not found.':e.message)}

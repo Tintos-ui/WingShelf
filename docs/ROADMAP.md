@@ -10,17 +10,18 @@ This roadmap describes proposed development areas rather than committed release 
 - Refine mobile navigation, metadata editing and synchronization workflows.
 - Improve installation, update reliability and user-facing documentation.
 
-## Advanced search and organization
+## Organization — v0.8.x
 
-- Multi-tag search with AND/OR filters and consistent live and offline behavior.
-- Tag groups and categories.
-- Optional local AI-assisted tag suggestions, with user approval before metadata changes.
+- Shipped in v0.8.4: compound text and metadata search, included/excluded tags, native tag groups, bulk tag editing and saved search profiles.
+- Next: usability refinements, performance on large libraries and bug fixes based on feedback.
+- Explore Eagle Smart Folder integration and saved-search interoperability; saved searches in v0.8.4 are device-local and do not create Eagle Smart Folders.
 
-## Mobile browser integration
+## Media import — v0.9.x
 
 - Android share-menu integration and a media import queue.
 - Mobile browser extensions that reproduce relevant media-capture and import workflows of Eagle's existing desktop browser extensions.
 - Evaluate supported mobile browsers, extension APIs and integration methods.
+- Investigate optional reverse image search and mobile capture tools.
 - Authorized imports into Eagle with preview, deduplication and clear transfer status.
 
 ## Mobile plugin ecosystem
@@ -29,9 +30,10 @@ This roadmap describes proposed development areas rather than committed release 
 - Develop mobile equivalents of useful Eagle plugins where direct compatibility is not feasible.
 - Explore a mobile extension architecture with explicit permissions and documented interfaces.
 
-## Local AI integration
+## Local AI integration — v1.0 and beyond
 
 - Integrate local AI models through Ollama.
+- Optional AI-assisted tag suggestions and organization, with user approval before metadata changes.
 - Provide an in-app conversational interface with authorized library search tools.
 - Explore semantic media search and indexing, preferably processed on the desktop.
 - Support optional relevant media in AI-generated responses.

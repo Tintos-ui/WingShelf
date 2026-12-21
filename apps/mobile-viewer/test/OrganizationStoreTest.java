@@ -1,0 +1,26 @@
+package de.eaglemobile.viewer;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import org.json.*;
+public final class OrganizationStoreTest {
+ public static void main(String[] args)throws Exception{
+  File root=Files.createTempDirectory("ws-org-test").toFile();
+  try{
+   String a=OfflineSyncTest.repeat("a",64),b=OfflineSyncTest.repeat("b",64);
+   OrganizationStore store=new OrganizationStore(root,a);
+   JSONObject filter=new JSONObject().put("q","coastal").put("include",new JSONArray().put("Nature")).put("exclude",new JSONArray());
+   JSONArray searches=new JSONArray().put(new JSONObject().put("id","test-1").put("name","Saved").put("sort","import-desc").put("filter",filter));
+   store.saveSearches(searches);store.saveFavorites(new JSONArray().put("Nature"));store.saveCatalog(new JSONObject().put("groups",new JSONArray()).put("counts",new JSONObject().put("Nature",1)));
+   OrganizationStore reopened=new OrganizationStore(root,a);
+   assert reopened.searches().getJSONObject(0).getJSONObject("filter").getString("q").equals("coastal");
+   assert reopened.favorites().getString(0).equals("Nature");
+   assert reopened.catalog().getJSONObject("counts").getInt("Nature")==1;
+   assert new OrganizationStore(root,b).searches().length()==0;
+   try{reopened.saveSearches(new JSONArray().put(new JSONObject()));throw new AssertionError("Invalid search accepted");}catch(JSONException|IOException expected){}
+   assert reopened.searches().length()==1;
+   reopened.clear();assert new OrganizationStore(root,a).searches().length()==0;
+  }finally{try(java.util.stream.Stream<Path> paths=Files.walk(root.toPath())){paths.sorted(Comparator.reverseOrder()).forEach(p->{try{Files.deleteIfExists(p);}catch(IOException ignored){}});}}
+  System.out.println("Organization storage: persistent filters, favorites, scoped data and invalid-input rejection: PASS");
+ }
+}

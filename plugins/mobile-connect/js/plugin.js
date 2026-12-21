@@ -5,7 +5,7 @@
   const fields=['network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
   let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
-  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.3',updatePrefs=null;
+  let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.4',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
   const getLibrary=()=>{try{return {name:String(eagle.library.name||'Eagle library'),path:String(eagle.library.path||'')}}catch{return {name:'No library',path:''}}};
@@ -93,7 +93,7 @@
     const next=store.normalize({...settings,host:$('network').value,port,nodePath});
     return {next,library};
   }
-  const editingInfo='Paired Android devices may change names, descriptions, tags, ratings, source links and folder assignments in the active library. They cannot delete or replace media files. Changes are synchronized from the app. Approve only trusted devices; protected folders remain excluded.';
+  const editingInfo='Paired Android devices may change names, descriptions, tags, ratings, source links and folder assignments in the active library. They cannot delete or replace media files. Changes are synchronized from the app. Connected devices can also manage tag groups and confirm library-wide tag renames and merges. Global tag changes are blocked when protected folders exist. A merge cannot be undone. Approve only trusted devices; protected folders remain excluded.';
   function changePermission(){
     if(!initialized||busy)return;
     const lib=canonical(getLibrary().path),enabled=$('allow-editing').checked;
@@ -240,7 +240,7 @@
     text('update-channel-label',updatePrefs?.channel==='beta'?'Beta':'Stable');
     text('update-available',candidate?'v'+candidate.version:release?'Up to date':'—');
     text('update-notes-title',"What's new in v"+(candidate?.version||currentVersion));
-    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Stable portrait editing with the Android keyboard.\n• Persistent editable star ratings.\n• Real paused video previews.\n• Improved Eagle update restart.'));
+    text('update-notes',candidate?.notes|| (candidate?'Release notes available after downloading the signed package.':'• Combined search, tag and metadata filters.\n• Saved searches and tag groups.\n• Bulk tag editing and synchronized organization.\n• Consistent version display.'));
     $('update-download').hidden=!remote||install;$('update-download').disabled=locked||!remote||install;
     $('update-install').hidden=!install;$('update-install').disabled=locked||!install;
     $('update-download-current').hidden=!release?.available||remote;$('update-download-current').disabled=locked||!release?.available||remote;
@@ -305,19 +305,20 @@
       if(typeof pluginPath!=='string'||!path.isAbsolute(pluginPath))throw Error('Eagle did not provide a valid plugin path.');
       store=require(path.join(pluginPath,'js','settings.cjs'));
       const {Controller}=require(path.join(pluginPath,'js','controller.cjs'));
-      settings=store.load();
+      settings=store.load();currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('header-version','v'+currentVersion);
       const {applyEdit}=require(path.join(pluginPath,'js','metadata.cjs'));
       controller=new Controller(path.join(pluginPath,'viewer','managed-worker.mjs'),{editHandler:(m,active)=>{
         const libraryRoot=serviceLibrary;
         const sameScope=()=>active()&&!dead&&store.sameLibrary(canonical(getLibrary().path),libraryRoot);
         if(m.scopeOnly===true){if(!sameScope())throw Object.assign(Error('The authorized library has changed.'),{status:409});return true;}
         const isAuthorized=()=>sameScope()&&store.sameLibrary(settings.editLibrary,libraryRoot);
+        if(m.organization===true)return require(path.join(pluginPath,'js','tag-management.cjs')).applyOrganization({api:eagle,request:m.request,visibleTags:m.allowedFolders,globalAllowed:m.request.globalAllowed===true,isAuthorized,sameScope});
         return applyEdit({api:eagle,request:m.request,allowedFolders:m.allowedFolders,libraryRoot,isAuthorized});
       }});
       controller.on('change',paint);initialized=true;paintLibrary();fill();paint(controller.state);
       observedLibrary=canonical(getLibrary().path);
       if(settings.autoStart)await probeAuto();
-      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('update-version','v'+currentVersion);text('overview-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');require(path.join(pluginPath,'js','update-install.cjs')).confirmStartup(currentVersion);readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
+      try{U=require(path.join(pluginPath,'js','updates.cjs'));currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('header-version','v'+currentVersion);text('update-version','v'+currentVersion);text('overview-version','v'+currentVersion);updatePrefs=U.preferences();$('update-channel').value=updatePrefs.channel;updateStatus('Ready to check for updates.');require(path.join(pluginPath,'js','update-install.cjs')).confirmStartup(currentVersion);readUpdate();void checkUpdates(true)}catch(e){U=null;updatePrefs=null;updateStatus('Updater could not initialize: '+updateError(e),'error');updatePaint()}
     }catch(e){text('status-label','Error');$('status-pill').dataset.phase='error';text('service-message',e.message);syncControls()}
   }
   $('start').onclick=()=>saveAndMaybeStart(true);$('stop').onclick=stopManually;
