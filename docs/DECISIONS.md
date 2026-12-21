@@ -12,6 +12,12 @@ Records established choices and their rationale. Proposed features and unapprove
 | Compatible signed updates | Preserve application/plugin identity, original Android signer and data locations. Stable/Beta are separate eligibility channels; publish signed, verified artifacts only. |
 | Current source and versioned knowledge (2026-12-21) | The repository is the implementation and public documentation source of truth. Use a single status page, focused guides, a roadmap for proposals, issues for actionable work and a compact handover. Private discussion and data stay outside the public repository. Docs-only updates do not bump software versions. |
 
+## Tag organization for v0.8.6 planning (2026-12-21)
+
+Keep tag groups for browsing related terms and merges for consolidating names. A separate synonym system is outside this scope.
+
+**Split merged tag** will assign all constituent names to every item currently carrying the destination, including later additions. A mapping of tag names avoids keeping a snapshot of each item's prior assignments. The trade-off is that items can gain tags they never had. The preview must show that effect before confirmation. Destination retention remains open. See [issue #2](https://github.com/Tintos-ui/WingShelf/issues/2) for the implementation checklist.
+
 ## Future decision records
 
 Add a short dated entry only when a consequential choice has been approved. State the decision, alternatives considered, rationale, trade-offs and relevant issue or commit. Amend or supersede outdated decisions; do not record every routine code change.

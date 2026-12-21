@@ -2,11 +2,11 @@
 
 WingShelf aims to extend Eagle's desktop library workflows to Android while preserving local-first storage, explicit device authorization and user control.
 
-This roadmap describes proposed development areas rather than committed release dates or version numbers. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
+Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
 ## Near-term priorities
 
-- Finish physical-device acceptance of the current stable release and triage reproducible findings before choosing the next release scope.
+- Continue physical-device acceptance of v0.8.5 and prioritize reproducible findings alongside v0.8.6 planning.
 - Measure large-library responsiveness before setting performance targets; investigate the known intermittent temporary-gallery test timeout.
 - Evaluate CI regression checks and reproducible Android build tooling.
 - Improve stability, responsiveness and consistency across images, GIFs and videos.
@@ -17,7 +17,7 @@ This roadmap describes proposed development areas rather than committed release 
 
 - Shipped in v0.8.4: compound text and metadata search, included/excluded tags, native tag groups, bulk tag editing and saved search profiles.
 - Shipped in v0.8.5: separated navigation and search, direct saved searches, tabbed preferences and tag management, previewed multi-tag merging.
-- Next: performance on large libraries and focused bug fixes based on feedback.
+- [v0.8.6 working list](https://github.com/Tintos-ui/WingShelf/issues/2) covers visible results while typing, consistent case-insensitive tag matching, an Eagle-inspired tag manager, splitting merged tags and creating and editing media folders. Review each workflow separately and measure responsiveness on large libraries.
 - Explore Eagle Smart Folder integration and saved-search interoperability; saved searches are device-local and do not create Eagle Smart Folders.
 
 ## Media import — v0.9.x
