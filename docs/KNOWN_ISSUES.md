@@ -2,7 +2,9 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
-## v0.9.0 Beta branch
+## v0.9.0 Beta
+
+[Release run](https://github.com/Tintos-ui/WingShelf/actions/runs/51163280501) on [`1964339f1`](https://github.com/Tintos-ui/WingShelf/commit/1964339f12a33cc3c0cd93734444704aac0064c6) passed the full audit, including both emulator profiles with overlapping item IDs. API 35 recorded two renderer exits after the test marked completed interactions and started activity teardown. No foreground renderer failure or WingShelf ANR was recorded. Monitor on physical devices.
 
 - Switching is blocked during a sync or write. Pause a long sync in Sync, wait for the operation to finish, then choose the other library. Unselected libraries show local availability and are checked for live access only after selection.
 - Disconnect retains an offline record. A new pairing has its own identity and cannot silently take ownership of retained changes. See [Manage libraries](MULTI_LIBRARY.md).

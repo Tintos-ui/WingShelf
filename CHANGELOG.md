@@ -2,7 +2,7 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.9.0 — Multi-Library Support (Beta candidate)
+## [v0.9.0 — Multi-Library Support (Beta)](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0)
 
 - Choose a paired library from the drawer or **Manage libraries** on the connection screen. Add another QR pairing and give each library a local display name.
 - Keep the existing pairing, offline data, pending edits, Trash and sync settings on upgrade. Preserve offline copies when a different library is active in Eagle. Disconnecting removes the credential only after confirmation and preserves local data.

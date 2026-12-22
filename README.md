@@ -22,7 +22,7 @@ Browse your favorite images, GIFs and videos, explore folders and tags, save med
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
 
-On the **v0.9.0 Beta branch**, [Manage libraries](docs/MULTI_LIBRARY.md) lets you add independent QR pairings and switch between live and downloaded collections. Check [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed previews. The Stable download remains v0.8.11.
+In [**v0.9.0 Beta**](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0), [Manage libraries](docs/MULTI_LIBRARY.md) lets you add independent QR pairings and switch between live and downloaded collections. Check [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed previews. The Stable download remains v0.8.11.
 
 ## WingShelf for Android
 
@@ -38,6 +38,7 @@ On the **v0.9.0 Beta branch**, [Manage libraries](docs/MULTI_LIBRARY.md) lets yo
 | Images, GIFs & videos | Enjoy animated media, video previews and configurable playback. |
 | Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
 | Media wall | Open directly from selection actions; view multiple media items with adjustable columns and fullscreen controls. |
+| Multiple libraries (Beta) | [Pair more than one library](docs/MULTI_LIBRARY.md) and switch between authorized live collections and independent offline copies. |
 | Library navigation | Browse expandable media folders, Tag Groups, offline, untagged and uncategorized media, customizable shortcuts and pinned Quick Access. Tap the WingShelf logo to reset to All Media. |
 | Folder Manager | Browse the folder hierarchy, see media counts, create root or nested folders and edit names and descriptions when authorized; choose local folder colors/icons. |
 | Live & advanced search | See text results as you type, including Android keyboard composition; combine case-insensitive tag filters (AND/OR/NOT), media type, rating, size, dates, file format, orientation, dimensions and offline availability. |

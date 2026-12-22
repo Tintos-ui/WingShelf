@@ -1,10 +1,12 @@
 # WingShelf project status
 
-Reviewed: **2026-12-22** · Released source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
+Reviewed: **2026-12-22** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
 ## Beta line
 
-The v0.9.0 [Multi-Library Support](MULTI_LIBRARY.md) candidate is on `release/beta`. The [development run](https://github.com/Tintos-ui/WingShelf/actions/runs/51158492476) passed 222 automated checklist rows including populated upgrades from v0.8.11 and overlapping catalogs on both Android profiles. The integration candidate corrects sync timestamps after local recovery, disconnected-state guidance and in-app release notes. Check the [release page](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) for signed Beta availability after the integration run and release checks. Physical acceptance remains open.
+[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) (Android 900 and Connect 0.9.0) ships [Multi-Library Support](MULTI_LIBRARY.md) from [`1964339f1`](https://github.com/Tintos-ui/WingShelf/commit/1964339f12a33cc3c0cd93734444704aac0064c6) on `release/beta`. The [development run](https://github.com/Tintos-ui/WingShelf/actions/runs/51158492476) passed 222 checklist entries. After addressing Maven rate limits and emulator cold-start issues, the [full integration run](https://github.com/Tintos-ui/WingShelf/actions/runs/51163280501) passed 223 checks. It covers 141 Node tests, 11 JVM suites, 22 test-system checks, eight browser flows, six visual comparisons, a 20,000-record performance fixture and populated upgrades from v0.8.11 on API 34 and 35.
+
+The original signing identity and signed Beta manifest were verified. All five public assets matched the checked files byte for byte. Both update managers selected the prerelease on Beta only. Stable remains v0.8.11. See [known issues](KNOWN_ISSUES.md) for physical acceptance.
 
 ## Stable baseline
 
