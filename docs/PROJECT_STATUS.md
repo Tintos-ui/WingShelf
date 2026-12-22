@@ -37,7 +37,7 @@ Since v0.8.10 WingShelf uses an independent local Android Trash. Secure local me
 ## Next focus
 
 - Complete the short [physical acceptance](KNOWN_ISSUES.md) with disposable media: live connected moves and independent Restore across All Media and Offline Library, Trash previews/search/filter/actions, per-item/folder/deleted exclusions, and storage/preview clearing. Keep [#9](https://github.com/Tintos-ui/WingShelf/issues/9) open until physical-device confirmation.
-- Multi-Library Support is the planned v0.9.0 milestone; finalize design and obtain explicit development approval before implementation.
+- Follow the approved [v0.9.x Beta development sequence](ROADMAP.md#v09x--approved-beta-development-sequence), starting with Multi-Library Support. Each milestone is gated by fresh verification and compatible signed Beta artifacts. Keep Stable unchanged until separate publication approval; this is planned scope, not a released capability.
 - Continue [open issues](https://github.com/Tintos-ui/WingShelf/issues) and [pull requests](https://github.com/Tintos-ui/WingShelf/pulls).
 
 ## Development infrastructure
