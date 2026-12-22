@@ -96,14 +96,18 @@ instrument upgradedLive
 # The approved release plan may request additional focused device scenarios.
 extra=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan, extra_stages; import json; print(json.dumps(extra_stages(plan())))')
 run_extra() {
-  local phase=$1
-  while IFS= read -r stage; do
+  local phase=$1 stage
+  local -a stages=()
+  # Read the complete list before invoking adb: its shell can consume stdin
+  # and silently eat subsequent stage names if it runs inside a read loop.
+  mapfile -t stages < <(node -e 'for(const e of JSON.parse(process.argv[1]))if(e.phase===process.argv[2])console.log(e.stage)' "$extra" "$phase")
+  for stage in "${stages[@]}"; do
     [[ -n "$stage" ]] || continue
-    adb shell am force-stop "$pkg"
-    instrument "$stage"
+    adb shell am force-stop "$pkg" </dev/null
+    instrument "$stage" </dev/null
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == managementConnected ]]; then capture exclusions; capture storage; fi
-  done < <(node -e 'for(const e of JSON.parse(process.argv[1]))if(e.phase===process.argv[2])console.log(e.stage)' "$extra" "$phase")
+  done
 }
 for name in live live-detail landscape; do capture "$name"; done
 run_extra connected
