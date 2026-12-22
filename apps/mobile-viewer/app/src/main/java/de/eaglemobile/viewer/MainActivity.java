@@ -214,7 +214,7 @@ public final class MainActivity extends Activity {
                 for(int i=0;i<all.length();i++){JSONObject row=all.getJSONObject(i);if(row.optBoolean("localRestored")){row.remove("offlineFiles");rows.put(row);}}
                 if(connection!=bound||authInvalid||off.current!=snap)return OfflineResources.error(409,"Snapshot changed");
                 byte[] bytes=new JSONObject().put("items",rows).put("folders",doc.getJSONArray("folders")).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new ByteArrayInputStream("HEAD".equals(method)?new byte[0]:bytes));
+                return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream("HEAD".equals(method)?new byte[0]:bytes));
             }
             java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/__eagle_mobile/restored/(media|thumb|poster)/([a-zA-Z0-9_-]{1,100})$").matcher(path);
             if(!m.matches()||!snap.restored.contains(m.group(2)))return OfflineResources.error(404,"Not restored locally");
