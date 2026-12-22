@@ -55,6 +55,8 @@ cleanup() {
     # without environment variables, Intent data or unrelated system logs.
     adb shell dumpsys activity exit-info "$pkg" | \
       sed -nE 's/.*reason=([0-9]+) \(([^)]+)\).*status=([0-9]+).*/reason=\1 (\2) status=\3/p' > "$out/exit-reasons.log"
+    adb logcat -b events -d -v brief am_kill:I am_proc_died:I am_crash:I am_anr:I '*:S' | \
+      grep -F "$pkg" | sanitize > "$out/app-events.log"
     if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
       adb logcat --uid="$app_uid" -b crash -d -v brief | sanitize > "$out/app-crash.log"
     fi

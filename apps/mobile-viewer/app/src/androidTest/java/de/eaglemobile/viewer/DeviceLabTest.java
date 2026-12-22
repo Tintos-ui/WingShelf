@@ -1122,6 +1122,17 @@ public final class DeviceLabTest {
 
         void connected() throws Exception {
             assertTrue(queue.list().isEmpty());
+            // Compare the same live viewer before and after rejecting the
+            // transfer. Verify that returning through Share preserves it.
+            android.util.Log.i("TestRunner", "Open import baseline");
+            tapNativeText("Open library");
+            waitForPage(scenario, "baseline before share",
+                "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5"
+                + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0");
+            assertEquals(5, get("catalog").getInt("total"));
+            assertTrue(device.pressBack());
+            waitForConnection(true);
+            android.util.Log.i("TestRunner", "Stage first share");
             Uri image = fixture(1, "png");
             byte[] original = bytes(resolver.openInputStream(image));
             share(image);
