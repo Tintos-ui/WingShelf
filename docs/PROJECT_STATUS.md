@@ -13,7 +13,7 @@ Reviewed: **2026-12-22** · Released source: [`v0.8.10`](https://github.com/Tint
 
 ## v0.8.11 candidate
 
-The maintainer confirmed that local restore works in the offline library, but restored media are absent from connected All Media in v0.8.10. The candidate adds a local-only overlay for explicitly restored items plus feature-specific scenario coverage in Test Lab. v0.8.10 remains the stable release until the candidate passes all checks and publication is approved.
+The maintainer confirmed that local restore works in the offline library, but restored media are absent from connected All Media in v0.8.10. The candidate adds a local-only overlay for explicitly restored items plus feature-specific scenario coverage in Test Lab. The approved scope also adds Trash search/sort/type filters and detail restoration, per-item/folder/permanent-deletion exclusion management, and a read-only storage overview with safe temporary preview clearing. v0.8.10 remains the stable release until the candidate passes all checks and publication is approved.
 
 ## Implemented capabilities
 

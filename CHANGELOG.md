@@ -2,9 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.8.11 — Connected Restore (release candidate)
+## v0.8.11 — Trash & Storage Management
 
 - Show Android-restored local-only media in the connected All Media gallery, with local thumbnails/originals, an explicit Local indicator, search, sorting and pagination. Prefer live Eagle records when available; restore and permanent deletion remain independent.
+- Search, filter and sort local Trash across its full catalog; long-press selection, a compact action footer, direct restore in detail and a separate menu for Empty Trash.
+- Manage individual media and folder download exclusions and permanent local deletion exclusions from Sync. Paired, bounded thumbnails and metadata are available while connected; unavailable rows retain their IDs. Allowing an item does not modify Eagle or force a download.
+- Storage overview breaks down on-device app files, deduplicates linked originals and clears only WebView HTTP and in-memory preview caches, not originals, Trash, settings or updates.
 - Introduce six-perspective feature scenario plans, opt-in release-specific emulator stages and lightweight regression tests for restored media. The connected move/restore scenario must pass on both emulator profiles before publication.
 
 ## v0.8.10 — Independent Trash & Navigation

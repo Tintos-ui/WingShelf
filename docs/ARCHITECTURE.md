@@ -76,3 +76,7 @@ Folder appearance, pinned folders and saved-search shortcuts are stored in the p
 ### v0.8.11 candidate: connected restored-media overlay
 
 The native snapshot indexes explicitly restored IDs and exposes only those local rows and validated preview/original resources through a narrow read-only route bound to the current pairing. The connected viewer supplements its live catalog with restored rows whose IDs are absent from Eagle; live records take precedence, including after desktop restoration. Reuse shared search predicates and compact optional server sort projections to merge order before pagination. Older Connect versions preserve their remote order with the marked local restores first. The Local marker identifies independent device-only media; desktop editing and mixed-scope writes are not offered for those rows. Local-only re-trash uses the existing Android confirmation and never sends an Eagle mutation.
+
+### Local storage and exclusion management
+
+The native Sync screen queries only current pairing rules. Media/folder names and bounded thumbnails are resolved on demand from the authorized Connect routes; there is no second persistent catalog for excluded data. Permanent local deletion rules come from Trash tombstones minus active entries. Allow again removes only the requested rule. File accounting traverses app-private directories without following symlinks, deduplicates hard links by device and inode where available, and never deletes files. The cache action clears WebView HTTP cache and in-process video previews only.

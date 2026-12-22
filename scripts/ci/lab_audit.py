@@ -107,6 +107,10 @@ def emulator(folder, api, sha, previous, current, extra=()):
         pic = screenshot(path / "connected-restore.png")
         require(pic.height > pic.width, f"Wrong connected restore orientation API {api}")
         verify_media(pic, False)
+    if "managementConnected" in stages:
+        for name in ("exclusions", "storage"):
+            pic = screenshot(path / f"{name}.png")
+            require(pic.height > pic.width, f"Wrong management orientation API {api} {name}")
     return check_logcat((path / "logcat.log").read_text(), api, stages)
 
 

@@ -345,8 +345,13 @@ public final class DeviceLabTest {
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#library-links button:last-child")).perform(webClick());
                 waitForPage(scenario, "local Trash preview", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-card img')?.naturalWidth>0");
-                onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());
-                tapWebAction(scenario, "#trash-restore");
+                scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript("document.querySelector('#trash-search').value='No matching fixture';document.querySelector('#trash-search').dispatchEvent(new Event('input'))",null));
+                waitForPage(scenario,"empty Trash search","document.querySelector('#trash-status').textContent.includes('0 matching') && document.querySelectorAll('.trash-card').length===0");
+                scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript("document.querySelector('#trash-search').value='Mountain';document.querySelector('#trash-search').dispatchEvent(new Event('input'))",null));
+                waitForPage(scenario,"filtered Trash","document.querySelector('#trash-search').value==='Mountain' && document.querySelectorAll('.trash-card').length===1 && document.querySelector('.trash-card img')?.naturalWidth>0");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-card")).perform(webClick());
+                waitForPage(scenario,"Trash detail restore","document.querySelector('#detail').open && !document.querySelector('#trash-detail-actions').hidden && document.querySelector('#media img[data-original=true]')?.naturalWidth>0");
+                tapWebAction(scenario, "#trash-detail-restore");
                 confirmNativeDialog("Restore on this device?");
                 waitForPage(scenario, "restored item visible in connected All Media", "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('"+tile+" img')?.naturalWidth>0 && document.querySelector('"+tile+" img').src.includes('/__eagle_mobile/restored/thumb/') && document.querySelector('"+tile+" .restored-badge')");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-close")).perform(webClick());
@@ -372,6 +377,41 @@ public final class DeviceLabTest {
         assertTrue(store.complete(store.current.ref("MOUNTAIN","media")));
         // Keep the baseline retention fixture available for the disconnected smoke scenario.
         journal.stage("MOUNTAIN",new JSONObject().put("rating",2),new JSONObject().put("rating",5));
+    }
+
+    private void tapNativeText(String text) throws Exception {
+        UiObject2 target=device.findObject(By.text(text).enabled(true));
+        if(target==null){
+            try{new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(new androidx.test.uiautomator.UiSelector().text(text));}catch(Exception ignored){}
+            target=device.wait(Until.findObject(By.text(text).enabled(true)),10000);
+        }
+        assertNotNull("Missing native action: "+text,target);target.click();
+    }
+    /** Release-specific management screens and durable individual allowances. */
+    @Test public void managementConnected() throws Exception {
+        Connection connection=retained();String prefix="sync."+connection.deviceId+".";
+        SharedPreferences settings=prefs("offline-settings");
+        java.util.Set<String> old=new java.util.LinkedHashSet<>(settings.getStringSet(prefix+"excludeItems",Collections.emptySet()));
+        boolean auto=settings.getBoolean(prefix+"auto",false);
+        assertTrue(settings.edit().putBoolean(prefix+"auto",false).putStringSet(prefix+"excludeItems",new java.util.LinkedHashSet<>(java.util.Arrays.asList("COAST","FOREST"))).commit());
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            try{
+                waitForConnection(true);tapNativeText("Manage synchronization  ›");tapNativeText("Manage download exclusions");
+                assertTrue("Authenticated name missing",device.wait(Until.hasObject(By.text("Coastal Light")),20000));
+                assertTrue("Authenticated thumbnail missing",device.wait(Until.hasObject(By.desc("Preview of Coastal Light")),15000));
+                capture("exclusions");tapNativeText("Allow again");confirmNativeDialog("Allow downloads again?");
+                assertTrue("Other exclusion must remain",device.wait(Until.hasObject(By.text("1 media exclusions · 1–1")),15000));
+                assertEquals(Collections.singleton("FOREST"),settings.getStringSet(prefix+"excludeItems",Collections.emptySet()));
+                device.pressBack();tapNativeText("Storage overview");
+                assertTrue("Storage summary not ready",device.wait(Until.hasObject(By.textContains("· app files")),15000));
+                assertTrue(device.hasObject(By.text("Offline media")));assertTrue(device.hasObject(By.text("Local Trash")));capture("storage");
+                tapNativeText("Clear temporary previews");confirmNativeDialog("Clear preview cache?");
+                assertTrue(device.wait(Until.hasObject(By.textContains("· app files")),15000));
+                OfflineStore store=new OfflineStore(directory("offline"),connection.deviceId);
+                assertEquals(5,store.current.count);assertTrue(store.complete(store.current.ref("MOUNTAIN","media")));
+                android.util.Log.i("TestRunner","Closing completed WingShelf scenario");
+            }catch(Exception|AssertionError failure){try{capture("failed");}catch(Exception|AssertionError secondary){failure.addSuppressed(secondary);}throw failure;}
+        }finally{settings.edit().putBoolean(prefix+"auto",auto).putStringSet(prefix+"excludeItems",old).commit();}
     }
 
     /** Actual native confirmation, local file interception, detail and independent restore. */

@@ -17,7 +17,7 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 ### Connected restore (v0.8.10)
 
-Maintainer confirmed the restored original is present in the native offline library but not in connected All Media. The v0.8.11 candidate addresses this using an explicit local-only overlay, without attempting unsupported desktop restoration. Release-specific connected move/restore coverage is now required; verify physical device again after publication.
+Maintainer confirmed the restored original is present in the native offline library but not in connected All Media. The v0.8.11 candidate addresses this using an explicit local-only overlay, without attempting unsupported desktop restoration. Release-specific connected move/restore and management coverage is required; verify physical device again after publication. Offline or no longer active excluded media use their identifiers; connected authorized entries resolve names and thumbnails. Storage figures count app file lengths and shared links once, excluding installed APK and filesystem overhead.
 
 ## Physical-device acceptance
 

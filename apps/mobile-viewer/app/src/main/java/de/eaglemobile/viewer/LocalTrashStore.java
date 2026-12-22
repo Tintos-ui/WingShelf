@@ -18,8 +18,9 @@ final class LocalTrashStore {
         if(!storage.loadWarning.isEmpty())throw new IOException("Local Trash is unreadable. Existing files were retained.");
         JSONObject d=storage.document();return d==null?empty():d;
     }
-    synchronized Set<String> hidden()throws Exception{
-        JSONObject d=doc();Set<String> ids=new LinkedHashSet<>();JSONArray a=d.optJSONArray("hidden");
+    synchronized Set<String> hidden()throws Exception{return hidden(doc());}
+    private static Set<String> hidden(JSONObject d)throws Exception{
+        Set<String> ids=new LinkedHashSet<>();JSONArray a=d.optJSONArray("hidden");
         if(a!=null)for(int i=0;i<a.length();i++){String id=a.getString(i);if(!OfflineStore.id(id)||!ids.add(id)||ids.size()>MAX_HIDDEN)throw new IOException("Invalid Trash exclusions.");}
         return ids;
     }
@@ -108,12 +109,30 @@ final class LocalTrashStore {
     private static void validateSelection(Map<String,JSONObject> local,Set<String> ids)throws Exception{
         if(ids.isEmpty()||ids.size()>100||!local.keySet().containsAll(ids))throw new IOException("Trash selection changed. Refresh first.");
     }
-    synchronized JSONObject page(int offset)throws Exception{
-        JSONObject d=doc();List<JSONObject> all=new ArrayList<>(rows(d).values());all.sort((a,b)->Long.compare(b.optLong("trashedAt"),a.optLong("trashedAt")));
+    synchronized Set<String> deletedIds()throws Exception{
+        JSONObject d=doc();Set<String> result=hidden(d);result.removeAll(rows(d).keySet());return result;
+    }
+    synchronized JSONObject page(int offset)throws Exception{return page(offset,"","all","deleted-desc");}
+    synchronized JSONObject page(int offset,String query,String type,String sort)throws Exception{
+        if(offset<0||offset>MAX_HIDDEN||query.length()>1024||!Arrays.asList("all","image","gif","video").contains(type)
+            ||!Arrays.asList("deleted-desc","deleted-asc","name-asc","name-desc","size-desc","size-asc").contains(sort))throw new IOException("Invalid Trash filter.");
+        JSONObject d=doc();Map<String,JSONObject> entries=rows(d);List<JSONObject> all=new ArrayList<>();
+        String q=query.trim().toLowerCase(Locale.ROOT);
+        for(JSONObject row:entries.values()){
+            String ext=row.optString("ext").toLowerCase(Locale.ROOT);String kind="gif".equals(ext)?"gif":Arrays.asList("mp4","webm","m4v","mov","ogv").contains(ext)?"video":"image";
+            if(!"all".equals(type)&&!type.equals(kind))continue;
+            String text=(row.optString("name")+" "+row.optString("annotation")+" "+row.optString("tags")+" "+row.optString("url")).toLowerCase(Locale.ROOT);
+            if(!text.contains(q))continue;all.add(row);
+        }
+        Comparator<JSONObject> cmp;
+        if(sort.startsWith("name"))cmp=Comparator.comparing(r->r.optString("name").toLowerCase(Locale.ROOT));
+        else if(sort.startsWith("size"))cmp=Comparator.comparingLong(r->r.optLong("size"));
+        else cmp=Comparator.comparingLong(r->r.optLong("trashedAt"));
+        if(sort.endsWith("desc"))cmp=cmp.reversed();all.sort(cmp.thenComparing(r->r.optString("id")));
         JSONArray page=new JSONArray();long bytes=0;
         for(int i=offset;i<Math.min(all.size(),offset+120);i++)page.put(publicRow(all.get(i)));
         OfflineStore.Snapshot snap=storage.current;if(snap!=null)bytes=snap.bytes;
-        return new JSONObject().put("items",page).put("total",all.size()).put("bytes",bytes).put("offset",offset).put("more",offset+120<all.size()).put("local",true).put("deletedExclusions",Math.max(0,hidden().size()-all.size()));
+        return new JSONObject().put("items",page).put("total",all.size()).put("trashTotal",entries.size()).put("bytes",bytes).put("offset",offset).put("more",offset+120<all.size()).put("local",true).put("deletedExclusions",Math.max(0,hidden(d).size()-entries.size()));
     }
     static JSONObject publicRow(JSONObject row)throws Exception{JSONObject copy=new JSONObject(row.toString());copy.remove("offlineFiles");copy.remove("localRestored");return copy;}
     synchronized JSONObject item(String id)throws Exception{JSONObject row=storage.row(id);if(row==null)throw new IOException("Trash item unavailable.");return publicRow(row);}

@@ -10,10 +10,11 @@ test('Local Trash shows native actions, original media and independent restore',
  let restored=[];let rows=[{...active,id:'IMAGE',name:'Deleted image',tags:['A'],annotation:'Original note'},{...active,id:'GIF',name:'Deleted GIF',ext:'gif'},{...active,id:'VIDEO',name:'Deleted video',ext:'mp4'}];
  const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map(),origFetch=globalThis.fetch,requests=[];
  const local=createOfflineApi({folders:[],items:[active]});
+ function trashPage(url){const p=new URL(url,'https://test.invalid').searchParams,q=(p.get('q')||'').toLowerCase(),type=p.get('type')||'all';let matches=rows.filter(x=>x.name.toLowerCase().includes(q)&&(type==='all'||(x.ext==='gif'?'gif':x.ext==='mp4'?'video':'image')===type));if(p.get('sort')==='name-asc')matches=matches.sort((a,b)=>a.name.localeCompare(b.name));return {items:matches,total:matches.length,trashTotal:rows.length,offset:0,more:false};}
  const status={ready:true,online:true,editing:true,inlineEditing:true,localTrash:true,localTrashReady:true,trashHidden:[],syncing:false,videoFrames:true,ids:['GIF'],time:Date.now(),folders:{},edits:{IMAGE:{patch:{name:'Do not overlay'}}}};
  globalThis.document=document;globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
  globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,0),cancelAnimationFrame:id=>clearTimeout(id)};
- globalThis.fetch=async (url,options)=>{requests.push(String(url));const data=url==='/__eagle_mobile/status'?status:url==='/__eagle_mobile/restored'?{folders:[],items:restored}:String(url).startsWith('/__eagle_mobile/organization')?{organization:{groups:[],counts:{},trashManage:true}}:url==='/api/session'?{authenticated:true,paired:true}:String(url).startsWith('/api/trash?')?{items:rows,total:3,offset:0,more:false}:String(url).startsWith('/api/trash/item/')?rows.find(x=>x.id===url.split('/').at(-1)):local(url,options);return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})};
+ globalThis.fetch=async (url,options)=>{requests.push(String(url));const data=url==='/__eagle_mobile/status'?status:url==='/__eagle_mobile/restored'?{folders:[],items:restored}:String(url).startsWith('/__eagle_mobile/organization')?{organization:{groups:[],counts:{},trashManage:true}}:url==='/api/session'?{authenticated:true,paired:true}:String(url).startsWith('/api/trash?')?trashPage(String(url)):String(url).startsWith('/api/trash/item/')?rows.find(x=>x.id===url.split('/').at(-1)):local(url,options);return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})};
  globalThis.matchMedia=()=>({matches:true,addEventListener(){}});globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
  const $=id=>document.getElementById(id);
  try{
@@ -21,10 +22,17 @@ test('Local Trash shows native actions, original media and independent restore',
   $('library-links').querySelectorAll('button').find(b=>b.textContent==='Trash').click();
   await until(()=>$('trash-list').children.length===3,'local cards');
   assert.equal($('trash-local-actions').hidden,false);
+  $('trash-type').value='gif';$('trash-type').onchange();await until(()=>$('trash-list').children.length===1,'filter GIF');assert.match($('trash-list').querySelector('img').src,/GIF/);
+  $('trash-type').value='all';$('trash-type').onchange();await until(()=>$('trash-list').children.length===3,'reset filter');
+  $('trash-search').value='video';$('trash-search').oninput();await until(()=>$('trash-list').children.length===1,'search Video');assert.match($('trash-list').querySelector('img').src,/VIDEO/);
+  $('trash-search').value='';$('trash-search').oninput();await until(()=>$('trash-list').children.length===3,'clear search');
+  let press=$('trash-list').children[0].querySelector('.trash-card');press.onpointerdown({button:0,clientX:10,clientY:10});await delay(530);press.onpointerup();press.click();assert.equal($('trash-selected-count').textContent,'1 selected');assert.equal(Boolean($('detail').open),false);$('trash-clear-selection').click();
   const entry=$('trash-list').children[0];assert.match(entry.querySelector('img').src,/\/api\/trash\/thumb\/IMAGE/);
   entry.querySelector('.trash-card').click();
   await until(()=>$('detail').open&&requests.includes('/api/trash/item/IMAGE'),'local original');
   assert.equal($('media').querySelector('img').src,'/api/trash/media/IMAGE');
+  assert.equal($('trash-detail-actions').hidden,false);$('trash-detail-restore').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'restore',ids:['IMAGE']});
+  window.eagleMobileOrganizationResult({kind:'local-trash',ok:false,message:'Cancelled.'});assert($('detail').open);
   assert(window.eagleMobileBack());assert($('trash-dialog').open);
   $('trash-select-page').click();assert.equal($('trash-selected-count').textContent,'3 selected');
   $('trash-delete').click();

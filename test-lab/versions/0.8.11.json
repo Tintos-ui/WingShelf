@@ -1,18 +1,212 @@
 {
   "version": "0.8.11",
   "from": "v0.8.10",
-  "deviceStages": [{"stage":"localTrashConnected","check":"local-trash-connected","phase":"connected"}],
-  "features": [{
-    "name": "Restored local media visible in the connected gallery",
-    "tests": ["node:live-restored.test.mjs","node:local-trash-viewer.test.mjs","node:virtual-eagle.test.mjs","java:LocalTrashStoreTest","device:local-trash","device:local-trash-connected","device:offline","device:retention","browser:media","performance:filter"],
-    "device": "In a disposable real Eagle library, move a JPG, GIF and MP4 to Trash while connected. Restore on Android and check All media, the Local indicator, original playback, search and Offline library; Eagle remains trashed. Sync, reconnect and verify no duplicate or lost local copy. Restore the matching item in Eagle and refresh; verify one normal live item. Try a local-only re-trash and permanent deletion, including an offline move. Check the behavior when desktop writes are denied.",
-    "coverage": {
-      "happy-path": [{"scenario":"Move a connected JPG to both Trash locations and restore on Android", "expected":"Original and thumbnail appear in connected All media, not just offline; Eagle remains trashed", "evidence":"device:local-trash-connected"}],
-      "contexts": [{"scenario":"Restore when offline", "expected":"Original reappears in local gallery", "evidence":"device:local-trash"},{"scenario":"Sync while the restored item is absent from Eagle", "expected":"Local restored original remains", "evidence":"device:local-trash-connected"}],
-      "variants": [{"scenario":"Search, folder, tag, type, sort, pages and multiple media paths", "expected":"Local items participate in navigation, preserve ordering and can resolve original/poster routes", "evidence":"node:live-restored.test.mjs"},{"scenario":"Real phone GIF and video playback; graphics and codec differences", "expected":"Playable original and visible thumbnail", "evidence":"physical"}],
-      "safety": [{"scenario":"Hidden/trash item, old desktop build and an ID already active in Eagle", "expected":"Hidden items excluded, no duplicate; desktop row wins; old builds keep remote order", "evidence":"node:live-restored.test.mjs"},{"scenario":"Desktop write permission denied and partial desktop confirmation", "expected":"No unauthorized desktop mutation; local state remains recoverable", "evidence":"node:virtual-eagle.test.mjs"}],
-      "recovery": [{"scenario":"Sync after local restore with desktop still trashed", "expected":"Original retained through catalog reconciliation", "evidence":"device:local-trash-connected"},{"scenario":"Desktop restores the same ID and refreshes", "expected":"Remote row wins exactly once", "evidence":"node:live-restored.test.mjs"}],
-      "interactions": [{"scenario":"Re-trash, permanent delete, reconnect and live/offline mode; existing data retention", "expected":"Explicit local deletion remains independent, no re-download of tombstones, pairing and downloads retained", "evidence":"java:LocalTrashStoreTest"},{"scenario":"Existing gallery edit and preview behavior", "expected":"Media interactions still pass", "evidence":"browser:media"}]
+  "deviceStages": [
+    {
+      "stage": "localTrashConnected",
+      "check": "local-trash-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "managementConnected",
+      "check": "management-connected",
+      "phase": "connected"
     }
-  }]
+  ],
+  "features": [
+    {
+      "name": "Restored local media visible in the connected gallery",
+      "tests": [
+        "node:live-restored.test.mjs",
+        "node:local-trash-viewer.test.mjs",
+        "node:virtual-eagle.test.mjs",
+        "java:LocalTrashStoreTest",
+        "device:local-trash",
+        "device:local-trash-connected",
+        "device:offline",
+        "device:retention",
+        "browser:media",
+        "performance:filter"
+      ],
+      "device": "In a disposable real Eagle library, move a JPG, GIF and MP4 to Trash while connected. Restore on Android and check All media, the Local indicator, original playback, search and Offline library; Eagle remains trashed. Sync, reconnect and verify no duplicate or lost local copy. Restore the matching item in Eagle and refresh; verify one normal live item. Try a local-only re-trash and permanent deletion, including an offline move. Check the behavior when desktop writes are denied.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Move a connected JPG to both Trash locations and restore on Android",
+            "expected": "Original and thumbnail appear in connected All media, not just offline; Eagle remains trashed",
+            "evidence": "device:local-trash-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Restore when offline",
+            "expected": "Original reappears in local gallery",
+            "evidence": "device:local-trash"
+          },
+          {
+            "scenario": "Sync while the restored item is absent from Eagle",
+            "expected": "Local restored original remains",
+            "evidence": "device:local-trash-connected"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Search, folder, tag, type, sort, pages and multiple media paths",
+            "expected": "Local items participate in navigation, preserve ordering and can resolve original/poster routes",
+            "evidence": "node:live-restored.test.mjs"
+          },
+          {
+            "scenario": "Real phone GIF and video playback; graphics and codec differences",
+            "expected": "Playable original and visible thumbnail",
+            "evidence": "physical"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Hidden/trash item, old desktop build and an ID already active in Eagle",
+            "expected": "Hidden items excluded, no duplicate; desktop row wins; old builds keep remote order",
+            "evidence": "node:live-restored.test.mjs"
+          },
+          {
+            "scenario": "Desktop write permission denied and partial desktop confirmation",
+            "expected": "No unauthorized desktop mutation; local state remains recoverable",
+            "evidence": "node:virtual-eagle.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Sync after local restore with desktop still trashed",
+            "expected": "Original retained through catalog reconciliation",
+            "evidence": "device:local-trash-connected"
+          },
+          {
+            "scenario": "Desktop restores the same ID and refreshes",
+            "expected": "Remote row wins exactly once",
+            "evidence": "node:live-restored.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Re-trash, permanent delete, reconnect and live/offline mode; existing data retention",
+            "expected": "Explicit local deletion remains independent, no re-download of tombstones, pairing and downloads retained",
+            "evidence": "java:LocalTrashStoreTest"
+          },
+          {
+            "scenario": "Existing gallery edit and preview behavior",
+            "expected": "Media interactions still pass",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Trash navigation and direct restore",
+      "tests": [
+        "node:local-trash-viewer.test.mjs",
+        "java:LocalTrashStoreTest",
+        "device:local-trash-connected",
+        "device:local-trash",
+        "browser:trash"
+      ],
+      "device": "On the phone, search and sort a populated Trash, select by long press, restore a previewed GIF or video, cancel permanent deletion and inspect the compact actions in portrait and landscape.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Search and sort the Trash; restore from media detail",
+            "expected": "Matching deleted rows only; restored original leaves Trash and returns to All media",
+            "evidence": "node:local-trash-viewer.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use Trash in live and disconnected views",
+            "expected": "Local list and original available independently of Eagle",
+            "evidence": "device:local-trash"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Filter formats and search entire paginated catalog; sort name, date and size",
+            "expected": "Consistent result totals, no missing rows or extra selections",
+            "evidence": "java:LocalTrashStoreTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Cancel empty/delete; search hides entries",
+            "expected": "No deletion from cancellation; Empty Trash requires explicit whole-library confirmation",
+            "evidence": "node:local-trash-viewer.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Restore through a thumbnail and original after restart",
+            "expected": "Local files and exclusions remain coherent",
+            "evidence": "java:LocalTrashStoreTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Real phone long press, keyboard and orientation",
+            "expected": "Selection does not open viewer; restore controls stay reachable",
+            "evidence": "physical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Download exclusions and storage overview",
+      "tests": [
+        "java:LocalTrashStoreTest",
+        "java:StorageUsageTest",
+        "device:management-connected",
+        "device:retention"
+      ],
+      "device": "Open Sync > Manage download exclusions and Storage on the real device. Check media thumbnails online and ID fallback offline, per-item and folder allowance, individually allowed permanent exclusions, storage figures and cache clear without removing originals or staged updates.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Allow one excluded download and view storage categories",
+            "expected": "Only that saved exclusion changes; storage screen shows active media and Trash separately",
+            "evidence": "device:management-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Disconnected and invalid pairing",
+            "expected": "No unauthorized thumbnail fetch; local exclusions remain manageable",
+            "evidence": "physical"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Media, folder and permanent-deletion exclusions",
+            "expected": "Distinct cases; no active Trash entry can be re-included",
+            "evidence": "java:LocalTrashStoreTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Deduplicate file links; temporary cache cleanup",
+            "expected": "No library, pending edit or signed update touched; shared bytes counted once",
+            "evidence": "java:StorageUsageTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Re-open on same pairing after an individual allowance",
+            "expected": "Preference is durable; other exclusions unchanged",
+            "evidence": "device:management-connected"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Standard auto-sync, manual sync, local restore and existing downloads",
+            "expected": "Existing selections and originals retained; any re-allow follows configured selection",
+            "evidence": "device:retention"
+          }
+        ]
+      }
+    }
+  ]
 }

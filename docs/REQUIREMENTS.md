@@ -35,3 +35,5 @@ Durable requirements. For released coverage, see [project status](PROJECT_STATUS
 
 - Distinguish local download removal, independent Android Trash and authorized Eagle Move to Trash. Secure Android originals before asking Eagle to move them; allow explicit local restore/permanent deletion without affecting Eagle. Persist per-library sync exclusions, expose explicit re-inclusion, never automatically purge, and never perform undocumented Eagle restoration/deletion or direct library-file mutation.
 - Keep the live folder catalog and physical-device hierarchy consistent, including empty folders. Unknown or protected ancestors must not grant access.
+
+- Make download exclusions individually reviewable and reversible within the paired library. Never re-include an active Trash entry; require explicit allowance for permanent local deletions. Separate file accounting from cache cleanup and protect downloaded originals, pending edits and staged signed updates.

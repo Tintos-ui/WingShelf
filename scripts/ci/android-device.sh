@@ -102,6 +102,7 @@ run_extra() {
     adb shell am force-stop "$pkg"
     instrument "$stage"
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
+    if [[ "$stage" == managementConnected ]]; then capture exclusions; capture storage; fi
   done < <(node -e 'for(const e of JSON.parse(process.argv[1]))if(e.phase===process.argv[2])console.log(e.stage)' "$extra" "$phase")
 }
 for name in live live-detail landscape; do capture "$name"; done
