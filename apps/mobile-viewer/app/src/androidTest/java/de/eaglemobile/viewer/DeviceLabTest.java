@@ -248,20 +248,39 @@ public final class DeviceLabTest {
     }
 
     private void waitForConnection(boolean online) {
+        waitForConnection(online, false);
+    }
+
+    private void waitForConnection(boolean online, boolean coldBoot) {
+        java.util.Set<String> recovered = new java.util.HashSet<>();
         long end = SystemClock.elapsedRealtime() + 45000;
         while (SystemClock.elapsedRealtime() < end) {
-            // A cold Google APIs image can display a launcher ANR above our activity.
-            // Never dismiss a WingShelf ANR or an unidentified system dialog.
-            if (device.hasObject(By.pkg("android").textContains("Pixel Launcher isn"))) {
-                UiObject2 close = device.findObject(By.pkg("android").text("Close app"));
-                if (close != null) {
-                    android.util.Log.w("TestRunner", "Cold boot: dismissing Pixel Launcher ANR");
-                    close.click();
-                    continue;
-                }
+            // Only the first upgraded launch may close these known emulator ANRs.
+            // Reject other titles, ambiguous dialogs and repeated failures.
+            if ("android".equals(device.getCurrentPackageName())) {
+                java.util.List<UiObject2> buttons = device.findObjects(By.pkg("android").text("Close app"));
+                if (buttons.isEmpty()) { SystemClock.sleep(150); continue; }
+                assertTrue("Unexpected system error dialog", coldBoot && buttons.size() == 1
+                    && device.hasObject(By.pkg("android").text("Wait")));
+                java.util.List<UiObject2> titles = device.findObjects(By.pkg("android")
+                    .text(java.util.regex.Pattern.compile("(?s).+isn['’]t responding")));
+                assertEquals("Unidentified ANR dialog", 1, titles.size());
+                String originalTitle = titles.get(0).getText();
+                String title = originalTitle.replace('’', '\'').replaceAll("\\s+", " ");
+                String owner;
+                if (title.equals("Pixel Launcher isn't responding")) owner = "Pixel Launcher";
+                else if (title.equals("com.google.android.googlesdksetup isn't responding")) owner = "Google SDK Setup";
+                else throw new AssertionError("WingShelf or unknown application ANR");
+                assertTrue("Repeated emulator ANR", recovered.add(owner));
+                android.util.Log.w("TestRunner", "Cold boot: dismissing " + owner + " ANR");
+                buttons.get(0).click();
+                assertTrue("System ANR did not close", device.wait(Until.gone(By.pkg("android")
+                    .text(originalTitle)), 5000));
+                continue;
             }
             if (device.wait(Until.hasObject(By.pkg(app.getPackageName()).textContains(
-                    online ? "Connected to Eagle" : "Available offline")), 1000)) return;
+                    online ? "Connected to Eagle" : "Available offline")), 1000)
+                    && app.getPackageName().equals(device.getCurrentPackageName())) return;
         }
         fail("Connection status " + (online ? "live" : "offline") + ", foreground " + device.getCurrentPackageName());
     }
@@ -269,7 +288,7 @@ public final class DeviceLabTest {
     private void browse(boolean online) throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             try {
-                waitForConnection(online);
+                waitForConnection(online, online);
                 exerciseUi(scenario, online);
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {

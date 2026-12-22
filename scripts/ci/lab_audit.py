@@ -60,23 +60,39 @@ def lab_results(folder):
 
 
 def check_logcat(log, api, stages=BASE_STAGES):
-    require("FATAL EXCEPTION" not in log and "ANR in de.eaglemobile.viewer" not in log,
+    require("FATAL EXCEPTION" not in log and "ANR in " not in log
+            and "isn't responding" not in log.replace("’", "'"),
             f"Android app error on API {api}")
     require(log.count("run finished: 1 tests, 0 failed, 0 ignored") == len(stages) and
             all(f"finished: {stage}(de.eaglemobile.viewer.DeviceLabTest)" in log for stage in stages),
             f"Missing instrumentation results in logcat on API {api}")
     warnings = []
     closing = False
+    upgraded_launch = False
+    recovered = set()
+    system_anrs = {
+        "Pixel Launcher": "system launcher",
+        "Google SDK Setup": "Google SDK Setup process",
+    }
     for row in log.splitlines():
         if "run started:" in row:
             closing = False
+            upgraded_launch = False
+        if "started: upgradedLive(de.eaglemobile.viewer.DeviceLabTest)" in row:
+            upgraded_launch = True
+        if "finished:" in row:
+            upgraded_launch = False
         if "Closing completed WingShelf scenario" in row:
             closing = True
         if "Renderer process" in row and "crash detected" in row:
             require(closing, f"WebView renderer failed during interaction on API {api}")
             warnings.append(f"API {api} reported WebView renderer exit during activity teardown. Inspect logcat.")
-        if "dismissing Pixel Launcher ANR" in row:
-            warnings.append(f"API {api} recovered from an unresponsive system launcher during startup.")
+        if "Cold boot: dismissing " in row:
+            match = re.search(r"Cold boot: dismissing (.+) ANR$", row)
+            require(upgraded_launch and not closing and match and match[1] in system_anrs
+                    and match[1] not in recovered, f"Unexpected ANR dismissal on API {api}")
+            recovered.add(match[1])
+            warnings.append(f"API {api} recovered from an unresponsive {system_anrs[match[1]]} during startup.")
     return list(dict.fromkeys(warnings))
 
 

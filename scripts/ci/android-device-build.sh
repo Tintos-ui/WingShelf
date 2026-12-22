@@ -22,7 +22,11 @@ done < <(git tag --merged HEAD --sort=-version:refname)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git archive "$previous" "$project" | tar -x -C "$tmp"
-"$wrapper" --no-daemon -p "$tmp/$project" :app:assembleDebug
+previous_args=()
+if [[ "${GITHUB_ACTIONS:-}" == true && "$previous" == v0.8.11 ]]; then
+  previous_args=(--init-script "$PWD/scripts/ci/previous-central.gradle")
+fi
+"$wrapper" --no-daemon "${previous_args[@]}" -p "$tmp/$project" :app:assembleDebug
 cp "$tmp/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/previous.apk"
 "$wrapper" --no-daemon -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
 printf '%s\n' "$previous" > "$out/previous-tag"

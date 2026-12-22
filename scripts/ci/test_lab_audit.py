@@ -105,6 +105,30 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong media view"):
             audit.verify_media(frame, True)
 
+    def test_cold_boot_anr_recovery(self):
+        def log(stage, note):
+            return (f"run started: 1 tests\nstarted: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
+                    f"{note}\nfinished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
+                    "run finished: 1 tests, 0 failed, 0 ignored\n")
+
+        launcher = "W/TestRunner( 123): Cold boot: dismissing Pixel Launcher ANR"
+        setup = "W/TestRunner( 123): Cold boot: dismissing Google SDK Setup ANR"
+        valid = log("upgradedLive", launcher + "\n" + setup)
+        warnings = audit.check_logcat(valid, "35", ("upgradedLive",))
+        self.assertEqual(len(warnings), 2)
+        self.assertIn("system launcher", warnings[0])
+        self.assertIn("Google SDK Setup", warnings[1])
+        for note in ("ANR in de.eaglemobile.viewer", "ANR in another.process",
+                     "WingShelf isn’t responding", "Other app isn't responding", "FATAL EXCEPTION: main"):
+            with self.subTest(note=note), self.assertRaisesRegex(ValueError, "Android app error"):
+                audit.check_logcat(valid + note, "35", ("upgradedLive",))
+        for note in ("Cold boot: dismissing WingShelf ANR", "Cold boot: dismissing Other ANR",
+                     setup + "\n" + setup, "Closing completed WingShelf scenario\n" + launcher):
+            with self.subTest(note=note), self.assertRaisesRegex(ValueError, "Unexpected ANR dismissal"):
+                audit.check_logcat(log("upgradedLive", note), "35", ("upgradedLive",))
+        with self.assertRaisesRegex(ValueError, "Unexpected ANR dismissal"):
+            audit.check_logcat(log("multiLibraryConnected", setup), "35", ("multiLibraryConnected",))
+
     def test_renderer_loss(self):
         log = "".join(f"run started: 1 tests\nfinished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
                       "run finished: 1 tests, 0 failed, 0 ignored\n"

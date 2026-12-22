@@ -1,0 +1,12 @@
+// The v0.8.11 archive predates the CI mirror. Keep its sources untouched.
+beforeSettings { settings ->
+    def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    settings.pluginManagement.repositories {
+        google()
+        maven { url = mirror }
+    }
+    settings.dependencyResolutionManagement.repositories {
+        google()
+        maven { url = mirror }
+    }
+}

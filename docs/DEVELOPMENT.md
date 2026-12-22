@@ -32,6 +32,8 @@ This creates `dist/WingShelf-Connect-v<VERSION>.eagleplugin` from the plugin sou
 
 ## Debug and build Android
 
+GitHub Actions uses [Google's Maven Central mirror](https://cloud.google.com/docs/buildpacks/java#google_cloud_hosted_maven_central_mirror) before direct Central access to reduce transient HTTP 429 errors on shared runners. The archived v0.8.11 debug fixture receives the mirror through a CI-only Gradle init script. Source, version pins and verification checks are unchanged.
+
 Open `apps/mobile-viewer` in Android Studio and use the JDK, Gradle and SDK versions above. Alternatively use installed Gradle from that directory:
 
 ```sh
