@@ -49,6 +49,8 @@ The maintainer approved the following ordered scope for autonomous development a
 - On a library switch, complete or safely suspend in-flight operations, clear stale UI state and reject late results from the old scope. Retain pending work for its original library. Resume writes only with the matching active, authorized library. Confirm any connection removal, preserving retained data unless the user separately confirms its deletion.
 - **Acceptance:** upgrade a populated v0.8.11 fixture; add two libraries with overlapping item IDs, switch connected/offline and restart; confirm correct names, media, favorites, Trash, restored items, exclusions and pending journal. Test revoked/protected scope, inactive remote library, interrupted migration, switch during sync and stale responses. No cross-library read or mutation. Verify on both emulator profiles; real Eagle switching remains a targeted physical check.
 
+[Mobile import development](MOBILE_IMPORT.md) is blocked on verified native destination binding. The production writer remains disabled. The subsequent milestones depend on closing this gate.
+
 ### v0.9.1 — Mobile Media Import
 
 - Add an Import entry and support Android Share and the system document/media picker for supported images, GIFs and videos, including multiple selections where supported. Obtain media through authorized content URIs; stage private durable copies without altering or deleting the originals. Do not fetch arbitrary shared web pages or introduce a browser extension in this release.

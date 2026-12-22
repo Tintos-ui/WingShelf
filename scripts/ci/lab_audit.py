@@ -137,7 +137,36 @@ def emulator(folder, api, sha, previous, current, extra=()):
         pic = screenshot(path / "library-secondary.png")
         require(pic.height > pic.width, f"Wrong secondary gallery orientation API {api}")
         verify_media(pic, False)
-    return check_logcat((path / "logcat.log").read_text(), api, stages)
+    if "importConnected" in stages:
+        for name in ("import-review", "import-confirm", "import-queue"):
+            pic = screenshot(path / f"{name}.png")
+            require(pic.height > pic.width, f"Wrong import screen orientation API {api} {name}")
+    if "importOffline" in stages:
+        pic = screenshot(path / "import-offline.png")
+        require(pic.height > pic.width, f"Wrong offline import orientation API {api}")
+    log = (path / "logcat.log").read_text()
+    if current == "901":
+        require(previous == "v0.9.0" and data["oldVersion"] == "900",
+                f"Expected previous Beta upgrade on API {api}")
+        require("importConnected" in stages and "importOffline" in stages,
+                f"Missing import scenarios on API {api}")
+        direct = read(path / "stable-upgrade.json")
+        require(direct == dict(sha=sha, profile=api, upgradeFrom="v0.8.11", oldVersion="811",
+                               newVersion=current), f"Invalid direct Stable upgrade on API {api}")
+        for name in ("stable-seed", "directStableUpgrade"):
+            evidence = (path / f"{name}.log").read_text()
+            require(evidence.splitlines().count("OK (1 test)") == 1 and "FAILURES" not in evidence,
+                    f"Invalid Stable migration log {api} {name}")
+        stable = (path / "stable-logcat.log").read_text()
+        stable_stages = ("seedPrevious", "directStableUpgrade")
+        require(not check_logcat(stable, api, stable_stages), f"Unexpected Stable migration warning API {api}")
+        # A reinstalled APK may receive the same UID. Check the combined log
+        # in full as well as the independently captured direct-upgrade log.
+        if "directStableUpgrade" in log:
+            require(log.startswith(stable) and log.count("finished: seedPrevious(") == 2,
+                    f"Mixed or incomplete Stable upgrade log API {api}")
+            stages = (*stable_stages, *stages)
+    return check_logcat(log, api, stages)
 
 
 def check_scope(scope, report, groups):

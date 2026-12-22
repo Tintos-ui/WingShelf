@@ -1,6 +1,7 @@
 // Test-only service. Both HTTP servers and the device registry belong to a
 // single temporary fixture. No configuration is loaded from a desktop install.
 import {mkdir, writeFile, copyFile, stat} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -60,6 +61,42 @@ function nativeApi(fx, faults) {
   };
 }
 
+// Only this fixture implements an operation whose target is pinned through
+// completion. It captures the disposable root when the fixture is created.
+// Never take a path, write method or SDK override from a client request.
+function boundImports(fx, isAuthorized, faults) {
+  const {libraryRoot, paths, items} = fx;
+  const authorized = () => isAuthorized() && !faults.offline && !faults.switched;
+  return {
+    libraryRoot, authorized,
+    async importInto({key, libraryRoot: target, file, data, check}) {
+      await faults.beforeImport?.();
+      await check();
+      if (target !== libraryRoot || !authorized()) throw Error('Inactive test destination.');
+      // A host switch after dispatch cannot redirect this operation.
+      await faults.duringImport?.();
+      const id = 'IMPORT' + randomBytes(12).toString('hex');
+      const dir = dirFor(libraryRoot, id);
+      await mkdir(dir);
+      const original = path.join(dir, 'Original.' + data.ext);
+      await copyFile(file, original);
+      const row = {id, name: data.name, ext: data.ext, folders: [data.folderId], tags: data.tags,
+        annotation: data.annotation, url: data.website, size: (await stat(original)).size, star: 0,
+        importedAt: Date.now(), mtime: Date.now(), isDeleted: false, importKey: key};
+      await persist(libraryRoot, row);
+      paths.set(id, original);
+      items.push(row);
+      if (faults.lostImportReply) throw Error('Simulated lost acknowledgement.');
+      return id;
+    },
+    async lookup(key) {
+      if (!authorized() || faults.lookupUnavailable) return null;
+      const row = items.find(item => item.importKey === key);
+      return row && {...structuredClone(row), filePath: paths.get(row.id)};
+    }
+  };
+}
+
 export async function virtualEagle({profile = 'demo', size = 10000, editing = false} = {}) {
   if (!['demo', 'protected', 'secondary', 'edge', 'stress', 'gallery'].includes(profile))
     throw new Error('Unknown virtual library profile');
@@ -87,6 +124,7 @@ export async function virtualEagle({profile = 'demo', size = 10000, editing = fa
     mobileFactory: libraryRoot => new MobilePairing({
       libraryRoot, file: path.join(path.dirname(libraryRoot), 'devices.json')
     }),
+    importFactory: fx => boundImports(fx, isAuthorized, faults),
     metadataFactory: editing ? ({libraryRoot}) => (request, allowedFolders) =>
       metadata.applyEdit({api, request, allowedFolders, libraryRoot, isAuthorized}) : null,
     organizationBridge: async (request, tags, globalAllowed) => {
@@ -126,7 +164,7 @@ export async function virtualEagle({profile = 'demo', size = 10000, editing = fa
           tags: ['Landscape', 'Collection ' + (i % 40)], folders: ['ALPINE'], star: i % 6});
       }
     }
-    return {...fx, faults};
+    return {...fx, faults, folders};
   } catch (error) {
     await fx.close();
     throw error;

@@ -77,3 +77,7 @@ For offline JVM tests, set `HOST_TEST_DEPS_DIR` to the directory holding the pin
 ## Multi-Library Support · v0.9.0 Beta
 
 The opt-in multiLibraryConnected and multiLibraryOffline stages use independent Virtual Eagle endpoints with overlapping IDs. Seed the old installation with a journal, saved search, folder pin, exclusion, downloads and Trash. Verify the in-place upgrade, second pairing, read-only permissions, switching during sync, stale generation, offline restart, gallery identity and distinct local data. Review libraries-live.png, library-navigation.png, libraries-offline.png and library-secondary.png in each device artifact. The test passes a synthetic decoded pairing URL to the normal handler. Camera focus and real desktop switching still need a device.
+
+## Android import evidence (0.9.1 development)
+
+The [0.9.1 plan](../test-lab/versions/0.9.1.json) requires both the direct v0.8.11 upgrade and the v0.9.0 upgrade on each fresh CI emulator. The Android import stages drive the review, cancellation and synthetic transfer, compare the transferred bytes and metadata, then reopen the offline queue in a new process. Picker results come from an instrumentation monitor with MediaStore fixtures. Actual device pickers, OEM providers and real Eagle writes are separate acceptance checks. A successful synthetic audit does not release the [production import gate](MOBILE_IMPORT.md).

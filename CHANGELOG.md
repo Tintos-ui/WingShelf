@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.9.1 — Mobile Media Import (unreleased, blocked)
+
+- Stage private media copies from Android sharing and pickers. Review metadata and an explicit destination. Keep the queue across restarts and distinguish unresolved transfers from retryable failures.
+- Exercise bounded, authenticated transfers and receipt recovery with Virtual Eagle. [Production writes remain disabled](docs/MOBILE_IMPORT.md) until Eagle destination binding is verified.
+
 ## [v0.9.0 — Multi-Library Support (Beta)](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0)
 
 - Choose a paired library from the drawer or **Manage libraries** on the connection screen. Add another QR pairing and give each library a local display name.

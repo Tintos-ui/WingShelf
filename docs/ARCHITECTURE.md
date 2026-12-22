@@ -86,3 +86,7 @@ The native Sync screen queries only current pairing rules. Media/folder names an
 The Android encrypted registry accepts the single v0.8.11 record in place. Its first entry is the active pairing. Every record retains the existing device ID as the local storage key. Only the legacy record can import the unscoped WebView order. Connect binds the credential to the active library and returns a display name and opaque scope identifier. After the first verified identity, missing or different identities fail closed. Concurrent scope probes use separate request IDs from the serialized mutation bridge.
 
 A switch waits for writes and syncs, retires the viewer, cookies, previews and generation, then opens the selected stores. Late asynchronous results are ignored. Inactive records are never polled. The public update channel is independent of library selection.
+
+## Import staging (0.9.1 development)
+
+`ImportScreen` receives Android content URIs and coordinates review. `ImportQueue` owns each pairing's private copies and atomic records. `ImportClient` separates confirmation, bounded upload and read-only reconciliation. Connect routes authenticated requests to `media-import.mjs`, which requires a target-bound adapter. Only Virtual Eagle supplies one. See [production gate and data lifecycle](MOBILE_IMPORT.md).

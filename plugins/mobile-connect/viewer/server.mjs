@@ -13,6 +13,7 @@ import metadata from '../js/metadata.cjs';
 import merged from '../js/merged-tags.cjs';
 import {SyncPlans,syncCatalog,fileRevision} from './sync.mjs';
 import {normalizeFolders} from './folder-tree.mjs';
+import {mediaImports} from './media-import.mjs';
 import {scanTrash,trashAsset,trashItem} from './trash-catalog.mjs';
 import {allowTestRequest,testNetworkInterfaces} from './test-network.mjs';
 
@@ -27,7 +28,7 @@ const clean=x=>({id:x.id,name:String(x.name??''),annotation:String(x.annotation?
 const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.startsWith('image/')?'image':'other';
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
-export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,pairedOnly=false}={}){
+export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,importAdapter=null,pairedOnly=false}={}){
   const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null,organizationBusy=false,trashBusy=false;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
   if(!pairedOnly&&!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
@@ -37,15 +38,25 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
     if(!r.ok||data.status!=='success')fail(502,'Eagle API returned an error.');
     return data.data;
   }
-  async function folderInfo(){
+  async function folderInfo(strict=false){
       const info=await eagle('library/info');
       if(!Array.isArray(info?.folders))fail(502,'Eagle did not return a valid folder list.');
       // /folder/list reflects native-created subfolders independently of the
       // library-info snapshot. Retain the latter's protection flags.
       let live=info.folders;
-      try{const rows=await eagle('folder/list');if(Array.isArray(rows))live=rows}catch{}
+      try{
+        const rows=await eagle('folder/list');
+        if(Array.isArray(rows))live=rows;
+        else if(strict)fail(502,'Invalid live destination folders.');
+      }catch(error){if(strict)throw error}
       return normalizeFolders(info.folders,live);
   }
+  // Production has no verified library-bound writer. A request, setting or
+  // raw Eagle SDK object cannot enable this capability.
+  const imports=mediaImports({
+    mobile, libraryRoot:expectedLibraryRoot, adapter:importAdapter, folderInfo,
+    invalidate:async()=>{snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null}
+  });
   async function catalog(force=false){
     if(!force&&snapshot&&Date.now()-snapshot.time<60000)return snapshot;
     if(pending)return pending;
@@ -149,7 +160,24 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       if(route==='/api/mobile/status'&&method==='GET'&&mobile){
         if(!mobileAuth.device)fail(401,'Device not paired.');
         await checkAccess();
-        return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true,tagCatalog:true,tagOrganization:!!organizationBridge});
+        return json(res,200,{...mobile.status(mobileAuth.device),importSupported:!!imports,metadataEditing:!!metadataEditor,metadataSync:true,tagCatalog:true,tagOrganization:!!organizationBridge});
+      }
+      if(route.startsWith('/api/mobile/import/')){
+        if(!mobileAuth.device||!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
+        if(!imports)fail(501,'This desktop cannot guarantee a library-bound import. Your file remains on the device.');
+        const match=route.match(/^\/api\/mobile\/import\/(upload|status)\/([a-f0-9]{64})$/);
+        const operation=route==='/api/mobile/import/prepare'?'prepare':match?.[1];
+        if(!operation||method!==(operation==='status'?'GET':'POST'))fail(404,'Unknown import endpoint.');
+        await checkAccess();
+        let input;
+        if(operation==='prepare'){
+          if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']??''))fail(415,'JSON expected.');
+          input=await body(req,768000);
+        }
+        const result=await imports({operation,id:match?.[2]??input?.id,input,request:req,
+          deviceId:mobileAuth.device.id,checkAccess,disconnected:()=>res.destroyed});
+        await checkAccess();
+        return json(res,200,result);
       }
       if(route.startsWith('/api/mobile/update/')){
         if(!mobileAuth.device)fail(401,'Device not paired.');

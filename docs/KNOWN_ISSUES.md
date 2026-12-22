@@ -2,6 +2,12 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.9.1 development
+
+- [Production import remains disabled](MOBILE_IMPORT.md). The documented native operation takes a folder ID but its target binding during an asynchronous library switch is unverified. Only the disposable test adapter is enabled. No reliable remote hash search is established.
+- The system picker result can be simulated in instrumentation. OEM picker UI and grants from real external providers still require physical acceptance.
+- A [post-release documentation run](https://github.com/Tintos-ui/WingShelf/actions/runs/51165858025/attempts/1) of the v0.9.0 source reported a process exit in the API 34 offline Trash scenario with no Java exception in the captured app log. Track separately from the verified release run and rerun that scenario.
+
 ## v0.9.0 Beta
 
 [Release run](https://github.com/Tintos-ui/WingShelf/actions/runs/51163280501) on [`1964339f1`](https://github.com/Tintos-ui/WingShelf/commit/1964339f12a33cc3c0cd93734444704aac0064c6) passed the full audit, including both emulator profiles with overlapping item IDs. API 35 recorded two renderer exits after the test marked completed interactions and started activity teardown. No foreground renderer failure or WingShelf ANR was recorded. Monitor on physical devices.

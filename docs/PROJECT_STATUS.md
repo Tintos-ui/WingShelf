@@ -8,6 +8,10 @@ Reviewed: **2026-12-22** · Stable source: [`v0.8.11`](https://github.com/Tintos
 
 The original signing identity and signed Beta manifest were verified. All five public assets matched the checked files byte for byte. Both update managers selected the prerelease on Beta only. Stable remains v0.8.11. See [known issues](KNOWN_ISSUES.md) for physical acceptance.
 
+### Unreleased development
+
+`develop/v0.9.1` contains [Android import staging and a synthetic transfer adapter](MOBILE_IMPORT.md). Production is blocked on proof of library-bound native writes. No v0.9.1 release has been authorized by test evidence. Later milestones remain gated.
+
 ## Stable baseline
 
 | Component | Stable version |

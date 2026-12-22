@@ -27,7 +27,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends Activity {
-    private static final int BG=0xff111318, PANEL=0xff20242d, TEXT=0xffe6e9f1, MUTED=0xffa4acbd, BLUE=0xff91b4ff;
+    static final int BG=0xff111318, PANEL=0xff20242d, TEXT=0xffe6e9f1, MUTED=0xffa4acbd, BLUE=0xff91b4ff;
     private static final int CAMERA_REQUEST=51;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService network=Executors.newSingleThreadExecutor(), decoder=Executors.newSingleThreadExecutor(), syncExecutor=Executors.newSingleThreadExecutor();
@@ -88,6 +88,111 @@ public final class MainActivity extends Activity {
 
     private final Runnable heartbeat=new Runnable(){public void run(){if(foreground&&!destroyed){check(false);checkUpdate(false);ui.postDelayed(this,12000);}}};
 
+    private ImportScreen imports;
+    private boolean importSupported;
+    boolean supportsImport(Connection owner){
+        return owner==connection&&importSupported&&editingAllowed;
+    }
+    private Intent pendingShare;
+    private boolean pendingIsShare;
+    private String pickerScope;
+    boolean importLive(Connection owner) {
+        return !destroyed && owner==connection && online && !authInvalid && !owner.disconnected && localNetwork();
+    }
+    boolean importVisible(ImportScreen session) {
+        return !destroyed && imports==session && "imports".equals(screen);
+    }
+    private void showImports() {
+        if(connection==null||!offlineReady)return;
+        if(imports==null)imports=new ImportScreen(this,connection,offlineStore,syncExecutor,"viewer".equals(screen));
+        imports.show();
+    }
+    void leaveImports(boolean toViewer) {
+        imports=null;
+        if(toViewer&&viewer!=null&&(online||offlineAvailable())){
+            if(offlineView||!online)showOfflineViewer();else showLiveViewer();
+        }else showConnection("");
+    }
+    void launchPicker(Intent request,int code){
+        pickerScope=connection.deviceId;
+        try{startActivityForResult(request,code);}
+        catch(ActivityNotFoundException e){
+            pickerScope=null;
+            Toast.makeText(this,"No media picker available. Try Choose files.",Toast.LENGTH_LONG).show();
+        }
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        if(pickerScope!=null)state.putString("pickerScope",pickerScope);
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=ImportScreen.FILES&&requestCode!=ImportScreen.PHOTOS)return;
+        String scope=pickerScope;
+        pickerScope=null;
+        if(resultCode!=RESULT_OK||data==null)return;
+        if(connection==null||!connection.deviceId.equals(scope)){
+            Toast.makeText(this,"Library changed. Select the files again.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        receiveImports(data,false);
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        acceptSharedMedia(intent);
+    }
+    void acceptSharedMedia(Intent intent){
+        if(intent==null||!(Intent.ACTION_SEND.equals(intent.getAction())||Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())))return;
+        if(connection==null){
+            Toast.makeText(this,"Pair a library first, then share again.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(pickerScope!=null||pendingShare!=null||pairing||"edit".equals(screen)||"conflict".equals(screen)
+                ||"edit-loading".equals(screen)||"scan".equals(screen)||"pair".equals(screen)||(imports!=null&&!imports.canReceive())){
+            Toast.makeText(this,"Finish the current task before sharing again.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        try{
+            List<Connection> libraries=store.list();
+            if(libraries.size()>1){
+                String[] options=new String[libraries.size()];
+                for(int i=0;i<options.length;i++){
+                    Connection entry=libraries.get(i);
+                    options[i]=entry.displayName()+"  ·  "+entry.deviceId.substring(0,6)
+                            +(entry.disconnected?"  ·  Disconnected":"");
+                }
+                final int scope=generation;
+                new AlertDialog.Builder(this).setTitle("Collect in library")
+                    .setItems(options,(dialog,index)->{
+                        if(scope!=generation||destroyed||connection==null)return;
+                        Connection target=libraries.get(index);
+                        if(target.deviceId.equals(connection.deviceId)){receiveImports(intent,true);return;}
+                        if(!readyForChange())return;
+                        try{
+                            Connection next=store.select(target.deviceId);
+                            pendingShare=intent;pendingIsShare=true;
+                            activateLibrary(next);
+                        }catch(Exception e){libraryError();}
+                    }).setNegativeButton("Cancel",null).show();
+                return;
+            }
+        }catch(Exception unavailable){libraryError();return;}
+        receiveImports(intent,true);
+    }
+    private void receiveImports(Intent intent,boolean share){
+        if(pendingShare!=null||pairing||"edit".equals(screen)||"conflict".equals(screen)||"edit-loading".equals(screen)
+                ||"scan".equals(screen)||"pair".equals(screen)||"pairing".equals(screen)
+                ||(imports!=null&&!imports.canReceive())){
+            Toast.makeText(this,"Finish the current task and select the media again.",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if(!offlineReady){
+            pendingShare=intent; pendingIsShare=share;
+            return;
+        }
+        if(imports==null)imports=new ImportScreen(this,connection,offlineStore,syncExecutor,"viewer".equals(screen));
+        imports.receive(intent,share);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         root=new FrameLayout(this);root.setBackgroundColor(BG);setContentView(root);store=new Connection.Store(this);
@@ -99,20 +204,22 @@ public final class MainActivity extends Activity {
             return;
         }
         if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
+        if(state!=null)pickerScope=state.getString("pickerScope");
+        else if((getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0)acceptSharedMedia(getIntent());
     }
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
-    private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
-    private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private TextView label(String t,int size,int color){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
-    private TextView title(String t,int size){TextView v=label(t,size,TEXT);v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
-    private Button button(String text,boolean primary,Runnable action){
+    int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+    GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    TextView label(String t,int size,int color){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
+    TextView title(String t,int size){TextView v=label(t,size,TEXT);v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
+    Button button(String text,boolean primary,Runnable action){
         Button b=new Button(this);b.setText(text);b.setTextSize(15);b.setAllCaps(false);b.setTextColor(primary?BG:TEXT);b.setBackground(rounded(primary?BLUE:PANEL,12));b.setMinHeight(dp(48));b.setPadding(dp(16),dp(10),dp(16),dp(10));b.setOnClickListener(v->action.run());return b;
     }
-    private void add(LinearLayout dest,View view,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);dest.addView(view,p);}
-    private LinearLayout page(String kind){
+    void add(LinearLayout dest,View view,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);dest.addView(view,p);}
+    LinearLayout page(String kind){
         managementEpoch++;releaseCamera();if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
@@ -120,7 +227,7 @@ public final class MainActivity extends Activity {
         int width=Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(480));wrap.addView(content,new LinearLayout.LayoutParams(Math.max(dp(220),width),-2));
         if(!"connection".equals(kind))add(content,label("WINGSHELF  /  "+BuildConfig.VERSION_NAME,12,BLUE),0);return content;
     }
-    private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
+    EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
         LinearLayout p=page("pair");add(p,title(connection==null?"Your library. Anywhere.":"Add library",28),12);
         if(connection!=null)add(p,button("Back to libraries",false,this::showLibraries),10);
@@ -482,6 +589,11 @@ public final class MainActivity extends Activity {
             EditJournal edits=null;try{edits=new EditJournal(new File(getFilesDir(),"edits"),c.deviceId);}catch(Exception e){error+=(error.isEmpty()?"":" ")+"Could not open edit queue. No pending data was overwritten.";}
             OfflineStore ready=result;LocalTrashStore readyTrash=trash;EditJournal readyEdits=edits;String warning=error;
             ui.post(()->{if(!currentLibrary(c,id))return;offlineStore=ready;localTrash=readyTrash;editJournal=readyEdits;offlineReady=true;syncMessage=warning;recordOfflineState();
+                if(pendingShare!=null){
+                    Intent received=pendingShare;
+                    pendingShare=null;
+                    receiveImports(received,pendingIsShare);
+                }
                 if(authInvalid){invalidPairing();if("connection".equals(screen))showConnection("");else if("libraries".equals(screen))showLibraries();return;}
                 if(!online&&!checking&&offlineAvailable()&&"viewer".equals(screen)&&!offlineView)showOfflineViewer();
                 else if("libraries".equals(screen))showLibraries();else if("sync".equals(screen))showSyncScreen();else if("connection".equals(screen))showConnection(online?"Paired device":"Checking connection …");
@@ -489,7 +601,7 @@ public final class MainActivity extends Activity {
             });
         });
     }
-    private LinearLayout homeCard(){
+    LinearLayout homeCard(){
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(16),dp(15),dp(16),dp(15));c.setBackground(rounded(PANEL,16));return c;
     }
     private void openLibrary(){if(online&&!authInvalid)showLiveViewer();else if(offlineAvailable())showOfflineViewer();else check(true);}
@@ -514,6 +626,9 @@ public final class MainActivity extends Activity {
         if(online&&offlineAvailable())add(library,button("Browse offline library  ›",false,this::showOfflineViewer),6);
         if(!connection.disconnected&&!online&&!offlineAvailable())add(library,button(checking?"Checking …":"Reconnect",false,()->check(true)),6);
         add(library,button("Manage libraries  ›",false,this::showLibraries),6);
+        Button collect=button("Import",false,this::showImports);
+        collect.setEnabled(offlineReady);
+        add(library,collect,6);
         add(p,library,16);
         LinearLayout sync=homeCard();add(sync,title("Synchronization",20),0);
         int pending=editJournal==null?0:editJournal.count();
@@ -541,7 +656,7 @@ public final class MainActivity extends Activity {
         return !destroyed&&generation==epoch&&connection==c;
     }
     private boolean librarySwitchBlocked(){
-        return syncing||metadataBusy||metadataWriting||catalogLoading||pairing;
+        return syncing||metadataBusy||metadataWriting||catalogLoading||pairing||pendingShare!=null||pickerScope!=null||(imports!=null&&imports.busy());
     }
     private boolean readyForChange(){
         if(!librarySwitchBlocked()&&(connection==null||offlineReady))return true;
@@ -561,6 +676,7 @@ public final class MainActivity extends Activity {
         catch(Exception e){libraryError();}
     }
     private void activateLibrary(Connection next){
+        if(imports!=null){imports.cancel();imports=null;}
         Connection previous=connection;
         generation++;
         managementEpoch++;
@@ -577,6 +693,7 @@ public final class MainActivity extends Activity {
             CookieManager.getInstance().flush();
         }
         if(update!=null&&update.githubAsset==0){update=null;updateMessage="";}
+        importSupported=false;
         checking=pairing=online=offlineView=offlineReady=authInvalid=autoAttempted=false;
         editingAllowed=metadataSupported=tagCatalogSupported=tagOrganizationSupported=false;
         lastAutoLaunch=0;
@@ -745,6 +862,7 @@ public final class MainActivity extends Activity {
                     catch(Exception failureToPersist){invalidPairing();libraryError();return;}
                     authInvalid=false;
                     if(viewerName!=null)viewerName.setText(c.displayName());
+                    importSupported=Boolean.TRUE.equals(caps.opt("importSupported"));
                     boolean priorEditing=editingAllowed;metadataSupported=caps!=null&&caps.optBoolean("metadataSync");tagCatalogSupported=caps!=null&&caps.optBoolean("tagCatalog");tagOrganizationSupported=caps!=null&&caps.optBoolean("tagOrganization");
                     editingAllowed=caps!=null&&caps.optBoolean("metadataEditing");if(priorEditing!=editingAllowed)lastMetadataRun=0;
                     syncPrefs().edit().putBoolean(prefsKey("editingAllowed"),editingAllowed).apply();
@@ -791,12 +909,14 @@ public final class MainActivity extends Activity {
         popup.getMenu().add(0,2,1,"Sync"+(editJournal!=null&&editJournal.count()>0?" · "+editJournal.count()+" pending":""));
         popup.getMenu().add(0,3,2,offlineView?"Live library":"Offline library").setEnabled(offlineView?online:offlineAvailable());
         popup.getMenu().add(0,4,3,"Connection & device pairing");
+        popup.getMenu().add(0,6,3,"Import").setEnabled(offlineReady);
         popup.getMenu().add(0,5,4,update!=null?"Software updates · available":"Software updates");
         popup.setOnMenuItemClickListener(item->{switch(item.getItemId()){
             case 1:if(offlineView&&offlineStore!=null&&displayedSnapshot!=offlineStore.current)showOfflineViewer();else if(!offlineView&&!online)check(true);else viewerCommand("window.eagleMobileRefreshLibrary&&window.eagleMobileRefreshLibrary()");return true;
             case 2:syncReturn="viewer";showSyncScreen();return true;
             case 3:if(offlineView)showLiveViewer();else showOfflineViewer();return true;
             case 5:openUpdates();return true;
+            case 6:showImports();return true;
             case 4:showConnection(online?"Paired device":"PC is unreachable.");return true;
             default:return false;
         }});popup.show();
@@ -939,7 +1059,7 @@ public final class MainActivity extends Activity {
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
         add(notes,title("What's new in "+(update!=null?update.version:BuildConfig.VERSION_NAME),19),0);
-        add(notes,label(update!=null?update.notes:"• Add Eagle libraries by QR code and give each one a name on this device.\n• Switch from the library menu. Downloads, Trash, searches and pending edits stay with each library.\n• Open a library in Eagle for live access, or browse downloaded media offline.",15,TEXT),10);
+        add(notes,label(update!=null?update.notes:"• Development preview. Share media to WingShelf or use the system picker.\n• Review private copies and choose their destination before sending.\n• Transfers to real Eagle libraries remain disabled pending verification.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);
@@ -1504,6 +1624,7 @@ public final class MainActivity extends Activity {
     }
     private void endFullscreen(){if(nativeFocus)setNativeFocus(false);if(customView==null)return;View old=customView;WebChromeClient.CustomViewCallback cb=customCallback;customView=null;customCallback=null;root.removeView(old);if(viewer!=null)viewer.setVisibility(View.VISIBLE);fullscreenFlags(false);if(cb!=null)cb.onCustomViewHidden();}
     @Override public void onBackPressed(){
+        if("imports".equals(screen)&&imports!=null){imports.back();return;}
         if(customView!=null){endFullscreen();return;}
         if("edit".equals(screen)){new AlertDialog.Builder(this).setTitle("Discard unsaved form?").setNegativeButton("Continue editing",null).setPositiveButton("Discard",(d,w)->returnFromEdit()).show();return;}
         if("edit-loading".equals(screen)){returnFromEdit();return;}

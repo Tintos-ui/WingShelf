@@ -88,6 +88,50 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "upgrade"):
             audit.emulator(self.root, "34", self.sha, "v0.8.8", "809")
 
+    def test_import_upgrade_evidence(self):
+        device = self.root / "device-35"
+        device.mkdir()
+        extra = (dict(stage="importConnected", check="import-connected"),
+                 dict(stage="importOffline", check="import-offline"))
+        checks = dict.fromkeys((*audit.DEVICE, "import-connected", "import-offline"), True)
+        (device / "device.json").write_text(json.dumps(dict(profile="35", sha=self.sha, checks=checks,
+            upgradeFrom="v0.9.0", newVersion="901", oldVersion="900")))
+        (device / "stable-upgrade.json").write_text(json.dumps(dict(profile="35", sha=self.sha,
+            upgradeFrom="v0.8.11", newVersion="901", oldVersion="811")))
+        stages = (*audit.BASE_STAGES, "importConnected", "importOffline")
+        for stage in (*stages, "stable-seed", "directStableUpgrade"):
+            (device / f"{stage}.log").write_text("OK (1 test)\n")
+
+        def log(*names):
+            return "".join(f"finished: {name}(de.eaglemobile.viewer.DeviceLabTest)\n"
+                           "run finished: 1 tests, 0 failed, 0 ignored\n" for name in names)
+
+        def check():
+            return audit.emulator(self.root, "35", self.sha, "v0.9.0", "901", extra)
+
+        def shot(path):
+            return Image.new("RGB", (844, 390) if path.name == "landscape.png" else (390, 844))
+
+        stable = log("seedPrevious", "directStableUpgrade")
+        (device / "stable-logcat.log").write_text(stable)
+        with patch.object(audit, "git", return_value="versionCode 900"), \
+                patch.object(audit, "screenshot", side_effect=shot) as captures, \
+                patch.object(audit, "verify_media"):
+            for prefix in ("", stable):
+                (device / "logcat.log").write_text(prefix + log(*stages))
+                self.assertEqual(check(), [])
+            self.assertTrue({"import-review.png", "import-confirm.png", "import-queue.png",
+                             "import-offline.png"}.issubset({c.args[0].name for c in captures.call_args_list}))
+            (device / "stable-logcat.log").write_text(stable + "FATAL EXCEPTION: main")
+            with self.assertRaisesRegex(ValueError, "Android app error"):
+                check()
+            (device / "stable-logcat.log").write_text(log("seedPrevious"))
+            with self.assertRaisesRegex(ValueError, "Missing instrumentation"):
+                check()
+            (device / "stable-upgrade.json").unlink()
+            with self.assertRaises(FileNotFoundError):
+                check()
+
     def test_blank_screenshot(self):
         shot = self.root / "offline.png"
         Image.new("RGB", (390, 844)).save(shot)

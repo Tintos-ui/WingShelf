@@ -58,11 +58,11 @@ cleanup() {
 }
 trap cleanup EXIT
 instrument() {
-  local stage=$1
+  local stage=$1 log=${2:-$1}
   timeout 240s adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
-    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$stage.log"
+    "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.
-  grep -Eq '^OK \(1 test\)' "$out/$stage.log"
+  grep -Eq '^OK \(1 test\)' "$out/$log.log"
 }
 is_png() {
   test "$(head -c 8 "$1" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
@@ -75,34 +75,56 @@ version_code() {
   adb shell dumpsys package "$pkg" | sed -nE 's/.*versionCode=([0-9]+).*/\1/p' | sort -u
 }
 
-adb install -t "$build/previous.apk"
-app_uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')
-[[ "$app_uid" =~ ^[0-9]+$ ]] || { echo "Could not determine WingShelf UID"; exit 1; }
-old_version=$(version_code)
-adb install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
-node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android > "$tmp/server.json" &
-server=$!
-for _ in {1..120}; do
-  if grep -q '}$' "$tmp/server.json" 2>/dev/null; then break; fi
-  kill -0 "$server"
-  sleep 0.25
-done
-# Keep the disposable pairing code out of CLI arguments, logs and artifacts.
-node -p 'require(process.argv[1]).pairUrl' "$tmp/server.json" | \
-  adb shell -T "run-as $pkg sh -c 'mkdir -p files && cat > files/lab-pair'"
-# Prepare release-only data with the old APK, before the in-place upgrade.
 extra=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan, extra_stages; import json; print(json.dumps(extra_stages(plan())))')
-if [[ "$extra" == *'"multiLibraryConnected"'* ]]; then
-  adb shell run-as "$pkg" touch files/lab-library-seed
-fi
-instrument seedPrevious
-adb shell am force-stop "$pkg"
-adb install -r -t "$apk/debug/app-debug.apk"
-new_version=$(version_code)
-[[ "$old_version" =~ ^[0-9]+$ && "$new_version" =~ ^[0-9]+$ ]] && (( new_version > old_version )) || {
-  echo "Android version code did not increase"
-  exit 1
+upgrade() {
+  local source=$1 seed_log=$2
+  adb install -t "$source"
+  app_uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')
+  [[ "$app_uid" =~ ^[0-9]+$ ]] || { echo "Could not determine WingShelf UID"; exit 1; }
+  old_version=$(version_code)
+  adb install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+  node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android > "$tmp/server.json" &
+  server=$!
+  for _ in {1..120}; do
+    if grep -q '}$' "$tmp/server.json" 2>/dev/null; then break; fi
+    kill -0 "$server"
+    sleep 0.25
+  done
+  # Keep the disposable pairing code out of CLI arguments, logs and artifacts.
+  node -p 'require(process.argv[1]).pairUrl' "$tmp/server.json" | \
+    adb shell -T "run-as $pkg sh -c 'mkdir -p files && cat > files/lab-pair'"
+  # Prepare release-only data with the old APK, before the in-place upgrade.
+  if [[ "$extra" == *'"multiLibraryConnected"'* || "$seed_log" == stable-seed ]]; then
+    adb shell run-as "$pkg" touch files/lab-library-seed
+  fi
+  instrument seedPrevious "$seed_log"
+  adb shell am force-stop "$pkg"
+  adb install -r -t "$apk/debug/app-debug.apk"
+  new_version=$(version_code)
+  [[ "$old_version" =~ ^[0-9]+$ && "$new_version" =~ ^[0-9]+$ ]] && (( new_version > old_version )) || {
+    echo "Android version code did not increase"
+    exit 1
+  }
 }
+if [[ "$extra" == *'"importConnected"'* && "$previous" == v0.9.0 ]]; then
+  # This is the first install on the verified empty, disposable CI emulator.
+  # Preserve its independent evidence before starting the normal Beta upgrade.
+  upgrade "$build/stable.apk" stable-seed
+  [[ "$old_version" == 811 && "$new_version" == 901 ]]
+  instrument directStableUpgrade
+  adb shell am force-stop "$pkg"
+  stop_server
+  adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/stable-logcat.log"
+  printf '{"sha":"%s","profile":"%s","upgradeFrom":"v0.8.11","oldVersion":"%s","newVersion":"%s"}\n' \
+    "$sha" "$profile" "$old_version" "$new_version" > "$out/stable-upgrade.json"
+  # Only remove the two synthetic debug packages installed by this script.
+  [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 && -z "$installed" ]]
+  [[ "$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')" == "$app_uid" ]]
+  adb uninstall "$pkg.test"
+  adb uninstall "$pkg"
+  app_uid=
+fi
+upgrade "$build/previous.apk" seedPrevious
 instrument upgradedLive
 # The approved release plan may request additional focused device scenarios.
 run_extra() {
@@ -132,6 +154,8 @@ run_extra() {
     if [[ "$stage" == managementConnected ]]; then capture exclusions; capture storage; fi
     if [[ "$stage" == multiLibraryConnected ]]; then capture libraries-live; capture library-navigation; fi
     if [[ "$stage" == multiLibraryOffline ]]; then capture libraries-offline; capture library-secondary; fi
+    if [[ "$stage" == importConnected ]]; then capture import-review; capture import-confirm; capture import-queue; fi
+    if [[ "$stage" == importOffline ]]; then capture import-offline; fi
   done
 }
 for name in live live-detail landscape; do capture "$name"; done

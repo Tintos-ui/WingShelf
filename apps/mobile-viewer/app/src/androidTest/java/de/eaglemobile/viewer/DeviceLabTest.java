@@ -1,14 +1,23 @@
 package de.eaglemobile.viewer;
 
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.widget.EditText;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.web.webdriver.Locator;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -17,14 +26,22 @@ import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -358,6 +375,26 @@ public final class DeviceLabTest {
         browse(true);
     }
 
+    /** Independent jump from the Stable APK before the regular previous-Beta upgrade. */
+    @Test public void directStableUpgrade() throws Exception {
+        assertTrue(directory("lab-library-seed").exists());
+        Connection.Store registry = new Connection.Store(app);
+        Connection old = retained();
+        assertTrue("Stable pairing was not migrated", old.legacy);
+        assertEquals(1, registry.list().size());
+        registry.rememberStatus(old, old.check());
+        Connection migrated = retained();
+        assertEquals(old.deviceId, migrated.deviceId);
+        assertTrue(Connection.secret(migrated.libraryId));
+        assertPrimaryOrganization(migrated);
+        LocalTrashStore trash = new LocalTrashStore(directory("trash"), migrated.deviceId);
+        OfflineStore offline = new OfflineStore(directory("offline"), migrated.deviceId);
+        assertTrue(trash.hidden().contains("FOREST"));
+        assertEquals("Forest Study", trash.item("FOREST").getString("name"));
+        assertFalse(offline.current.index.containsKey("FOREST"));
+        assertTrue(new ImportQueue(directory("imports"), migrated).list().isEmpty());
+    }
+
     @Test public void disconnectedOffline() throws Exception {
         Connection connection = retained();
         try {
@@ -662,6 +699,347 @@ public final class DeviceLabTest {
                 try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
                 throw failure;
             }
+        }
+    }
+
+    @Test public void importConnected() throws Exception { exerciseImports(true); }
+    @Test public void importOffline() throws Exception { exerciseImports(false); }
+
+    private void exerciseImports(boolean live) throws Exception {
+        Connection owner = live ? retained() : new Connection.Store(app).load();
+        assertNotNull(owner);
+        assertTrue(Connection.secret(owner.libraryId));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
+             ImportLab lab = new ImportLab(scenario, owner, live)) {
+            try {
+                waitForConnection(live);
+                waitForLibrary(scenario, owner, live);
+                if (live) lab.connected(); else lab.offline();
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
+    /** Keep types introduced by the candidate out of the test runner's old-APK method signatures. */
+    private final class ImportLab implements AutoCloseable {
+        private static final String SOURCE = "https://example.org/study";
+        private static final String SAVED = "Offline study";
+        private final ContentResolver resolver = app.getContentResolver();
+        private final List<Uri> created = new ArrayList<>();
+        private final ActivityScenario<MainActivity> scenario;
+        private final Connection owner;
+        private final ImportQueue queue;
+        private final boolean live;
+
+        ImportLab(ActivityScenario<MainActivity> scenario, Connection owner, boolean live) throws Exception {
+            this.scenario = scenario;
+            this.owner = owner;
+            this.live = live;
+            queue = new ImportQueue(directory("imports"), owner);
+        }
+
+        // Only publish synthetic files created here on the disposable emulator.
+        private Uri fixture(int number, String ext) throws Exception {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, "Study " + number + "." + ext);
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/" + ("jpg".equals(ext) ? "jpeg" : ext));
+            values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/WingShelfLab");
+            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+            Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            assertNotNull(uri);
+            created.add(uri);
+            try (OutputStream out = resolver.openOutputStream(uri)) {
+                assertNotNull(out);
+                if ("gif".equals(ext)) {
+                    out.write(android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", 0));
+                } else {
+                    Bitmap image = Bitmap.createBitmap(240, 150, Bitmap.Config.ARGB_8888);
+                    image.eraseColor(Color.rgb(28 * number, 100, 145));
+                    assertTrue(image.compress("png".equals(ext) ? Bitmap.CompressFormat.PNG :
+                        Bitmap.CompressFormat.JPEG, 92, out));
+                    image.recycle();
+                }
+            }
+            values.clear();
+            values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            assertEquals(1, resolver.update(uri, values, null, null));
+            return uri;
+        }
+
+        @Override public void close() {
+            for (Uri uri : created) assertEquals(1, resolver.delete(uri, null, null));
+        }
+
+        private byte[] bytes(InputStream input) throws IOException {
+            try (InputStream in = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                assertNotNull(in);
+                byte[] block = new byte[4096];
+                for (int n; (n = in.read(block)) != -1; ) {
+                    assertTrue("Unexpected fixture size", out.size() + n <= 1024 * 1024);
+                    out.write(block, 0, n);
+                }
+                return out.toByteArray();
+            }
+        }
+
+        private Intent selection(Uri... uris) {
+            ClipData clip = ClipData.newUri(resolver, "Synthetic media", uris[0]);
+            for (int i = 1; i < uris.length; i++) clip.addItem(new ClipData.Item(uris[i]));
+            Intent result = new Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            result.setClipData(clip);
+            return result;
+        }
+
+        private void share(Uri... uris) throws Exception {
+            int before = queue.list().size();
+            Intent intent = selection(uris).setType("image/*").setPackage(app.getPackageName());
+            if (uris.length == 1) {
+                intent.setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                    .putExtra(Intent.EXTRA_TEXT, SOURCE);
+            } else {
+                intent.setAction(Intent.ACTION_SEND_MULTIPLE)
+                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, new ArrayList<>(Arrays.asList(uris)));
+            }
+            assertEquals(MainActivity.class.getName(), intent.resolveActivity(app.getPackageManager()).getClassName());
+            scenario.onActivity(a -> a.startActivity(intent));
+            staged(before, uris);
+        }
+
+        // Exercise the real picker buttons, requests and activity-result handling.
+        // Supply MediaStore results in place of interacting with third-party picker UI.
+        private void pick(boolean photos, Uri... uris) throws Exception {
+            int before = queue.list().size();
+            Intent result = selection(uris);
+            if (uris.length == 1) result.setData(uris[0]);
+            Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+            java.util.concurrent.atomic.AtomicReference<Intent> observed = new java.util.concurrent.atomic.AtomicReference<>();
+            Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
+                @Override public Instrumentation.ActivityResult onStartActivity(Intent request) {
+                    observed.set(request);
+                    return new Instrumentation.ActivityResult(Activity.RESULT_OK, result);
+                }
+            };
+            instrumentation.addMonitor(monitor);
+            try {
+                tapNativeText(photos ? "Choose photos and videos" : "Choose files");
+                instrumentation.waitForIdleSync();
+                Intent request = observed.get();
+                assertNotNull("Picker request missing", request);
+                assertEquals(photos ? MediaStore.ACTION_PICK_IMAGES : Intent.ACTION_OPEN_DOCUMENT, request.getAction());
+                assertTrue((request.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+                if (photos) assertTrue(request.getIntExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 0) > 1);
+                else assertTrue(request.hasCategory(Intent.CATEGORY_OPENABLE)
+                    && request.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
+            } finally {
+                instrumentation.removeMonitor(monitor);
+            }
+            staged(before, uris);
+        }
+
+        private void staged(int before, Uri[] uris) throws Exception {
+            long until = SystemClock.elapsedRealtime() + 20000;
+            while (queue.list().size() != before + uris.length && SystemClock.elapsedRealtime() < until)
+                SystemClock.sleep(120);
+            queueReady(before + uris.length);
+            for (Uri uri : uris) {
+                byte[] original = bytes(resolver.openInputStream(uri));
+                int matches = 0;
+                for (ImportQueue.Entry item : queue.list()) {
+                    if (!ImportQueue.DRAFT.equals(item.state)) continue;
+                    if (Arrays.equals(original, Files.readAllBytes(queue.file(item).toPath()))) {
+                        assertEquals(original.length, item.size);
+                        assertEquals(owner.deviceId, item.deviceId);
+                        assertEquals(owner.libraryId, item.libraryId);
+                        matches++;
+                    }
+                }
+                assertEquals("Missing or repeated private copy", 1, matches);
+            }
+        }
+
+        private void queueReady(int expected) throws Exception {
+            assertTrue("Queue not visible", device.wait(Until.hasObject(By.text("Choose files")), 20000));
+            waitForLibrary(scenario, owner, live);
+            assertEquals(expected, queue.list().size());
+        }
+
+        private void fields(View view, List<EditText> found) {
+            if (view instanceof EditText) found.add((EditText)view);
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup)view;
+                for (int i = 0; i < group.getChildCount(); i++) fields(group.getChildAt(i), found);
+            }
+        }
+
+        private void review(ImportQueue.Entry item, String newTitle) throws Exception {
+            tapNativeText("Review");
+            assertTrue("Review not visible", device.wait(Until.hasObject(By.text("Choose library")), 10000));
+            scenario.onActivity(a -> {
+                List<EditText> edits = new ArrayList<>();
+                fields(a.findViewById(android.R.id.content), edits);
+                assertEquals(4, edits.size());
+                assertEquals(item.name, edits.get(0).getText().toString());
+                assertEquals(item.url, edits.get(1).getText().toString());
+                assertTrue(edits.get(1).isEnabled());
+                assertEquals(item.tags, edits.get(2).getText().toString());
+                assertEquals(item.description, edits.get(3).getText().toString());
+                if (newTitle != null) {
+                    edits.get(0).setText(newTitle);
+                    edits.get(2).setText("Lab");
+                    edits.get(3).setText("A synthetic study");
+                }
+            });
+            if (!item.folderId.isEmpty()) assertDestination();
+        }
+
+        private void assertDestination() {
+            assertTrue("Wrong destination", device.wait(Until.hasObject(
+                By.text(owner.displayName() + "  /  Nature")), 10000));
+        }
+
+        private ImportQueue.Entry save(String title) throws Exception {
+            List<ImportQueue.Entry> records = queue.list();
+            ImportQueue.Entry item = records.get(0);
+            review(item, title);
+            tapNativeText("Choose library");
+            UiObject2 accept = device.wait(Until.findObject(By.res("android", "button1")), 10000);
+            assertNotNull(accept);
+            assertTrue("Library confirmation missing", "Use this library".equalsIgnoreCase(accept.getText()));
+            accept.click();
+            assertTrue(device.wait(Until.hasObject(By.text("Choose folder").enabled(true)), 10000));
+            tapNativeText("Choose folder");
+            UiObject2 nature = device.wait(Until.findObject(By.text("Nature")), 15000);
+            assertNotNull("Expected folder missing", nature);
+            nature.click();
+            assertDestination();
+            tapNativeText("Save changes");
+            queueReady(records.size());
+            ImportQueue.Entry draft = queue.get(item.id);
+            assertEquals(ImportQueue.DRAFT, draft.state);
+            assertEquals(title, draft.name);
+            assertEquals("Lab", draft.tags);
+            assertEquals("A synthetic study", draft.description);
+            assertEquals(item.url, draft.url);
+            assertEquals("NATURE", draft.folderId);
+            assertEquals(owner.libraryId, draft.libraryId);
+            return draft;
+        }
+
+        private JSONObject get(String route) throws Exception {
+            return Connection.request(owner.base, "/api/" + route, owner.token, null);
+        }
+
+        private void verifyTransfer(String id, byte[] original) throws Exception {
+            ImportQueue.Entry item = queue.get(id);
+            assertEquals(ImportQueue.IMPORTED, item.state);
+            JSONObject receipt = get("mobile/import/status/" + item.transferId);
+            assertEquals("complete", receipt.getString("state"));
+            assertEquals(item.itemId, receipt.getString("itemId"));
+            assertEquals(owner.libraryId, receipt.getString("libraryId"));
+            assertEquals("NATURE", receipt.getString("folderId"));
+            assertEquals(item.sha256, receipt.getString("sha256"));
+            assertEquals(original.length, receipt.getLong("bytes"));
+            assertEquals(6, get("catalog").getInt("total"));
+            JSONObject row = get("item/" + item.itemId);
+            assertEquals(item.name, row.getString("name"));
+            assertEquals(item.description, row.getString("annotation"));
+            assertEquals("Lab", row.getJSONArray("tags").getString(0));
+            assertEquals(SOURCE, row.getString("url"));
+            assertEquals("NATURE", row.getJSONArray("folders").getString(0));
+            HttpURLConnection media = (HttpURLConnection)new URL(owner.base + "/api/media/" + item.itemId)
+                .openConnection(java.net.Proxy.NO_PROXY);
+            try {
+                media.setInstanceFollowRedirects(false);
+                media.setConnectTimeout(3500);
+                media.setReadTimeout(5000);
+                media.setRequestProperty("Authorization", "Bearer " + owner.token);
+                assertEquals(200, media.getResponseCode());
+                assertArrayEquals(original, bytes(media.getInputStream()));
+            } finally { media.disconnect(); }
+        }
+
+        void connected() throws Exception {
+            assertTrue(queue.list().isEmpty());
+            Uri image = fixture(1, "png");
+            byte[] original = bytes(resolver.openInputStream(image));
+            share(image);
+            assertEquals(SOURCE, queue.list().get(0).url);
+            ImportQueue.Entry draft = save("Alpine study");
+            review(draft, null);
+            capture("import-review");
+            tapNativeText("Send to Eagle");
+            assertTrue(device.wait(Until.hasObject(By.text("Import into Eagle?")), 10000));
+            assertTrue(device.hasObject(By.textContains(owner.displayName() + "  /  Nature")));
+            capture("import-confirm");
+            UiObject2 cancel = device.findObject(By.res("android", "button2"));
+            assertNotNull(cancel);
+            cancel.click();
+            assertTrue(device.wait(Until.gone(By.text("Import into Eagle?")), 5000));
+            device.pressBack();
+            queueReady(1);
+            device.pressBack();
+            waitForConnection(true);
+            tapNativeText("Open library");
+            waitForPage(scenario, "gallery after declining import",
+                "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5"
+                + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0");
+            assertEquals(5, get("catalog").getInt("total"));
+            assertEquals(ImportQueue.DRAFT, queue.get(draft.id).state);
+            retained();
+            device.pressBack();
+            waitForConnection(true);
+            tapNativeText("Import");
+            queueReady(1);
+            review(draft, null);
+            tapNativeText("Send to Eagle");
+            confirmNativeDialog("Import into Eagle?");
+            queueReady(1);
+            verifyTransfer(draft.id, original);
+            assertArrayEquals(original, bytes(resolver.openInputStream(image)));
+            share(fixture(2, "jpg"), fixture(3, "gif"));
+            pick(false, fixture(4, "png"), fixture(5, "jpg"));
+            pick(true, fixture(6, "jpg"));
+            save(SAVED);
+            capture("import-queue");
+            assertEquals(6, get("catalog").getInt("total"));
+            retained();
+        }
+
+        void offline() throws Exception {
+            // The previous process and Virtual Eagle are both stopped, and all
+            // original MediaStore fixtures have been removed by the test.
+            List<ImportQueue.Entry> records = queue.list();
+            assertEquals(6, records.size());
+            int imported = 0;
+            for (ImportQueue.Entry entry : records) {
+                assertEquals(owner.deviceId, entry.deviceId);
+                assertEquals(owner.libraryId, entry.libraryId);
+                if (ImportQueue.IMPORTED.equals(entry.state)) imported++;
+                else {
+                    assertEquals(ImportQueue.DRAFT, entry.state);
+                    assertEquals(entry.sha256, ImportQueue.digest(queue.file(entry), new SyncClient.Cancel()));
+                }
+            }
+            assertEquals(1, imported);
+            ImportQueue.Entry saved = records.get(0);
+            assertEquals(SAVED, saved.name);
+            assertEquals("NATURE", saved.folderId);
+            tapNativeText("Import");
+            queueReady(6);
+            review(saved, null);
+            capture("import-offline");
+            tapNativeText("Send to Eagle");
+            assertTrue(device.wait(Until.hasObject(By.text("Library offline")), 10000));
+            device.findObject(By.res("android", "button2")).click();
+            assertTrue(device.wait(Until.gone(By.text("Library offline")), 5000));
+            device.pressBack();
+            queueReady(6);
+            share(fixture(7, "png"));
+            assertEquals(ImportQueue.DRAFT, queue.get(saved.id).state);
+            assertEquals(saved.revision, queue.get(saved.id).revision);
         }
     }
 

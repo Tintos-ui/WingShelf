@@ -1,0 +1,189 @@
+{
+  "version": "0.9.1",
+  "from": "v0.9.0",
+  "deviceStages": [
+    {
+      "stage": "importConnected",
+      "check": "import-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "importOffline",
+      "check": "import-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Android collection and private staging",
+      "tests": [
+        "device:import-connected",
+        "device:import-offline",
+        "java:ImportQueueTest"
+      ],
+      "device": "Use Android Sharesheet, Photos and Files with real providers. Compare original bytes and include a revoked selection.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Receive a shared image and review its source",
+            "expected": "A private copy and editable source are shown before sending",
+            "evidence": "device:import-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Restart without the server after staging multiple files",
+            "expected": "Unsent items remain in the correct local queue",
+            "evidence": "device:import-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Select multiple images, GIFs or videos and encounter identical bytes",
+            "expected": "Supported files retain format and size, exact matches are reported",
+            "evidence": "java:ImportQueueTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Offer a bad URI, invalid stream or unsupported format",
+            "expected": "Do not read unauthorized data or stage malformed media",
+            "evidence": "java:ImportQueueTest"
+          },
+          {
+            "scenario": "Share from another app with temporary grants and try both system pickers",
+            "expected": "Only user-granted streams are read. Check the original file after staging",
+            "evidence": "physical"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Interrupt copying or run out of free space",
+            "expected": "Fail without changing the source or damaging prior queue entries",
+            "evidence": "java:ImportQueueTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Compare against downloaded files and switch scope",
+            "expected": "Check known local bytes only within the selected pairing",
+            "evidence": "java:ImportQueueTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review and confirmation by library and folder",
+      "tests": [
+        "device:import-connected",
+        "device:import-offline",
+        "java:ImportQueueTest",
+        "node:media-import.test.mjs",
+        "java:ImportClientTest"
+      ],
+      "device": "Check the target names, edited metadata, review dialog and cancellation using a physical phone.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose a target library and existing folder and edit metadata",
+            "expected": "Review shows the chosen destination before confirmation",
+            "evidence": "device:import-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open the review offline",
+            "expected": "The queued destination is preserved and nothing is sent",
+            "evidence": "device:import-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Change name, source, tags and description",
+            "expected": "Edited fields survive reopening the item",
+            "evidence": "java:ImportQueueTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt transfer using another library or protected folder",
+            "expected": "No import occurs and the item remains local",
+            "evidence": "node:media-import.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel an in-progress request and reopen the review",
+            "expected": "Keep a retryable draft or a reconciliation state as appropriate",
+            "evidence": "java:ImportClientTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Decline confirmation then browse the gallery",
+            "expected": "No files or edit journal changes are sent following cancellation",
+            "evidence": "device:import-connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Scoped transfer and reconciliation in Virtual Eagle",
+      "tests": [
+        "device:import-connected",
+        "java:ImportClientTest",
+        "node:media-import.test.mjs"
+      ],
+      "device": "Release blocker. Prove Eagle binds the destination through completion, including an active library switch, with disposable real libraries before enabling or publishing.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Confirm one import to the disposable Virtual Eagle target",
+            "expected": "A single verified receipt matches the bytes and folder",
+            "evidence": "device:import-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Try a transfer without connectivity or outside the selected scope",
+            "expected": "The item remains queued for the explicit destination",
+            "evidence": "java:ImportClientTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Replay the same transfer after an acknowledgement is lost",
+            "expected": "Return the original result or remain unresolved without another mutation",
+            "evidence": "node:media-import.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Request an import from a revoked device or using an unverified adapter",
+            "expected": "Reject before writing any library content",
+            "evidence": "node:media-import.test.mjs"
+          },
+          {
+            "scenario": "Switch between two real disposable libraries during native addFromPath",
+            "expected": "Prove the operation cannot write to the newly active library. Keep production off without that evidence",
+            "evidence": "physical"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Restart with an uncertain transfer",
+            "expected": "Block blind resend and request reconciliation",
+            "evidence": "java:ImportClientTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Change the desktop collection between validation and execution",
+            "expected": "Demonstrate the risk in an unbound synthetic adapter and reject unsafe production writes",
+            "evidence": "node:media-import.test.mjs"
+          }
+        ]
+      }
+    }
+  ]
+}

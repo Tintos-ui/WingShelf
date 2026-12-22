@@ -28,6 +28,13 @@ if [[ "${GITHUB_ACTIONS:-}" == true && "$previous" == v0.8.11 ]]; then
 fi
 "$wrapper" --no-daemon "${previous_args[@]}" -p "$tmp/$project" :app:assembleDebug
 cp "$tmp/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/previous.apk"
+if [[ "$current" == 901 ]]; then
+  # Also test the direct jump from Stable with the same ephemeral signer.
+  mkdir "$tmp/stable"
+  git archive v0.8.11 "$project" | tar -x -C "$tmp/stable"
+  "$wrapper" --no-daemon --init-script "$PWD/scripts/ci/previous-central.gradle" -p "$tmp/stable/$project" :app:assembleDebug
+  cp "$tmp/stable/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/stable.apk"
+fi
 "$wrapper" --no-daemon -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
 printf '%s\n' "$previous" > "$out/previous-tag"
 git rev-parse HEAD > "$out/commit"
