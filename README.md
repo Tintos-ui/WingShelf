@@ -35,16 +35,16 @@ WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool
 | Mobile gallery | Browse a responsive masonry gallery with adjustable layout, sorting, filters and shuffle. |
 | Images, GIFs & videos | Enjoy animated media, video previews and configurable playback. |
 | Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
-| Media wall | View multiple media items side by side with adjustable columns and fullscreen controls. |
+| Media wall | Open directly from selection actions; view multiple media items with adjustable columns and fullscreen controls. |
 | Library navigation | Browse expandable media folders, Tag Groups, offline, untagged and uncategorized media, customizable shortcuts and pinned Quick Access. Tap the WingShelf logo to reset to All Media. |
 | Folder Manager | Browse the folder hierarchy, see media counts, create root or nested folders and edit names and descriptions when authorized; choose local folder colors/icons. |
 | Live & advanced search | See text results as you type, including Android keyboard composition; combine case-insensitive tag filters (AND/OR/NOT), media type, rating, size, dates, file format, orientation, dimensions and offline availability. |
 | Saved searches | Save, reuse, rename and pin filter + sort profiles on your device; optionally keep recent completed searches. |
 | Tag organization | Compact Tag Manager with direct All Tags, Groups and Ungrouped tabs, selection actions, visual group colors, and Merge History. Rename, preview merges/splits, and remove selected tags from matching active media with explicit confirmation. |
-| Device preferences | General, Gallery, Viewer, GIFs and Videos preferences including startup view, landscape columns, haptics and keep-awake. |
+| Device preferences | Six settings categories: Navigation, Appearance, Media viewer, Playback, Interaction and Privacy, with per-category resets, landscape layout, startup view, haptics and keep-awake. |
 | Custom collections | Long-press to select, use compact contextual actions, reorder locally and open temporary galleries. |
 | Offline library | Save selected media or folders to your device. Remove Download retains the desktop item and excludes individual downloads from automatic sync. |
-| Trash | Authorized Move to Trash for up to 100 selected items; live, paged, read-only Trash grid with thumbnails and normal image/GIF/video viewing where available, including desktop-deleted items exposed by Eagle's on-disk deleted metadata. Restore/permanent deletion remain desktop actions. |
+| Trash | Independent Android Trash with locally secured media, thumbnails and playback. Restore to the offline library, permanently delete or empty the local Trash. Authorized connected moves also request Eagle Trash; desktop restore/deletion are separate. Persistent exclusions prevent unwanted redownload. |
 | Metadata editing | Edit names, descriptions, tags, ratings, source links and folder assignments when authorized. Remove only assigned tags with selection-specific counts; use recent tag suggestions and copy/paste tags additively or by explicit replacement on one or multiple items. |
 | Two-way metadata sync | Queue offline edits, synchronize on reconnect and review conflicting changes. |
 | Device pairing | Connect using a one-time QR code and manage authorized devices from Eagle. |
@@ -89,7 +89,7 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-**Latest release: [v0.8.9 — Refinement & Quality of Life](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.9).** Trash previews and playback, compact selection, folder appearance and Quick Access, refined search, and customizable mobile preferences. Restore and permanent deletion remain desktop actions; actual Eagle/Android acceptance is pending.
+**Latest release: [v0.8.10 — Independent Trash & Navigation](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.10).** A dedicated local Android Trash with viewing, restore and permanent deletion, protection against unwanted redownload, six settings categories and direct Media Wall access. All [automated release checks](https://github.com/Tintos-ui/WingShelf/actions/runs/50929483675) passed; real Eagle/Android acceptance is pending.
 
 WingShelf is actively evolving. The next major milestone is Multi-Library Support (v0.9.0). Other planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
@@ -97,7 +97,7 @@ Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issue
 
 ## Releases and feedback
 
-The current stable version is **v0.8.9**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+The current stable version is **v0.8.10**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 

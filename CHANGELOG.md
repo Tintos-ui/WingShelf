@@ -2,12 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.8.10 — Independent Trash & Navigation (release candidate)
+## v0.8.10 — Independent Trash & Navigation
 
 - Android Trash stores its own protected originals, thumbnails and posters. Moving online media secures an Android copy first, then requests the authorized Eagle Move to Trash operation; offline moves are local only.
 - Restore to the offline library, permanently delete or empty the local Trash independently of Eagle. Persistent per-library exclusions prevent unwanted automatic redownload; explicit re-inclusion is available for permanently deleted items.
-- Group settings by Navigation, Appearance, Media viewer, Playback, Interaction and Privacy. Show Media Wall directly among selection actions.
-- Retain existing pairing, metadata journal, download settings and identifiers. Test Lab adds local-storage and actual Android offline Trash scenarios; release and real-device acceptance are pending.
+- Group settings by Navigation, Appearance, Media viewer, Playback, Interaction and Privacy; keep content scrollable in short landscape viewports. Show Media Wall directly among selection actions.
+- Retain existing pairing, metadata journal, download settings and identifiers. Test Lab adds local-storage and emulator Trash scenarios. All 205 checklist entries and the independent signed-asset verification passed for the released commit `6e14d7d`; real-device acceptance remains pending.
 
 ## v0.8.9 — Refinement & Quality of Life
 

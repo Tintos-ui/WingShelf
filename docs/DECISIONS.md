@@ -67,6 +67,6 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 - Combine Playwright with Espresso-Web and UI Automator. Re-render a fixed source revision for visual comparisons on the same runner. Keep noisy host performance warnings advisory.
 - Before a version handover, cross-check the full checklist against raw artifacts, then review the actual changes and images. Keep AI correction loops inside approved development assignments. Production signing, publication approval and hands-on acceptance remain separate. See [Test Lab](TEST_LAB.md).
 
-## Independent Android Trash (v0.8.10 candidate)
+## Independent Android Trash (v0.8.10)
 
 Eagle does not currently expose a verified, reliable complete Trash lifecycle for this integration. WingShelf secures a local copy before any supported, authorized desktop Move to Trash request. Local restoration and final deletion are independent; no delayed destructive desktop request or direct Eagle library write is performed. Keep per-pairing tombstones across sync and restarts, preserve locally restored originals when Eagle no longer lists them, and offer explicit re-inclusion of permanently excluded items. Separate local media from ordinary sync snapshots; never purge automatically.
