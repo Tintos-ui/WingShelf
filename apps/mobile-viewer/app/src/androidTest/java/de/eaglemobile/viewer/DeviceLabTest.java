@@ -340,7 +340,7 @@ public final class DeviceLabTest {
                 LocalTrashStore trash = new LocalTrashStore(directory("trash"), connection.deviceId);
                 // Native operation completed; independently inspect the live server and local copy.
                 assertEquals("confirmed",trash.item("MOUNTAIN").getString("desktopTrash"));
-                assertEquals(0,new SyncClient.WebTransport(connection).get("/api/items-by-id?ids=MOUNTAIN",65536,new SyncClient.Cancel()).getJSONArray("items").length());
+                assertEquals(0,new SyncClient.WebTransport(connection).post("/api/mobile/sync/metadata",new JSONObject().put("ids",new JSONArray().put("MOUNTAIN")).put("refresh",true),65536,new SyncClient.Cancel()).getJSONArray("items").length());
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#library-links button:last-child")).perform(webClick());
                 waitForPage(scenario, "local Trash preview", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-card img')?.naturalWidth>0");
@@ -356,7 +356,7 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario,"return to live gallery","!document.querySelector('#detail').open");
                 assertEquals(0,new LocalTrashStore(directory("trash"),connection.deviceId).page(0).getInt("total"));
-                assertEquals(0,new SyncClient.WebTransport(connection).get("/api/items-by-id?ids=MOUNTAIN",65536,new SyncClient.Cancel()).getJSONArray("items").length());
+                assertEquals(0,new SyncClient.WebTransport(connection).post("/api/mobile/sync/metadata",new JSONObject().put("ids",new JSONArray().put("MOUNTAIN")).put("refresh",true),65536,new SyncClient.Cancel()).getJSONArray("items").length());
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {
                 try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
