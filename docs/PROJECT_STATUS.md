@@ -10,7 +10,9 @@ The original signing identity and signed Beta manifest were verified. All five p
 
 ### Unreleased development
 
-`develop/v0.9.1` contains [Android import staging and a synthetic transfer adapter](MOBILE_IMPORT.md). Production is blocked on proof of library-bound native writes. No v0.9.1 release has been authorized by test evidence. Later milestones remain gated.
+The [development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.1) contains [Android import staging and a synthetic transfer adapter](MOBILE_IMPORT.md). [Commit 9ffc5e5db](https://github.com/Tintos-ui/WingShelf/commit/9ffc5e5dbf36f3c87cad1f548abb8f5bde623ccd) passed [all seven jobs](https://github.com/Tintos-ui/WingShelf/actions/runs/51169956976) and [234 automated checklist entries](https://github.com/Tintos-ui/WingShelf/actions/runs/51169956976/artifacts/17596115234). The independent review confirmed all 38 changed paths, 149 Node tests, 13 Java suites, 23 lab checks, eight browser flows and six unchanged visual comparisons. Both profiles upgraded from populated 811 and 900 test installations separately. The Android tests verified original bytes, cancellation, gallery refresh and offline restart. Android 15 reported three WebView renderer exits during teardown after completed interactions.
+
+**Release blocked** pending [target-bound Eagle writes](https://github.com/Tintos-ui/WingShelf/issues/15) and end-to-end verification with disposable libraries on a supported real Eagle installation. The Android picker results and Eagle adapter are simulated. No production import writer is enabled. No v0.9.1 release, signing or later milestone has started on the release line.
 
 ## Stable baseline
 
@@ -46,9 +48,8 @@ Since v0.8.10 WingShelf uses an independent local Android Trash. Secure local me
 
 ## Next focus
 
-- Complete the short [physical acceptance](KNOWN_ISSUES.md) with disposable media: live connected moves and independent Restore across All Media and Offline Library, Trash previews/search/filter/actions, per-item/folder/deleted exclusions, and storage/preview clearing. Keep [#9](https://github.com/Tintos-ui/WingShelf/issues/9) open until physical-device confirmation.
-- Follow the approved [v0.9.x Beta development sequence](ROADMAP.md#v09x--approved-beta-development-sequence), starting with Multi-Library Support. Each milestone is gated by fresh verification and compatible signed Beta artifacts. Keep Stable unchanged until separate publication approval; this is planned scope, not a released capability.
-- Continue [open issues](https://github.com/Tintos-ui/WingShelf/issues) and [pull requests](https://github.com/Tintos-ui/WingShelf/pulls).
+- Check the signed v0.9.0 upgrade, real QR pairing, scope and offline fallback on a physical Android device with disposable test libraries. Include the offline Trash flow. The historical [preview issue](https://github.com/Tintos-ui/WingShelf/issues/9) is closed.
+- Resolve [the v0.9.1 import blocker](https://github.com/Tintos-ui/WingShelf/issues/15) before continuing the [Beta sequence](ROADMAP.md#v09x--approved-beta-development-sequence). Stable stays at v0.8.11 pending separate approval.
 
 ## Development infrastructure
 

@@ -4,6 +4,8 @@
 
 The lab uses standard GitHub-hosted Ubuntu runners, with read-only repository permissions, pinned Actions and no paid test service or model API. It needs no maintainer workstation, personal phone, desktop library, production pairing or signing key. Debug APKs use ephemeral test signing. The release build in CI is unsigned. Artifacts expire after 14 days. Record the run, SHA, reviewed findings and remaining checks in the handover before expiry.
 
+For a new verification after a failure, start a fresh run on the exact commit. An individual job retry is useful for diagnosis, but multiple attempts can produce identically named artifacts and the download step may select the earlier one. Never combine checklists or evidence from different attempts.
+
 ## What to read before handover
 
 1. Require success of every job and the final **Release checklist and independent evidence audit**. Expand **Full audited checklist** in the run summary or download the **release-review** artifact. Very large lists are available only in the artifact.

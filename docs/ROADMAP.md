@@ -38,7 +38,7 @@ The maintainer approved the following ordered scope for autonomous development a
 | v0.9.3 | Library Insights & Organization | Scoped, accurate analysis and previews verified |
 | v0.9.4 | Media Feed (optional) | Previous milestones verified; playback and navigation tested |
 
-[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). See [project status](PROJECT_STATUS.md) for verification and remaining acceptance checks.
+[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). The [v0.9.1 Android queue](MOBILE_IMPORT.md) is in development. [Production transfer is blocked](https://github.com/Tintos-ui/WingShelf/issues/15). See [project status](PROJECT_STATUS.md) for verification and remaining acceptance checks.
 
 ### v0.9.0 — Multi-Library Support
 
