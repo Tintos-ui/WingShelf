@@ -101,7 +101,7 @@ test('Confirmed transfers preserve originals, metadata and byte-identical media 
   assert((await readdir(records(fx))).every(name => /\.(json|attempt|done)$/.test(name)));
 });
 
-test('Disabled production path refuses an unbound addFromPath even when its active library initially matches', async t => {
+test('Raw addFromPath cannot replace the scoped import adapter even when its active library initially matches', async t => {
   const {fx, phone, data} = await setup(t);
   // This fake SDK resolves its destination at commit time, so an earlier
   // path check would have authorized an import that actually writes to B.

@@ -154,8 +154,10 @@ run_extra() {
     if [[ "$stage" == managementConnected ]]; then capture exclusions; capture storage; fi
     if [[ "$stage" == multiLibraryConnected ]]; then capture libraries-live; capture library-navigation; fi
     if [[ "$stage" == multiLibraryOffline ]]; then capture libraries-offline; capture library-secondary; fi
-    if [[ "$stage" == importConnected ]]; then capture import-review; capture import-confirm; capture import-queue; fi
-    if [[ "$stage" == importOffline ]]; then capture import-offline; fi
+    if [[ "$stage" == importConnected ]]; then
+      for name in import-review import-confirm import-queue sync-toolbar sync-options; do capture "$name"; done
+    fi
+    if [[ "$stage" == importOffline ]]; then capture import-offline; capture sync-offline; fi
   done
 }
 for name in live live-detail landscape; do capture "$name"; done

@@ -4,7 +4,7 @@
   const $=id=>document.getElementById(id);
   const fields=['network','port','auto-start','allow-editing','node-path','save'];
   const labels={stopped:'Off',starting:'Starting',running:'Active',stopping:'Stopping',error:'Error'};
-  let path,store,controller,settings,pluginPath,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
+  let path,store,controller,settings,pluginPath,importMedia,info=null,initialized=false,busy=false,dead=false,libraryEpoch=0,adapterKey='';
   let updateBusy=false,updatePending=false,release=null,updatePackage=null,U=null,currentVersion='0.8.6',updatePrefs=null;
   let observedLibrary='',serviceLibrary='',autoAttempted=false,autoTimer=null,autoCandidate='',autoCandidateSince=0,libraryCheckTimer=null;
   const canonical=value=>typeof value==='string'&&path?.isAbsolute(value)&&/\.library$/i.test(path.resolve(value))?path.resolve(value):'';
@@ -22,6 +22,12 @@
   function paintPermission(){
     const permitted=store?.sameLibrary(settings?.editLibrary,canonical(getLibrary().path));
     text('permission-state',permitted?'Metadata editing enabled':'Read-only access');
+    const supported=importMedia?.supports(eagle);
+    const approved=permitted&&store.sameLibrary(settings.importLibrary,canonical(getLibrary().path));
+    $('allow-imports').checked=Boolean(approved&&supported);
+    $('allow-imports').disabled=busy||!initialized||!supported||!permitted||!['stopped','error'].includes(controller?.state.phase);
+    text('import-state',!supported?'Import API unavailable':!permitted?'Enable mobile editing first':
+      approved?'Keep this library open during imports':'Let paired devices add new media to this library');
   }
   function fill(){
     $('network').value=settings.host;$('port').value=String(settings.port);
@@ -35,6 +41,7 @@
     $('auto-start').disabled=busy||!initialized||phase==='starting'||phase==='stopping';
     $('start').disabled=locked||busy||!initialized||updatePending;
     $('stop').disabled=!(phase==='running'||phase==='starting');
+    paintPermission();
     $('refresh').disabled=phase!=='running';$('permission-lock').hidden=!locked;$('permission-stop').disabled=phase!=='running';
   }
   function drawQR(matrix,id='qr'){
@@ -84,7 +91,7 @@
     $('connect-active').hidden=!info;$('connect-inactive').hidden=!!info;
     if(info)paintConnections();else {$('adapter').replaceChildren();$('adapter').dataset.keys=''}
     text('device-count',info?String(info.devices?.length||0):'—');text('device-summary',info?'Paired with this library':'Start the service to view devices');
-    paintPermission();paintDevices();syncControls();
+    paintDevices();syncControls();
   }
   async function collect(){
     const library=getLibrary(),port=Number($('port').value),nodePath=$('node-path').value.trim();
@@ -93,7 +100,23 @@
     const next=store.normalize({...settings,host:$('network').value,port,nodePath});
     return {next,library};
   }
-  const editingInfo='Paired Android devices may change names, descriptions, tags, ratings, source links and folder assignments in the active library. They cannot delete or replace media files. Changes are synchronized from the app. Connected devices can also manage tag groups and confirm library-wide tag renames and merges. Global tag changes are blocked when protected folders exist. A merge cannot be undone. Approve only trusted devices; protected folders remain excluded.';
+  const editingInfo='Paired Android devices may change names, descriptions, tags, ratings, source links and folder assignments in the active library. They cannot delete or replace media files. Adding new files requires separate import permission. Changes are synchronized from the app. Connected devices can also manage tag groups and confirm library-wide tag renames and merges. Global tag changes are blocked when protected folders exist. A merge cannot be undone. Approve only trusted devices; protected folders remain excluded.';
+  function changeImports(){
+    if(!initialized||busy)return;
+    const library=canonical(getLibrary().path), enabled=$('allow-imports').checked;
+    try{
+      if(!['stopped','error'].includes(controller.state.phase))throw Error('Stop the service to change permissions.');
+      if(!importMedia.supports(eagle)||!store.sameLibrary(settings.editLibrary,library))
+        throw Error('This library requires native import support and mobile editing permission.');
+      if(enabled&&!confirm('Allow media imports for this library?\n\nPaired devices can add reviewed files to existing folders. Keep this library open until imports finish. A desktop switch during a write can leave the destination uncertain.'))
+        throw Error('Import permission was not changed.');
+      if(!store.sameLibrary(library,canonical(getLibrary().path)))throw Error('Library changed. Review access again.');
+      settings=store.save({...settings,importLibrary:enabled?library:''});
+      notify(enabled?'Mobile imports allowed for this library.':'Mobile imports disabled.');
+    }catch(error){notify(error.message)}
+    paintPermission();
+  }
+  function serviceSettings(){return {...settings,importCapable:importMedia.supports(eagle)}}
   function changePermission(){
     if(!initialized||busy)return;
     const lib=canonical(getLibrary().path),enabled=$('allow-editing').checked;
@@ -113,7 +136,7 @@
       const {next,library}=await collect();
       if(dead||epoch!==libraryEpoch)throw Error('Library changed. Check settings again.');
       settings=store.save(next);cancelAuto();autoAttempted=true;fill();notify('Saved on this PC.');
-      if(start){const lib=canonical(library.path);if(!lib)throw Error('Open an Eagle library first.');serviceLibrary=observedLibrary=lib;await controller.start(settings,lib)}
+      if(start){const lib=canonical(library.path);if(!lib)throw Error('Open an Eagle library first.');serviceLibrary=observedLibrary=lib;await controller.start(serviceSettings(),lib)}
     }catch(e){if(!dead)notify(e.message)}
     finally{busy=false;syncControls()}
   }
@@ -148,7 +171,7 @@
     if(elapsed<900){queueAuto(900-elapsed);return}
     autoAttempted=true;cancelAuto();serviceLibrary=observedLibrary=lib;
     notify('Autostart: authorized library detected.');
-    await controller.start(settings,lib);
+    await controller.start(serviceSettings(),lib);
   }
   function changeAutostart(){
     if(!initialized||busy)return;
@@ -203,7 +226,7 @@
       if(genuineSwitch){
         cancelAuto();autoAttempted=true;serviceLibrary='';
         controller.stop('Library changed. Service stopped – restart it for the new library.');
-        settings={...settings,autoStart:false,autoLibrary:'',editLibrary:''};
+        settings={...settings,autoStart:false,autoLibrary:'',editLibrary:'',importLibrary:''};
         try{settings=store.save(settings)}catch(e){notify(e.message)}
         $('auto-start').checked=false;$('allow-editing').checked=false;paintPermission();return;
       }
@@ -304,11 +327,15 @@
       const {Controller}=require(path.join(pluginPath,'js','controller.cjs'));
       settings=store.load();currentVersion=require(path.join(pluginPath,'manifest.json')).version;text('header-version','v'+currentVersion);
       const {applyEdit}=require(path.join(pluginPath,'js','metadata.cjs'));
+      importMedia=require(path.join(pluginPath,'js','import-media.cjs'));
+      const handleImport=importMedia.create();
       controller=new Controller(path.join(pluginPath,'viewer','managed-worker.mjs'),{editHandler:(m,active)=>{
-        const libraryRoot=serviceLibrary;
-        const sameScope=()=>active()&&!dead&&store.sameLibrary(canonical(getLibrary().path),libraryRoot);
+        const libraryRoot=serviceLibrary,epoch=libraryEpoch;
+        const sameScope=()=>active()&&!dead&&epoch===libraryEpoch&&store.sameLibrary(canonical(getLibrary().path),libraryRoot);
         if(m.scopeOnly===true){if(!sameScope())throw Object.assign(Error('The authorized library has changed.'),{status:409});return true;}
         const isAuthorized=()=>sameScope()&&store.sameLibrary(settings.editLibrary,libraryRoot);
+        if(m.mediaImport===true)return handleImport({api:eagle,request:m.request,libraryRoot,
+          isAuthorized:()=>active()&&!verifyServiceLibrary()&&isAuthorized()&&store.sameLibrary(settings.importLibrary,libraryRoot)});
         if(m.organization===true)return require(path.join(pluginPath,'js','tag-management.cjs')).applyOrganization({api:eagle,request:m.request,visibleTags:m.allowedFolders,globalAllowed:m.request.globalAllowed===true,isAuthorized,sameScope,mergeStore:require(path.join(pluginPath,'js','merged-tags.cjs')).open(libraryRoot)});
         return applyEdit({api:eagle,request:m.request,allowedFolders:m.allowedFolders,libraryRoot,isAuthorized});
       }});
@@ -322,6 +349,7 @@
   $('auto-start').onchange=changeAutostart;
   $('settings-form').onsubmit=e=>{e.preventDefault();saveAndMaybeStart(false)};
   $('allow-editing').onchange=changePermission;
+  $('allow-imports').onchange=changeImports;
   $('adapter').onchange=setAdapter;
   $('permission-stop').onclick=stopManually;
   $('permissions-info').onclick=()=>alert(editingInfo);

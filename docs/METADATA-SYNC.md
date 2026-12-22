@@ -43,7 +43,7 @@ Open Trash from the drawer to browse local originals, thumbnails and media in th
 2. Open WingShelf Connect. Stop the service, open **Settings**, enable **Allow mobile editing** and confirm, then start the service again. The checkbox is scoped to the currently open library and cannot be changed while the service is running.
 3. Open WingShelf for Android. Existing pairing remains valid. Edit text fields directly and select Save; tap a star to set or clear the rating. Add assignments with + and remove them with ×. The tag and folder picker opens over the detail view.
 4. Save the changes. The device saves a durable draft before sending it. The Sync screen shows pending edits and conflicts, and offers **Sync metadata now**.
-5. The automatic metadata setting is enabled by default; disable it in Sync for manual-only transfer. Metadata sync runs on reconnect, after a local save, and periodically (roughly every two minutes while the app is in the foreground on the local network). It is separate from the existing offline-media download setting.
+5. In v0.9.1 development, manual sync is the default for new pairings. Tap Sync now for edits, approved imports and selected downloads. Hold it to enable foreground startup, reconnect or experimental periodic metadata sync. See [sync and imports](MOBILE_IMPORT.md). The published v0.9.0 Beta defaults to automatic metadata sync.
 
 Only previously authorized paired Android devices can write. Standalone browser access has been retired. When offline, edits are available for downloaded items if desktop editing was last enabled. A disabled or revoked connection cannot transmit edits. Offline folder selection is limited to known cached folders; the live editor has the visible desktop folder list.
 

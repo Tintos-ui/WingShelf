@@ -17,6 +17,7 @@ import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.espresso.web.webdriver.Locator;
@@ -721,6 +722,21 @@ public final class DeviceLabTest {
                 throw failure;
             }
         }
+        if (live) {
+            // Manual sync really submitted the seed edit. Restore that synthetic
+            // baseline through the authorized API, then create a fresh pending
+            // edit for the independent disconnected persistence scenario.
+            EditJournal edits = new EditJournal(directory("edits"), owner.deviceId);
+            assertEquals(0, edits.count());
+            JSONObject initial = new JSONObject().put("rating", 2);
+            JSONObject changed = new JSONObject().put("rating", 5);
+            edits.stage("MOUNTAIN", changed, initial);
+            assertEquals(1, MetadataSync.run(new SyncClient.WebTransport(owner), edits,
+                new OfflineStore(directory("offline"), owner.deviceId), true, new SyncClient.Cancel()).sent);
+            assertEquals(0, edits.count());
+            edits.stage("MOUNTAIN", initial, changed);
+            retained();
+        }
     }
 
     /** Keep types introduced by the candidate out of the test runner's old-APK method signatures. */
@@ -960,7 +976,7 @@ public final class DeviceLabTest {
             return Connection.request(owner.base, "/api/" + route, owner.token, null);
         }
 
-        private void verifyTransfer(String id, byte[] original) throws Exception {
+        private void verifyTransfer(String id, byte[] original, int total) throws Exception {
             ImportQueue.Entry item = queue.get(id);
             assertEquals(ImportQueue.IMPORTED, item.state);
             JSONObject receipt = get("mobile/import/status/" + item.transferId);
@@ -970,7 +986,7 @@ public final class DeviceLabTest {
             assertEquals("NATURE", receipt.getString("folderId"));
             assertEquals(item.sha256, receipt.getString("sha256"));
             assertEquals(original.length, receipt.getLong("bytes"));
-            assertEquals(6, get("catalog").getInt("total"));
+            assertEquals(total, get("catalog").getInt("total"));
             JSONObject row = get("item/" + item.itemId);
             assertEquals(item.name, row.getString("name"));
             assertEquals(item.description, row.getString("annotation"));
@@ -987,6 +1003,118 @@ public final class DeviceLabTest {
                 assertEquals(200, media.getResponseCode());
                 assertArrayEquals(original, bytes(media.getInputStream()));
             } finally { media.disconnect(); }
+        }
+
+        private void confirmForSync(ImportQueue.Entry item) throws Exception {
+            int before = queue.list().size();
+            review(item, null);
+            tapNativeText("Confirm for sync");
+            assertTrue(device.wait(Until.hasObject(By.text("Confirm import?")), 10000));
+            assertTrue(device.hasObject(By.textContains(owner.displayName() + "  /  Nature")));
+            confirmNativeDialog("Confirm import?");
+            queueReady(before);
+            ImportQueue.Entry approved = queue.get(item.id);
+            assertEquals(ImportQueue.CONFIRMED, approved.state);
+            assertEquals(item.sha256, approved.sha256);
+            assertEquals(item.folderId, approved.folderId);
+            assertEquals(owner.libraryId, approved.libraryId);
+            assertEquals(1, queue.counts().confirmed);
+        }
+
+        private CheckBox option(View v, String text) {
+            if (v instanceof CheckBox && text.contentEquals(((CheckBox)v).getText())) return (CheckBox)v;
+            if (v instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup)v;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    CheckBox found = option(group.getChildAt(i), text);
+                    if (found != null) return found;
+                }
+            }
+            return null;
+        }
+
+        private void syncOptions(boolean onOpen) {
+            assertTrue("Sync screen did not open", device.wait(Until.hasObject(By.text("Sync")), 10000));
+            waitForLibrary(scenario, owner, live);
+            scenario.onActivity(a -> {
+                assertEquals("sync", state(a, "screen"));
+                View content = a.findViewById(android.R.id.content);
+                for (String label : new String[]{"Sync when opening app", "Sync when reconnecting",
+                        "Continuous synchronization (Experimental)", "Download selected media during automatic sync"}) {
+                    CheckBox trigger = option(content, label);
+                    assertNotNull("Missing sync preference " + label, trigger);
+                    assertEquals(label, onOpen && label.equals("Sync when opening app"), trigger.isChecked());
+                }
+            });
+        }
+
+        private UiObject2 syncToolbar(String count) {
+            assertTrue("Missing pending badge " + count, device.wait(Until.hasObject(By.desc(count)), 15000));
+            UiObject2 action = device.wait(Until.findObject(By.desc("Sync now").enabled(true)), 15000);
+            assertNotNull("Gallery sync missing", action);
+            return action;
+        }
+
+        private void manualSync() throws Exception {
+            // All four other staged files must stay private, even with an edit
+            // and an explicitly approved import in this same pairing.
+            List<ImportQueue.Entry> untouched = queue.list();
+            assertEquals(5, untouched.size());
+            Uri source = fixture(7, "png");
+            byte[] original = bytes(resolver.openInputStream(source));
+            share(source);
+            ImportQueue.Entry approved = save("Manual sync study");
+            confirmForSync(approved);
+            assertTrue(device.pressBack());
+            waitForConnection(true);
+            tapNativeText("Open library");
+            String gallery = "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===6"
+                + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0";
+            waitForPage(scenario, "before manual sync", gallery);
+            syncToolbar("2 pending changes");
+            captureMedia("sync-toolbar", false);
+            syncToolbar("2 pending changes").longClick();
+            syncOptions(false);
+            assertTrue(device.hasObject(By.text("Manual synchronization")));
+            capture("sync-options");
+            tapNativeText("Sync when opening app");
+            String key = "sync." + owner.deviceId + ".syncOnOpen";
+            long end = SystemClock.elapsedRealtime() + 5000;
+            while (!prefs("offline-settings").getBoolean(key, false) && SystemClock.elapsedRealtime() < end)
+                SystemClock.sleep(80);
+            assertTrue("Sync trigger not saved", prefs("offline-settings").getBoolean(key, false));
+            assertTrue(device.pressBack());
+            waitForPage(scenario, "same gallery after sync options", gallery);
+            assertEquals(6, get("catalog").getInt("total"));
+            assertEquals(2, get("item/MOUNTAIN").getInt("rating"));
+            assertEquals(ImportQueue.CONFIRMED, queue.get(approved.id).state);
+            retained();
+            syncToolbar("2 pending changes").click();
+            waitForPage(scenario, "gallery after manual sync", "document.querySelectorAll('#gallery .tile-hit').length===7");
+            waitForLibrary(scenario, owner, true);
+            assertTrue(device.wait(Until.gone(By.desc("2 pending changes")), 10000));
+            assertEquals(5, get("item/MOUNTAIN").getInt("rating"));
+            assertEquals(0, new EditJournal(directory("edits"), owner.deviceId).count());
+            assertEquals(0, queue.counts().confirmed);
+            verifyTransfer(approved.id, original, 7);
+            assertArrayEquals(original, bytes(resolver.openInputStream(source)));
+            String id = queue.get(approved.id).itemId;
+            waitForPage(scenario, "synced import is visible",
+                "Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(e=>e.dataset.itemId==="
+                + JSONObject.quote(id) + ")");
+            for (ImportQueue.Entry item : untouched) {
+                ImportQueue.Entry after = queue.get(item.id);
+                assertEquals(item.state, after.state);
+                assertEquals(item.revision, after.revision);
+                assertEquals(item.transferId, after.transferId);
+            }
+            OfflineStore offline = new OfflineStore(directory("offline"), owner.deviceId);
+            assertEquals("No download selection was made", 5, offline.current.count);
+            assertFalse(offline.current.index.containsKey(id));
+            assertTrue(device.pressBack());
+            waitForConnection(true);
+            tapNativeText("Import");
+            queueReady(6);
         }
 
         void connected() throws Exception {
@@ -1024,7 +1152,7 @@ public final class DeviceLabTest {
             tapNativeText("Send to Eagle");
             confirmNativeDialog("Import into Eagle?");
             queueReady(1);
-            verifyTransfer(draft.id, original);
+            verifyTransfer(draft.id, original, 6);
             assertArrayEquals(original, bytes(resolver.openInputStream(image)));
             assertTrue(device.pressBack());
             waitForConnection(true);
@@ -1041,41 +1169,62 @@ public final class DeviceLabTest {
             queueReady(1);
             share(fixture(2, "jpg"), fixture(3, "gif"));
             pick(false, fixture(4, "png"), fixture(5, "jpg"));
+            manualSync();
             pick(true, fixture(6, "jpg"));
-            save(SAVED);
+            ImportQueue.Entry next = save(SAVED);
             capture("import-queue");
-            assertEquals(6, get("catalog").getInt("total"));
-            retained();
+            confirmForSync(next);
+            assertEquals(7, get("catalog").getInt("total"));
         }
 
         void offline() throws Exception {
             // The previous process and Virtual Eagle are both stopped, and all
             // original MediaStore fixtures have been removed by the test.
             List<ImportQueue.Entry> records = queue.list();
-            assertEquals(6, records.size());
+            assertEquals(7, records.size());
             int imported = 0;
+            ImportQueue.Entry saved = records.get(0);
             for (ImportQueue.Entry entry : records) {
                 assertEquals(owner.deviceId, entry.deviceId);
                 assertEquals(owner.libraryId, entry.libraryId);
                 if (ImportQueue.IMPORTED.equals(entry.state)) imported++;
                 else {
-                    assertEquals(ImportQueue.DRAFT, entry.state);
+                    assertEquals(entry.id.equals(saved.id) ? ImportQueue.CONFIRMED : ImportQueue.DRAFT, entry.state);
                     assertEquals(entry.sha256, ImportQueue.digest(queue.file(entry), new SyncClient.Cancel()));
                 }
             }
-            assertEquals(1, imported);
-            ImportQueue.Entry saved = records.get(0);
+            assertEquals(2, imported);
             assertEquals(SAVED, saved.name);
             assertEquals("NATURE", saved.folderId);
+            tapNativeText("Open library");
+            String gallery = "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length===5";
+            waitForPage(scenario, "offline gallery with confirmed import", gallery);
+            syncToolbar("1 pending change").click();
+            syncOptions(true);
+            assertTrue(device.hasObject(By.text("Offline · Reconnect to the paired desktop to sync.")));
+            assertTrue(device.hasObject(By.text("Sync now").enabled(false)));
+            capture("sync-offline");
+            assertEquals(ImportQueue.CONFIRMED, queue.get(saved.id).state);
+            assertEquals(saved.revision, queue.get(saved.id).revision);
+            assertTrue(device.pressBack());
+            waitForPage(scenario, "return from offline sync options", gallery);
+            assertTrue(device.pressBack());
+            waitForConnection(false);
             tapNativeText("Import");
-            queueReady(6);
+            queueReady(7);
+            tapNativeText("Undo confirmation");
+            assertTrue(device.wait(Until.gone(By.text("Undo confirmation")), 10000));
+            queueReady(7);
+            saved = queue.get(saved.id);
+            assertEquals(ImportQueue.DRAFT, saved.state);
+            assertEquals(0, queue.counts().confirmed);
             review(saved, null);
             capture("import-offline");
             tapNativeText("Send to Eagle");
             assertTrue(device.wait(Until.hasObject(By.text("Library offline")), 10000));
             device.findObject(By.res("android", "button2")).click();
-            leaveDeclinedReview("Library offline", 6);
-            share(fixture(7, "png"));
+            leaveDeclinedReview("Library offline", 7);
+            share(fixture(8, "png"));
             assertEquals(ImportQueue.DRAFT, queue.get(saved.id).state);
             assertEquals(saved.revision, queue.get(saved.id).revision);
         }

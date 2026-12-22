@@ -1,6 +1,5 @@
-// Device-scoped import protocol. There is deliberately no fallback to Eagle's
-// active-library addFromPath. A target-bound adapter must own the write itself
-// AND be able to look up that operation without writing again.
+// Device-scoped import protocol. Only an authorized adapter can own the
+// native write and later look up that operation without writing again.
 import {createHash, randomBytes} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import fs, {link, mkdir, open, readFile, realpath, stat, unlink, writeFile} from 'node:fs/promises';
@@ -171,7 +170,7 @@ export function mediaImports({mobile, libraryRoot, adapter, folderInfo, invalida
     }
     const reconcile = async expectedId => {
       try {
-        const row = await adapter.lookup(key);
+        const row = await adapter.lookup(key, {deviceId});
         if ((!expectedId || row?.id === expectedId) && await verify(row, data, libraryRoot)) {
           await check();
           await publish(base + '.done', {fingerprint, itemId: row.id});
@@ -186,9 +185,16 @@ export function mediaImports({mobile, libraryRoot, adapter, folderInfo, invalida
     const attempt = await readRecord(base + '.attempt');
     if (attempt) {
       if (!saved || attempt.fingerprint !== fingerprint) fail(503, 'Invalid import record.');
+      if (attempt.retired === true) return result('failed');
       return reconcile();
     }
     if (operation === 'status') return result('ready');
+    if (operation === 'reconcile') {
+      // Retire an undelivered upload by claiming exactly the same exclusive
+      // marker needed for dispatch. Late packets cannot race a fresh review.
+      await publish(base + '.attempt', {fingerprint, retired:true});
+      return result('failed');
+    }
     await mkdir(directory, {recursive: true, mode: 0o700});
     await checkSpace(directory, libraryRoot, data.bytes);
     if (operation === 'prepare') {
@@ -200,18 +206,25 @@ export function mediaImports({mobile, libraryRoot, adapter, folderInfo, invalida
       fail(415, 'Send unencoded binary media.');
     if (request.headers['content-length'] !== String(data.bytes)) fail(400, 'Incorrect upload size.');
     const file = path.join(directory, randomBytes(24).toString('hex') + '.' + data.ext);
+    let release;
     try {
       await stage(request, file, data);
       await check();
+      // Reserve the shared mutation slot before committing the one-shot
+      // dispatch marker. A busy metadata bridge is still safe to retry.
+      release = adapter.reserve?.();
       await publish(base + '.attempt', {fingerprint});
       try {
         await check();
-        const newId = await adapter.importInto({key, libraryRoot, file, data, check});
+        const newId = await adapter.importInto({key, deviceId, libraryRoot, file, data, check});
         return itemId(newId) ? await reconcile(newId) : result('uncertain');
       } catch {
         return result('uncertain');
       } finally { await invalidate(); }
-    } finally { await unlink(file).catch(() => {}); }
+    } finally {
+      release?.();
+      await unlink(file).catch(() => {});
+    }
   }
 
   return async options => {

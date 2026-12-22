@@ -32,6 +32,7 @@ final class ImportScreen {
     static final int FILES=3911, PHOTOS=3912;
     private static final int MAX_SELECTION=40, PAGE=12;
     private static final int SUCCESS=0xff83dbb3, WARNING=0xffffc66d;
+    private enum Decision { SAVE, CONFIRM_FOR_SYNC, SEND_NOW }
     private final MainActivity a;
     private final Connection owner;
     private final OfflineStore offline;
@@ -109,7 +110,7 @@ final class ImportScreen {
             a.runOnUiThread(()->{
                 if(!a.importVisible(this)||task!=token)return;
                 task=null;bar=null;progress=null;
-                if(fresh!=null)entries=fresh;
+                if(fresh!=null){entries=fresh;a.refreshImportCounts();}
                 render(message,fresh!=null);
             });
         });
@@ -230,11 +231,16 @@ final class ImportScreen {
             String folder=e.folderId.isEmpty()?"Destination not selected":owner.displayName()+"  /  "+e.folderName;
             a.add(card,a.label(folder,14,MUTED),8);
             boolean unknown=ImportQueue.UNCERTAIN.equals(e.state),failed=ImportQueue.FAILED.equals(e.state);
-            a.add(card,a.label(history?"Imported":unknown?"Needs verification":failed?"Transfer failed":"Saved locally",14,
+            boolean confirmed=ImportQueue.CONFIRMED.equals(e.state);
+            a.add(card,a.label(history?"Imported":unknown?"Needs verification":failed?"Transfer failed":
+                    confirmed?"Confirmed for sync":"Saved locally",14,
                     history?SUCCESS:unknown||failed?WARNING:BLUE),6);
             if(!e.message.isEmpty())a.add(card,a.label(e.message,13,MUTED),6);
             if(e.editable())button(card,"Review",false,()->review(e));
             else if(unknown)button(card,"Check status",false,()->reconcile(e));
+            else if(confirmed)button(card,"Undo confirmation",false,()->run("Undo confirmation",token->{
+                queue.undoConfirmation(e);return "Saved as a draft.";
+            }));
             a.add(p,card,10);
         }
         if(entries.size()>visible)button(p,"Show more",false,()->{visible+=PAGE;render("",true);});
@@ -304,16 +310,17 @@ final class ImportScreen {
             description.setSingleLine(false);description.setMinLines(2);description.setMaxLines(6);
             a.add(p,a.label(a.importLive(owner)&&!a.supportsImport(owner)?
                     "This desktop has no authorized import destination. You can save the draft.":
-                    "Save a draft offline. Eagle transfers require a verified destination and your confirmation.",13,MUTED),12);
-            button(p,"Send to Eagle",true,this::confirm);
-            button(p,"Save changes",false,()->save(false));
+                    "Confirm for your next manual sync, send now or save a draft.",13,MUTED),12);
+            button(p,"Confirm for sync",true,()->confirm(Decision.CONFIRM_FOR_SYNC));
+            button(p,"Send to Eagle",false,()->confirm(Decision.SEND_NOW));
+            button(p,"Save changes",false,()->save(Decision.SAVE));
             button(p,"Remove draft",false,this::removeDraft);
             backAction=()->{
                 if(!changed())render("",true);
                 else new AlertDialog.Builder(a).setTitle("Keep your changes?")
                         .setNegativeButton("Discard",(d,w)->render("",true))
                         .setNeutralButton("Keep editing",null)
-                        .setPositiveButton("Save changes",(d,w)->save(false)).show();
+                        .setPositiveButton("Save changes",(d,w)->save(Decision.SAVE)).show();
             };
             button(p,"Back",false,ImportScreen.this::back);
         }
@@ -383,35 +390,46 @@ final class ImportScreen {
             return !text(name).equals(item.name)||!text(url).equals(item.url)||!text(tags).equals(item.tags)
                     ||!text(description).equals(item.description)||!folderId.equals(item.folderId);
         }
-        private void confirm(){
+        private void confirm(Decision decision){
             if(busy()){note("Wait for the current operation to finish.");return;}
             if(!chosen||folderId.isEmpty()){note("Choose the library and folder first.");return;}
-            if(!a.importLive(owner)){
-                new AlertDialog.Builder(a).setTitle("Library offline").setMessage("Save this draft and confirm the transfer when connected.")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Save changes",(d,w)->save(false)).show();
+            if(owner.disconnected||!Connection.secret(owner.libraryId)){
+                note("Check the original library connection before confirming.");return;
+            }
+            boolean later=decision==Decision.CONFIRM_FOR_SYNC;
+            if(!later&&!a.importLive(owner)){
+                new AlertDialog.Builder(a).setTitle("Library offline").setMessage("Choose Confirm for sync to queue this import, or save a draft.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Save changes",(d,w)->save(Decision.SAVE)).show();
                 return;
             }
-            if(!a.supportsImport(owner)){
+            if(a.importLive(owner)&&!a.supportsImport(owner)){
                 note("Import unavailable. Check desktop support and editing permission.");
                 return;
             }
             final String reviewedLibrary=owner.libraryId,reviewedId=folderId,reviewedFolder=folderName;
-            new AlertDialog.Builder(a).setTitle("Import into Eagle?")
-                .setMessage(text(name)+"  ·  "+OfflineStore.human(item.size)+"\n\n"+owner.displayName()+"  /  "+reviewedFolder+
-                        "\n"+owner.base+"\n\nSend the copy and reviewed details to this destination? The original stays on this device.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{
+            final String reviewedName=text(name),reviewedUrl=text(url),reviewedTags=text(tags),reviewedDescription=text(description);
+            String prompt=later?"Send this copy and its details when you tap Sync for this library? You can undo confirmation in the queue.":
+                    "Send the copy and reviewed details to this destination? The original stays on this device.";
+            new AlertDialog.Builder(a).setTitle(later?"Confirm import?":"Import into Eagle?")
+                .setMessage(reviewedName+"  ·  "+OfflineStore.human(item.size)+"\n\n"+owner.displayName()+"  /  "+reviewedFolder+
+                        "\n"+owner.base+"\n\n"+prompt)
+                .setNegativeButton("Cancel",null).setPositiveButton(later?"Confirm":"Import",(d,w)->{
                     if(!a.importVisible(ImportScreen.this)||!reviewedLibrary.equals(owner.libraryId)
-                            ||!reviewedId.equals(folderId)||!reviewedFolder.equals(folderName)){
-                        note("Destination changed. Review the import again.");
+                            ||!reviewedId.equals(folderId)||!reviewedFolder.equals(folderName)
+                            ||!reviewedName.equals(text(name))||!reviewedUrl.equals(text(url))
+                            ||!reviewedTags.equals(text(tags))||!reviewedDescription.equals(text(description))){
+                        note("Import changed. Review it again.");
                         return;
                     }
-                    save(true);
+                    save(decision);
                 }).show();
         }
         private String text(EditText field){return field.getText().toString();}
-        private void save(boolean send){
+        private void save(Decision decision){
             if(busy())return;
-            if(send&&(!chosen||folderId.isEmpty()||!a.importLive(owner)||!a.supportsImport(owner))){note("Check the selected destination and try again.");return;}
+            boolean send=decision==Decision.SEND_NOW,later=decision==Decision.CONFIRM_FOR_SYNC;
+            if((send||later)&&(!chosen||folderId.isEmpty()||send&&!a.importLive(owner)
+                    ||a.importLive(owner)&&!a.supportsImport(owner))){note("Check the selected destination and try again.");return;}
             final String title=text(name),source=text(url),keywords=text(tags),body=text(description);
             // A legacy pairing can hold a folder choice before its first authenticated refresh.
             final String id=folderId,folder=folderName;
@@ -420,7 +438,7 @@ final class ImportScreen {
                 ImportQueue.Entry saved;
                 try{
                     cancel.check();
-                    saved=queue.edit(item.id,title,id,folder,source,keywords,body);
+                    saved=queue.save(item,title,id,folder,source,keywords,body,later);
                 }catch(Exception invalid){
                     a.runOnUiThread(()->{
                         if(task!=cancel||!a.importVisible(ImportScreen.this))return;
@@ -431,6 +449,10 @@ final class ImportScreen {
                 a.runOnUiThread(()->{
                     if(task!=cancel||!a.importVisible(ImportScreen.this))return;
                     task=null;
+                    if(later){
+                        run("Import",token->"Ready for your next manual sync.");
+                        return;
+                    }
                     if(!send||cancel.isCancelled()||!a.importLive(owner)||!a.supportsImport(owner)){
                         run("Import",token->send?"Draft saved. Confirm again when connected.":"Changes saved.");
                         return;

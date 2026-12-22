@@ -38,7 +38,7 @@ The maintainer approved the following ordered scope for autonomous development a
 | v0.9.3 | Library Insights & Organization | Scoped, accurate analysis and previews verified |
 | v0.9.4 | Media Feed (optional) | Previous milestones verified; playback and navigation tested |
 
-[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). The [v0.9.1 Android queue](MOBILE_IMPORT.md) is in development. [Production transfer is blocked](https://github.com/Tintos-ui/WingShelf/issues/15). See [project status](PROJECT_STATUS.md) for verification and remaining acceptance checks.
+[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). The [v0.9.1 Android queue and native bridge](MOBILE_IMPORT.md) are in development. [Real Eagle acceptance remains open](https://github.com/Tintos-ui/WingShelf/issues/15). See [project status](PROJECT_STATUS.md) for verification and remaining acceptance checks.
 
 ### v0.9.0 — Multi-Library Support
 
@@ -49,9 +49,11 @@ The maintainer approved the following ordered scope for autonomous development a
 - On a library switch, complete or safely suspend in-flight operations, clear stale UI state and reject late results from the old scope. Retain pending work for its original library. Resume writes only with the matching active, authorized library. Confirm any connection removal, preserving retained data unless the user separately confirms its deletion.
 - **Acceptance:** upgrade a populated v0.8.11 fixture; add two libraries with overlapping item IDs, switch connected/offline and restart; confirm correct names, media, favorites, Trash, restored items, exclusions and pending journal. Test revoked/protected scope, inactive remote library, interrupted migration, switch during sync and stale responses. No cross-library read or mutation. Verify on both emulator profiles; real Eagle switching remains a targeted physical check.
 
-[Mobile import development](MOBILE_IMPORT.md) is blocked on verified native destination binding. The production writer remains disabled. The subsequent milestones depend on closing this gate.
+The development sequence can proceed on verified, synthetic foundations while real Eagle acceptance remains open. Keep releases cumulative and separately gated on the real import test. The first public Beta is unchanged.
 
 ### v0.9.1 — Mobile Media Import
+
+- Default to manual synchronization with an accessible toolbar button, status and long-press options. Allow per-library open, reconnect and continuous experimental triggers. Include only explicitly approved imports in manual sync. The desktop import permission is separate from editing.
 
 - Add an Import entry and support Android Share and the system document/media picker for supported images, GIFs and videos, including multiple selections where supported. Obtain media through authorized content URIs; stage private durable copies without altering or deleting the originals. Do not fetch arbitrary shared web pages or introduce a browser extension in this release.
 - Present a review queue with thumbnails or format-appropriate fallback, filename, size, source URL when provided, target library and existing authorized folder, optional editable supported metadata and clear progress/state. Require explicit destination selection and confirmation before transferring. Offline imports remain queued for that exact destination.

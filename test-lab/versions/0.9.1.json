@@ -134,7 +134,7 @@
         "java:ImportClientTest",
         "node:media-import.test.mjs"
       ],
-      "device": "Release blocker. Prove Eagle binds the destination through completion, including an active library switch, with disposable real libraries before enabling or publishing.",
+      "device": "Exercise a real supported Eagle with two disposable libraries and an in-flight switch. Verify originals, exact destination and uncertain receipts.",
       "coverage": {
         "happy-path": [
           {
@@ -181,6 +181,113 @@
             "scenario": "Change the desktop collection between validation and execution",
             "expected": "Demonstrate the risk in an unbound synthetic adapter and reject unsafe production writes",
             "evidence": "node:media-import.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Manual sync, per-pairing triggers and confirmed imports",
+      "tests": [
+        "device:import-connected",
+        "device:import-offline",
+        "java:SyncPolicyTest",
+        "java:ImportClientTest",
+        "java:ImportQueueTest"
+      ],
+      "device": "Check toolbar ergonomics and real LAN reconnect timing with two independent pairings.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Approve one import and tap Sync now in the gallery",
+            "expected": "One matching receipt and gallery refresh, with any draft retained",
+            "evidence": "device:import-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use a disconnected library and reopen the saved queue",
+            "expected": "Explicit approvals and drafts survive without uploading",
+            "evidence": "device:import-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Compare app opening, connection recovery and periodic foreground triggers",
+            "expected": "No implicit transfer in manual mode and independent choices on each library",
+            "evidence": "java:SyncPolicyTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt automatic upload of an unconfirmed draft or altered operation",
+            "expected": "Only manual sync can claim approved revisions",
+            "evidence": "java:ImportQueueTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel, lose a receipt or change authorization mid-batch",
+            "expected": "Stop the batch and leave unattempted approvals intact without duplicate writes",
+            "evidence": "java:ImportClientTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Long press Sync now then return to the same selection",
+            "expected": "Open settings for the current pairing and retain gallery navigation",
+            "evidence": "device:import-connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Eagle native bridge and verified receipts",
+      "tests": [
+        "node:native-import.test.mjs",
+        "node:media-import.test.mjs"
+      ],
+      "device": "Check the original and resulting item in real Eagle after a normal import, disconnect, switch and lost response.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Dispatch authorized prepared bytes through the managed service",
+            "expected": "Pass the reviewed data to the supported native operation and verify its item",
+            "evidence": "node:native-import.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Change the active library around dispatch",
+            "expected": "Refuse before dispatch and preserve uncertainty after dispatch",
+            "evidence": "node:native-import.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Send each supported synthetic file type",
+            "expected": "Receipt size and digest match the staged originals",
+            "evidence": "node:media-import.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt a protected destination or revoked access",
+            "expected": "Check live permission, session and destination before writing",
+            "evidence": "node:native-import.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Drop a reply and retry status",
+            "expected": "Recover the receipt or retain uncertainty without replaying writes",
+            "evidence": "node:media-import.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Change the active library in a real desktop during the native call",
+            "expected": "Verify correct destination or interruption and stop subsequent items",
+            "evidence": "physical"
           }
         ]
       }

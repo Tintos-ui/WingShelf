@@ -13,7 +13,7 @@ import java.util.*;
 
 /** Private per-pairing copies. A record is visible only after its complete file is durable. */
 final class ImportQueue {
-    static final String DRAFT="draft", FAILED="failed", UNCERTAIN="uncertain", IMPORTED="imported";
+    static final String DRAFT="draft", CONFIRMED="confirmed", FAILED="failed", UNCERTAIN="uncertain", IMPORTED="imported";
     static final long MAX_BYTES=256L*1024*1024;
     private static final int BUFFER=64*1024, MAX_RECORD=1024*1024;
     // Serialize the short publication steps across activity recreation, not stream copies.
@@ -101,11 +101,22 @@ final class ImportQueue {
             require(folderId.isEmpty() || OfflineStore.id(folderId),"Choose an existing folder.");
             require(description.length()<=65536 && !description.contains("\0") && folderName.length()<=4096,"Description or folder name is too long.");
             state=data.getString("state"); message=data.getString("message"); itemId=data.getString("itemId");
-            require(Arrays.asList(DRAFT,FAILED,UNCERTAIN,IMPORTED).contains(state)
+            require(Arrays.asList(DRAFT,CONFIRMED,FAILED,UNCERTAIN,IMPORTED).contains(state)
+                    && (!CONFIRMED.equals(state) || (Connection.secret(libraryId) && OfflineStore.id(folderId)
+                        && !folderName.trim().isEmpty() && revision>0))
                     && (IMPORTED.equals(state)?OfflineStore.id(itemId)&&importedAt>0:itemId.isEmpty()&&importedAt==0),
                     "Invalid import state.");
         }
         boolean editable(){return DRAFT.equals(state)||FAILED.equals(state);}
+        boolean matches(Entry snapshot){
+            return id.equals(snapshot.id) && revision==snapshot.revision && transferId.equals(snapshot.transferId)
+                    && state.equals(snapshot.state) && deviceId.equals(snapshot.deviceId)
+                    && serverId.equals(snapshot.serverId) && libraryId.equals(snapshot.libraryId)
+                    && folderId.equals(snapshot.folderId) && folderName.equals(snapshot.folderName)
+                    && sha256.equals(snapshot.sha256) && size==snapshot.size && ext.equals(snapshot.ext)
+                    && name.equals(snapshot.name) && url.equals(snapshot.url) && tags.equals(snapshot.tags)
+                    && description.equals(snapshot.description);
+        }
         JSONObject prepare()throws Exception {
             return new JSONObject().put("id",transferId).put("serverId",serverId).put("libraryId",libraryId)
                     .put("folderId",folderId).put("name",name).put("ext",ext).put("bytes",size)
@@ -134,6 +145,11 @@ final class ImportQueue {
         require(deviceId.equals(e.deviceId)&&serverId.equals(e.serverId)
                 && (e.libraryId.isEmpty()||e.libraryId.equals(active)),"The library has changed.");
     }
+    void requirePairing(Connection connection)throws IOException {
+        require(owner.samePairing(connection) && !owner.disconnected && !connection.disconnected
+                && Connection.secret(connection.token) && Connection.secret(connection.libraryId)
+                && scope().equals(connection.libraryId),"Reconnect the reviewed library before transferring.");
+    }
     File file(Entry e)throws IOException {
         checkScope(e);
         File f=media(e.id);
@@ -145,22 +161,53 @@ final class ImportQueue {
         File f=record(id);
         require(Files.isRegularFile(f.toPath(),LinkOption.NOFOLLOW_LINKS)&&f.length()<=MAX_RECORD,
                 "Import record unavailable.");
-        JSONObject data=new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
+        return new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
+    }
+    private Entry checked(String id,JSONObject data)throws Exception {
         Entry e=new Entry(data);
         require(id.equals(e.id),"Invalid import record.");
         checkScope(e);
-        return data;
+        return e;
     }
     Entry get(String id)throws Exception {
-        synchronized(LOCK){return new Entry(read(id));}
+        synchronized(LOCK){return checked(id,read(id));}
     }
-    List<Entry> list()throws Exception {
+    private File[] records()throws IOException {
+        File[] files=root.listFiles((dir,n)->n.endsWith(".json"));
+        require(files!=null,"Import storage unavailable.");
+        return files;
+    }
+    private Entry row(File file)throws Exception {
+        String name=file.getName();
+        return get(name.substring(0,name.length()-5));
+    }
+    static final class Counts {
+        final int confirmed,attention;
+        Counts(int confirmed,int attention){this.confirmed=confirmed;this.attention=attention;}
+    }
+    // I/O thread only. No media reads or retained history objects for the toolbar badge.
+    Counts counts()throws Exception {
         synchronized(LOCK){
-            File[] files=root.listFiles((dir,n)->n.endsWith(".json"));
-            require(files!=null,"Import storage unavailable.");
+            int confirmed=0,attention=0;
+            for(File file:records()){
+                String state=row(file).state;
+                if(CONFIRMED.equals(state))confirmed++;
+                if(FAILED.equals(state)||UNCERTAIN.equals(state))attention++;
+            }
+            return new Counts(confirmed,attention);
+        }
+    }
+    List<Entry> list()throws Exception { return entries(false); }
+    List<Entry> confirmed()throws Exception { return entries(true); }
+    private List<Entry> entries(boolean onlyConfirmed)throws Exception {
+        synchronized(LOCK){
             List<Entry> entries=new ArrayList<>();
-            for(File f:files) entries.add(get(f.getName().substring(0,f.getName().length()-5)));
-            entries.sort(Comparator.comparingLong((Entry e)->e.createdAt).reversed());
+            for(File file:records()){
+                Entry item=row(file);
+                if(!onlyConfirmed||CONFIRMED.equals(item.state))entries.add(item);
+            }
+            Comparator<Entry> order=Comparator.comparingLong((Entry e)->e.createdAt).thenComparing(e->e.id);
+            entries.sort(onlyConfirmed?order:order.reversed());
             return entries;
         }
     }
@@ -179,15 +226,34 @@ final class ImportQueue {
     }
 
     Entry edit(String id,String name,String folderId,String folderName,String url,String tags,String description)throws Exception {
+        return save(get(id),name,folderId,folderName,url,tags,description,false);
+    }
+
+    // Persist the reviewed details and consent in a single atomic record. An
+    // interrupted save cannot approve an older draft or a different folder.
+    Entry save(Entry review,String name,String folderId,String folderName,String url,String tags,
+               String description,boolean confirm)throws Exception {
         synchronized(LOCK){
-            JSONObject data=read(id);
-            Entry old=new Entry(data);
-            require(old.editable(),"Only drafts can be edited. Check transfer status first.");
-            // A confirmed draft owns a distinct receipt when the review changes.
+            JSONObject data=read(review.id);
+            Entry old=checked(review.id,data);
+            require(old.matches(review) && old.editable(),"Draft changed. Reopen the import queue.");
+            if(confirm){
+                requirePairing(owner);
+                require(OfflineStore.id(folderId)&&!folderName.trim().isEmpty(),"Choose a destination folder.");
+            }
             return commit(data.put("name",title(name)).put("folderId",folderId).put("folderName",folderName)
                     .put("url",source(url)).put("tags",String.join(", ",tags(tags))).put("description",description)
                     .put("libraryId",scope()).put("transferId",unique()).put("revision",old.revision+1)
-                    .put("state",DRAFT).put("message",""));
+                    .put("state",confirm?CONFIRMED:DRAFT).put("message",""));
+        }
+    }
+
+    Entry undoConfirmation(Entry review)throws Exception {
+        synchronized(LOCK){
+            JSONObject data=read(review.id);
+            Entry current=checked(review.id,data);
+            require(current.matches(review)&&CONFIRMED.equals(current.state),"Import changed. Check its status.");
+            return commit(data.put("state",DRAFT).put("transferId",unique()).put("revision",current.revision+1));
         }
     }
 
@@ -204,9 +270,10 @@ final class ImportQueue {
         synchronized(LOCK){
             checkScope(previous);
             JSONObject data=read(previous.id);
-            Entry current=new Entry(data);
-            require(current.revision==previous.revision && current.transferId.equals(previous.transferId)
-                    && !IMPORTED.equals(current.state),"Import changed. Review it again.");
+            Entry current=checked(previous.id,data);
+            require(current.matches(previous) && !IMPORTED.equals(current.state),"Import changed. Review it again.");
+            require(FAILED.equals(state) || UNCERTAIN.equals(state) && !UNCERTAIN.equals(current.state)
+                    || IMPORTED.equals(state) && UNCERTAIN.equals(current.state),"Invalid import transition.");
             if(FAILED.equals(state))data.put("transferId",unique());
             return commit(data.put("state",state).put("message",message).put("itemId",itemId)
                     .put("importedAt",IMPORTED.equals(state)?System.currentTimeMillis():0)

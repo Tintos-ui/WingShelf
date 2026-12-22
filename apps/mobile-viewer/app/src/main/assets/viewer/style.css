@@ -796,3 +796,7 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 .trash-overflow-menu a[aria-disabled=true],#trash-detail-restore[aria-disabled=true]{opacity:.45;pointer-events:none}
 #trash-detail-actions[hidden]{display:none}#trash-detail-actions a{width:100%;text-align:center}
 .trash-card{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;user-select:none}
+
+#sync-settings{color:var(--text);text-decoration:none;border-bottom:1px solid var(--border);margin-bottom:10px}
+#sync-settings[hidden]{display:none}
+#sync-settings>span:last-child{color:var(--accent);font-size:24px}

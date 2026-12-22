@@ -1,6 +1,12 @@
 # Mobile media import · development only
 
-**Release blocked.** The 0.9.1 development branch stages media on Android and exercises a transfer protocol against disposable Virtual Eagle libraries. The installed Connect service exposes no production import writer. The latest installable Beta remains [v0.9.0](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0).
+**Unreleased development.** Android can stage media and send confirmed files through the native Eagle bridge. Verification with a real Eagle host remains open in [#15](https://github.com/Tintos-ui/WingShelf/issues/15). The installable Beta is still [v0.9.0](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0).
+
+## Manual sync
+
+Tap the circular arrows beside Settings in the gallery or choose **Sync now** on the connection screen. This updates metadata, includes explicitly confirmed imports and refreshes the saved offline selection. The badge counts pending edits and confirmed imports. Orange indicates a conflict or incomplete operation. Hold the arrows, open **Settings → Synchronization** under Navigation or use **Sync** in the app menu to review the schedule.
+
+Schedules are per pairing. New pairings start in manual mode. Explicit previous preferences survive an upgrade. **Sync when opening app**, **Sync when reconnecting** and **Continuous synchronization (Experimental)** work only in the foreground on the local network. Automatic downloads require their own opt-in. The connectivity check does not send files. Automatic sync never starts imports.
 
 ## Android collection and review
 
@@ -10,10 +16,13 @@
 - **Review** shows the file, size, source, title, tags and description. Choose the active pairing explicitly, select a visible folder and save the draft offline. To collect in another library, switch first and select the original again. No draft is reassigned by switching libraries.
 - Transfer requires an authenticated, authorized destination, live folder validation and a separate confirmation per item. A receipt must match the transfer ID, library, server, folder, byte count and hash. A missing acknowledgement locks resubmission. **Check status** reconciles the original operation without resending bytes. Only an explicit non-commit result allows retry. Unsent drafts can be removed with confirmation. Completed test items retain a local copy and receipt in History.
 
-## Why production import is disabled
+## Sending to the desktop
 
-The [native Item API](https://developer.eagle.cool/plugin-api/api/item) documents `eagle.item.addFromPath(path, options)` with folder IDs and a returned item ID. The [Library API](https://developer.eagle.cool/plugin-api/api/library) exposes the current path. The [library change event](https://developer.eagle.cool/plugin-api/api/event) reports a switch. None of these documents establishes that a pending import is bound to the reviewed library through completion. Checking the path before dispatch and after the acknowledgement cannot undo an intervening wrong-library write.
+- **Save changes** keeps a private draft. **Confirm for sync** approves one revision for the next manual sync, even offline. Undo the confirmation to edit again. **Send to Eagle** can transfer one reviewed item immediately.
+- In the stopped Connect service, enable editing and the additional media import permission for the active library. Start the service and keep this library open until the import completes. Both grants are required.
+- The worker serializes confirmed files. The private plugin bridge checks the device grant, active path, authorized folder and file digest before calling [addFromPath](https://developer.eagle.cool/plugin-api/api/item). It rechecks active authorization after the call and verifies the returned item and original. A library change retires the service. WingShelf blocks pairing switches during the batch. A desktop change during the native call can still leave its result uncertain. Further items stop.
+- A receipt loss triggers no automatic replay. An authenticated reconciliation request looks up a completed operation or retires a never-dispatched identifier before allowing a new attempt. A dispatched operation without evidence remains uncertain. Check the original Eagle library before any manual recovery.
 
-The negative control in [the transfer suite](../plugins/mobile-connect/viewer/test/media-import.test.mjs) models an asynchronous writer that resolves the current library late. It illustrates an unexcluded failure mode. It makes no claim that an actual Eagle build has been observed doing this. Production has no adapter, reports the capability as disabled and refuses requests before staging file bytes. A preference, a bearer token or a raw SDK object cannot enable it.
+## Verification boundary
 
-The synthetic adapter is confined to test fixtures and omitted from the plugin archive. It binds a single target and verifies the resulting media. Production release requires evidence that a supported native operation binds the target throughout the write, plus disposable-library tests of switching, permissions, folder protection, reconciliation and matching originals. Never write into Eagle's internal files. Keep the metadata inspector, insights and optional feed gated on this work.
+Tests exercise the real worker and plugin code with a synthetic Eagle API and a separate Virtual Eagle server. Real desktop behavior during a switch, device provider permissions and on-device picker UX require acceptance. See the [Library API](https://developer.eagle.cool/plugin-api/api/library) and [library change event](https://developer.eagle.cool/plugin-api/api/event). No direct modification of Eagle's library files is used.

@@ -36,6 +36,10 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
   $('gallery-menu-open').click();assert($('gallery-dialog').open);$('gallery-pure-toggle').click();assert(!$('gallery-dialog').open);assert(tile('GIF').querySelector('.format').hidden);
   $('gallery-menu-open').click();$('gallery-pure-toggle').click();assert(!tile('GIF').querySelector('.format').hidden);
   window.eagleMobileOpenSettings();assert($('settings-dialog').open);
+  assert(!$('sync-settings').hidden);
+  $('sync-settings').click();assert(!$('settings-dialog').open);
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'sync-settings',ids:[]});
+  window.eagleMobileOpenSettings();
   $('pref-spacing').onchange({target:{value:'seamless'}});assert.equal(gallery.dataset.spacing,'seamless');
   $('pref-focus-controls').onchange({target:{value:'0'}});
   $('close-settings').click();

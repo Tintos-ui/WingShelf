@@ -51,8 +51,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       }catch(error){if(strict)throw error}
       return normalizeFolders(info.folders,live);
   }
-  // Production has no verified library-bound writer. A request, setting or
-  // raw Eagle SDK object cannot enable this capability.
+  // Import access requires the managed worker's private adapter, never a
+  // raw SDK object, request option or public transport capability.
   const imports=mediaImports({
     mobile, libraryRoot:expectedLibraryRoot, adapter:importAdapter, folderInfo,
     invalidate:async()=>{snapshot=null;if(pending)await pending.catch(()=>{});snapshot=null}
@@ -164,8 +164,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       }
       if(route.startsWith('/api/mobile/import/')){
         if(!mobileAuth.device||!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
-        if(!imports)fail(501,'This desktop cannot guarantee a library-bound import. Your file remains on the device.');
-        const match=route.match(/^\/api\/mobile\/import\/(upload|status)\/([a-f0-9]{64})$/);
+        if(!imports)fail(501,'Check mobile editing and import access in Connect. Your file remains on the device.');
+        const match=route.match(/^\/api\/mobile\/import\/(upload|status|reconcile)\/([a-f0-9]{64})$/);
         const operation=route==='/api/mobile/import/prepare'?'prepare':match?.[1];
         if(!operation||method!==(operation==='status'?'GET':'POST'))fail(404,'Unknown import endpoint.');
         await checkAccess();
@@ -174,6 +174,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']??''))fail(415,'JSON expected.');
           input=await body(req,768000);
         }
+        if(operation==='reconcile' && (req.headers['content-length']!=='0'||req.headers['transfer-encoding']))
+          fail(400,'Expected an empty reconciliation request.');
         const result=await imports({operation,id:match?.[2]??input?.id,input,request:req,
           deviceId:mobileAuth.device.id,checkAccess,disconnected:()=>res.destroyed});
         await checkAccess();

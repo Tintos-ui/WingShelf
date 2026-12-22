@@ -138,12 +138,15 @@ def emulator(folder, api, sha, previous, current, extra=()):
         require(pic.height > pic.width, f"Wrong secondary gallery orientation API {api}")
         verify_media(pic, False)
     if "importConnected" in stages:
-        for name in ("import-review", "import-confirm", "import-queue"):
+        for name in ("import-review", "import-confirm", "import-queue", "sync-toolbar", "sync-options"):
             pic = screenshot(path / f"{name}.png")
             require(pic.height > pic.width, f"Wrong import screen orientation API {api} {name}")
+            if name == "sync-toolbar":
+                verify_media(pic, False)
     if "importOffline" in stages:
-        pic = screenshot(path / "import-offline.png")
-        require(pic.height > pic.width, f"Wrong offline import orientation API {api}")
+        for name in ("import-offline", "sync-offline"):
+            pic = screenshot(path / f"{name}.png")
+            require(pic.height > pic.width, f"Wrong offline import orientation API {api} {name}")
     log = (path / "logcat.log").read_text()
     if current == "901":
         require(previous == "v0.9.0" and data["oldVersion"] == "900",

@@ -43,6 +43,7 @@
 <div class="page-heading"><h2>Settings</h2><p>Connection and permissions for the active library.</p></div>
 <section class="card"><div class="card-head"><h2>Library permissions</h2><button type="button" class="info-button" id="permissions-info" aria-label="About library permissions">?</button></div>
   <label class="switch-row"><span><strong>Allow mobile editing</strong><small id="permission-state">Read-only access</small></span><input id="allow-editing" class="toggle" type="checkbox"></label>
+  <label class="switch-row"><span><strong>Allow media imports</strong><small id="import-state">Enable mobile editing first</small></span><input id="allow-imports" class="toggle" type="checkbox" disabled></label>
   <p id="permission-lock" class="hint" hidden>Stop the service to change permissions. <button id="permission-stop" class="text-btn" type="button">Stop service</button></p>
   <label class="switch-row"><span><strong>Start automatically with Eagle</strong><small>For this library only</small></span><input id="auto-start" class="toggle" type="checkbox"></label>
 </section>
@@ -73,7 +74,7 @@
     <button id="update-install" class="primary wide" disabled hidden>Prepare install</button>
     <button id="update-check" class="wide" disabled>Check for updates</button>
   </div>
-  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.9.1</h3><p id="update-notes">Development preview. Android stages shared or selected media privately. Transfers to real Eagle libraries remain disabled pending destination verification.</p></section>
+  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.9.1</h3><p id="update-notes">Development preview. Manual sync brings together edits, selected downloads and confirmed imports. Enable media imports separately for this library. Keep it open until the transfer is complete.</p></section>
   <button id="update-repository" class="repository-link" type="button">Full version history on GitHub ↗</button>
   <details class="update-advanced"><summary>Advanced update settings</summary>
     <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>

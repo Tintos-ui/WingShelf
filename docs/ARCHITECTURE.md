@@ -87,6 +87,6 @@ The Android encrypted registry accepts the single v0.8.11 record in place. Its f
 
 A switch waits for writes and syncs, retires the viewer, cookies, previews and generation, then opens the selected stores. Late asynchronous results are ignored. Inactive records are never polled. The public update channel is independent of library selection.
 
-## Import staging (0.9.1 development)
+## Manual sync and imports (0.9.1 development)
 
-`ImportScreen` receives Android content URIs and coordinates review. `ImportQueue` owns each pairing's private copies and atomic records. `ImportClient` separates confirmation, bounded upload and read-only reconciliation. Connect routes authenticated requests to `media-import.mjs`, which requires a target-bound adapter. Only Virtual Eagle supplies one. See [production gate and data lifecycle](MOBILE_IMPORT.md).
+`SyncPolicy` separates foreground events from connectivity probes. The per-pairing queue stores immutable confirmation revisions. Manual sync runs the confirmed batch, metadata and selected media through the serialized executor. The managed worker passes only a device-bound operation reference and a validated staging name to the private native import bridge. The plugin checks membership and scope again, reserves a receipt, invokes the documented Eagle API and verifies the result. See [import and recovery](MOBILE_IMPORT.md).

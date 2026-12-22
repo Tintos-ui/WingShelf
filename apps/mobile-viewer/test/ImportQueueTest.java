@@ -50,12 +50,46 @@ public final class ImportQueueTest {
         ImportQueue offline=new ImportQueue(base,owner);
         ImportQueue.Entry draft=stage(offline,"coast.jpg");
         assert draft.libraryId.isEmpty();
+        rejects(()->offline.save(draft,"Coast","NATURE","Nature","","","",true));
+        assert offline.counts().confirmed==0;
         owner.libraryId=hex("c");
         ImportQueue.Entry bound=offline.edit(draft.id,"Coast","NATURE","Nature","","","");
         assert bound.libraryId.equals(owner.libraryId);
         owner.libraryId=hex("a");
         rejects(()->offline.get(bound.id));
         rejects(()->new ImportQueue(base,owner).get(bound.id));
+    }
+    private static void approval(File base)throws Exception{
+        Connection owner=connection("d");
+        ImportQueue queue=new ImportQueue(base,owner);
+        ImportQueue.Entry draft=stage(queue,"mountain.jpg");
+        rejects(()->queue.save(draft,"Mountain","","","","","",true));
+        rejects(()->queue.change(draft,ImportQueue.CONFIRMED,"",""));
+        assert queue.counts().confirmed==0 && queue.confirmed().isEmpty();
+        ImportQueue.Entry edited=queue.edit(draft.id,"Mountain","NATURE","Nature","","","First");
+        rejects(()->queue.save(draft,"Old","OTHER","Other","","","",true));
+        assert queue.get(draft.id).matches(edited);
+        ImportQueue.Entry approved=queue.save(edited,"Lake","WATER","Water","https://example.net","Blue","New",true);
+        ImportQueue reopened=new ImportQueue(base,owner);
+        assert reopened.confirmed().size()==1 && reopened.confirmed().get(0).matches(approved);
+        assert reopened.counts().confirmed==1 && reopened.counts().attention==0;
+        assert !approved.editable() && approved.name.equals("Lake") && approved.folderId.equals("WATER");
+        assert approved.state.equals(ImportQueue.CONFIRMED) && !edited.transferId.equals(approved.transferId);
+        rejects(()->reopened.save(approved,"Edited","NEW","New","","","",false));
+        rejects(()->reopened.remove(approved.id));
+        rejects(()->reopened.undoConfirmation(edited));
+        rejects(()->new ImportQueue(base,connection("e")).undoConfirmation(approved));
+        assert new ImportQueue(base,connection("e")).counts().confirmed==0;
+        ImportQueue.Entry undone=reopened.undoConfirmation(approved);
+        assert undone.editable() && undone.state.equals(ImportQueue.DRAFT);
+        assert undone.revision>approved.revision && !undone.transferId.equals(approved.transferId);
+        assert undone.description.equals("New") && undone.tags.equals("Blue") && undone.folderId.equals("WATER");
+        assert queue.counts().confirmed==0 && queue.confirmed().isEmpty();
+        rejects(()->queue.change(approved,ImportQueue.UNCERTAIN,"",""));
+        assert queue.get(draft.id).matches(undone);
+        owner.libraryId=hex("7");
+        rejects(queue::confirmed);
+        rejects(queue::counts);
     }
     private static void failures(File base,Connection c,ImportQueue queue)throws Exception{
         int before=queue.list().size();
@@ -112,6 +146,7 @@ public final class ImportQueueTest {
             rejects(()->queue.get("../other"));
             rejects(()->new ImportQueue(root,connection("e")).get(first.id));
             firstIdentity(root);
+            approval(new File(root,"approval"));
             downloaded(root,c,queue);
             failures(root,c,queue);
             queue.remove(edited.id);

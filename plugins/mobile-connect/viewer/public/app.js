@@ -1131,6 +1131,11 @@ function setGallerySort(value){
   if(preferences.sort===value&&wasShuffled){applyPendingSearch();reload({keepSelection:true});return}
   changePreferences({sort:value});
 }
+if(nativeMode){
+  const syncSettings=$('sync-settings');
+  syncSettings.hidden=false;
+  syncSettings.onclick=()=>{closeSettings();pendingNativeAction={kind:'sync-settings',ids:[]};};
+}
 function openSettings(){closeActionMenus();closeSidebar();applyPreferences();if(!$('settings-dialog').open)$('settings-dialog').showModal()}
 function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':'contain'});setZoom(false);revealFocus()}
 function updateSessionMode(data){

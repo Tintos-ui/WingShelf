@@ -4,7 +4,7 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 ## v0.9.1 development
 
-- [Production import remains disabled](MOBILE_IMPORT.md). The documented native operation takes a folder ID but its target binding during an asynchronous library switch is unverified. Only the disposable test adapter is enabled. No reliable remote hash search is established.
+- [Native import](MOBILE_IMPORT.md) is opt-in. Real Eagle acceptance is pending. A switch on the PC during an asynchronous write may leave the result uncertain. The phone stops the batch and requires verification. Keep the target open until completion. Remote duplicate lookup is unavailable.
 - The system picker result can be simulated in instrumentation. OEM picker UI and grants from real external providers still require physical acceptance.
 - The [first import run](https://github.com/Tintos-ui/WingShelf/actions/runs/51167968665) remained on the review form after dismissing the confirmation on API 34. API 35 completed the transfer but rejected test cleanup through a MediaStore URI. The test now verifies input focus before leaving the form and removes only newly created test files from the app's own media directory. The [corrected run](https://github.com/Tintos-ui/WingShelf/actions/runs/51169956976) passed on both profiles. [Real Eagle transfers](https://github.com/Tintos-ui/WingShelf/issues/15) remain unverified.
 

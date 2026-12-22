@@ -121,7 +121,14 @@ class AuditTests(unittest.TestCase):
                 (device / "logcat.log").write_text(prefix + log(*stages))
                 self.assertEqual(check(), [])
             self.assertTrue({"import-review.png", "import-confirm.png", "import-queue.png",
-                             "import-offline.png"}.issubset({c.args[0].name for c in captures.call_args_list}))
+                             "import-offline.png", "sync-toolbar.png", "sync-options.png",
+                             "sync-offline.png"}.issubset({c.args[0].name for c in captures.call_args_list}))
+            for name in ("sync-toolbar.png", "sync-options.png", "sync-offline.png"):
+                with self.subTest(screenshot=name):
+                    captures.side_effect = lambda path: Image.new("RGB", (844, 390)) if path.name == name else shot(path)
+                    with self.assertRaisesRegex(ValueError, "orientation API 35 " + name[:-4]):
+                        check()
+            captures.side_effect = shot
             (device / "stable-logcat.log").write_text(stable + "FATAL EXCEPTION: main")
             with self.assertRaisesRegex(ValueError, "Android app error"):
                 check()

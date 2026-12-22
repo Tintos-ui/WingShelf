@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {realpath,stat} from 'node:fs/promises';
 let server=null,timer=null,started=false,closing=false,config=null,statusPending=false,mobile=null;
-let editEnabled=false,editPending=null;
+let editEnabled=false,editPending=null,importReserved=false;
 // Scope probes only read the active native library path. Keep them independent
 // of the serialized mutation slot, including on read-only connections.
 const scopePending=new Map();
@@ -29,14 +29,14 @@ function checkLibraryScope(){
   catch{finish(false)}
  });
 }
-function editBridge(request,allowedFolders,organization=false){
+function editBridge(request,allowedFolders,organization=false,mediaImport=false){
  if((!editEnabled&&!(organization&&['list','trash-list'].includes(request?.op)))||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
- if(editPending)throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
+ if(editPending||(importReserved&&!mediaImport))throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
  return new Promise((resolve,reject)=>{
   const requestId=randomBytes(16).toString('hex');
-  const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),['tag-merge-many','trash-move','trash-list'].includes(request?.op)?90000:20000);
+  const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),mediaImport||['tag-merge-many','trash-move','trash-list'].includes(request?.op)?90000:20000);
   editPending={requestId,resolve,reject,timeout};
-  try{process.send({type:'metadata-edit',requestId,request,allowedFolders,organization},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
+  try{process.send({type:'metadata-edit',requestId,request,allowedFolders,organization,mediaImport},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
   catch(e){clearTimeout(timeout);editPending=null;reject(e)}
  });
 }
@@ -74,7 +74,22 @@ async function start(settings,libraryPath){
   config=settings;
   editEnabled=typeof settings.editLibrary==='string'&&path.relative(path.resolve(settings.editLibrary),path.resolve(libraryPath))===''&&!!settings.editLibrary;
   mobile=new MobilePairing({libraryRoot:root});
-  server=createApp(settings,{pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:checkLibraryScope,organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
+  // Only private IPC gets the synthetic basename. The native host independently
+  // resolves the payload below its own app-data directory, never a client path.
+  const importAdapter=editEnabled && settings.importCapable===true &&
+   typeof settings.importLibrary==='string' && settings.importLibrary &&
+   path.relative(path.resolve(settings.importLibrary),path.resolve(libraryPath))==='' ? {
+    libraryRoot:root,
+    authorized:()=>!closing && process.connected && editEnabled,
+    reserve:()=>{
+      if(editPending||importReserved)throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
+      importReserved=true;
+      return ()=>{importReserved=false};
+    },
+    importInto:({key,deviceId,file})=>editBridge({op:'commit',key,deviceId,name:path.basename(file)},[],false,true),
+    lookup:(key,{deviceId})=>editBridge({op:'lookup',key,deviceId},[],false,true)
+   } : null;
+  server=createApp(settings,{importAdapter,pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:checkLibraryScope,organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
   server.once('error',error=>reportError(error.code==='EADDRINUSE'?'Port '+settings.port+' is in use. Stop the other service or select a different port.':error.code==='EACCES'?'Could not open the port. Select a different port.':'Could not start connection service.'));
   server.listen(settings.port,settings.host,()=>{status('ready');timer=setInterval(()=>status(),5000)});
  }catch(e){reportError(e.code==='ENOENT'?'The authorized library was not found.':e.message)}

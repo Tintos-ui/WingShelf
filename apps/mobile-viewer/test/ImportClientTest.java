@@ -4,12 +4,15 @@ import org.json.JSONObject;
 import java.io.*;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import static de.eaglemobile.viewer.ImportQueueTest.*;
 
 public final class ImportClientTest {
     private static class Fake implements ImportClient.Transport {
         int prepares,uploads,checks;
         int denied;
+        final List<String> uploaded=new ArrayList<>();
         String uploadState="complete",statusState="complete";
         ImportQueueTest.Action duringPrepare,duringUpload;
         JSONObject receipt(ImportQueue.Entry item,String state)throws Exception{
@@ -34,7 +37,8 @@ public final class ImportClientTest {
         public JSONObject upload(ImportQueue.Entry item,File copy,ImportClient.Progress progress)throws Exception{
             uploads++;
             assert item.state.equals(ImportQueue.UNCERTAIN);
-            assert Arrays.equals(Files.readAllBytes(copy.toPath()),fixture("mountain.jpg"));
+            assert Arrays.equals(Files.readAllBytes(copy.toPath()),fixture(item.filename));
+            uploaded.add(item.id);
             if(duringUpload!=null)duringUpload.run();
             if(progress!=null)progress.update(copy.length(),item.size);
             if(uploadState==null)throw new IOException("ACK lost");
@@ -113,6 +117,11 @@ public final class ImportClientTest {
         ImportQueue.Entry unknown=q.get(reviewed.id);
         assert unknown.state.equals(ImportQueue.UNCERTAIN);
         fake.statusState="ready";
+        // A ready reply can race an earlier upload. Only an authoritative
+        // non-commit after Connect fences the original ID is safe to retry.
+        rejects(()->check(q,unknown,fake));
+        assert q.get(unknown.id).matches(unknown);
+        fake.statusState="failed";
         ImportQueue.Entry retry=check(q,unknown,fake);
         assert retry.editable() && !retry.transferId.equals(unknown.transferId);
         rejects(()->send(q,unknown,fake));
@@ -154,6 +163,95 @@ public final class ImportClientTest {
         rejects(()->send(q,reviewed,fake));
         assert fake.prepares+fake.uploads==0;
     }
+    private static ImportQueue.Entry approve(ImportQueue q,ImportQueue.Entry item)throws Exception{
+        return q.save(item,"Mountain","NATURE","Nature","https://example.org","A,B","Description",true);
+    }
+    private static int sync(Connection c,ImportQueue q,Fake fake)throws Exception{
+        return ImportClient.sendConfirmed(c,q,new SyncClient.Cancel(),null,fake);
+    }
+    private static void manualBatch(File root)throws Exception{
+        Connection c=connection("d");
+        ImportQueue queue=new ImportQueue(root,c);
+        Fake fake=new Fake();
+        ImportQueue.Entry draft=edit(queue,stage(queue,"coast.jpg").id);
+        assert sync(c,queue,fake)==0 && fake.prepares==0;
+        ImportQueue.Entry first=approve(queue,stage(queue,"mountain.jpg"));
+        ImportQueue.Entry second=approve(queue,stage(queue,"forest.jpg"));
+        assert queue.counts().confirmed==2 && queue.counts().attention==0;
+        rejects(()->send(queue,first,fake));
+        rejects(()->sync(connection("e"),queue,fake));
+        Connection changedToken=new Connection(c.base,connection("e").deviceId,c.serverId,c.deviceId,
+                c.libraryId,c.libraryName,"",false,false);
+        rejects(()->sync(changedToken,queue,fake));
+        assert fake.prepares==0;
+        ImportQueue reopened=new ImportQueue(root,c);
+        List<ImportQueue.Entry> order=reopened.confirmed();
+        fake.duringUpload=()->{
+            fake.duringUpload=null;
+            rejects(()->sync(c,queue,fake));
+            rejects(()->send(queue,draft,fake));
+            approve(queue,draft);
+        };
+        long[] last={0};
+        assert ImportClient.sendConfirmed(c,reopened,new SyncClient.Cancel(),(done,total)->{
+            assert total==first.size+second.size && done>=last[0] && done<=total;
+            last[0]=done;
+        },fake)==2;
+        assert last[0]==first.size+second.size;
+        assert fake.uploaded.equals(Arrays.asList(order.get(0).id,order.get(1).id));
+        assert reopened.counts().confirmed==1 && queue.confirmed().get(0).id.equals(draft.id);
+        assert sync(c,queue,fake)==1 && sync(c,queue,fake)==0;
+        assert fake.uploads==3 && fake.prepares==3 && queue.counts().confirmed==0;
+    }
+    private static void interruptedBatch(File base,String reason)throws Exception{
+        Connection c=connection("d");
+        File root=new File(base,"batch-"+reason);
+        ImportQueue q=new ImportQueue(root,c);
+        Fake fake=new Fake();
+        approve(q,stage(q,"mountain.jpg"));
+        approve(q,stage(q,"forest.jpg"));
+        approve(q,stage(q,"coast.jpg"));
+        List<ImportQueue.Entry> before=q.confirmed();
+        ImportQueue.Entry first=before.get(0),second=before.get(1),third=before.get(2);
+        SyncClient.Cancel token=new SyncClient.Cancel();
+        String scope=c.libraryId;
+        switch(reason){
+            case "lost":fake.uploadState=null;break;
+            case "cancel":fake.duringUpload=token::cancel;break;
+            case "revoked":fake.duringUpload=()->fake.denied=403;break;
+            case "changed":fake.duringUpload=()->c.libraryId=connection("e").deviceId;break;
+            case "undo":fake.duringPrepare=()->q.undoConfirmation(first);break;
+            default:throw new AssertionError(reason);
+        }
+        rejects(()->ImportClient.sendConfirmed(c,q,token,null,fake));
+        c.libraryId=scope;
+        ImportQueue reopened=new ImportQueue(root,c);
+        assert reopened.get(third.id).matches(third);
+        assert fake.uploads==("undo".equals(reason)?0:1);
+        if("revoked".equals(reason)){
+            assert reopened.get(first.id).state.equals(ImportQueue.IMPORTED);
+            assert reopened.get(second.id).state.equals(ImportQueue.FAILED);
+            assert reopened.counts().confirmed==1 && reopened.counts().attention==1;
+            return;
+        }
+        assert reopened.get(second.id).matches(second) && reopened.counts().confirmed==2;
+        if("lost".equals(reason)){
+            ImportQueue.Entry unknown=reopened.get(first.id);
+            assert unknown.state.equals(ImportQueue.UNCERTAIN) && reopened.counts().attention==1;
+            fake.uploadState="complete";
+            assert sync(c,reopened,fake)==2 && sync(c,reopened,fake)==0;
+            assert reopened.get(first.id).matches(unknown);
+            assert fake.uploaded.equals(Arrays.asList(first.id,second.id,third.id));
+            assert check(reopened,unknown,fake).state.equals(ImportQueue.IMPORTED);
+            assert reopened.counts().attention==0 && fake.uploads==3;
+        }else if("undo".equals(reason)){
+            assert reopened.get(first.id).state.equals(ImportQueue.DRAFT);
+        }else if("cancel".equals(reason)){
+            assert reopened.get(first.id).state.equals(ImportQueue.IMPORTED);
+        }else{
+            assert reopened.get(first.id).state.equals(ImportQueue.UNCERTAIN);
+        }
+    }
     public static void main(String[] args)throws Exception{
         File root=Files.createTempDirectory("import-client").toFile();
         try{
@@ -161,6 +259,8 @@ public final class ImportClientTest {
             retry(new File(root,"safe-retry"));
             cancel(new File(root,"cancel"));
             corrupt(new File(root,"corrupt"));
+            manualBatch(new File(root,"manual"));
+            for(String reason:new String[]{"lost","cancel","revoked","changed","undo"})interruptedBatch(root,reason);
             System.out.println("Reviewed destination, private copy integrity, lost ACK, status-only recovery and retry: PASS");
         }finally{deleteFixture(root);}
     }
