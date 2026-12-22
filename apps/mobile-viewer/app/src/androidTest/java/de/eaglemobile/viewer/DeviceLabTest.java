@@ -71,6 +71,7 @@ public final class DeviceLabTest {
     }
 
     private void capture(String label) {
+        android.util.Log.i("TestRunner", "Capture " + label);
         device.waitForIdle(1000);
         assertTrue("Screenshot failed", device.takeScreenshot(directory(label + ".png")));
     }
@@ -1138,6 +1139,7 @@ public final class DeviceLabTest {
             leaveDeclinedReview("Import into Eagle?", 1);
             assertTrue(device.pressBack());
             waitForConnection(true);
+            android.util.Log.i("TestRunner", "Check declined import");
             tapNativeText("Open library");
             waitForPage(scenario, "gallery after declining import",
                 "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5"
@@ -1152,6 +1154,7 @@ public final class DeviceLabTest {
             queueReady(1);
             review(draft, null);
             tapNativeText("Send to Eagle");
+            android.util.Log.i("TestRunner", "Confirm single import");
             confirmNativeDialog("Import into Eagle?");
             queueReady(1);
             verifyTransfer(draft.id, original, 6);

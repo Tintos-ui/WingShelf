@@ -50,6 +50,14 @@ cleanup() {
     adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
   fi
   if (( status != 0 )); then
+    # A terminated instrumentation process can leave only "Process crashed".
+    # Retain numeric exit reasons and app-specific native crash diagnostics
+    # without environment variables, Intent data or unrelated system logs.
+    adb shell dumpsys activity exit-info "$pkg" | \
+      sed -nE 's/.*reason=([0-9]+) \(([^)]+)\).*status=([0-9]+).*/reason=\1 (\2) status=\3/p' > "$out/exit-reasons.log"
+    if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
+      adb logcat --uid="$app_uid" -b crash -d -v brief | sanitize > "$out/app-crash.log"
+    fi
     adb exec-out run-as "$pkg" cat files/failed.png > "$out/failed.png"
     is_png "$out/failed.png" || adb exec-out screencap -p > "$out/failed.png"
     is_png "$out/failed.png" || rm -f "$out/failed.png"
