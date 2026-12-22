@@ -24,8 +24,14 @@ installed=$(adb shell pm list packages "$pkg")
 profile=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 tmp=$(mktemp -d)
 server=
+secondary=
 app_uid=
 stop_server() {
+  if [[ -n "$secondary" ]]; then
+    kill -TERM "$secondary"
+    wait "$secondary"
+    secondary=
+  fi
   if [[ -n "$server" ]]; then
     kill -TERM "$server"
     wait "$server"
@@ -84,6 +90,11 @@ done
 # Keep the disposable pairing code out of CLI arguments, logs and artifacts.
 node -p 'require(process.argv[1]).pairUrl' "$tmp/server.json" | \
   adb shell -T "run-as $pkg sh -c 'mkdir -p files && cat > files/lab-pair'"
+# Prepare release-only data with the old APK, before the in-place upgrade.
+extra=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan, extra_stages; import json; print(json.dumps(extra_stages(plan())))')
+if [[ "$extra" == *'"multiLibraryConnected"'* ]]; then
+  adb shell run-as "$pkg" touch files/lab-library-seed
+fi
 instrument seedPrevious
 adb shell am force-stop "$pkg"
 adb install -r -t "$apk/debug/app-debug.apk"
@@ -94,7 +105,6 @@ new_version=$(version_code)
 }
 instrument upgradedLive
 # The approved release plan may request additional focused device scenarios.
-extra=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan, extra_stages; import json; print(json.dumps(extra_stages(plan())))')
 run_extra() {
   local phase=$1 stage
   local -a stages=()
@@ -104,9 +114,24 @@ run_extra() {
   for stage in "${stages[@]}"; do
     [[ -n "$stage" ]] || continue
     adb shell am force-stop "$pkg" </dev/null
+    if [[ "$stage" == multiLibraryConnected ]]; then
+      # Use a second, read-only Connect endpoint with overlapping item IDs.
+      # Issue its short-lived code just before Android needs it.
+      node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android --secondary > "$tmp/second.json" &
+      secondary=$!
+      for _ in {1..120}; do
+        if grep -q '}$' "$tmp/second.json" 2>/dev/null; then break; fi
+        kill -0 "$secondary"
+        sleep 0.25
+      done
+      node -p 'require(process.argv[1]).pairUrl' "$tmp/second.json" | \
+        adb shell -T "run-as $pkg sh -c 'cat > files/lab-secondary'"
+    fi
     instrument "$stage" </dev/null
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == managementConnected ]]; then capture exclusions; capture storage; fi
+    if [[ "$stage" == multiLibraryConnected ]]; then capture libraries-live; capture library-navigation; fi
+    if [[ "$stage" == multiLibraryOffline ]]; then capture libraries-offline; capture library-secondary; fi
   done
 }
 for name in live live-detail landscape; do capture "$name"; done

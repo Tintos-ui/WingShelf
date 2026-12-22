@@ -1,0 +1,189 @@
+{
+  "version": "0.9.0",
+  "from": "v0.8.11",
+  "deviceStages": [
+    {
+      "stage": "multiLibraryConnected",
+      "check": "multi-library",
+      "phase": "connected"
+    },
+    {
+      "stage": "multiLibraryOffline",
+      "check": "library-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Encrypted library list and in-place upgrade",
+      "tests": [
+        "device:retention",
+        "device:library-offline",
+        "java:LibraryRegistryTest",
+        "device:multi-library"
+      ],
+      "device": "Install over a populated signed 0.8.11 and verify the original pairing, downloads, pending edits and saved settings without re-pairing.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open the upgraded app with a populated 0.8.11 pairing",
+            "expected": "Open the existing authenticated library with downloads and pending edit intact",
+            "evidence": "device:retention"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Restart without the desktop",
+            "expected": "The active selection and stored downloads remain available",
+            "evidence": "device:library-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Store two pairings from the same server with different device IDs",
+            "expected": "The records and their labels are independent",
+            "evidence": "java:LibraryRegistryTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Decode an invalid, ambiguous or incomplete registry",
+            "expected": "Reject the invalid registry without overwriting any record",
+            "evidence": "java:LibraryRegistryTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Interrupt a migration before committing the new snapshot",
+            "expected": "Reload the old record and repeat the migration without duplicating it",
+            "evidence": "java:LibraryRegistryTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Rename a library and return to it after another selection",
+            "expected": "Retain the label and the original local scope",
+            "evidence": "device:multi-library"
+          },
+          {
+            "scenario": "Disconnect one registered device",
+            "expected": "The credential is removed while the offline identity and other records remain",
+            "evidence": "java:LibraryRegistryTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Library switcher, connection state and scoped navigation",
+      "tests": [
+        "device:multi-library",
+        "device:library-offline",
+        "node:virtual-eagle.test.mjs",
+        "node:library-scope.test.mjs"
+      ],
+      "device": "Pair two disposable Eagle libraries via QR, switch the desktop active library and check the label, live state, last sync and offline fallback. Test a revoked pairing and protected folder.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open the library manager and switch between paired libraries",
+            "expected": "The selected library and its own media are displayed",
+            "evidence": "device:multi-library"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Switch with the desktop disconnected",
+            "expected": "Only the selected offline library is displayed",
+            "evidence": "device:library-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Open media with an overlapping ID in two authorized libraries",
+            "expected": "Each catalog supplies its own title",
+            "evidence": "node:virtual-eagle.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Change the active desktop library during catalog reads and revoke the selected credential",
+            "expected": "No cached or late response from another scope is returned",
+            "evidence": "node:library-scope.test.mjs"
+          },
+          {
+            "scenario": "Revoke access or open a protected library",
+            "expected": "No access to unauthorized content or mutation",
+            "evidence": "physical"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Return to the first library after restarting",
+            "expected": "Keep the selection and offline data independent",
+            "evidence": "device:library-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Change custom gallery ordering for one library on a shared origin",
+            "expected": "Only its own order and history are used",
+            "evidence": "node:library-scope.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Safe transitions and independent local state",
+      "tests": [
+        "device:multi-library",
+        "device:library-offline",
+        "device:local-trash"
+      ],
+      "device": "On a real LAN switch while a long sync is underway, reconnect each desktop and review pending edits, Trash, exclusions and pinned searches before allowing writes.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Switch twice with locally stored changes",
+            "expected": "The original pending work remains with its original library",
+            "evidence": "device:multi-library"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use a library after the other desktop becomes unavailable",
+            "expected": "The other pairing is never substituted",
+            "evidence": "device:library-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Exercise offline media, organization and preferences with overlapping IDs",
+            "expected": "No data crosses between scopes",
+            "evidence": "device:library-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Try to switch during synchronization",
+            "expected": "The operation is safely blocked or drained before the switch",
+            "evidence": "device:multi-library"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Complete a stale callback after the selection changes",
+            "expected": "Reject updates targeting the old generation",
+            "evidence": "device:multi-library"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Restore and move an item while offline",
+            "expected": "Trash operations remain scoped and reversible",
+            "evidence": "device:local-trash"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -111,6 +111,16 @@ def emulator(folder, api, sha, previous, current, extra=()):
         for name in ("exclusions", "storage"):
             pic = screenshot(path / f"{name}.png")
             require(pic.height > pic.width, f"Wrong management orientation API {api} {name}")
+    if "multiLibraryConnected" in stages:
+        for name in ("libraries-live", "library-navigation"):
+            pic = screenshot(path / f"{name}.png")
+            require(pic.height > pic.width, f"Wrong library screen orientation API {api} {name}")
+    if "multiLibraryOffline" in stages:
+        pic = screenshot(path / "libraries-offline.png")
+        require(pic.height > pic.width, f"Wrong offline library manager orientation API {api}")
+        pic = screenshot(path / "library-secondary.png")
+        require(pic.height > pic.width, f"Wrong secondary gallery orientation API {api}")
+        verify_media(pic, False)
     return check_logcat((path / "logcat.log").read_text(), api, stages)
 
 

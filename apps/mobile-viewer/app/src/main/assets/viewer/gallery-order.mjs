@@ -1,7 +1,27 @@
 const key='eagle-mobile-viewer.custom-order.v1';
 export const uniqueIds=ids=>[...new Set((Array.isArray(ids)?ids:[]).filter(id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id)))];
-export function readOrder(storage){try{return uniqueIds(JSON.parse(storage.getItem(key)||'[]'))}catch{return []}}
-export function saveOrder(storage,ids){try{storage.setItem(key,JSON.stringify(uniqueIds(ids)));return true}catch{return false}}
+const orderKey=libraryKey=>libraryKey?key+':'+libraryKey:key;
+export function readOrder(storage,libraryKey='',legacyLibrary=false){
+  if(libraryKey===null)return [];
+  try{
+    let raw=storage.getItem(orderKey(libraryKey));
+    // Only the pairing upgraded from single-library storage may adopt this rank.
+    // Keep the original until a scoped copy exists, even after a quota failure.
+    if(raw==null&&libraryKey&&legacyLibrary){
+      raw=storage.getItem(key);
+      if(raw!=null){
+        const ids=uniqueIds(JSON.parse(raw));
+        saveOrder(storage,ids,libraryKey);
+        return ids;
+      }
+    }
+    return uniqueIds(JSON.parse(raw||'[]'));
+  }catch{return []}
+}
+export function saveOrder(storage,ids,libraryKey=''){
+  if(libraryKey===null)return false;
+  try{storage.setItem(orderKey(libraryKey),JSON.stringify(uniqueIds(ids)));return true}catch{return false}
+}
 // Retain the saved rank of known items, append newly seen IDs in import order.
 export function orderedIds(ids,saved){
   const pool=new Set(ids),result=[];

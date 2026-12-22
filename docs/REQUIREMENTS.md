@@ -37,3 +37,7 @@ Durable requirements. For released coverage, see [project status](PROJECT_STATUS
 - Keep the live folder catalog and physical-device hierarchy consistent, including empty folders. Unknown or protected ancestors must not grant access.
 
 - Make download exclusions individually reviewable and reversible within the paired library. Never re-include an active Trash entry; require explicit allowance for permanent local deletions. Separate file accounting from cache cleanup and protect downloaded originals, pending edits and staged signed updates.
+
+## Multi-Library Support · v0.9.0 Beta
+
+Keep live authorization, downloaded media, pending work, organization, hidden items, exclusions and gallery state separate even when two libraries share a host, name or media ID. Accept a populated v0.8.11 upgrade without re-pairing. Reject stale results, never erase data after a failed connection check and require explicit confirmation to disconnect.

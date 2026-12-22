@@ -2,6 +2,13 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.9.0 — Multi-Library Support (Beta candidate)
+
+- Choose a paired library from the drawer or **Manage libraries** on the connection screen. Add another QR pairing and give each library a local display name.
+- Keep the existing pairing, offline data, pending edits, Trash and sync settings on upgrade. Preserve offline copies when a different library is active in Eagle. Disconnecting removes the credential only after confirmation and preserves local data.
+- Verify the authorized library during catalog and media access. Keep permissions, custom order, history, saved searches and offline changes separate across identical media IDs.
+- The [multi-library guide](docs/MULTI_LIBRARY.md) explains inactive libraries and the limits of disconnecting. Stable remains v0.8.11.
+
 ## v0.8.11 — Trash & Storage Management
 
 - Show Android-restored local-only media in the connected All Media gallery, with local thumbnails/originals, an explicit Local indicator, search, sorting and pagination. Prefer live Eagle records when available; restore and permanent deletion remain independent.

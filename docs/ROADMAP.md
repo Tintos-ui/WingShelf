@@ -38,6 +38,8 @@ The maintainer approved the following ordered scope for autonomous development a
 | v0.9.3 | Library Insights & Organization | Scoped, accurate analysis and previews verified |
 | v0.9.4 | Media Feed (optional) | Previous milestones verified; playback and navigation tested |
 
+The v0.9.0 [implementation and usage guide](MULTI_LIBRARY.md) covers the Beta branch. Check [project status](PROJECT_STATUS.md) and GitHub Releases for verification and publication.
+
 ### v0.9.0 — Multi-Library Support
 
 - Add a library selector at the top of the existing navigation and a compact Manage Libraries destination. Show a recognizable library name, the selected library, Live/Offline/Unavailable state and the last successful sync when known. Reuse the existing pairing flow for adding a library. Allow a local display-name override; never rename the actual Eagle library as a side effect.

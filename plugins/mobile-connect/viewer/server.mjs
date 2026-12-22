@@ -50,11 +50,15 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
     if(!force&&snapshot&&Date.now()-snapshot.time<60000)return snapshot;
     if(pending)return pending;
     pending=(async()=>{
+      // A desktop switch can race the worker shutdown. Never cache a catalog
+      // collected across a change of the active, authorized native library.
+      if(metadataScope)await metadataScope();
       const {blocked,folders}=await folderInfo();
       const allowed=new Set(folders.map(f=>f.id));
       const items=new Map();let offset=0;
       for(let page=0;page<2000;page++){
         const rows=await eagle('item/list',{limit:200,offset,orderBy:'-CREATEDATE'});
+        if(metadataScope)await metadataScope();
         if(!Array.isArray(rows))fail(502,'Invalid Eagle item list.');
         let added=0;
         for(const x of rows){if(!validId(x.id)||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)||!allowed.has(f)))continue; if(!items.has(x.id)){added++;items.set(x.id,clean(x));}}
@@ -132,11 +136,19 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       if(method==='POST'&&req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)fail(403,'Cross-origin request blocked.');
       if(route==='/api/mobile/pair'&&method==='POST'&&mobile){
         if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
-        const b=await body(req);return json(res,200,mobile.pair(b?.code,b?.name));
+        const b=await body(req);
+        if(metadataScope)await metadataScope();
+        return json(res,200,mobile.pair(b?.code,b?.name));
       }
       const mobileAuth=mobile?.authenticate(req)??{present:false,device:null};
+      const checkAccess=async()=>{
+        if(!mobileAuth.device)return;
+        if(metadataScope)await metadataScope();
+        if(mobile.authenticate(req).device?.id!==mobileAuth.device.id)fail(401,'Device not paired.');
+      };
       if(route==='/api/mobile/status'&&method==='GET'&&mobile){
         if(!mobileAuth.device)fail(401,'Device not paired.');
+        await checkAccess();
         return json(res,200,{...mobile.status(mobileAuth.device),metadataEditing:!!metadataEditor,metadataSync:true,tagCatalog:true,tagOrganization:!!organizationBridge});
       }
       if(route.startsWith('/api/mobile/update/')){
@@ -317,11 +329,15 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           return json(res,200,{tags});
         }
         if(route==='/api/mobile/sync/catalog'&&method==='GET'){
-          return json(res,200,syncCatalog(await catalog(true),ext=>Boolean(mime[ext])));
+          const c=await catalog(true);
+          await checkAccess();
+          return json(res,200,syncCatalog(c,ext=>Boolean(mime[ext])));
         }
         if(route==='/api/mobile/sync/plan'&&method==='POST'){
           if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
-          const selection=await body(req,1500000),c=await catalog(true),p=syncPlans.create(device,c,selection,ext=>Boolean(mime[ext]));
+          const selection=await body(req,1500000),c=await catalog(true);
+          await checkAccess();
+          const p=syncPlans.create(device,c,selection,ext=>Boolean(mime[ext]));
           return json(res,200,{planId:p.id,total:p.rows.length,estimatedBytes:p.estimatedBytes,folders:p.folders});
         }
         if(route==='/api/mobile/sync/page'&&method==='GET'){
@@ -348,6 +364,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             }));
             for(const r of group)if(r.skip)skipped.push(r.skip);else rows.push(r);
           }
+          await checkAccess();
           return json(res,200,{rows,skipped,next:offset+page.length,total:p.rows.length});
         }
         if(route==='/api/mobile/sync/file'&&(method==='GET'||method==='HEAD')){
@@ -360,6 +377,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           if(variant==='poster'&&(v.size>2*1024*1024||!v.type.startsWith('image/'))||variant==='thumb'&&!v.type.startsWith('image/'))fail(404,'Preview unavailable.');
           const st=await stat(f.file);
           if(st.size!==v.size)fail(409,'File changed.');
+          await checkAccess();
           return streamFile(req,res,f.file,f.type,st,{ETag:'"'+v.revision+'"'});
         }
         fail(404,'Not found.');
@@ -448,14 +466,15 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           return json(res,200,{items:result.items.slice(offset,offset+120).map(({folders,...row})=>row),total:result.items.length,skipped:result.skipped,offset,more:offset+120<result.items.length});
         }finally{trashBusy=false}
       }
-      if(route==='/api/catalog'){const c=await catalog(u.searchParams.get('refresh')==='1');const folders=mobileAuth.device?syncCatalog(c,ext=>Boolean(mime[ext])).folders:c.folders.map(({parentId,...f})=>f);return json(res,200,{folders,tags:c.tags,total:c.items.size})}
+      if(route==='/api/catalog'){const c=await catalog(u.searchParams.get('refresh')==='1');await checkAccess();const folders=mobileAuth.device?syncCatalog(c,ext=>Boolean(mime[ext])).folders:c.folders.map(({parentId,...f})=>f);return json(res,200,{folders,tags:c.tags,total:c.items.size})}
       if(route==='/api/items-by-id'){
         const c=await catalog(),ids=(u.searchParams.get('ids')??'').split(',').filter(Boolean);
         if(ids.length>100||ids.some(id=>!validId(id)))fail(400,'Invalid media selection.');
+        await checkAccess();
         return json(res,200,{items:[...new Set(ids)].map(id=>c.items.get(id)).filter(Boolean)});
       }
       if(route==='/api/items'||route==='/api/item-ids'){
-        const c=await catalog();let filter;try{filter=readFilter(u.searchParams)}catch(e){fail(400,e.message)}
+        const c=await catalog();await checkAccess();let filter;try{filter=readFilter(u.searchParams)}catch(e){fail(400,e.message)}
         const offset=Math.max(0,parseInt(u.searchParams.get('offset'))||0),limit=Math.min(100,Math.max(1,parseInt(u.searchParams.get('limit'))||60));
         const sort=u.searchParams.get('sort')??'import-desc',cacheKey=JSON.stringify([filter,sort]);
         let ordered=c.ordered.get(cacheKey);
@@ -470,13 +489,19 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       }
       const match=route.match(/^\/api\/(item|media|thumb|poster)\/([a-zA-Z0-9_-]{1,100})$/);
       if(!match)fail(404,'Not found.');
-      const [,what,id]=match;if(what==='item')return json(res,200,await item(id));
+      const [,what,id]=match;
+      if(what==='item'){
+        const row=await item(id);
+        await checkAccess();
+        return json(res,200,row);
+      }
       const {file,type}=await mediaFile(id,what),s=await stat(file);
       if(!s.isFile())fail(404,'File not found.');
       if(what==='poster'&&s.size>2*1024*1024)fail(404,'Static preview is too large.');
       // Versioned original identity for the native bounded preview cache.
       // No filename, library path or credentials are exposed.
       const etag='"'+s.size.toString(16)+'-'+Math.trunc(s.mtimeMs).toString(16)+'"';
+      await checkAccess();
       return streamFile(req,res,file,type,s,{ETag:etag});
     }catch(e){if(res.headersSent)return res.destroy();json(res,e.status??500,{error:e.status?e.message:'Could not read file or Eagle connection.'});}
   });

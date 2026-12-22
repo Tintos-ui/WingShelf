@@ -690,6 +690,13 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 #quick-access-section h2{padding-bottom:5px}
 #sidebar .side-head{position:sticky;top:0;background:var(--panel);z-index:2;padding:4px 0}
 #sidebar .side-head h2{padding-block:5px}
+#library-switcher:not([hidden]){display:grid;grid-template-columns:20px minmax(0,1fr) 18px;align-items:center;gap:10px;padding:10px 11px;margin:2px 0 10px;min-height:54px;border:1px solid var(--border);border-radius:12px;background:var(--panel2);color:var(--accent);text-decoration:none}
+#library-switcher:active{background:var(--accentbg)}
+#library-switcher strong{display:block;color:var(--text);font-size:.96rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#library-switcher small{display:block;color:var(--muted);font-size:.78rem;margin:3px 0 0;line-height:1.35}
+#library-switcher .library-state{color:var(--accent);font-weight:600}
+#library-switcher[data-state="Live"] .library-state{color:#83dbb3}
+#library-switcher[data-state="Unavailable"] .library-state{color:#ffca81}
 #sidebar .org-heading{margin-block:12px 5px}
 #sidebar .org-heading .quiet{min-height:42px}
 .shortcut-setting{display:flex;gap:5px;align-items:center;margin:3px 0}

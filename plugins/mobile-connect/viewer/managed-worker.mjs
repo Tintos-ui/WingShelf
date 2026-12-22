@@ -12,14 +12,31 @@ import path from 'node:path';
 import {realpath,stat} from 'node:fs/promises';
 let server=null,timer=null,started=false,closing=false,config=null,statusPending=false,mobile=null;
 let editEnabled=false,editPending=null;
-function editBridge(request,allowedFolders,scopeOnly=false,organization=false){
- if((!scopeOnly&&!editEnabled&&!(organization&&['list','trash-list'].includes(request?.op)))||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
+// Scope probes only read the active native library path. Keep them independent
+// of the serialized mutation slot, including on read-only connections.
+const scopePending=new Map();
+function checkLibraryScope(){
+ if(closing||!process.connected||scopePending.size>=128)throw Object.assign(Error('Library check unavailable.'),{status:503});
+ return new Promise((resolve,reject)=>{
+  const requestId=randomBytes(16).toString('hex');
+  const finish=ok=>{
+   clearTimeout(timeout);scopePending.delete(requestId);
+   if(ok)resolve();else reject(Object.assign(Error('The authorized library is not active.'),{status:409}));
+  };
+  const timeout=setTimeout(()=>finish(false),3500);
+  scopePending.set(requestId,finish);
+  try{process.send({type:'metadata-edit',requestId,scopeOnly:true},e=>{if(e)finish(false)})}
+  catch{finish(false)}
+ });
+}
+function editBridge(request,allowedFolders,organization=false){
+ if((!editEnabled&&!(organization&&['list','trash-list'].includes(request?.op)))||closing||!process.connected)throw Object.assign(Error('Desktop editing is disabled.'),{status:403});
  if(editPending)throw Object.assign(Error('Another edit is in progress. Try again.'),{status:429});
  return new Promise((resolve,reject)=>{
   const requestId=randomBytes(16).toString('hex');
   const timeout=setTimeout(()=>reject(Object.assign(Error('Eagle did not confirm the edit. Retry safely.'),{status:504})),['tag-merge-many','trash-move','trash-list'].includes(request?.op)?90000:20000);
   editPending={requestId,resolve,reject,timeout};
-  try{process.send({type:'metadata-edit',requestId,request,allowedFolders,scopeOnly,organization},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
+  try{process.send({type:'metadata-edit',requestId,request,allowedFolders,organization},e=>{if(e&&editPending?.requestId===requestId){clearTimeout(timeout);editPending=null;reject(e)}})}
   catch(e){clearTimeout(timeout);editPending=null;reject(e)}
  });
 }
@@ -57,13 +74,16 @@ async function start(settings,libraryPath){
   config=settings;
   editEnabled=typeof settings.editLibrary==='string'&&path.relative(path.resolve(settings.editLibrary),path.resolve(libraryPath))===''&&!!settings.editLibrary;
   mobile=new MobilePairing({libraryRoot:root});
-  server=createApp(settings,{pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:()=>editBridge(null,null,true),organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,false,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
+  server=createApp(settings,{pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:checkLibraryScope,organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
   server.once('error',error=>reportError(error.code==='EADDRINUSE'?'Port '+settings.port+' is in use. Stop the other service or select a different port.':error.code==='EACCES'?'Could not open the port. Select a different port.':'Could not start connection service.'));
   server.listen(settings.port,settings.host,()=>{status('ready');timer=setInterval(()=>status(),5000)});
  }catch(e){reportError(e.code==='ENOENT'?'The authorized library was not found.':e.message)}
 }
 if(!process.send)throw Error('This service is launched only by the Eagle plugin.');
-process.on('message',message=>{if(message?.type==='metadata-result'&&editPending?.requestId===message.requestId){
+process.on('message',message=>{
+ if(message?.type==='metadata-result'&&scopePending.has(message.requestId)){
+  scopePending.get(message.requestId)(!message.error&&message.result===true);
+ }else if(message?.type==='metadata-result'&&editPending?.requestId===message.requestId){
  const p=editPending;editPending=null;clearTimeout(p.timeout);
  if(message.error)p.reject(Object.assign(Error(message.error.message),{status:message.error.status}));else p.resolve(message.result);
  }else if(message?.type==='start')void start(message.settings,message.libraryPath);else if(message?.type==='stop')close();else if(message?.type==='status')void status();else if(['pair','revoke'].includes(message?.type)&&mobile&&server?.listening){

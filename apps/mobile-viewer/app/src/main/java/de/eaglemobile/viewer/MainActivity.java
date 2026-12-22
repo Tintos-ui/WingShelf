@@ -52,7 +52,7 @@ public final class MainActivity extends Activity {
     private String updatesReturn="pair",syncReturn="connection";
 
     private WebView web;
-    private TextView statusLabel;
+    private TextView statusLabel,viewerName;
     private EditText pairInput, nameInput;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
@@ -61,7 +61,8 @@ public final class MainActivity extends Activity {
     private volatile String screen="";private String message="";
     private volatile boolean online=false;
     private boolean foreground=false, checking=false, pairing=false, loaded=false, retryPage=false, destroyed=false;
-    private int generation=0, scanGeneration=0;
+    private volatile int generation=0;
+    private int scanGeneration=0;
     private volatile OfflineStore offlineStore;
     private volatile LocalTrashStore localTrash;
     private volatile EditJournal editJournal;
@@ -90,7 +91,13 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
         root=new FrameLayout(this);root.setBackgroundColor(BG);setContentView(root);store=new Connection.Store(this);
-        try{connection=store.load();}catch(Exception e){store.clear();message="Could not open the saved pairing. Please pair again.";}
+        try{connection=store.load();}catch(Exception e){
+            LinearLayout error=page("locked");
+            add(error,title("Libraries unavailable",24),12);
+            add(error,label("Could not unlock saved libraries. Your pairing and offline data have been kept. Unlock the device and try again.",15,TEXT),12);
+            add(error,button("Try again",true,this::recreate),18);
+            return;
+        }
         if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
     }
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
@@ -115,7 +122,8 @@ public final class MainActivity extends Activity {
     }
     private EditText edit(String hint,String value){EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(TEXT);e.setHintTextColor(MUTED);e.setTextSize(15);e.setBackground(rounded(PANEL,10));e.setPadding(dp(14),dp(14),dp(14),dp(14));e.setHint(hint);e.setText(value);return e;}
     private void showPair(String msg){
-        LinearLayout p=page("pair");add(p,title("Your library. Anywhere.",28),12);
+        LinearLayout p=page("pair");add(p,title(connection==null?"Your library. Anywhere.":"Add library",28),12);
+        if(connection!=null)add(p,button("Back to libraries",false,this::showLibraries),10);
         add(p,label("Open WingShelf Connect on your PC, start the service and select “Pair device”. Scan the one-time QR code on the same Wi-Fi network.",15,MUTED),12);
         add(p,button("Scan QR code",true,this::startScan),24);
         add(p,label("Device name",13,MUTED),24);
@@ -150,7 +158,8 @@ public final class MainActivity extends Activity {
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
             EditJournal j=editJournal;
-            status.put("libraryKey",bound.deviceId).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
+            status.put("libraryKey",bound.deviceId).put("libraryName",bound.displayName()).put("legacyLibrary",bound.legacy).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
+            if(connection!=bound)return OfflineResources.error(403,"Blocked");
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(status.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(Exception e){return OfflineResources.error(500,"Status unavailable");}
     }
@@ -165,7 +174,7 @@ public final class MainActivity extends Activity {
         try{
             JSONObject request=new JSONObject(raw);
             if("inline-edit".equals(request.optString("kind"))){handleInlineEdit(request);return;}
-            String action=request.optString("kind");if("local-trash".equals(action)){handleLocalTrash(request);return;}if("trash-command".equals(action)){organizationResult(action,false,"Update WingShelf Connect to use the protected local Trash.");return;}if(Arrays.asList("searches-save","favorites-save","folder-appearance-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
+            String action=request.optString("kind");if("libraries".equals(action)){showLibraries();return;}if("local-trash".equals(action)){handleLocalTrash(request);return;}if("trash-command".equals(action)){organizationResult(action,false,"Update WingShelf Connect to use the protected local Trash.");return;}if(Arrays.asList("searches-save","favorites-save","folder-appearance-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
         }catch(Exception ignored){}
         if(connection==null||offlineStore==null||syncing||catalogLoading||metadataBusy){Toast.makeText(this,"Please wait, another operation is in progress.",Toast.LENGTH_SHORT).show();return;}
         try{
@@ -300,9 +309,9 @@ public final class MainActivity extends Activity {
     private OrganizationStore organizationStore(Connection bound)throws Exception{return new OrganizationStore(new File(getFilesDir(),"organization"),bound.deviceId);}
     private WebResourceResponse nativeOrganization(Connection bound,boolean refresh){
         try{
-            if(connection!=bound||authInvalid)return OfflineResources.error(403,"Blocked");
+            if(connection!=bound)return OfflineResources.error(403,"Blocked");
             OrganizationStore store=organizationStore(bound);JSONObject org=store.catalog();
-            if(online&&tagOrganizationSupported&&localNetwork()&&!metadataBusy&&!syncing&&(refresh||!org.has("groups")))try{
+            if(!authInvalid&&online&&tagOrganizationSupported&&localNetwork()&&!metadataBusy&&!syncing&&(refresh||!org.has("groups")))try{
                 JSONObject fresh=new SyncClient.WebTransport(bound).get("/api/mobile/sync/organization?refresh="+(refresh?"1":"0"),OrganizationStore.MAX,new SyncClient.Cancel());
                 if(connection!=bound||authInvalid)return OfflineResources.error(403,"Blocked");
                 store.saveCatalog(fresh);org=fresh;
@@ -317,7 +326,7 @@ public final class MainActivity extends Activity {
         try{JSONObject result=new JSONObject().put("kind",kind).put("ok",ok).put(ok?"message":"error",message);if(preview!=null)result.put("preview",preview);viewerCommand("window.eagleMobileOrganizationResult&&window.eagleMobileOrganizationResult("+result.toString()+")");}catch(Exception ignored){}
     }
     private void handleOrganization(JSONObject request,String kind){
-        if(connection==null||offlineStore==null||authInvalid){organizationResult(kind,false,"Library unavailable.");return;}
+        if(connection==null||offlineStore==null){organizationResult(kind,false,"Library unavailable.");return;}
         if("favorites-save".equals(kind)){try{organizationStore(connection).saveFavorites(request.getJSONArray("favorites"));organizationResult(kind,true,"Favorites saved on this device.");}catch(Exception e){organizationResult(kind,false,e.getMessage());}return;}
         if("searches-save".equals(kind)){
             try{organizationStore(connection).saveSearches(request.getJSONArray("searches"));organizationResult(kind,true,"Saved on this device.");}catch(Exception e){organizationResult(kind,false,e.getMessage());}return;
@@ -436,6 +445,7 @@ public final class MainActivity extends Activity {
                 tags=new ArrayList<>(unique);
             }
             byte[] data=new JSONObject().put("tags",new JSONArray(tags)).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if(connection!=bound)return OfflineResources.error(403,"Blocked");
             if(data.length>TagLibrary.MAX_BYTES)return OfflineResources.error(413,"Tag catalog too large");
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(data));
         }catch(Exception e){return OfflineResources.error(500,"Tags unavailable");}
@@ -461,8 +471,8 @@ public final class MainActivity extends Activity {
         });
     }
     private void prepareOffline(Connection c){
-        offlineStore=null;localTrash=null;editJournal=null;offlineReady=false;authInvalid=false;displayedSnapshot=null;
-        editingAllowed=syncPrefs().getBoolean(prefsKey("editingAllowed"),false);metadataSupported=false;tagCatalogSupported=false;tagOrganizationSupported=false;autoMetadata=syncPrefs().getBoolean(prefsKey("autoMetadata"),true);lastMetadataRun=0;lastMetadataSuccess=syncPrefs().getLong(prefsKey("lastMetadataSuccess"),0);folderCatalog=null;catalogFailed=false;selectedFolders.clear();syncAll=syncPrefs().getBoolean(prefsKey("all"),false);autoSync=syncPrefs().getBoolean(prefsKey("auto"),false);
+        offlineStore=null;localTrash=null;editJournal=null;offlineReady=false;authInvalid=c.disconnected;displayedSnapshot=null;
+        editingAllowed=!c.disconnected&&syncPrefs().getBoolean(prefsKey("editingAllowed"),false);metadataSupported=false;tagCatalogSupported=false;tagOrganizationSupported=false;autoMetadata=syncPrefs().getBoolean(prefsKey("autoMetadata"),true);lastMetadataRun=0;lastMetadataSuccess=syncPrefs().getLong(prefsKey("lastMetadataSuccess"),0);folderCatalog=null;catalogFailed=false;selectedFolders.clear();syncAll=syncPrefs().getBoolean(prefsKey("all"),false);autoSync=syncPrefs().getBoolean(prefsKey("auto"),false);
         readSelection();syncMessage="";int id=generation;
         syncExecutor.execute(()->{
             OfflineStore result=null;String error="";try{result=new OfflineStore(new File(getFilesDir(),"offline"),c.deviceId);error=result.loadWarning;}catch(Exception e){error="Could not open offline storage.";}
@@ -471,10 +481,10 @@ public final class MainActivity extends Activity {
             catch(Exception e){error+=(error.isEmpty()?"":" ")+"Local Trash unavailable; existing files retained.";trash=null;}
             EditJournal edits=null;try{edits=new EditJournal(new File(getFilesDir(),"edits"),c.deviceId);}catch(Exception e){error+=(error.isEmpty()?"":" ")+"Could not open edit queue. No pending data was overwritten.";}
             OfflineStore ready=result;LocalTrashStore readyTrash=trash;EditJournal readyEdits=edits;String warning=error;
-            ui.post(()->{if(destroyed||id!=generation)return;offlineStore=ready;localTrash=readyTrash;editJournal=readyEdits;offlineReady=true;syncMessage=warning;
-                if(authInvalid){invalidPairing();if(connection!=null&&"connection".equals(screen))showConnection("Pairing invalid.");return;}
+            ui.post(()->{if(!currentLibrary(c,id))return;offlineStore=ready;localTrash=readyTrash;editJournal=readyEdits;offlineReady=true;syncMessage=warning;recordOfflineState();
+                if(authInvalid){invalidPairing();if("connection".equals(screen))showConnection("");else if("libraries".equals(screen))showLibraries();return;}
                 if(!online&&!checking&&offlineAvailable()&&"viewer".equals(screen)&&!offlineView)showOfflineViewer();
-                else if("sync".equals(screen))showSyncScreen();else if("connection".equals(screen))showConnection(online?"Paired device":"Checking connection …");
+                else if("libraries".equals(screen))showLibraries();else if("sync".equals(screen))showSyncScreen();else if("connection".equals(screen))showConnection(online?"Paired device":"Checking connection …");
                 pushStatus();runMetadataSync(false);maybeAutoSync();
             });
         });
@@ -484,26 +494,26 @@ public final class MainActivity extends Activity {
     }
     private void openLibrary(){if(online&&!authInvalid)showLiveViewer();else if(offlineAvailable())showOfflineViewer();else check(true);}
     private void showConnection(String msg){
-        if(authInvalid)msg="Pairing invalid. Your downloaded media and pending changes are retained.";
+        if(authInvalid)msg=connection.disconnected?"Offline only. Your data stays on this device.":"Check the active library and pairing in Eagle. Your data stays on this device.";
         LinearLayout p=page("connection");
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);top.setOrientation(LinearLayout.HORIZONTAL);
         top.addView(title("WingShelf",30),new LinearLayout.LayoutParams(0,-2,1));
         ImageButton gear=toolbarButton(R.drawable.ic_settings,"Connection settings");
         gear.setOnClickListener(v->{
-            PopupMenu popup=new PopupMenu(this,gear);popup.getMenu().add(0,1,0,"Reconnect");popup.getMenu().add(0,2,1,"Connection details");popup.getMenu().add(0,3,2,"Remove connection / pair again");
+            PopupMenu popup=new PopupMenu(this,gear);popup.getMenu().add(0,1,0,"Reconnect").setEnabled(!connection.disconnected);popup.getMenu().add(0,2,1,"Connection details");
             popup.setOnMenuItemClickListener(item->{switch(item.getItemId()){
                 case 1:check(true);return true;
                 case 2:new AlertDialog.Builder(this).setTitle("Connection details").setMessage((connection==null?"Not paired":connection.base)+"\n"+(online?"Connected to Eagle":"PC unavailable")).setPositiveButton("Close",null).show();return true;
-                case 3:new AlertDialog.Builder(this).setTitle("Remove pairing?").setMessage("The saved connection, unsynced edits, local Trash and all offline files on this device will be removed. Eagle on your PC remains unchanged.").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->forget("Please pair with Eagle again.")).show();return true;
                 default:return false;
             }});popup.show();
         });top.addView(gear,new LinearLayout.LayoutParams(dp(54),dp(48)));add(p,top,12);
-        LinearLayout library=homeCard();add(library,title("My library",21),0);
-        add(library,label(authInvalid?"○ Pairing invalid":online?"● Connected to Eagle":offlineAvailable()?"● Available offline":checking?"Checking connection …":"○ PC unavailable",14,online?0xff83dbb3:MUTED),4);
+        LinearLayout library=homeCard();add(library,title(connection.displayName(),21),0);
+        add(library,label(online?"● Connected to Eagle":offlineAvailable()?"● Available offline":checking?"Checking connection …":"○ Unavailable",14,online?0xff83dbb3:MUTED),4);
         if(authInvalid)add(library,label(msg,13,MUTED),8);
         Button open=button("Open library",true,this::openLibrary);open.setEnabled(online||offlineAvailable());add(library,open,16);
         if(online&&offlineAvailable())add(library,button("Browse offline library  ›",false,this::showOfflineViewer),6);
-        if(!online&&!offlineAvailable())add(library,button(checking?"Checking …":"Reconnect",false,()->check(true)),6);
+        if(!connection.disconnected&&!online&&!offlineAvailable())add(library,button(checking?"Checking …":"Reconnect",false,()->check(true)),6);
+        add(library,button("Manage libraries  ›",false,this::showLibraries),6);
         add(p,library,16);
         LinearLayout sync=homeCard();add(sync,title("Synchronization",20),0);
         int pending=editJournal==null?0:editJournal.count();
@@ -521,70 +531,232 @@ public final class MainActivity extends Activity {
     private void disposeViewer(){
         previousNativeState="";backPending=false;
         endFullscreen();if(viewer!=null&&viewer.getParent() instanceof ViewGroup)((ViewGroup)viewer.getParent()).removeView(viewer);
-        if(web!=null){web.stopLoading();web.destroy();web=null;}viewer=null;nativeBar=null;webSlot=null;displayedSnapshot=null;loaded=false;retryPage=false;
+        if(web!=null){web.stopLoading();web.destroy();web=null;}viewer=null;nativeBar=null;webSlot=null;viewerName=null;statusLabel=null;displayedSnapshot=null;loaded=false;retryPage=false;
     }
-    private void forget(String msg){
-        generation++;if(update!=null&&update.githubAsset==0)update=null;checking=false;pairing=false;online=false;offlineView=false;offlineReady=false;authInvalid=false;autoAttempted=false;Connection old=connection;OfflineStore previous=offlineStore;LocalTrashStore previousTrash=localTrash;EditJournal oldEdits=editJournal;connection=null;offlineStore=null;localTrash=null;editJournal=null;editingAllowed=false;metadataSupported=false;tagCatalogSupported=false;tagOrganizationSupported=false;metadataBusy=false;metadataWriting=false;ui.removeCallbacks(inlineSync);videoFrames.clear();folderCatalog=null;
-        if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();metadataCancel=null;syncCancel=null;catalogCancel=null;syncing=false;catalogLoading=false;
-        store.clear();disposeViewer();
-        if(old!=null){
-            CookieManager.getInstance().setCookie(old.base,"eagle_device=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict");
-            syncExecutor.execute(()->{try{OfflineStore target=previous!=null?previous:new OfflineStore(new File(getFilesDir(),"offline"),old.deviceId);target.clearTags();target.clear();LocalTrashStore t=previousTrash!=null?previousTrash:new LocalTrashStore(new File(getFilesDir(),"trash"),old.deviceId);t.storage.clear();new OfflineStore(new File(getFilesDir(),"trash-staging"),old.deviceId).clear();organizationStore(old).clear();EditJournal j=oldEdits!=null?oldEdits:new EditJournal(new File(getFilesDir(),"edits"),old.deviceId);j.clear();}catch(Exception e){ui.post(()->{if(!destroyed&&connection==null)showPair("Could not remove all offline files. Clear app data in Android if necessary.");});}});
-            syncPrefs().edit().remove("sync."+old.deviceId+".all").remove("sync."+old.deviceId+".auto").remove("sync."+old.deviceId+".folders").remove("sync."+old.deviceId+".items").remove("sync."+old.deviceId+".excludeFolders").remove("sync."+old.deviceId+".excludeItems").apply();
+    // Selection never destroys a library. A connection change only retires the
+    // old UI and its capabilities, after outstanding writes have completed.
+    private boolean returnToGallery;
+    private int pairAttempt;
+    private boolean currentLibrary(Connection c,int epoch){
+        return !destroyed&&generation==epoch&&connection==c;
+    }
+    private boolean librarySwitchBlocked(){
+        return syncing||metadataBusy||metadataWriting||catalogLoading||pairing;
+    }
+    private boolean readyForChange(){
+        if(!librarySwitchBlocked()&&(connection==null||offlineReady))return true;
+        Toast.makeText(this,"Wait for the current operation to finish, or pause it in Sync.",Toast.LENGTH_LONG).show();
+        return false;
+    }
+    private void libraryError(){
+        Toast.makeText(this,"Could not update saved libraries. Your local files have been kept.",Toast.LENGTH_LONG).show();
+    }
+    private void addLibrary(){
+        if(readyForChange())showPair("");
+    }
+    private void switchLibrary(Connection target){
+        if(!readyForChange())return;
+        if(connection!=null&&target.deviceId.equals(connection.deviceId)){leaveLibraries();return;}
+        try{activateLibrary(store.select(target.deviceId));}
+        catch(Exception e){libraryError();}
+    }
+    private void activateLibrary(Connection next){
+        Connection previous=connection;
+        generation++;
+        managementEpoch++;
+        connection=null;
+        ui.removeCallbacks(inlineSync);
+        if(catalogCancel!=null)catalogCancel.cancel();
+        if(metadataCancel!=null)metadataCancel.cancel();
+        if(syncCancel!=null)syncCancel.cancel();
+        catalogCancel=metadataCancel=syncCancel=null;
+        disposeViewer();
+        statusLabel=null;
+        if(previous!=null){
+            CookieManager.getInstance().setCookie(previous.base,"eagle_device=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict");
+            CookieManager.getInstance().flush();
         }
-        CookieManager.getInstance().flush();showPair(msg);
+        if(update!=null&&update.githubAsset==0){update=null;updateMessage="";}
+        checking=pairing=online=offlineView=offlineReady=authInvalid=autoAttempted=false;
+        editingAllowed=metadataSupported=tagCatalogSupported=tagOrganizationSupported=false;
+        lastAutoLaunch=0;
+        editMessage=syncMessage="";
+        syncReturn="connection";
+        progressDone=progressTotal=progressSkipped=0;
+        progressTransferred=progressReused=0;
+        syncProgressText=null;
+        syncProgressBar=null;
+        returnToGallery=false;
+        videoFrames.clear();
+        offlineStore=null;localTrash=null;editJournal=null;folderCatalog=null;
+        connection=next;
+        prepareOffline(next);
+        showConnection("Checking connection …");
+        check(true);
+    }
+    private void leaveLibraries(){
+        if(returnToGallery&&viewer!=null&&(offlineView||online))showViewer();
+        else showConnection("");
+    }
+    private void showLibraries(){
+        if(connection==null){showPair("");return;}
+        if("viewer".equals(screen)||"connection".equals(screen))returnToGallery="viewer".equals(screen);
+        List<Connection> entries;
+        try{entries=store.list();}catch(Exception e){libraryError();return;}
+        LinearLayout p=page("libraries");
+        add(p,title("Manage libraries",26),10);
+        add(p,label("Select a library to check its connection. Eagle stays on the library open on your PC.",14,MUTED),6);
+        add(p,button("Add library",true,this::addLibrary),16);
+        for(Connection entry:entries){
+            boolean selected=connection.deviceId.equals(entry.deviceId);
+            String name=entry.displayName();
+            LinearLayout card=homeCard();
+            LinearLayout row=new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            Button choose=button(name,false,()->switchLibrary(entry));
+            choose.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            choose.setTextSize(18);
+            choose.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+            choose.setPadding(0,0,dp(6),0);
+            choose.setContentDescription((selected?"Selected library: ":"Switch to ")+name);
+            choose.setSelected(selected);
+            row.addView(choose,new LinearLayout.LayoutParams(0,-2,1));
+            ImageButton more=toolbarButton(R.drawable.ic_more,"Manage "+name);
+            more.setOnClickListener(v->libraryOptions(v,entry));
+            row.addView(more,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            add(card,row,0);
+            String prefix="sync."+entry.deviceId+".";
+            long media=syncPrefs().getLong(prefix+"lastMediaSuccess",0);
+            long last=Math.max(media,syncPrefs().getLong(prefix+"lastMetadataSuccess",0));
+            boolean live=selected&&online&&!authInvalid;
+            boolean local=selected?offlineAvailable():syncPrefs().getBoolean(prefix+"hasOffline",false);
+            String state=live?"Live":local?"Offline":"Unavailable";
+            String detail=entry.disconnected?"  ·  Disconnected":selected&&authInvalid?"  ·  Check Eagle or pairing":"";
+            add(card,label((selected?"Selected  ·  ":"")+state+detail,14,live?0xff83dbb3:selected?BLUE:MUTED),0);
+            for(Connection other:entries){
+                if(other!=entry&&other.displayName().equalsIgnoreCase(name)){
+                    add(card,label(entry.base+"  ·  "+String.format(Locale.ROOT,"%08X",entry.deviceId.hashCode()),13,MUTED),4);
+                    break;
+                }
+            }
+            if(last>0)add(card,label("Last sync  "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT,Locale.ENGLISH).format(new Date(last)),13,MUTED),6);
+            if(selected){
+                GradientDrawable border=rounded(0xff1e2b42,16);
+                border.setStroke(dp(1),BLUE);card.setBackground(border);
+            }
+            choose.setBackgroundColor(Color.TRANSPARENT);
+            card.setOnClickListener(v->switchLibrary(entry));
+            add(p,card,12);
+        }
+        add(p,button("Back",false,this::leaveLibraries),16);
+    }
+    private void libraryOptions(View anchor,Connection entry){
+        PopupMenu menu=new PopupMenu(this,anchor);
+        menu.getMenu().add(0,1,0,"Rename on this device");
+        menu.getMenu().add(0,2,1,"Connection details");
+        if(!entry.disconnected)menu.getMenu().add(0,3,2,"Disconnect");
+        menu.setOnMenuItemClickListener(item->{
+            if(item.getItemId()==1){
+                EditText input=edit("Default library name",entry.label);
+                input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+                new AlertDialog.Builder(this).setTitle("Local display name").setMessage("Leave blank to use the original name. Eagle is unchanged.")
+                    .setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+                        try{
+                            Connection updated=store.rename(entry.deviceId,input.getText().toString().trim());
+                            if(connection.deviceId.equals(entry.deviceId)){
+                                connection.label=updated.label;
+                                previousNativeState="";
+                                if(viewerName!=null)viewerName.setText(connection.displayName());
+                            }
+                            showLibraries();
+                        }catch(Exception e){libraryError();}
+                    }).show();
+            }else if(item.getItemId()==2){
+                String original=entry.libraryName.isEmpty()?"":entry.libraryName+"\n";
+                new AlertDialog.Builder(this).setTitle(entry.displayName()).setMessage(original+entry.base+
+                    (entry.disconnected?"\nOffline only":"")).setPositiveButton("Close",null).show();
+            }else confirmDisconnect(entry);
+            return true;
+        });
+        menu.show();
+    }
+    private void confirmDisconnect(Connection entry){
+        new AlertDialog.Builder(this).setTitle("Disconnect "+entry.displayName()+"?")
+            .setMessage("Remove live access on this device. Downloads, local Trash and pending edits stay in this offline library. Pairing again creates a separate library and does not send the old edits.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Disconnect",(d,w)->{
+                if(!readyForChange())return;
+                try{
+                    Connection saved=store.disconnect(entry.deviceId);
+                    if(connection.deviceId.equals(entry.deviceId))activateLibrary(saved);
+                    else showLibraries();
+                }catch(Exception e){libraryError();}
+            }).show();
+    }
+    private void recordOfflineState(){
+        if(connection==null||!offlineReady)return;
+        OfflineStore.Snapshot snapshot=offlineStore==null?null:offlineStore.current;
+        SharedPreferences.Editor prefs=syncPrefs().edit().putBoolean(prefsKey("hasOffline"),snapshot!=null);
+        if(snapshot!=null)prefs.putLong(prefsKey("lastMediaSuccess"),snapshot.time);
+        prefs.apply();
     }
     private void pair(String raw,String name){
-        if(pairing)return;
+        if(pairing||!readyForChange())return;
         final Connection.Pair code;
         try{code=Connection.Pair.parse(raw);}catch(Exception e){showPair(e.getMessage()==null?"Invalid QR code.":e.getMessage());return;}
-        pairing=true;int id=++generation;LinearLayout p=page("pairing");add(p,title("Pairing device …",24),18);add(p,label(code.base,15,MUTED),12);
+        pairing=true;int id=++pairAttempt;LinearLayout p=page("pairing");add(p,title("Pairing device …",24),18);add(p,label(code.base,15,MUTED),12);
         network.execute(()->{
             try{
                 Connection c=Connection.pair(code,name);
-                ui.post(()->{if(id!=generation||destroyed)return;try{store.save(c);connection=c;online=true;pairing=false;prepareOffline(c);showConnection("Connected.");}catch(Exception e){pairing=false;showPair("Could not save pairing. Generate a new QR code.");}});
-            }catch(Exception e){ui.post(()->{if(id==generation&&!destroyed){pairing=false;showPair(e instanceof Connection.HttpError?e.getMessage():"PC is unreachable. Check Wi-Fi and the service, and generate a new QR code if needed.");}});}
+                ui.post(()->{if(id!=pairAttempt||destroyed)return;try{store.save(c);activateLibrary(c);}catch(Exception e){pairing=false;showPair("Could not save pairing. Generate a new QR code.");}});
+            }catch(Exception e){ui.post(()->{if(id==pairAttempt&&!destroyed){pairing=false;showPair(e instanceof Connection.HttpError?e.getMessage():"PC is unreachable. Check Wi-Fi and the service, and generate a new QR code if needed.");}});}
         });
     }
     private void invalidPairing(){
         boolean first=!authInvalid;authInvalid=true;online=false;
         if(syncCancel!=null)syncCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();
         if(!offlineReady){if("viewer".equals(screen))updateViewerBar();return;}
-        if(!offlineAvailable()&&(localTrash==null||!localTrash.hasData())){
-            // With no committed local copy, preserve v0.6's re-pair workflow.
-            forget("Invalid pairing. Please pair again.");return;
+        // A 401 can mean that Eagle now serves a different library. Never
+        // discard a pairing, pending journal or permissions for another scope.
+        syncMessage="Live access unavailable. Check your active library and pairing in Eagle.";
+        if(!offlineView&&viewer!=null){
+            boolean visible="viewer".equals(screen);
+            disposeViewer();
+            if(visible){if(offlineAvailable())showOfflineViewer();else showConnection(syncMessage);}
         }
-        // An expired/invalid token can also mean the desktop is serving another library.
-        // Never silently erase a valid, user-selected offline snapshot.
-        syncMessage="Invalid pairing. Live access and sync are blocked.";
-        if("viewer".equals(screen)&&!offlineView)showOfflineViewer();
         else if("viewer".equals(screen))updateViewerBar();
         else if(first&&"sync".equals(screen))showSyncScreen();
-        else if("connection".equals(screen)&&first)showConnection(syncMessage);
+        if("connection".equals(screen)&&first)showConnection(syncMessage);
+        if("libraries".equals(screen)&&first)showLibraries();
     }
     private void check(boolean manual){
-        if(connection==null||pairing||checking||destroyed)return;
+        if(connection==null||connection.disconnected||pairing||checking||destroyed||addingLibrary())return;
         Connection c=connection;int id=generation;checking=true;
         if(manual&&"connection".equals(screen))showConnection("Checking connection …");
         network.execute(()->{
             Exception failure=null;JSONObject capabilities=null;try{capabilities=c.check();}catch(Exception e){failure=e;}
             final Exception err=failure;final JSONObject caps=capabilities;
             ui.post(()->{
-                if(id!=generation||destroyed)return;checking=false;
-                if(err instanceof Connection.HttpError&&((Connection.HttpError)err).status==401){invalidPairing();return;}
+                if(!currentLibrary(c,id))return;checking=false;
+                if(err instanceof Connection.HttpError&&(((Connection.HttpError)err).status==401||((Connection.HttpError)err).status==409)){invalidPairing();return;}
                 boolean was=online;online=err==null;
                 if(online){
+                    boolean firstIdentity=c.libraryId.isEmpty()&&caps.has("libraryId");
+                    try{store.rememberStatus(c,caps);}
+                    catch(Exception failureToPersist){invalidPairing();libraryError();return;}
                     authInvalid=false;
+                    if(viewerName!=null)viewerName.setText(c.displayName());
                     boolean priorEditing=editingAllowed;metadataSupported=caps!=null&&caps.optBoolean("metadataSync");tagCatalogSupported=caps!=null&&caps.optBoolean("tagCatalog");tagOrganizationSupported=caps!=null&&caps.optBoolean("tagOrganization");
                     editingAllowed=caps!=null&&caps.optBoolean("metadataEditing");if(priorEditing!=editingAllowed)lastMetadataRun=0;
                     syncPrefs().edit().putBoolean(prefsKey("editingAllowed"),editingAllowed).apply();
                     if(!was){autoAttempted=false;lastMetadataRun=0;}
-                    if("connection".equals(screen)&&(!was||manual||priorEditing!=editingAllowed))showConnection("Connected.");
+                    if("connection".equals(screen)&&(!was||manual||firstIdentity||priorEditing!=editingAllowed))showConnection("Connected.");
                     else if("viewer".equals(screen)){updateViewerBar();if(!offlineView&&retryPage)loadViewer();}
                     else if("sync".equals(screen)&&(!was||priorEditing!=editingAllowed)&&!syncing&&!metadataBusy)showSyncScreen();
+                    if("libraries".equals(screen)&&(!was||firstIdentity))showLibraries();
                     runMetadataSync(false);maybeAutoSync();
                 }else {
                     if(was)autoAttempted=false;
+                    if(was&&"libraries".equals(screen))showLibraries();
                     if("viewer".equals(screen)){
                         if(!offlineView&&offlineAvailable()){showOfflineViewer();}
                         else if(!offlineView){retryPage=true;if(customView!=null||nativeFocus)endFullscreen();updateViewerBar();}
@@ -600,7 +772,7 @@ public final class MainActivity extends Activity {
     }
     private void updateViewerBar(){
         if(statusLabel==null)return;
-        String t=offlineView?(authInvalid?"Offline · Invalid pairing":offlineStore!=null&&displayedSnapshot!=offlineStore.current&&!OfflineStore.sameMedia(displayedSnapshot,offlineStore.current)?"Offline · Update ready":online?"Offline · PC reachable":"Offline library"):(online?"● Connected":"○ Disconnected");
+        String t=offlineView?(authInvalid?"Offline · Live unavailable":offlineStore!=null&&displayedSnapshot!=offlineStore.current&&!OfflineStore.sameMedia(displayedSnapshot,offlineStore.current)?"Offline · Update ready":online?"Offline · PC reachable":"Offline library"):(online?"● Connected":"○ Disconnected");
         if(syncing)t="↻ Sync "+(progressTotal>0?progressDone+"/"+progressTotal:"…");else if(metadataBusy)t="↻ Syncing changes";else if(editJournal!=null&&editJournal.count()>0)t+=" · "+editJournal.count()+" pending";
         statusLabel.setText(t);statusLabel.setTextColor(syncing?BLUE:online&&!offlineView?0xff8de2b5:offlineView?BLUE:MUTED);pushStatus();
     }
@@ -640,7 +812,8 @@ public final class MainActivity extends Activity {
         LinearLayout bar=new LinearLayout(this);nativeBar=bar;bar.setGravity(Gravity.CENTER_VERTICAL);bar.setPadding(dp(10),0,dp(6),0);bar.setBackgroundColor(PANEL);
         ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.app_icon);mark.setScaleType(ImageView.ScaleType.CENTER_INSIDE);mark.setPadding(dp(5),dp(5),dp(5),dp(5));mark.setContentDescription("All media");mark.setFocusable(true);mark.setOnClickListener(v->viewerCommand("window.eagleMobileHome&&window.eagleMobileHome()"));bar.addView(mark,new LinearLayout.LayoutParams(dp(44),dp(48)));
         LinearLayout identity=new LinearLayout(this);identity.setOrientation(LinearLayout.VERTICAL);identity.setGravity(Gravity.CENTER_VERTICAL);identity.setPadding(dp(9),0,dp(3),0);
-        TextView name=title("WingShelf",15);name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(name);
+        TextView name=title(bound.displayName(),15);viewerName=name;
+        identity.setClickable(true);identity.setFocusable(true);identity.setContentDescription("Manage libraries");identity.setOnClickListener(v->showLibraries());name.setSingleLine(true);name.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(name);
         statusLabel=label("Connected",11,BLUE);statusLabel.setSingleLine(true);statusLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);identity.addView(statusLabel);
         bar.addView(identity,new LinearLayout.LayoutParams(0,dp(54),1));
         ImageButton settings=toolbarButton(R.drawable.ic_settings,"Settings");settings.setOnClickListener(v->viewerCommand("window.eagleMobileOpenSettings&&window.eagleMobileOpenSettings()"));bar.addView(settings,new LinearLayout.LayoutParams(dp(46),dp(48)));
@@ -652,6 +825,7 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
+                if(v!=web||connection!=bound)return true;
                 Uri u=request.getUrl();
                 // UI-only capability. No JavaScript bridge exposing filesystem,
                 // installation, credentials or other privileged functions.
@@ -675,6 +849,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                if(connection!=bound)return OfflineResources.error(403,"Blocked");
                 boolean same=local?OfflineResources.matches(r.getUrl(),origin):liveOrigin(r.getUrl(),bound);
                 if(same&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/api/trash")||r.getUrl().getPath().startsWith("/api/trash/")))return trashResource(bound,r);
                 if(same&&!local&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/__eagle_mobile/restored")||r.getUrl().getPath().startsWith("/__eagle_mobile/restored/")))return restoredResource(bound,r);
@@ -698,14 +873,14 @@ public final class MainActivity extends Activity {
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){if(v==web){v.setKeepScreenOn(false);if(nativeFocus)setNativeFocus(false);}}
             @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')};window.eagleMobileNativeWake=function(on){location.href='eaglemobile://viewer/wake/'+(on?'on':'off')};window.eagleMobileNativeHaptic=function(){location.href='eaglemobile://viewer/haptic'}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!local&&v==web&&r.isForMainFrame()){retryPage=true;online=false;updateViewerBar();if(offlineAvailable())ui.post(()->{if(v==web&&!offlineView&&!online)showOfflineViewer();});}}
-            @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!local&&v==web&&e.getStatusCode()==401){ui.post(()->check(false));}}
+            @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!local&&v==web&&e.getStatusCode()==401){ui.post(()->{if(v==web&&bound==connection)check(false);});}}
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public void onShowCustomView(View view,CustomViewCallback callback){
-                if(customView!=null||nativeFocus||!"viewer".equals(screen)){callback.onCustomViewHidden();return;}
+                if(connection!=bound||customView!=null||nativeFocus||!"viewer".equals(screen)){callback.onCustomViewHidden();return;}
                 customView=view;customCallback=callback;root.addView(view,new FrameLayout.LayoutParams(-1,-1));viewer.setVisibility(View.GONE);fullscreenFlags(true);
             }
-            @Override public void onHideCustomView(){endFullscreen();}
+            @Override public void onHideCustomView(){if(connection==bound)endFullscreen();}
         });
     }
     private void showLiveViewer(){if(!online){showConnection("PC is unreachable.");return;}if(offlineView){disposeViewer();offlineView=false;}showViewer();}
@@ -830,7 +1005,11 @@ public final class MainActivity extends Activity {
     }
     private boolean canEdit(){return editJournal!=null&&editingAllowed&&!authInvalid;}
     private String editMessage="";
+    private boolean addingLibrary(){
+        return "pair".equals(screen)||"pairing".equals(screen)||"scan".equals(screen);
+    }
     private void runMetadataSync(boolean manual){
+        if(addingLibrary()||"libraries".equals(screen))return;
         if(!foreground||!online||!metadataSupported||connection==null||editJournal==null||metadataBusy||syncing||catalogLoading||!localNetwork()||"edit".equals(screen)||"edit-loading".equals(screen)||"conflict".equals(screen)||"changes".equals(screen))return;
         if(!manual&&!autoMetadata)return;
         long now=SystemClock.elapsedRealtime();
@@ -1264,6 +1443,7 @@ public final class MainActivity extends Activity {
         else startSync(true);
     }
     private void maybeAutoSync(){
+        if(addingLibrary()||"libraries".equals(screen))return;
         if(!foreground||!online||connection==null||offlineStore==null||syncing||catalogLoading||metadataBusy||autoAttempted||!autoSync||!localNetwork())return;
         if(System.currentTimeMillis()-lastAutoLaunch<120000)return;
         boolean all=syncPrefs().getBoolean(prefsKey("all"),false);Set<String> ids=syncPrefs().getStringSet(prefsKey("folders"),Collections.emptySet());
@@ -1293,6 +1473,7 @@ public final class MainActivity extends Activity {
                 if(id!=generation||destroyed)return;syncing=false;syncCancel=null;
                 if(error instanceof Connection.HttpError&&((Connection.HttpError)error).status==401){invalidPairing();if("sync".equals(screen))showSyncScreen();return;}
                 if(finalResult!=null){
+                    recordOfflineState();
                     syncMessage="Sync complete: "+finalResult.snapshot.count+" items · "+OfflineStore.human(finalResult.transferred)+" transferred · "+OfflineStore.human(finalResult.reused)+" reused."+(finalResult.snapshot.skipped>0?" "+finalResult.snapshot.skipped+" unavailable.":"");
                     OfflineStore.Snapshot retained=displayedSnapshot;syncExecutor.execute(()->off.prune(retained));
                 }else syncMessage=(cancel.isCancelled()?"Sync cancelled.":("Sync incomplete: "+(error==null?"Unknown error":error.getMessage())))+" The existing offline copy is retained. Completed files will be reused on the next attempt.";
@@ -1304,7 +1485,7 @@ public final class MainActivity extends Activity {
         if(syncing||metadataBusy||offlineStore==null||connection==null)return;OfflineStore off=offlineStore;int id=generation;
         if(offlineView){disposeViewer();offlineView=false;}autoSync=false;syncPrefs().edit().putBoolean(prefsKey("auto"),false).apply();syncing=true;progressTotal=0;syncMessage="Deleting offline data …";showSyncScreen();
         syncExecutor.execute(()->{String result;try{off.clear();LocalTrashStore trash=localTrash;if(trash!=null&&trash.hasData())trash.reconcile(off);result="Offline data deleted. Local Trash was retained.";}catch(Exception e){result=e.getMessage();}final String msg=result;
-            ui.post(()->{if(id!=generation||destroyed)return;syncing=false;syncMessage=msg;if("sync".equals(screen))showSyncScreen();else if("viewer".equals(screen))updateViewerBar();});
+            ui.post(()->{if(id!=generation||destroyed)return;syncing=false;recordOfflineState();syncMessage=msg;if("sync".equals(screen))showSyncScreen();else if("viewer".equals(screen))updateViewerBar();});
         });
     }
     @SuppressWarnings("deprecation") private void fullscreenFlags(boolean enable){
@@ -1328,7 +1509,9 @@ public final class MainActivity extends Activity {
         if("edit-loading".equals(screen)){returnFromEdit();return;}
         if("conflict".equals(screen)||"changes".equals(screen)||"exclusions".equals(screen)||"storage".equals(screen)){showSyncScreen();return;}
         if("scan".equals(screen)){showPair("");return;}
-        if("pairing".equals(screen)){generation++;pairing=false;showPair("Pairing cancelled. Generate a new code.");return;}
+        if("libraries".equals(screen)){leaveLibraries();return;}
+        if("pair".equals(screen)&&connection!=null){showLibraries();return;}
+        if("pairing".equals(screen)){pairAttempt++;pairing=false;showPair("Pairing cancelled. Generate a new code.");return;}
         if("viewer".equals(screen)&&web!=null){
             if(backPending)return;backPending=true;WebView current=web;
             current.evaluateJavascript("typeof window.eagleMobileBack==='function' ? window.eagleMobileBack() : false",result->{

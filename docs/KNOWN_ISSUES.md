@@ -2,6 +2,12 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.9.0 Beta branch
+
+- Switching is blocked during a sync or write. Pause a long sync in Sync, wait for the operation to finish, then choose the other library. Unselected libraries show local availability and are checked for live access only after selection.
+- Disconnect retains an offline record. A new pairing has its own identity and cannot silently take ownership of retained changes. See [Manage libraries](MULTI_LIBRARY.md).
+- Physical checks remain for an in-place signed upgrade, scanning two QR codes, changing the active library on one real Eagle desktop, protected folders, a revoked connection and interrupted LAN access.
+
 ## Observed issues and pending validation
 
 | Area | Evidence | Next check |

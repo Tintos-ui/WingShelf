@@ -73,3 +73,7 @@ node scripts/ci/performance.mjs
 ```
 
 For offline JVM tests, set `HOST_TEST_DEPS_DIR` to the directory holding the pinned JSON and ZXing JARs. The script verifies their hashes. For the entire matrix and evidence audit, use **Run workflow** on the exact branch. See [development](DEVELOPMENT.md) and [known issues](KNOWN_ISSUES.md).
+
+## Multi-Library Support · v0.9.0 Beta
+
+The opt-in multiLibraryConnected and multiLibraryOffline stages use independent Virtual Eagle endpoints with overlapping IDs. Seed the old installation with a journal, saved search, folder pin, exclusion, downloads and Trash. Verify the in-place upgrade, second pairing, read-only permissions, switching during sync, stale generation, offline restart, gallery identity and distinct local data. Review libraries-live.png, library-navigation.png, libraries-offline.png and library-secondary.png in each device artifact. The test passes a synthetic decoded pairing URL to the normal handler. Camera focus and real desktop switching still need a device.

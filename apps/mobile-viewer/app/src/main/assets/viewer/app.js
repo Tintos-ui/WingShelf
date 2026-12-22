@@ -33,7 +33,7 @@ let gifPlayer=null,gifAbort=null,gifState=null,gifNative=false,focusTimer=0,view
 let viewIds=null,editMode=false,chosen=new Set(),selectionView=null,galleryBusy=false,orderReady=false,orderWarning='',customSeedSort='import-desc',shuffled=false,sortContext=null;
 
 let storage;try{storage=window.localStorage}catch{}
-let preferences=readPreferences(storage),customOrder=readOrder(storage);
+let preferences=readPreferences(storage);
 let connectionRows=[],connectionEpoch=0,selectionExpanded=false,appearanceRow=null,decorations=normalizeDecorations(),startupApplied=false;
 let wakeRequested=false;
 function refreshWake(){const wanted=preferences.keepAwake&&playbackActive&&($('detail').open||$('wall-dialog').open);
@@ -123,6 +123,9 @@ let offlineApiPromise=null,restoredApiPromise=null,restoredOnlyIds=new Set();
 const isRestoredOnly=id=>!offlineMode&&restoredOnlyIds.has(id);
 function invalidateRestoredApi(){restoredApiPromise=null;restoredOnlyIds=new Set()}
 const nativeMode=typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('native')==='1';
+// Android creates a fresh viewer for each pairing. Do not read the previous
+// library's ordering while awaiting the native identity on a shared origin.
+let orderScope=nativeMode?null:'',customOrder=readOrder(storage,orderScope);
 // Android sends its configuration orientation; the web fallback uses Screen
 // Orientation, which does not change just because the IME shrinks the viewport.
 let nativeOrientation=false;
@@ -156,11 +159,18 @@ const canRemove=()=>nativeStatus?.ready&&!nativeStatus.syncing;
 function trashWritable(ids=[]){if(localTrashEnabled()&&ids.length&&ids.every(isRestoredOnly))return Boolean(nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy);if(ids.some(isRestoredOnly))return false;return Boolean(nativeMode&&nativeStatus&&(localTrashEnabled()?nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&(offlineMode||nativeStatus.online&&nativeStatus.editing&&organization.trashManage):!offlineMode&&nativeStatus.online&&nativeStatus.editing&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&organization.trashManage))}
 function makeTrashAction(ids){if(!trashWritable(ids)||galleryBusy||ids.length<1||ids.length>100)throw Error('Select 1–100 available media items.');return localTrashEnabled()?{kind:'local-trash',op:'move',ids,...(ids.every(isRestoredOnly)?{localOnly:true}:{})}:{kind:'trash-command',command:{op:'trash-move',ids}}}
 function nativeLink(node,kind,ids,label,enabled=true,compact=false){
+  const libraries=kind==='libraries';
   if(compact)iconButton(node,kind.startsWith('remove')?'removeDownload':'download');
-  else actionIcon(node,kind==='edit-item'?'organize':kind.startsWith('remove')?'removeDownload':'download',label);node.title=label;node.setAttribute('aria-label',label);
+  else if(!libraries)actionIcon(node,kind==='edit-item'?'organize':kind.startsWith('remove')?'removeDownload':'download',label);
+  node.title=label;node.setAttribute('aria-label',label);
   node.setAttribute('aria-disabled',String(!enabled));
   node.href='eaglemobile://viewer/action';
-  node.onclick=e=>{if(!enabled||!ids.length){e.preventDefault();return}if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}pendingNativeAction={kind,ids}};
+  node.onclick=e=>{
+    if(!enabled||(!libraries&&!ids.length)){e.preventDefault();return}
+    if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}
+    if(libraries)closeSidebar();
+    pendingNativeAction={kind,ids};
+  };
   return node;
 }
 // Direct metadata editing stays in the current detail dialog. Only explicit
@@ -388,13 +398,37 @@ function updateNativeUI(){
   for(const n of $('gallery').children)updateTileStatus(n);
   updateNativeDetail();
 }
+function renderLibrarySwitcher(status){
+  const node=$('library-switcher');
+  node.hidden=!status.libraryName||!status.libraryKey;
+  if(node.hidden)return;
+  const state=offlineMode?'Offline':status.online?'Live':status.time||status.ids.length?'Offline':'Unavailable';
+  const info=el('small');info.append(el('span','library-state',state));
+  if(status.time>0){
+    const date=new Date(status.time);
+    const detail=date.getFullYear()===new Date().getFullYear()?{hour:'2-digit',minute:'2-digit'}:{year:'numeric'};
+    const time=date.toLocaleString('en-GB',{day:'numeric',month:'short',...detail});
+    info.append(el('span','',' · Synced '+time));
+  }
+  const copy=el('span');copy.append(el('strong','',status.libraryName),info);
+  node.dataset.state=state;
+  node.replaceChildren(icon('library'),copy,icon('next'));
+  nativeLink(node,'libraries',[],'Manage libraries, '+status.libraryName+', '+info.textContent);
+}
 async function refreshNativeStatus(){
   if(!nativeMode)return;
   const epoch=++nativeStatusEpoch;
   try{
     const r=await fetch('/__eagle_mobile/status');if(!r.ok)return;
     const next=await r.json();if(epoch!==nativeStatusEpoch||!Array.isArray(next.ids))return;
+    if(nativeStatus?.libraryKey&&next.libraryKey!==nativeStatus.libraryKey)return;
+    if(next.libraryName&&!next.libraryKey)return;
     if(Number.isInteger(next.editRevision)&&next.editRevision<(nativeStatus?.editRevision??0))return;
+    if(orderScope===null&&next.libraryKey){
+      orderScope=next.libraryKey;
+      customOrder=readOrder(storage,orderScope,next.legacyLibrary===true);
+    }
+    renderLibrarySwitcher(next);
     const changed=next.ids.length!==localIds.size||next.ids.some(id=>!localIds.has(id));
     const organizationChanged=!!nativeStatus&&(next.online!==nativeStatus.online||next.editing!==nativeStatus.editing||next.tagOrganization!==nativeStatus.tagOrganization||nativeStatus.metadataBusy&&!next.metadataBusy);
     const metaChanged=!!nativeStatus&&(next.metadataVersion!==nativeStatus.metadataVersion||next.editRevision!==nativeStatus.editRevision);
@@ -535,8 +569,8 @@ function setActiveFilter(raw){
 }
 function updateFilter(raw){applyPendingSearch();setActiveFilter({...activeFilter(),...raw});renderFilters();reload();}
 function historyKey(){return 'ws-search-history:'+ (nativeStatus?.libraryKey||'test')}
-function historyRows(){if(!preferences.rememberHistory)return [];try{return normalizeHistory(JSON.parse(storage.getItem(historyKey())||'[]'))}catch{return []}}
-function putHistory(rows){try{storage.setItem(historyKey(),JSON.stringify(normalizeHistory(rows)));return true}catch{return false}}
+function historyRows(){if(!preferences.rememberHistory||(nativeMode&&!nativeStatus))return [];try{return normalizeHistory(JSON.parse(storage.getItem(historyKey())||'[]'))}catch{return []}}
+function putHistory(rows){if(nativeMode&&!nativeStatus)return false;try{storage.setItem(historyKey(),JSON.stringify(normalizeHistory(rows)));return true}catch{return false}}
 function recordHistory(q=activeQuery()){if(preferences.rememberHistory&&!selectionView&&q.trim())putHistory([q,...historyRows()])}
 function hideSearchSuggestions(){$('search-suggestions').hidden=true}
 function renderHistory(){
@@ -975,7 +1009,7 @@ async function reorderGallery(ids,target,after){
     }else{
       customOrder=rank;orderReady=true;
       preferences=normalizePreferences({...preferences,sort:'custom'});
-      const orderSaved=saveOrder(storage,customOrder),prefsSaved=savePreferences(storage,preferences);
+      const orderSaved=saveOrder(storage,customOrder,orderScope),prefsSaved=savePreferences(storage,preferences);
       applyPreferences();
       orderWarning=orderSaved&&prefsSaved?'Order saved on this device.':'Order applies only to this session (browser storage full or blocked).';
     }
@@ -1102,8 +1136,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.8.11':'Your Eagle library';
-  $('settings-mode').textContent=data.offline?'Offline library · v0.8.11':data.paired?'Paired device · v0.8.11':testMode?'Password-free test mode · v0.8.11':'Device settings · v0.8.11';
+  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.9.0':'Your Eagle library';
+  $('settings-mode').textContent=data.offline?'Offline library · v0.9.0':data.paired?'Paired device · v0.9.0':testMode?'Password-free test mode · v0.9.0':'Device settings · v0.9.0';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

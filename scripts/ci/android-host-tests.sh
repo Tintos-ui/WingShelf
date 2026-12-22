@@ -22,7 +22,7 @@ fetch json-20240303.jar https://repo.maven.apache.org/maven2/org/json/json/20240
 fetch zxing-core-3.5.3.jar https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82
 cp="$deps/json-20240303.jar:$deps/zxing-core-3.5.3.jar:$android"
 source_dir=apps/mobile-viewer/app/src/main/java/de/eaglemobile/viewer
-sources=(ByteRange Connection EditJournal GitHubReleases InlineEdit LocalTrashStore MetadataSync OfflineStore OrganizationStore SyncClient StorageUsage TagLibrary UpdateClient VideoRangeSource)
+sources=(ByteRange Connection LibraryRegistry EditJournal GitHubReleases InlineEdit LocalTrashStore MetadataSync OfflineStore OrganizationStore SyncClient StorageUsage TagLibrary UpdateClient VideoRangeSource)
 java_sources=()
 for name in "${sources[@]}"; do java_sources+=("$source_dir/$name.java"); done
 shopt -s nullglob

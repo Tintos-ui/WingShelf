@@ -125,6 +125,22 @@ public final class DeviceLabTest {
         assertTrue(result.snapshot.index.containsKey("MOUNTAIN"));
         new EditJournal(directory("edits"), id).stage("MOUNTAIN",
             new JSONObject().put("rating", 2), new JSONObject().put("rating", 5));
+        if (directory("lab-library-seed").exists()) {
+            // These APIs and records already exist in the previous APK.
+            OrganizationStore org = new OrganizationStore(directory("organization"), id);
+            org.saveSearches(new JSONArray().put(new JSONObject().put("id", "alpine")
+                .put("name", "Alpine picks").put("sort", "import-desc").put("favorite", true)
+                .put("filter", new JSONObject().put("q", "Mountain").put("include", new JSONArray())
+                    .put("exclude", new JSONArray()))));
+            org.saveFolderAppearance("NATURE", new JSONObject().put("pinned", true)
+                .put("color", "blue").put("symbol", "star"));
+            assertTrue(prefs("offline-settings").edit()
+                .putStringSet("sync." + id + ".excludeItems", Collections.singleton("FOREST")).commit());
+            LocalTrashStore trash = new LocalTrashStore(directory("trash"), id);
+            trash.move(store, Collections.singleton("FOREST"), false);
+            trash.reconcile(store);
+            assertFalse(store.current.index.containsKey("FOREST"));
+        }
     }
 
     private Connection retained() throws Exception {
@@ -305,7 +321,21 @@ public final class DeviceLabTest {
     }
 
     @Test public void upgradedLive() throws Exception {
-        retained().check();
+        Connection connection = retained();
+        connection.check();
+        if (directory("lab-library-seed").exists()) {
+            // Confirm the migrated pairing still owns both a pending change and
+            // the old Trash. Restore the fixture before the five-tile smoke test.
+            LocalTrashStore trash = new LocalTrashStore(directory("trash"), connection.deviceId);
+            OfflineStore offline = new OfflineStore(directory("offline"), connection.deviceId);
+            assertTrue(trash.hidden().contains("FOREST"));
+            assertFalse(offline.current.index.containsKey("FOREST"));
+            assertEquals("Forest Study", trash.item("FOREST").getString("name"));
+            trash.restore(offline, Collections.singleton("FOREST"));
+            assertTrue(offline.current.restored.contains("FOREST"));
+            assertTrue(offline.complete(offline.current.ref("FOREST", "media")));
+            Files.delete(directory("lab-library-seed").toPath());
+        }
         browse(true);
     }
 
@@ -412,6 +442,208 @@ public final class DeviceLabTest {
                 android.util.Log.i("TestRunner","Closing completed WingShelf scenario");
             }catch(Exception|AssertionError failure){try{capture("failed");}catch(Exception|AssertionError secondary){failure.addSuppressed(secondary);}throw failure;}
         }finally{settings.edit().putBoolean(prefix+"auto",auto).putStringSet(prefix+"excludeItems",old).commit();}
+    }
+
+    // Keep deterministic timing checks in the instrumentation APK. The regular
+    // app has no test bridge. These helpers are never called on the old build.
+    private static java.lang.reflect.Field activityField(String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field;
+    }
+
+    private static Object state(MainActivity app, String name) {
+        try {
+            return activityField(name).get(app);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError("Missing state: " + name, error);
+        }
+    }
+
+    private static Object invoke(MainActivity app, String name, Class<?>[] types, Object... args) {
+        try {
+            java.lang.reflect.Method method = MainActivity.class.getDeclaredMethod(name, types);
+            method.setAccessible(true);
+            return method.invoke(app, args);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError("Action failed: " + name, error);
+        }
+    }
+
+    private static boolean current(MainActivity app, Connection connection, int epoch) {
+        return (boolean)invoke(app, "currentLibrary", new Class<?>[]{Connection.class, int.class}, connection, epoch);
+    }
+
+    private void waitForLibrary(ActivityScenario<MainActivity> scenario, Connection expected, boolean online) {
+        long end = SystemClock.elapsedRealtime() + 45000;
+        AtomicBoolean ready = new AtomicBoolean();
+        while (SystemClock.elapsedRealtime() < end) {
+            scenario.onActivity(a -> {
+                Connection c = (Connection)state(a, "connection");
+                ready.set(c != null && c.deviceId.equals(expected.deviceId)
+                    && (boolean)state(a, "online") == online && (boolean)state(a, "offlineReady")
+                    && !(boolean)invoke(a, "librarySwitchBlocked", new Class<?>[0]));
+            });
+            if (ready.get()) return;
+            SystemClock.sleep(150);
+        }
+        fail("Selected library did not become ready");
+    }
+
+    private void manage(String selected, String other, String image) throws Exception {
+        tapNativeText("Manage libraries  ›");
+        assertTrue("Missing selected library",
+            device.wait(Until.hasObject(By.desc("Selected library: " + selected)), 12000));
+        assertTrue("Missing second library",
+            device.wait(Until.hasObject(By.desc("Switch to " + other).enabled(true)), 12000));
+        capture(image);
+    }
+
+    private void assertPrimaryOrganization(Connection first) throws Exception {
+        OrganizationStore org = new OrganizationStore(directory("organization"), first.deviceId);
+        assertTrue(org.folderDecorations().getJSONObject("NATURE").getBoolean("pinned"));
+        JSONObject search = org.searches().getJSONObject(0);
+        assertTrue(search.getBoolean("favorite"));
+        assertEquals("Alpine picks", search.getString("name"));
+        assertEquals(Collections.singleton("FOREST"), prefs("offline-settings").getStringSet(
+            "sync." + first.deviceId + ".excludeItems", Collections.emptySet()));
+    }
+
+    @Test public void multiLibraryConnected() throws Exception {
+        Connection.Store registry = new Connection.Store(app);
+        Connection first = retained();
+        assertPrimaryOrganization(first);
+        registry.rename(first.deviceId, "Alpine");
+        File input = directory("lab-secondary");
+        String url = new String(Files.readAllBytes(input.toPath()), StandardCharsets.UTF_8).trim();
+        Files.delete(input.toPath());
+        assertTrue(url.startsWith("eaglemobile://pair?host=10.0.2.2&"));
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(true);
+                waitForLibrary(scenario, first, true);
+                Connection[] previous = new Connection[1];
+                int[] epoch = new int[1];
+                scenario.onActivity(a -> {
+                    previous[0] = (Connection)state(a, "connection");
+                    epoch[0] = (int)state(a, "generation");
+                    assertTrue(current(a, previous[0], epoch[0]));
+                    assertTrue("First library should allow edits", (boolean)state(a, "editingAllowed"));
+                });
+                tapNativeText("Manage libraries  ›");
+                tapNativeText("Add library");
+                assertTrue(device.wait(Until.hasObject(By.text("Scan QR code")), 10000));
+                // Submit the same synthetic one-time URL the QR decoder passes
+                // to the activity without placing it on the clipboard or screen.
+                scenario.onActivity(a -> invoke(a, "pair", new Class<?>[]{String.class, String.class}, url, "Lab Android"));
+                waitForConnection(true);
+                assertEquals(2, registry.list().size());
+                Connection second = registry.load();
+                assertFalse("Pairing was replaced", first.deviceId.equals(second.deviceId));
+                assertFalse("The new endpoint must be read only", second.check().getBoolean("metadataEditing"));
+                waitForLibrary(scenario, second, true);
+                scenario.onActivity(a -> {
+                    assertFalse("Stale callback accepted", current(a, previous[0], epoch[0]));
+                    assertFalse("Permission leaked", (boolean)state(a, "editingAllowed"));
+                    assertTrue("Exclusions leaked", ((java.util.Set<?>)state(a, "excludedItems")).isEmpty());
+                    assertEquals(0, ((EditJournal)state(a, "editJournal")).count());
+                    assertNull("Downloads leaked", ((OfflineStore)state(a, "offlineStore")).current);
+                    // Start a real download. Switch in the same main thread turn
+                    // so even a fast loopback transfer cannot finish first.
+                    try {
+                        activityField("syncAll").setBoolean(a, true);
+                    } catch (ReflectiveOperationException error) {
+                        throw new AssertionError(error);
+                    }
+                    invoke(a, "startSync", new Class<?>[]{boolean.class}, true);
+                    assertTrue("Sync did not start", (boolean)state(a, "syncing"));
+                    assertTrue("Switch permitted during sync", (boolean)invoke(a, "librarySwitchBlocked", new Class<?>[0]));
+                    invoke(a, "switchLibrary", new Class<?>[]{Connection.class}, previous[0]);
+                    assertTrue("Switched with a transfer pending",
+                        second.deviceId.equals(((Connection)state(a, "connection")).deviceId));
+                });
+                waitForLibrary(scenario, second, true);
+                OfflineStore downloads = new OfflineStore(directory("offline"), second.deviceId);
+                assertNotNull("Second download failed", downloads.current);
+                assertEquals(5, downloads.current.count);
+                assertEquals("Second Library", downloads.row("MOUNTAIN").getString("name"));
+                assertTrue(downloads.complete(downloads.current.ref("MOUNTAIN", "media")));
+                manage(second.displayName(), "Alpine", "libraries-live");
+                device.findObject(By.desc("Switch to Alpine")).click();
+                waitForLibrary(scenario, first, true);
+                waitForConnection(true);
+                scenario.onActivity(a -> {
+                    // The ID matches again after A -> B -> A; the old result
+                    // must still be rejected, even against today's connection.
+                    assertFalse(current(a, (Connection)state(a, "connection"), epoch[0]));
+                    assertEquals(1, ((EditJournal)state(a, "editJournal")).count());
+                    assertTrue((boolean)state(a, "editingAllowed"));
+                });
+                assertEquals("Alpine", retained().displayName());
+                assertPrimaryOrganization(first);
+                registry.rename(second.deviceId, "Archive");
+                // Leave a deletion in the inactive fixture for the next process.
+                LocalTrashStore trash = new LocalTrashStore(directory("trash"), second.deviceId);
+                trash.move(downloads, Collections.singleton("FOREST"), false);
+                trash.reconcile(downloads);
+                tapNativeText("Open library");
+                waitForPage(scenario, "primary live catalog after switch",
+                    "location.hostname==='10.0.2.2' && document.querySelector('#gallery [data-item-id=MOUNTAIN] .tile-hit')?.getAttribute('aria-label')==='Mountain Study' && document.querySelector('#quick-access')?.textContent.includes('Alpine picks')");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
+                waitForPage(scenario, "selected library in navigation",
+                    "document.querySelector('#library-switcher')?.textContent.includes('Alpine') && document.querySelector('#library-switcher').getBoundingClientRect().x>=0");
+                capture("library-navigation");
+                tapWebAction(scenario, "#library-switcher");
+                assertTrue("Drawer did not open the manager",
+                    device.wait(Until.hasObject(By.desc("Selected library: Alpine")), 15000));
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
+    @Test public void multiLibraryOffline() throws Exception {
+        Connection.Store registry = new Connection.Store(app);
+        assertEquals(2, registry.list().size());
+        Connection first = registry.load(), second = registry.list().get(1);
+        assertEquals("Alpine", first.displayName());
+        assertEquals("Archive", second.displayName());
+        assertPrimaryOrganization(first);
+        assertTrue(new OfflineStore(directory("offline"), first.deviceId).current.restored.contains("MOUNTAIN"));
+        assertTrue(new LocalTrashStore(directory("trash"), first.deviceId).hidden().isEmpty());
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(false);
+                waitForLibrary(scenario, first, false);
+                manage("Alpine", "Archive", "libraries-offline");
+                device.findObject(By.desc("Switch to Archive")).click();
+                waitForLibrary(scenario, second, false);
+                waitForConnection(false);
+                assertEquals("Archive", registry.load().displayName());
+                assertTrue(new LocalTrashStore(directory("trash"), second.deviceId).hidden().contains("FOREST"));
+                OrganizationStore org = new OrganizationStore(directory("organization"), second.deviceId);
+                assertEquals(0, org.searches().length());
+                assertEquals(0, org.folderDecorations().length());
+                scenario.onActivity(a -> {
+                    OfflineStore offline = (OfflineStore)state(a,"offlineStore");
+                    assertTrue(offline.current.restored.isEmpty());
+                    assertFalse(offline.current.index.containsKey("FOREST"));
+                    assertTrue((boolean)state(a, "syncAll"));
+                    assertTrue(((java.util.Set<?>)state(a, "excludedItems")).isEmpty());
+                    assertFalse((boolean)state(a, "editingAllowed"));
+                });
+                tapNativeText("Open library");
+                waitForPage(scenario, "secondary offline gallery",
+                    "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('#gallery [data-item-id=FOREST]') && document.querySelector('#gallery [data-item-id=MOUNTAIN] .tile-hit')?.getAttribute('aria-label')==='Second Library' && document.querySelector('#library-switcher')?.textContent.includes('Archive') && !document.querySelector('#quick-access').textContent.includes('Alpine picks')");
+                captureMedia("library-secondary", false);
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
     }
 
     /** Actual native confirmation, local file interception, detail and independent restore. */

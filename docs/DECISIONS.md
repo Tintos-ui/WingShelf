@@ -70,3 +70,7 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 ## Independent Android Trash (v0.8.10)
 
 Eagle does not currently expose a verified, reliable complete Trash lifecycle for this integration. WingShelf secures a local copy before any supported, authorized desktop Move to Trash request. Local restoration and final deletion are independent; no delayed destructive desktop request or direct Eagle library write is performed. Keep per-pairing tombstones across sync and restarts, preserve locally restored originals when Eagle no longer lists them, and offer explicit re-inclusion of permanently excluded items. Separate local media from ordinary sync snapshots; never purge automatically.
+
+## Multi-Library Support · v0.9.0 Beta
+
+Retain the per-pairing data layout and the original Keystore identity. A native, authenticated device ID owns each local workspace. The desktop library scope is pinned after verification. Names and addresses are display information. Switching never opens another Eagle library remotely. Disconnecting is explicit and retains stored media and pending work without transferring them to another pairing.

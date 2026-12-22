@@ -80,3 +80,9 @@ The native snapshot indexes explicitly restored IDs and exposes only those local
 ### Local storage and exclusion management
 
 The native Sync screen queries only current pairing rules. Media/folder names and bounded thumbnails are resolved on demand from the authorized Connect routes; there is no second persistent catalog for excluded data. Permanent local deletion rules come from Trash tombstones minus active entries. Allow again removes only the requested rule. File accounting traverses app-private directories without following symlinks, deduplicates hard links by device and inode where available, and never deletes files. The cache action clears WebView HTTP cache and in-process video previews only.
+
+## Multi-Library Support · v0.9.0 Beta
+
+The Android encrypted registry accepts the single v0.8.11 record in place. Its first entry is the active pairing. Every record retains the existing device ID as the local storage key. Only the legacy record can import the unscoped WebView order. Connect binds the credential to the active library and returns a display name and opaque scope identifier. After the first verified identity, missing or different identities fail closed. Concurrent scope probes use separate request IDs from the serialized mutation bridge.
+
+A switch waits for writes and syncs, retires the viewer, cookies, previews and generation, then opens the selected stores. Late asynchronous results are ignored. Inactive records are never polled. The public update channel is independent of library selection.

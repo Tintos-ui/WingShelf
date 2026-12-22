@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-22** · Released source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## Beta line
+
+The v0.9.0 source candidate on `develop/v0.9.0` adds [Multi-Library Support](MULTI_LIBRARY.md). It requires the [version-specific Test Lab](../test-lab/versions/0.9.0.json), artifact verification and a signed GitHub prerelease before distribution. A branch is not an installable release. Direct upgrades from v0.8.11 and switching between two overlapping catalogs are part of the emulator plan. Real-device checks remain open.
+
 ## Stable baseline
 
 | Component | Stable version |

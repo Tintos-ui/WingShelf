@@ -10,6 +10,10 @@ export function deviceStorePath(){return path.join(process.env.APPDATA||path.joi
 export class MobilePairing{
   constructor({file=deviceStorePath(),libraryRoot,now=Date.now}){
     if(!libraryRoot)throw Error('Library for device pairing is missing.');
+    // Labels are for display only. Credentials and library identity remain scoped
+    // to the canonical root even when two directories have the same basename.
+    const name=path.win32.basename(libraryRoot).replace(/\.library$/i,'').replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu,' ').trim();
+    this.libraryName=name.slice(0,80).replace(/[\uD800-\uDBFF]$/,'').trim()||'Eagle library';
     this.file=file;this.now=now;this.scope=hash(process.platform==='win32'?path.resolve(libraryRoot).toLowerCase():path.resolve(libraryRoot));this.code=null;
     try{this.data=JSON.parse(readFileSync(file,'utf8'));if(!valid(this.data.serverId)||!Array.isArray(this.data.devices)||this.data.devices.some(d=>!valid(d.scope)||!valid(d.hash)||!valid(d.id)||typeof d.name!=='string'))throw Error()}
     catch(e){if(e.code!=='ENOENT')throw Error('Could not read device file.');this.data={serverId:secret(),devices:[]};this.save()}
@@ -35,7 +39,7 @@ export class MobilePairing{
     const {present,token}=this.credential(req);
     return {present,device:valid(token)?this.data.devices.find(d=>d.scope===this.scope&&d.hash===hash(token))??null:null};
   }
-  status(device){this.touch(device);return {serverId:this.data.serverId,deviceId:device.id,readOnly:true,name:device.name}}
+  status(device){this.touch(device);return {serverId:this.data.serverId,deviceId:device.id,readOnly:true,name:device.name,libraryId:this.scope,libraryName:this.libraryName}}
   touch(device){if(!device)return;const now=this.now();if(now-device.lastSeen>=30_000){const previous=device.lastSeen;device.lastSeen=now;try{this.save()}catch{device.lastSeen=previous}}}
   list(){return this.data.devices.filter(d=>d.scope===this.scope).map(({id,name,pairedAt,lastSeen})=>({id,name,pairedAt,lastSeen}))}
   revoke(id){const previous=this.data.devices;this.data.devices=previous.filter(d=>!(d.scope===this.scope&&d.id===id));try{this.save()}catch(e){this.data.devices=previous;throw e}}

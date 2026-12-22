@@ -22,6 +22,8 @@ Browse your favorite images, GIFs and videos, explore folders and tags, save med
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
 
+On the **v0.9.0 Beta branch**, [Manage libraries](docs/MULTI_LIBRARY.md) lets you add independent QR pairings and switch between live and downloaded collections. Check [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed previews. The Stable download remains v0.8.11.
+
 ## WingShelf for Android
 
 ![WingShelf Android app showcase: gallery, folders and tags, and media wall](branding/marketing/android-showcase.webp)
