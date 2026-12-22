@@ -90,7 +90,7 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-**Latest release: [v0.8.10 — Independent Trash & Navigation](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.10).** A dedicated local Android Trash with viewing, restore and permanent deletion, protection against unwanted redownload, six settings categories and direct Media Wall access. All [automated release checks](https://github.com/Tintos-ui/WingShelf/actions/runs/50929483675) passed; real Eagle/Android acceptance is pending.
+**Latest release: [v0.8.11 — Trash & Storage Management](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.11).** Restore to connected All Media and the offline library, search and filter the local Trash, review individual download exclusions, and inspect device storage with safe temporary preview clearing. All 216 [automated release checks](https://github.com/Tintos-ui/WingShelf/actions/runs/50942991739) passed; real Eagle/Android acceptance is pending.
 
 WingShelf is actively evolving. The next major milestone is Multi-Library Support (v0.9.0). Other planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
@@ -98,7 +98,7 @@ Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issue
 
 ## Releases and feedback
 
-The current stable version is **v0.8.10**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+The current stable version is **v0.8.11**. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 

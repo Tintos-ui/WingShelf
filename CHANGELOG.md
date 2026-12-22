@@ -8,7 +8,7 @@ WingShelf began as a private, read-only Eagle mobile viewer. Releases before the
 - Search, filter and sort local Trash across its full catalog; long-press selection, a compact action footer, direct restore in detail and a separate menu for Empty Trash.
 - Manage individual media and folder download exclusions and permanent local deletion exclusions from Sync. Paired, bounded thumbnails and metadata are available while connected; unavailable rows retain their IDs. Allowing an item does not modify Eagle or force a download.
 - Storage overview breaks down on-device app files, deduplicates linked originals and clears only WebView HTTP and in-memory preview caches, not originals, Trash, settings or updates.
-- Introduce six-perspective feature scenario plans, opt-in release-specific emulator stages and lightweight regression tests for restored media. The connected move/restore scenario must pass on both emulator profiles before publication.
+- Introduce six-perspective feature scenario plans, opt-in release-specific emulator stages and lightweight regression tests for restored media. The connected move/restore and management scenarios passed on both emulator profiles. All 216 checklist entries and the independent signed-asset verification passed for released commit `dea3e793`; physical-device acceptance remains pending.
 
 ## v0.8.10 — Independent Trash & Navigation
 
