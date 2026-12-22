@@ -6,7 +6,8 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 - [Production import remains disabled](MOBILE_IMPORT.md). The documented native operation takes a folder ID but its target binding during an asynchronous library switch is unverified. Only the disposable test adapter is enabled. No reliable remote hash search is established.
 - The system picker result can be simulated in instrumentation. OEM picker UI and grants from real external providers still require physical acceptance.
-- A [post-release documentation run](https://github.com/Tintos-ui/WingShelf/actions/runs/51165858025/attempts/1) of the v0.9.0 source reported a process exit in the API 34 offline Trash scenario with no Java exception in the captured app log. Track separately from the verified release run and rerun that scenario.
+- A [post-release documentation run](https://github.com/Tintos-ui/WingShelf/actions/runs/51165858025/attempts/1) of the v0.9.0 source reported a process exit in the API 34 offline Trash scenario with no Java exception in the captured app log. The [device retry](https://github.com/Tintos-ui/WingShelf/actions/runs/51165858025/attempts/2) passed but its audit downloaded the original failed device artifact. Use a [fresh full run](https://github.com/Tintos-ui/WingShelf/actions/runs/51168930635) for independent evidence. Do not mix attempts.
+- The [first import run](https://github.com/Tintos-ui/WingShelf/actions/runs/51167968665) remained on the review form after dismissing the confirmation on API 34. API 35 completed the transfer but rejected test cleanup through a MediaStore URI. The test now verifies input focus before leaving the form and removes only newly created test files from the app's own media directory. Neither run authorizes real Eagle transfers.
 
 ## v0.9.0 Beta
 

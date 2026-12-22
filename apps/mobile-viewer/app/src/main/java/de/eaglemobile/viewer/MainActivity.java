@@ -90,6 +90,10 @@ public final class MainActivity extends Activity {
 
     private ImportScreen imports;
     private boolean importSupported;
+    private boolean refreshImportedMedia;
+    void importVerified(Connection owner){
+        if(!destroyed&&owner==connection)refreshImportedMedia=true;
+    }
     boolean supportsImport(Connection owner){
         return owner==connection&&importSupported&&editingAllowed;
     }
@@ -694,6 +698,7 @@ public final class MainActivity extends Activity {
         }
         if(update!=null&&update.githubAsset==0){update=null;updateMessage="";}
         importSupported=false;
+        refreshImportedMedia=false;
         checking=pairing=online=offlineView=offlineReady=authInvalid=autoAttempted=false;
         editingAllowed=metadataSupported=tagCatalogSupported=tagOrganizationSupported=false;
         lastAutoLaunch=0;
@@ -1015,6 +1020,10 @@ public final class MainActivity extends Activity {
     private void showViewer(){
         if(connection==null){showPair("");return;}
         releaseCamera();screen="viewer";if(viewer==null)initViewer();root.removeAllViews();root.addView(viewer,new FrameLayout.LayoutParams(-1,-1));web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);updateViewerBar();
+        if(!offlineView&&refreshImportedMedia){
+            refreshImportedMedia=false;
+            if(loaded&&!retryPage)viewerCommand("window.eagleMobileMetadataChanged&&window.eagleMobileMetadataChanged()");
+        }
         if(!loaded||retryPage)loadViewer();
     }
     private void loadViewer(){

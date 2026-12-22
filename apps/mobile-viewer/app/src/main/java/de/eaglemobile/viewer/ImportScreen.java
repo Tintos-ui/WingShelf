@@ -258,7 +258,11 @@ final class ImportScreen {
 
     private void reconcile(ImportQueue.Entry item){
         if(!a.importLive(owner)||!a.supportsImport(owner)){note("Reconnect the original import service to check its receipt.");return;}
-        run("Checking status",token->ImportClient.reconcile(owner,queue,item,token).message);
+        run("Checking status",token->transferResult(ImportClient.reconcile(owner,queue,item,token)));
+    }
+    private String transferResult(ImportQueue.Entry result){
+        if(ImportQueue.IMPORTED.equals(result.state))a.runOnUiThread(()->a.importVerified(owner));
+        return result.message;
     }
     private EditText input(LinearLayout p,String label,String hint,String value,int max){
         TextView caption=a.label(label,14,MUTED);
@@ -303,10 +307,7 @@ final class ImportScreen {
                     "Save a draft offline. Eagle transfers require a verified destination and your confirmation.",13,MUTED),12);
             button(p,"Send to Eagle",true,this::confirm);
             button(p,"Save changes",false,()->save(false));
-            button(p,"Remove draft",false,()->new AlertDialog.Builder(a).setTitle("Remove draft?")
-                    .setMessage("Remove only this private copy and its draft. Your original stays where it is.")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->
-                        run("Removing draft",token->{queue.remove(item.id);return "Draft removed.";})).show());
+            button(p,"Remove draft",false,this::removeDraft);
             backAction=()->{
                 if(!changed())render("",true);
                 else new AlertDialog.Builder(a).setTitle("Keep your changes?")
@@ -316,13 +317,21 @@ final class ImportScreen {
             };
             button(p,"Back",false,ImportScreen.this::back);
         }
+        private void removeDraft(){
+            if(busy())return;
+            new AlertDialog.Builder(a).setTitle("Remove draft?")
+                    .setMessage("Remove only this private copy and its draft. Your original stays where it is.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->
+                        run("Removing draft",token->{queue.remove(item.id);return "Draft removed.";})).show();
+        }
         private void destination(){
-            target.setText(!chosen?"Choose a destination":owner.displayName()+"  /  "+
+            target.setText(!chosen?(folderId.isEmpty()?"Choose a destination":"Confirm library for "+folderName):owner.displayName()+"  /  "+
                     (folderId.isEmpty()?"No folder selected":folderName));
             choose.setEnabled(chosen);
             choose.setAlpha(chosen?1f:0.5f);
         }
         private void library(){
+            if(busy())return;
             new AlertDialog.Builder(a).setTitle(owner.displayName())
                 .setMessage("Use this pairing for the import?\n"+owner.base+
                         "\n\nEach library has a private queue. To collect for another library, switch first and select the original there.")
@@ -375,6 +384,7 @@ final class ImportScreen {
                     ||!text(description).equals(item.description)||!folderId.equals(item.folderId);
         }
         private void confirm(){
+            if(busy()){note("Wait for the current operation to finish.");return;}
             if(!chosen||folderId.isEmpty()){note("Choose the library and folder first.");return;}
             if(!a.importLive(owner)){
                 new AlertDialog.Builder(a).setTitle("Library offline").setMessage("Save this draft and confirm the transfer when connected.")
@@ -385,17 +395,26 @@ final class ImportScreen {
                 note("Import unavailable. Check desktop support and editing permission.");
                 return;
             }
+            final String reviewedLibrary=owner.libraryId,reviewedId=folderId,reviewedFolder=folderName;
             new AlertDialog.Builder(a).setTitle("Import into Eagle?")
-                .setMessage(text(name)+"  ·  "+OfflineStore.human(item.size)+"\n\n"+owner.displayName()+"  /  "+folderName+
+                .setMessage(text(name)+"  ·  "+OfflineStore.human(item.size)+"\n\n"+owner.displayName()+"  /  "+reviewedFolder+
                         "\n"+owner.base+"\n\nSend the copy and reviewed details to this destination? The original stays on this device.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->save(true)).show();
+                .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{
+                    if(!a.importVisible(ImportScreen.this)||!reviewedLibrary.equals(owner.libraryId)
+                            ||!reviewedId.equals(folderId)||!reviewedFolder.equals(folderName)){
+                        note("Destination changed. Review the import again.");
+                        return;
+                    }
+                    save(true);
+                }).show();
         }
         private String text(EditText field){return field.getText().toString();}
         private void save(boolean send){
             if(busy())return;
             if(send&&(!chosen||folderId.isEmpty()||!a.importLive(owner)||!a.supportsImport(owner))){note("Check the selected destination and try again.");return;}
             final String title=text(name),source=text(url),keywords=text(tags),body=text(description);
-            final String id=chosen?folderId:"",folder=chosen?folderName:"";
+            // A legacy pairing can hold a folder choice before its first authenticated refresh.
+            final String id=folderId,folder=folderName;
             SyncClient.Cancel cancel=new SyncClient.Cancel();task=cancel;
             io.execute(()->{
                 ImportQueue.Entry saved;
@@ -416,8 +435,8 @@ final class ImportScreen {
                         run("Import",token->send?"Draft saved. Confirm again when connected.":"Changes saved.");
                         return;
                     }
-                    run("Sending to Eagle",token->ImportClient.send(owner,queue,saved,true,token,
-                            (d,t)->paint(token,"Uploading",d,t)).message);
+                    run("Sending to Eagle",token->transferResult(ImportClient.send(owner,queue,saved,true,token,
+                            (d,t)->paint(token,"Uploading",d,t))));
                 });
             });
         }

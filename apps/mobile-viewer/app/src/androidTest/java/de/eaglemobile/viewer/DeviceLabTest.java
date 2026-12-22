@@ -4,13 +4,13 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.ClipData;
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.MediaStore;
@@ -728,7 +728,7 @@ public final class DeviceLabTest {
         private static final String SOURCE = "https://example.org/study";
         private static final String SAVED = "Offline study";
         private final ContentResolver resolver = app.getContentResolver();
-        private final List<Uri> created = new ArrayList<>();
+        private final List<File> created = new ArrayList<>();
         private final ActivityScenario<MainActivity> scenario;
         private final Connection owner;
         private final ImportQueue queue;
@@ -741,18 +741,16 @@ public final class DeviceLabTest {
             queue = new ImportQueue(directory("imports"), owner);
         }
 
-        // Only publish synthetic files created here on the disposable emulator.
+        // Use the test app's own media directory. URI grants authorize reads,
+        // and must never be treated as permission to delete shared originals.
+        @SuppressWarnings("deprecation")
         private Uri fixture(int number, String ext) throws Exception {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Images.Media.DISPLAY_NAME, "Study " + number + "." + ext);
-            values.put(MediaStore.Images.Media.MIME_TYPE, "image/" + ("jpg".equals(ext) ? "jpeg" : ext));
-            values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/WingShelfLab");
-            values.put(MediaStore.Images.Media.IS_PENDING, 1);
-            Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
-            assertNotNull(uri);
-            created.add(uri);
-            try (OutputStream out = resolver.openOutputStream(uri)) {
-                assertNotNull(out);
+            File dir = app.getExternalMediaDirs()[0];
+            assertNotNull(dir);
+            File file = new File(dir, "Study " + number + "." + ext);
+            assertTrue("Fixture already exists", file.createNewFile());
+            created.add(file);
+            try (OutputStream out = Files.newOutputStream(file.toPath())) {
                 if ("gif".equals(ext)) {
                     out.write(android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", 0));
                 } else {
@@ -763,14 +761,24 @@ public final class DeviceLabTest {
                     image.recycle();
                 }
             }
-            values.clear();
-            values.put(MediaStore.Images.Media.IS_PENDING, 0);
-            assertEquals(1, resolver.update(uri, values, null, null));
-            return uri;
+            CountDownLatch scanned = new CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<Uri> result = new java.util.concurrent.atomic.AtomicReference<>();
+            String mime = "image/" + ("jpg".equals(ext) ? "jpeg" : ext);
+            MediaScannerConnection.scanFile(app, new String[]{file.getPath()}, new String[]{mime}, (path, uri) -> {
+                if (file.getPath().equals(path)) result.set(uri);
+                scanned.countDown();
+            });
+            assertTrue("MediaStore did not finish indexing", scanned.await(15, TimeUnit.SECONDS));
+            assertNotNull("Missing fixture URI", result.get());
+            assertArrayEquals(Files.readAllBytes(file.toPath()), bytes(resolver.openInputStream(result.get())));
+            return result.get();
         }
 
-        @Override public void close() {
-            for (Uri uri : created) assertEquals(1, resolver.delete(uri, null, null));
+        @Override public void close() throws IOException {
+            for (File file : created) {
+                Files.delete(file.toPath());
+                assertFalse(file.exists());
+            }
         }
 
         private byte[] bytes(InputStream input) throws IOException {
@@ -816,15 +824,18 @@ public final class DeviceLabTest {
             if (uris.length == 1) result.setData(uris[0]);
             Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
             java.util.concurrent.atomic.AtomicReference<Intent> observed = new java.util.concurrent.atomic.AtomicReference<>();
+            CountDownLatch requested = new CountDownLatch(1);
             Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
                 @Override public Instrumentation.ActivityResult onStartActivity(Intent request) {
                     observed.set(request);
+                    requested.countDown();
                     return new Instrumentation.ActivityResult(Activity.RESULT_OK, result);
                 }
             };
             instrumentation.addMonitor(monitor);
             try {
                 tapNativeText(photos ? "Choose photos and videos" : "Choose files");
+                assertTrue("No picker launch", requested.await(5, TimeUnit.SECONDS));
                 instrumentation.waitForIdleSync();
                 Intent request = observed.get();
                 assertNotNull("Picker request missing", request);
@@ -864,6 +875,23 @@ public final class DeviceLabTest {
             assertTrue("Queue not visible", device.wait(Until.hasObject(By.text("Choose files")), 20000));
             waitForLibrary(scenario, owner, live);
             assertEquals(expected, queue.list().size());
+        }
+
+        private void leaveDeclinedReview(String title, int expected) throws Exception {
+            assertTrue(device.wait(Until.gone(By.text(title)), 5000));
+            // Accessibility can lose the dialog title before the review owns input again.
+            AtomicBoolean focused = new AtomicBoolean();
+            long end = SystemClock.elapsedRealtime() + 5000;
+            do {
+                scenario.onActivity(a -> focused.set(a.hasWindowFocus()));
+                if (focused.get()) break;
+                SystemClock.sleep(50);
+            } while (SystemClock.elapsedRealtime() < end);
+            assertTrue("Review did not regain window focus", focused.get());
+            assertTrue("Review missing after Cancel",
+                device.wait(Until.hasObject(By.text("Send to Eagle").enabled(true)), 5000));
+            tapNativeText("Back");
+            queueReady(expected);
         }
 
         private void fields(View view, List<EditText> found) {
@@ -977,10 +1005,8 @@ public final class DeviceLabTest {
             UiObject2 cancel = device.findObject(By.res("android", "button2"));
             assertNotNull(cancel);
             cancel.click();
-            assertTrue(device.wait(Until.gone(By.text("Import into Eagle?")), 5000));
-            device.pressBack();
-            queueReady(1);
-            device.pressBack();
+            leaveDeclinedReview("Import into Eagle?", 1);
+            assertTrue(device.pressBack());
             waitForConnection(true);
             tapNativeText("Open library");
             waitForPage(scenario, "gallery after declining import",
@@ -988,6 +1014,7 @@ public final class DeviceLabTest {
                 + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0");
             assertEquals(5, get("catalog").getInt("total"));
             assertEquals(ImportQueue.DRAFT, queue.get(draft.id).state);
+            assertEquals(draft.revision, queue.get(draft.id).revision);
             retained();
             device.pressBack();
             waitForConnection(true);
@@ -999,6 +1026,19 @@ public final class DeviceLabTest {
             queueReady(1);
             verifyTransfer(draft.id, original);
             assertArrayEquals(original, bytes(resolver.openInputStream(image)));
+            assertTrue(device.pressBack());
+            waitForConnection(true);
+            tapNativeText("Open library");
+            String importedId = queue.get(draft.id).itemId;
+            assertTrue(OfflineStore.id(importedId));
+            waitForPage(scenario, "imported item in the existing live gallery",
+                "document.querySelectorAll('#gallery .tile-hit').length===6"
+                + " && Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(e=>e.dataset.itemId==="
+                + JSONObject.quote(importedId) + ")");
+            assertTrue(device.pressBack());
+            waitForConnection(true);
+            tapNativeText("Import");
+            queueReady(1);
             share(fixture(2, "jpg"), fixture(3, "gif"));
             pick(false, fixture(4, "png"), fixture(5, "jpg"));
             pick(true, fixture(6, "jpg"));
@@ -1034,9 +1074,7 @@ public final class DeviceLabTest {
             tapNativeText("Send to Eagle");
             assertTrue(device.wait(Until.hasObject(By.text("Library offline")), 10000));
             device.findObject(By.res("android", "button2")).click();
-            assertTrue(device.wait(Until.gone(By.text("Library offline")), 5000));
-            device.pressBack();
-            queueReady(6);
+            leaveDeclinedReview("Library offline", 6);
             share(fixture(7, "png"));
             assertEquals(ImportQueue.DRAFT, queue.get(saved.id).state);
             assertEquals(saved.revision, queue.get(saved.id).revision);
