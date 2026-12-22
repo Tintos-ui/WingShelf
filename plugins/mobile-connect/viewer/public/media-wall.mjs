@@ -1,5 +1,5 @@
 import {uniqueIds,shuffleIds} from './gallery-order.mjs';
-import {imageExts,videoExts} from './navigation.mjs';
+import {imageExts,videoExts,mediaAsset} from './navigation.mjs';
 import {applyVideoPreferences} from './preferences.mjs';
 import {makeFullscreen} from './fullscreen.mjs';
 
@@ -83,14 +83,14 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     const fail=()=>surface.replaceChildren(make('div','wall-fallback','Playback unavailable'));
     function image(original){
       const img=make('img');img.alt=row.name||'';img.draggable=false;img.decoding='async';
-      img.onerror=()=>{if(img.parentNode!==surface)return;if(original){img.onerror=fail;img.src='/api/poster/'+row.id}else fail()};
-      surface.replaceChildren(img);img.src=(original?'/api/media/':'/api/poster/')+row.id;
+      img.onerror=()=>{if(img.parentNode!==surface)return;if(original){img.onerror=fail;img.src=mediaAsset(row,'poster')}else fail()};
+      surface.replaceChildren(img);img.src=mediaAsset(row,original?'media':'poster');
     }
     if(videoExts.has(row.ext)){
       const video=make('video');applyVideoPreferences(video,{...getPreferences(),videoAutoplay:getPreferences().galleryVideo==='visible'||getPreferences().galleryVideo==='offline'&&isLocal(row.id)||getPreferences().videoAutoplay,videoLoop:getPreferences().galleryVideoLoop||getPreferences().videoLoop,videoMuted:true});
       // Multiple videos may autoplay, but never start multiple soundtracks.
       video.setAttribute('aria-label',row.name||'Video');video.onerror=()=>{if(video.parentNode===surface){video.onerror=null;video.pause();video.removeAttribute('src');video.load();image(false)}};
-      video.poster='/api/poster/'+row.id;surface.append(video);video.src='/api/media/'+row.id;
+      video.poster=mediaAsset(row,'poster');surface.append(video);video.src=mediaAsset(row,'media');
     }else image(imageExts.has(row.ext)); // native GIF playback, including in fullscreen
     const tools=make('div','wall-tile-tools');
     const replace=make('button','wall-replace','↻'),remove=make('button','wall-remove','×');

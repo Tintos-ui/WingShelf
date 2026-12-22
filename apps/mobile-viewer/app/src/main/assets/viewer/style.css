@@ -774,3 +774,5 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
  #settings-dialog .settings-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px}
  #settings-dialog .settings-footer p{margin:0}
 }
+/* Explicitly restored local originals are distinct from Eagle catalog media. */
+.restored-badge{position:absolute;left:8px;bottom:8px;padding:3px 6px;border-radius:6px;color:#e5f1ff;background:#172b46e6;font-size:.7rem;font-weight:600;pointer-events:none}

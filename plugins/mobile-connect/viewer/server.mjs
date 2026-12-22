@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import os from 'node:os';
 import {connectionOptions} from './connection.mjs';
 import {sortCatalog} from './sort.mjs';
+import {sortProjection} from './public/live-restored.mjs';
 import {readFilter,makePredicate} from './public/search.mjs';
 import metadata from '../js/metadata.cjs';
 import merged from '../js/merged-tags.cjs';
@@ -386,7 +387,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,now+12*3600000);
         return json(res,200,{ok:true},{'Set-Cookie':'eagle_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'});
       }
-      const assets={'/search.mjs':['search.mjs','text/javascript; charset=utf-8'],'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
+      const assets={'/live-restored.mjs':['live-restored.mjs','text/javascript; charset=utf-8'],'/search.mjs':['search.mjs','text/javascript; charset=utf-8'],'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
       if(method==='GET'&&assets[route]){const [f,t]=assets[route];res.writeHead(200,{'Content-Type':t});return res.end(await readFile(path.join(here,'public',f)))}
       if(mobileAuth.present&&!mobileAuth.device)fail(401,'Device pairing is no longer valid.');
       if(!pairedOnly&&!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');
@@ -464,7 +465,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         }else c.ordered.delete(cacheKey);
         c.ordered.set(cacheKey,ordered);
         if(c.ordered.size>4)c.ordered.delete(c.ordered.keys().next().value);
-        if(route==='/api/item-ids')return json(res,200,{ids:ordered.map(x=>x.id)});
+        if(route==='/api/item-ids')return json(res,200,{ids:ordered.map(x=>x.id),...(mobileAuth.device&&u.searchParams.get('restoredSortRows')==='1'?{sortRows:ordered.map(x=>sortProjection(x,sort))}:{})});
         return json(res,200,{total:ordered.length,items:ordered.slice(offset,offset+limit)});
       }
       const match=route.match(/^\/api\/(item|media|thumb|poster)\/([a-zA-Z0-9_-]{1,100})$/);

@@ -320,6 +320,59 @@ public final class DeviceLabTest {
         }
         browse(false);
     }
+    /** Release-specific connected move/restore: the original reported omission was in the live gallery. */
+    @Test public void localTrashConnected() throws Exception {
+        Connection connection = retained();
+        EditJournal journal = new EditJournal(directory("edits"), connection.deviceId);
+        journal.clear();
+        String tile = "#gallery [data-item-id=MOUNTAIN] .tile-hit";
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(true);
+                UiObject2 open = device.wait(Until.findObject(By.text("Open library").enabled(true)), 15000);
+                assertNotNull(open); open.click();
+                waitForPage(scenario, "connected source", "location.hostname==='10.0.2.2' && document.querySelector('"+tile+" img')?.naturalWidth>0");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
+                waitForPage(scenario, "authorized Trash action", "document.querySelector('#detail').open && !document.querySelector('#trash-item').hidden");
+                tapWebAction(scenario, "#trash-item");
+                confirmNativeDialog("Move to Trash?");
+                waitForPage(scenario, "removed from live gallery", "document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('"+tile+"') && !document.querySelector('#detail').open");
+                LocalTrashStore trash = new LocalTrashStore(directory("trash"), connection.deviceId);
+                // Native operation completed; independently inspect the live server and local copy.
+                assertEquals("confirmed",trash.item("MOUNTAIN").getString("desktopTrash"));
+                assertEquals(0,new SyncClient.WebTransport(connection).get("/api/items-by-id?ids=MOUNTAIN",65536,new SyncClient.Cancel()).getJSONArray("items").length());
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#library-links button:last-child")).perform(webClick());
+                waitForPage(scenario, "local Trash preview", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-card img')?.naturalWidth>0");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());
+                tapWebAction(scenario, "#trash-restore");
+                confirmNativeDialog("Restore on this device?");
+                waitForPage(scenario, "restored item visible in connected All Media", "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('"+tile+" img')?.naturalWidth>0 && document.querySelector('"+tile+" img').src.includes('/__eagle_mobile/restored/thumb/') && document.querySelector('"+tile+" .restored-badge')");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-close")).perform(webClick());
+                waitForPage(scenario, "close Trash", "!document.querySelector('#trash-dialog').open");
+                captureMedia("connected-restore",false);
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
+                waitForPage(scenario,"restored original in live detail","document.querySelector('#detail').open && document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0 && document.querySelector('#media img[data-original=true]').src.includes('/__eagle_mobile/restored/media/')");
+                device.pressBack();
+                waitForPage(scenario,"return to live gallery","!document.querySelector('#detail').open");
+                assertEquals(0,new LocalTrashStore(directory("trash"),connection.deviceId).page(0).getInt("total"));
+                assertEquals(0,new SyncClient.WebTransport(connection).get("/api/items-by-id?ids=MOUNTAIN",65536,new SyncClient.Cancel()).getJSONArray("items").length());
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+        // Actual media sync with Eagle still missing the restored item must retain its local original.
+        OfflineStore store = new OfflineStore(directory("offline"), connection.deviceId);
+        SyncClient.sync(new SyncClient.WebTransport(connection),store,SyncClient.selection(true,Collections.emptySet()),new SyncClient.Cancel(),(a,b,c,d,e)->{});
+        assertEquals(5,store.current.count);
+        assertTrue(store.current.restored.contains("MOUNTAIN"));
+        assertTrue(store.complete(store.current.ref("MOUNTAIN","media")));
+        // Keep the baseline retention fixture available for the disconnected smoke scenario.
+        journal.stage("MOUNTAIN",new JSONObject().put("rating",2),new JSONObject().put("rating",5));
+    }
+
     /** Actual native confirmation, local file interception, detail and independent restore. */
     @Test public void localTrashOffline() throws Exception {
         Connection connection = retained();

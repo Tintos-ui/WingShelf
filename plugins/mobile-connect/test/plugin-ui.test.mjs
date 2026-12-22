@@ -13,7 +13,7 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 test('Eagle entry handlers: initialization, start, QR/address, paired-only dashboard, reopen, library switch, autostart scope, exit',async()=>{
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8'),js=await readFile(new URL('../js/plugin.js',import.meta.url),'utf8');
  const manifest=JSON.parse(await readFile(new URL('../manifest.json',import.meta.url),'utf8'));
- assert.equal(manifest.main.serviceMode,true);assert.equal(manifest.platform,'win');assert.equal(manifest.version,'0.8.10');
+ assert.equal(manifest.main.serviceMode,true);assert.equal(manifest.platform,'win');assert.equal(manifest.version,'0.8.11');
  const doc=createDom(html),$=id=>doc.getElementById(id);
  // DOM fixture models a subset of browser DOM; add the standard parentElement alias.
  for(const [,id] of js.matchAll(/\$\('([^']+)'\)/g))assert($(id),'control exists: '+id);
@@ -41,7 +41,7 @@ test('Eagle entry handlers: initialization, start, QR/address, paired-only dashb
  await $('update-repository').click();assert.equal(opened,'https://github.com/Tintos-ui/WingShelf/releases');
  await $('update-check').click();assert.match($('update-status').textContent,/Release v0.9.0 available/);assert.equal($('update-feedback').dataset.state,'available');assert(!$('update-download').disabled);assert(updatePrefs.checked.stable>0);assert.doesNotMatch($('update-last-check').textContent,/Never/);
  updateError=Error('getaddrinfo ENOTFOUND api.github.com');await $('update-check').click();assert.match($('update-status').textContent,/Could not reach GitHub/);assert.equal($('update-feedback').dataset.state,'error');assert($('update-download').disabled);assert(!$('update-check').disabled);
- updateError=null;nextRelease={available:true,version:'0.8.10',channel:'stable'};await $('update-check').click();assert.match($('update-status').textContent,/You are up to date/);assert.equal($('update-feedback').dataset.state,'success');
+ updateError=null;nextRelease={available:true,version:'0.8.11',channel:'stable'};await $('update-check').click();assert.match($('update-status').textContent,/You are up to date/);assert.equal($('update-feedback').dataset.state,'success');
  assert.equal(calls.starts,0,'manual start default');assert.equal($('library-name').textContent,'Demo');assert(!$('start').disabled);
  assert(!$('allow-editing').checked);assert(!$('panel-overview').hidden);assert($('panel-settings').hidden);
  $('nav-settings').click();assert(!$('panel-settings').hidden);assert($('panel-overview').hidden);

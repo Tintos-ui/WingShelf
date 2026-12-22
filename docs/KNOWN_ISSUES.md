@@ -15,6 +15,10 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 | Temporary gallery test | A handover default-concurrency run timed out in `viewer/test/v041-ui.test.mjs`; the full retry at concurrency 2 passed. | Reproduce and isolate the failure; capture elapsed time, loaded IDs and selection state. Do not merely increase the test timeout. Android impact is unknown. |
 | Large libraries | Representative performance baseline not yet recorded. | Measure first gallery page, filter response, tag catalog refresh, peak preview memory and metadata sync duration. Record library size, device and configuration. |
 
+### Connected restore (v0.8.10)
+
+Maintainer confirmed the restored original is present in the native offline library but not in connected All Media. The v0.8.11 candidate addresses this using an explicit local-only overlay, without attempting unsupported desktop restoration. Release-specific connected move/restore coverage is now required; verify physical device again after publication.
+
 ## Physical-device acceptance
 
 Record Android, WebView, Windows, Eagle and both WingShelf versions. Use disposable fixtures for tests that write metadata; do not share real library content.

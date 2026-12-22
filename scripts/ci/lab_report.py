@@ -20,6 +20,43 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+# Detailed scenarios are selected by each release plan rather than added to
+# the permanent emulator matrix. Lightweight regression tests stay in Node/JVM.
+BASE_STAGES = ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline")
+PERSPECTIVES = ("happy-path", "contexts", "variants", "safety", "recovery", "interactions")
+def extra_stages(scope):
+    entries = scope.get("deviceStages", [])
+    if not isinstance(entries, list): raise ValueError("Invalid device stage list")
+    seen, groups = set(BASE_STAGES), set(DEVICE)
+    for entry in entries:
+        stage, group, phase = entry["stage"], entry["check"], entry["phase"]
+        if (not re.fullmatch(r"[a-z][A-Za-z0-9]{1,63}", stage) or stage in seen or
+                not re.fullmatch(r"[a-z][a-z0-9-]{1,63}", group) or group in groups or phase not in ("connected", "offline")):
+            raise ValueError("Invalid or duplicate release-specific device stage")
+        seen.add(stage); groups.add(group)
+    return entries
+
+def device_checks(scope):
+    return (*DEVICE, *(e["check"] for e in extra_stages(scope)))
+
+def check_perspectives(scope):
+    # Archived plans predate the perspective requirement and are immutable.
+    if tuple(map(int, scope["version"].split("."))) < (0, 8, 11): return
+    for feature in scope["features"]:
+        matrix = feature.get("coverage", {})
+        if set(matrix) != set(PERSPECTIVES): raise ValueError("Incomplete feature perspectives: " + feature["name"])
+        for key in PERSPECTIVES:
+            cases = matrix[key]
+            if not isinstance(cases, list) or not cases: raise ValueError("Empty feature perspective: " + key)
+            for case in cases:
+                if not case.get("scenario", "").strip() or not case.get("expected", "").strip(): raise ValueError("Describe action and observable outcome for " + key)
+                evidence = case.get("evidence")
+                if evidence == "not-applicable":
+                    if not case.get("reason", "").strip(): raise ValueError("Explain non-applicable perspective")
+                elif evidence == "physical":
+                    if not feature.get("device"): raise ValueError("Physical case requires acceptance step")
+                elif evidence not in feature["tests"]: raise ValueError("Perspective lacks mapped test evidence: " + str(evidence))
+
 def plan():
     version = read(PLUGIN / "manifest.json")["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
@@ -27,6 +64,8 @@ def plan():
     data = read(ROOT / "test-lab/versions" / f"{version}.json")
     if data["version"] != version or not data["features"] or not re.fullmatch(r"v\d+\.\d+\.\d+", data["from"]):
         raise ValueError("Provide the release scope, feature evidence and previous release tag")
+    extra_stages(data)
+    check_perspectives(data)
     return data
 
 
@@ -76,7 +115,7 @@ def collect(folder, sha, jobs):
 
     def device(profile):
         data = read(folder / f"device-{profile}/device.json")
-        for key in DEVICE:
+        for key in device_checks(plan()):
             add("device:" + key, f"API {profile} · {key}", data["checks"].get(key) is True,
                 f"device-{profile}/device.json")
 

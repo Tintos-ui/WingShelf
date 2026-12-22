@@ -6,6 +6,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## Near-term priorities
 
+- Complete v0.8.11 connected-restore bugfix and scoped feature scenario review; await explicit publication approval.
 - Complete physical-device acceptance of v0.8.10, especially local Trash thumbnails/playback, independent restoration and permanent deletion, reconnect exclusions, settings, and guided update compatibility.
 - Measure large-library responsiveness before setting performance targets; investigate the known intermittent temporary-gallery test timeout.
 - Extend [Test Lab](TEST_LAB.md) coverage with each feature and calibrate performance thresholds from repeated runs.

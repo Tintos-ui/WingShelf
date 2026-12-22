@@ -1,0 +1,18 @@
+{
+  "version": "0.8.11",
+  "from": "v0.8.10",
+  "deviceStages": [{"stage":"localTrashConnected","check":"local-trash-connected","phase":"connected"}],
+  "features": [{
+    "name": "Restored local media visible in the connected gallery",
+    "tests": ["node:live-restored.test.mjs","node:local-trash-viewer.test.mjs","node:virtual-eagle.test.mjs","java:LocalTrashStoreTest","device:local-trash","device:local-trash-connected","device:offline","device:retention","browser:media","performance:filter"],
+    "device": "In a disposable real Eagle library, move a JPG, GIF and MP4 to Trash while connected. Restore on Android and check All media, the Local indicator, original playback, search and Offline library; Eagle remains trashed. Sync, reconnect and verify no duplicate or lost local copy. Restore the matching item in Eagle and refresh; verify one normal live item. Try a local-only re-trash and permanent deletion, including an offline move. Check the behavior when desktop writes are denied.",
+    "coverage": {
+      "happy-path": [{"scenario":"Move a connected JPG to both Trash locations and restore on Android", "expected":"Original and thumbnail appear in connected All media, not just offline; Eagle remains trashed", "evidence":"device:local-trash-connected"}],
+      "contexts": [{"scenario":"Restore when offline", "expected":"Original reappears in local gallery", "evidence":"device:local-trash"},{"scenario":"Sync while the restored item is absent from Eagle", "expected":"Local restored original remains", "evidence":"device:local-trash-connected"}],
+      "variants": [{"scenario":"Search, folder, tag, type, sort, pages and multiple media paths", "expected":"Local items participate in navigation, preserve ordering and can resolve original/poster routes", "evidence":"node:live-restored.test.mjs"},{"scenario":"Real phone GIF and video playback; graphics and codec differences", "expected":"Playable original and visible thumbnail", "evidence":"physical"}],
+      "safety": [{"scenario":"Hidden/trash item, old desktop build and an ID already active in Eagle", "expected":"Hidden items excluded, no duplicate; desktop row wins; old builds keep remote order", "evidence":"node:live-restored.test.mjs"},{"scenario":"Desktop write permission denied and partial desktop confirmation", "expected":"No unauthorized desktop mutation; local state remains recoverable", "evidence":"node:virtual-eagle.test.mjs"}],
+      "recovery": [{"scenario":"Sync after local restore with desktop still trashed", "expected":"Original retained through catalog reconciliation", "evidence":"device:local-trash-connected"},{"scenario":"Desktop restores the same ID and refreshes", "expected":"Remote row wins exactly once", "evidence":"node:live-restored.test.mjs"}],
+      "interactions": [{"scenario":"Re-trash, permanent delete, reconnect and live/offline mode; existing data retention", "expected":"Explicit local deletion remains independent, no re-download of tombstones, pairing and downloads retained", "evidence":"java:LocalTrashStoreTest"},{"scenario":"Existing gallery edit and preview behavior", "expected":"Media interactions still pass", "evidence":"browser:media"}]
+    }
+  }]
+}

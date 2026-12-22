@@ -137,7 +137,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const mode = process.argv[2];
   if (!['--browser', '--android'].includes(mode) || process.stdout.isTTY)
     throw new Error('Pipe --browser or --android startup JSON to a private test harness');
-  const fx = await virtualEagle();
+  const fx = await virtualEagle({editing:mode==='--android'});
   const url = fx.url, port = Number(new URL(url).port), code = fx.mobile.issue().value;
   const ready = mode === '--android'
     ? {url, port, code, pairUrl: 'eaglemobile://pair?host=10.0.2.2&port=' + port + '&code=' + code}

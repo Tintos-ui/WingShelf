@@ -11,6 +11,10 @@ Reviewed: **2026-12-22** · Released source: [`v0.8.10`](https://github.com/Tint
 
 [Independent Trash & Navigation](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.10) is the stable release. The original signer, APK, desktop plugin, signed update package, standalone manifest and checksums were verified. The release tag identifies the software baseline; subsequent documentation-only commits do not imply a new version.
 
+## v0.8.11 candidate
+
+The maintainer confirmed that local restore works in the offline library, but restored media are absent from connected All Media in v0.8.10. The candidate adds a local-only overlay for explicitly restored items plus feature-specific scenario coverage in Test Lab. v0.8.10 remains the stable release until the candidate passes all checks and publication is approved.
+
 ## Implemented capabilities
 
 | Area | Coverage |

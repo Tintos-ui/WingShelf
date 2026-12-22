@@ -23,3 +23,6 @@ export const videoExts=new Set(['mp4','webm','mov','m4v','ogv']);
 export function preloadOriginal(item){
   return imageExts.has(item.ext)&&item.ext!=='gif'&&item.ext!=='webp'&&item.size>0&&item.size<=8*1024*1024&&item.width>0&&item.height>0&&item.width*item.height<=12_000_000;
 }
+
+// Native-only route for an explicitly restored, device-only row.
+export const mediaAsset=(row,variant)=>(row.localRestoredOnly?"/__eagle_mobile/restored/":"/api/")+variant+"/"+row.id;

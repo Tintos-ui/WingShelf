@@ -1,3 +1,4 @@
+import {mediaAsset} from './navigation.mjs';
 export const settingsKey='eagle-mobile-viewer.preferences.v1';
 export const sortOptions=[
  ['import-desc','Import date · newest first'],
@@ -68,7 +69,7 @@ export function savePreferences(storage,prefs){
   catch{return false}
 }
 export function gifGallerySource(item,prefs){
-  return (item.ext==='gif'&&!prefs.gifGallery?'/api/poster/':'/api/thumb/')+item.id;
+  return mediaAsset(item,item.ext==='gif'&&!prefs.gifGallery?'poster':'thumb');
 }
 export function applyVideoPreferences(video,prefs){
   video.controls=true;video.playsInline=true;

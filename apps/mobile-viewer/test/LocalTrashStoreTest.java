@@ -32,7 +32,7 @@ public final class LocalTrashStoreTest {
                 require(Arrays.equals(Files.readAllBytes(reloaded.storage.target(ref).toPath()),new byte[]{1,2,3,4}),"original and thumbnail remain available");
             }
             reloaded.restore(active,ids("B"));
-            require(active.current.count==1&&active.row("B").optBoolean("localRestored")&&!reloaded.hidden().contains("B"),"restore commits offline original");
+            require(active.current.count==1&&active.current.restored.contains("B")&&active.row("B").optBoolean("localRestored")&&!reloaded.hidden().contains("B"),"restore commits offline original");
             // Desktop still has B in Trash. A is excluded even if still active there.
             fake.includeB=false;
             SyncClient.Transport filtered=new SyncClient.Transport(){

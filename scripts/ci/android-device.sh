@@ -93,7 +93,19 @@ new_version=$(version_code)
   exit 1
 }
 instrument upgradedLive
+# The approved release plan may request additional focused device scenarios.
+extra=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan, extra_stages; import json; print(json.dumps(extra_stages(plan())))')
+run_extra() {
+  local phase=$1
+  while IFS= read -r stage; do
+    [[ -n "$stage" ]] || continue
+    adb shell am force-stop "$pkg"
+    instrument "$stage"
+    if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
+  done < <(node -e 'for(const e of JSON.parse(process.argv[1]))if(e.phase===process.argv[2])console.log(e.stage)' "$extra" "$phase")
+}
 for name in live live-detail landscape; do capture "$name"; done
+run_extra connected
 adb shell am force-stop "$pkg"
 stop_server
 instrument disconnectedOffline
@@ -101,8 +113,10 @@ for name in offline offline-detail; do capture "$name"; done
 adb shell am force-stop "$pkg"
 instrument localTrashOffline
 capture local-trash-detail
-node --input-type=module - "$sha" "$profile" "$previous" "$old_version" "$new_version" <<'JS' > "$out/device.json"
-const [, , sha, profile, upgradeFrom, oldVersion, newVersion] = process.argv;
+run_extra offline
+node --input-type=module - "$sha" "$profile" "$previous" "$old_version" "$new_version" "$extra" <<'JS' > "$out/device.json"
+const [, , sha, profile, upgradeFrom, oldVersion, newVersion, extra] = process.argv;
 const checks = {pairing: true, live: true, offline: true, upgrade: true, retention: true, "local-trash": true};
+for(const stage of JSON.parse(extra))checks[stage.check]=true;
 console.log(JSON.stringify({sha, profile, checks, upgradeFrom, oldVersion, newVersion}, null, 2));
 JS

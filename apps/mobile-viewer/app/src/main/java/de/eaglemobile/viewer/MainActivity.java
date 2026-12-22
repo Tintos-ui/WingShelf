@@ -146,7 +146,7 @@ public final class MainActivity extends Activity {
             OfflineStore off=offlineStore;OfflineStore.Snapshot snapshot=local?displayed:off==null?null:off.current;
             OfflineStore.Snapshot current=off==null?null:off.current;if(local&&OfflineStore.sameMedia(displayed,current))snapshot=current;
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
-            LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden()));
+            LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
             EditJournal j=editJournal;
             status.put("libraryKey",bound.deviceId).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(status.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -202,6 +202,25 @@ public final class MainActivity extends Activity {
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream("HEAD".equals(method)?new byte[0]:bytes));
         }catch(Exception e){return OfflineResources.error(404,"Local Trash unavailable");}
     }
+    /** Only explicitly restored originals may supplement the connected gallery. */
+    private WebResourceResponse restoredResource(Connection bound,WebResourceRequest request){
+        try{
+            OfflineStore off=offlineStore;OfflineStore.Snapshot snap=off==null?null:off.current;
+            if(connection!=bound||authInvalid||snap==null)return OfflineResources.error(403,"Blocked");
+            String path=request.getUrl().getPath(),method=request.getMethod();
+            if(!"GET".equals(method)&&!"HEAD".equals(method))return OfflineResources.error(405,"Read only");
+            if("/__eagle_mobile/restored".equals(path)){
+                JSONObject doc=off.document();JSONArray rows=new JSONArray();JSONArray all=doc.getJSONArray("items");
+                for(int i=0;i<all.length();i++){JSONObject row=all.getJSONObject(i);if(row.optBoolean("localRestored")){row.remove("offlineFiles");rows.put(row);}}
+                if(connection!=bound||authInvalid||off.current!=snap)return OfflineResources.error(409,"Snapshot changed");
+                byte[] bytes=new JSONObject().put("items",rows).put("folders",doc.getJSONArray("folders")).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new ByteArrayInputStream("HEAD".equals(method)?new byte[0]:bytes));
+            }
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("^/__eagle_mobile/restored/(media|thumb|poster)/([a-zA-Z0-9_-]{1,100})$").matcher(path);
+            if(!m.matches()||!snap.restored.contains(m.group(2)))return OfflineResources.error(404,"Not restored locally");
+            return OfflineResources.serveFile(off,snap,m.group(1),m.group(2),request);
+        }catch(Exception e){return OfflineResources.error(404,"Restored media unavailable");}
+    }
     private void handleLocalTrash(JSONObject request){
         final Connection bound=connection;final OfflineStore off=offlineStore;final LocalTrashStore trash=localTrash;final EditJournal journal=editJournal;final int gen=generation;
         if(bound==null||off==null||trash==null||syncing||metadataBusy||metadataWriting||catalogLoading){
@@ -217,12 +236,14 @@ public final class MainActivity extends Activity {
             // Never silently discard a pending metadata edit or send a delayed desktop mutation.
             if(move&&journal!=null&&journal.count()>0)throw new IOException("Synchronize pending metadata edits before moving media to Trash.");
             boolean connected=online&&!authInvalid&&localNetwork();
-            boolean remote=move&&connected&&canEdit()&&tagOrganizationSupported;
-            if(move&&connected&&!remote&&!offlineView)throw new IOException("Enable Eagle editing before moving connected media to Trash.");
+            boolean localOnly=move&&request.optBoolean("localOnly");
+            if(localOnly&&(off.current==null||!off.current.restored.containsAll(ids)))throw new IOException("Local restored selection changed. Refresh first.");
+            boolean remote=move&&!localOnly&&connected&&canEdit()&&tagOrganizationSupported;
+            if(move&&connected&&!remote&&!offlineView&&!localOnly)throw new IOException("Enable Eagle editing before moving connected media to Trash.");
             boolean sourceLocal=move&&!remote;
             String title="reset-deleted".equals(op)?"Allow deleted items again?":move?"Move to Trash?":"restore".equals(op)?"Restore on this device?":"empty".equals(op)?"Empty local Trash?":"Permanently delete on this device?";
             String message="reset-deleted".equals(op)?"Remove permanent local exclusions only. If those originals are active in Eagle, they may appear and download on the next sync. Items in WingShelf Trash remain excluded.":move?(remote?"The originals will be secured in WingShelf Trash first, then moved to Eagle Trash. Restoration and permanent deletion are independent.":"Only this device is affected. Eagle will not be changed later automatically."):
-                "restore".equals(op)?"Restore to the offline library. Eagle Trash is unchanged.":"This permanently removes the selected local Trash data. Eagle Trash is unchanged. Deleted media stay excluded from automatic downloads.";
+                "restore".equals(op)?"Restore to WingShelf on this device. Eagle Trash is unchanged.":"This permanently removes the selected local Trash data. Eagle Trash is unchanged. Deleted media stay excluded from automatic downloads.";
             new AlertDialog.Builder(this).setTitle(title).setMessage(message).setNegativeButton("Cancel",(d,w)->organizationResult("local-trash",false,"Cancelled.")).setPositiveButton(move?"Move":"restore".equals(op)?"Restore":"reset-deleted".equals(op)?"Allow":"Delete",(d,w)->{
                 if(gen!=generation||bound!=connection||trash!=localTrash||metadataBusy||syncing||catalogLoading||metadataWriting||
                     (move&&journal!=null&&journal.count()>0)||(remote&&(!online||authInvalid||!localNetwork()||!canEdit()))){
@@ -256,7 +277,7 @@ public final class MainActivity extends Activity {
                                 result="Moved to WingShelf Trash. Eagle confirmed "+confirmed.size()+" of "+ids.size()+".";
                                 if(confirmed.size()!=ids.size())result+=" Check unconfirmed items in Eagle Desktop.";
                             }
-                        }else if("restore".equals(op)){trash.restore(off,ids);ok=true;result="Restored to the offline library. Eagle Trash was not changed.";}
+                        }else if("restore".equals(op)){trash.restore(off,ids);ok=true;result="Restored to WingShelf on this device. Eagle Trash was not changed.";}
                         else if("reset-deleted".equals(op)){trash.resetDeleted();ok=true;result="Permanent exclusions cleared. Eagle Trash was not changed.";}
                         else{trash.delete(ids,"empty".equals(op));ok=true;result="Deleted from WingShelf Trash. Eagle Trash was not changed.";}
                     }catch(Exception e){result=(ok?"Local Trash updated; ":"Trash operation failed: ")+(e.getMessage()==null?"Unknown error.":e.getMessage());}
@@ -653,6 +674,7 @@ public final class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 boolean same=local?OfflineResources.matches(r.getUrl(),origin):liveOrigin(r.getUrl(),bound);
                 if(same&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/api/trash")||r.getUrl().getPath().startsWith("/api/trash/")))return trashResource(bound,r);
+                if(same&&!local&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/__eagle_mobile/restored")||r.getUrl().getPath().startsWith("/__eagle_mobile/restored/")))return restoredResource(bound,r);
                 if(same&&"/__eagle_mobile/status".equals(r.getUrl().getPath())&&"GET".equals(r.getMethod()))return nativeStatus(bound,local?localSnapshot:null,local);
                 if(same&&"/__eagle_mobile/organization".equals(r.getUrl().getPath())&&"GET".equals(r.getMethod()))return nativeOrganization(bound,"1".equals(r.getUrl().getQueryParameter("refresh")));
                 if(same&&"/__eagle_mobile/tags".equals(r.getUrl().getPath())&&"GET".equals(r.getMethod()))return nativeTags(bound);

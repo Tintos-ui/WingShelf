@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 import audit_packages
 import audit_performance
 from audit_screens import audit_browser, require, screenshot, verify_media
-from lab_report import ROOT, PLUGIN, BROWSER, DEVICE, JOBS, PROFILES, METRICS, collect, line, read, plan, render
+from lab_report import ROOT, PLUGIN, BROWSER, DEVICE, JOBS, PROFILES, METRICS, collect, line, read, plan, render, extra_stages, device_checks, BASE_STAGES
 
 
 def git(*args):
@@ -59,10 +59,9 @@ def lab_results(folder):
     return names
 
 
-def check_logcat(log, api):
+def check_logcat(log, api, stages=BASE_STAGES):
     require("FATAL EXCEPTION" not in log and "ANR in de.eaglemobile.viewer" not in log,
             f"Android app error on API {api}")
-    stages = ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline")
     require(log.count("run finished: 1 tests, 0 failed, 0 ignored") == len(stages) and
             all(f"finished: {stage}(de.eaglemobile.viewer.DeviceLabTest)" in log for stage in stages),
             f"Missing instrumentation results in logcat on API {api}")
@@ -81,7 +80,7 @@ def check_logcat(log, api):
     return list(dict.fromkeys(warnings))
 
 
-def emulator(folder, api, sha, previous, current):
+def emulator(folder, api, sha, previous, current, extra=()):
     path = folder / f"device-{api}"
     data = read(path / "device.json")
     require(data["sha"] == sha and data["profile"] == api and data["upgradeFrom"] == previous and
@@ -90,9 +89,10 @@ def emulator(folder, api, sha, previous, current):
     previous_gradle = git("show", previous + ":apps/mobile-viewer/app/build.gradle")
     require(re.search(r"\bversionCode\s+(\d+)", previous_gradle)[1] == data["oldVersion"],
             f"Wrong previous version on API {api}")
-    require(set(data["checks"]) == set(DEVICE) and all(v is True for v in data["checks"].values()),
+    require(set(data["checks"]) == set((*DEVICE, *(e["check"] for e in extra))) and all(v is True for v in data["checks"].values()),
             f"Device check missing on API {api}")
-    for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline"):
+    stages = (*BASE_STAGES, *(e["stage"] for e in extra))
+    for stage in stages:
         log = (path / f"{stage}.log").read_text()
         require(log.splitlines().count("OK (1 test)") == 1 and "FAILURES" not in log,
                 f"Invalid instrumentation log {api} {stage}")
@@ -103,7 +103,11 @@ def emulator(folder, api, sha, previous, current):
         require((pic.width > pic.height) == (name == "landscape"), f"Wrong orientation {api} {name}")
         if name != "landscape":
             verify_media(pic, name.endswith("-detail"))
-    return check_logcat((path / "logcat.log").read_text(), api)
+    if "localTrashConnected" in stages:
+        pic = screenshot(path / "connected-restore.png")
+        require(pic.height > pic.width, f"Wrong connected restore orientation API {api}")
+        verify_media(pic, False)
+    return check_logcat((path / "logcat.log").read_text(), api, stages)
 
 
 def check_scope(scope, report, groups):
@@ -153,7 +157,7 @@ def review(folder, out, sha, jobs):
         gradle = (ROOT / "apps/mobile-viewer/app/build.gradle").read_text()
         code = re.search(r"\bversionCode\s+(\d+)", gradle)[1]
         for api in PROFILES:
-            device_warnings.extend(inspect("Android " + api, lambda: emulator(folder, api, sha, scope["from"], code)) or [])
+            device_warnings.extend(inspect("Android " + api, lambda: emulator(folder, api, sha, scope["from"], code, extra_stages(scope))) or [])
 
     def checklist():
         require((out / "changed-files.txt").read_text().strip() == git("diff", "--name-status", scope["from"], "HEAD"),
@@ -171,11 +175,11 @@ def review(folder, out, sha, jobs):
                    "apk:app-debug.apk", "apk:app-release-unsigned.apk"]
         groups += ["java:" + s for s in suites] + ["browser:" + k for k in BROWSER]
         groups += ["visual:" + k for k in visuals] + ["performance:" + k for k in METRICS]
-        groups += ["device:" + k for api in PROFILES for k in DEVICE]
+        groups += ["device:" + k for api in PROFILES for k in device_checks(scope)]
         check_scope(scope, report, groups)
         groups += ["feature"] * len(scope["features"])
         require(Counter(groups) == Counter(r["group"] for r in rows), "Missing or duplicate checklist rows")
-        titles = Counter(nodes + [("device:" + k, f"API {api} · {k}") for api in PROFILES for k in DEVICE])
+        titles = Counter(nodes + [("device:" + k, f"API {api} · {k}") for api in PROFILES for k in device_checks(scope)])
         require(titles == Counter((r["group"], r["title"]) for r in rows
                                   if r["group"].startswith(("node:", "device:"))), "Test names disagree")
         metrics = read(folder / "performance/performance.json")["metrics"]

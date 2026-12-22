@@ -1,10 +1,11 @@
+import {mediaAsset} from './navigation.mjs';
 // Lazy, bounded gallery playback. Stopping a tile releases its media resource.
 export function previewPolicy(mode,local,posterFailed){
   if(mode==='visible'||mode==='offline'&&local)return 'play';
   if(mode==='static'&&posterFailed)return 'still';
   return '';
 }
-export function createVideoPreviews({document,preferences,isLocal,blocked,mediaUrl=row=>'/api/media/'+row.id,max=4,Observer=globalThis.IntersectionObserver,Mutation=globalThis.MutationObserver}){
+export function createVideoPreviews({document,preferences,isLocal,blocked,mediaUrl=row=>mediaAsset(row,'media'),max=4,Observer=globalThis.IntersectionObserver,Mutation=globalThis.MutationObserver}){
   const entries=new Map();let scheduled=false;
   const schedule=()=>{if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;refresh()})};
   const observer=Observer?new Observer(changes=>{for(const c of changes){const e=entries.get(c.target);if(e)e.visible=c.isIntersecting&&c.intersectionRatio>0} schedule()},{threshold:[0,.01]}):null;

@@ -7,13 +7,13 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label){for(let i=0;i<150;i++){if(fn())return;await delay(15)}throw Error('timeout '+label)}
 test('Local Trash shows native actions, original media and independent restore',async()=>{
  const active={id:'ACTIVE',name:'Active',tags:[],folders:[],ext:'jpg',width:320,height:240,size:1000,annotation:'Active note'};
- let rows=[{...active,id:'IMAGE',name:'Deleted image',tags:['A'],annotation:'Original note'},{...active,id:'GIF',name:'Deleted GIF',ext:'gif'},{...active,id:'VIDEO',name:'Deleted video',ext:'mp4'}];
+ let restored=[];let rows=[{...active,id:'IMAGE',name:'Deleted image',tags:['A'],annotation:'Original note'},{...active,id:'GIF',name:'Deleted GIF',ext:'gif'},{...active,id:'VIDEO',name:'Deleted video',ext:'mp4'}];
  const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map(),origFetch=globalThis.fetch,requests=[];
  const local=createOfflineApi({folders:[],items:[active]});
  const status={ready:true,online:true,editing:true,inlineEditing:true,localTrash:true,localTrashReady:true,trashHidden:[],syncing:false,videoFrames:true,ids:['GIF'],time:Date.now(),folders:{},edits:{IMAGE:{patch:{name:'Do not overlay'}}}};
  globalThis.document=document;globalThis.location=new URL('http://192.0.2.2:41732/?native=1');
  globalThis.window={localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},scrollY:0,innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollTo(x,y){this.scrollY=y},scrollBy(x,y){this.scrollY+=y},requestAnimationFrame:cb=>setTimeout(cb,0),cancelAnimationFrame:id=>clearTimeout(id)};
- globalThis.fetch=async (url,options)=>{requests.push(String(url));const data=url==='/__eagle_mobile/status'?status:String(url).startsWith('/__eagle_mobile/organization')?{organization:{groups:[],counts:{},trashManage:true}}:url==='/api/session'?{authenticated:true,paired:true}:String(url).startsWith('/api/trash?')?{items:rows,total:3,offset:0,more:false}:String(url).startsWith('/api/trash/item/')?rows.find(x=>x.id===url.split('/').at(-1)):local(url,options);return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})};
+ globalThis.fetch=async (url,options)=>{requests.push(String(url));const data=url==='/__eagle_mobile/status'?status:url==='/__eagle_mobile/restored'?{folders:[],items:restored}:String(url).startsWith('/__eagle_mobile/organization')?{organization:{groups:[],counts:{},trashManage:true}}:url==='/api/session'?{authenticated:true,paired:true}:String(url).startsWith('/api/trash?')?{items:rows,total:3,offset:0,more:false}:String(url).startsWith('/api/trash/item/')?rows.find(x=>x.id===url.split('/').at(-1)):local(url,options);return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})};
  globalThis.matchMedia=()=>({matches:true,addEventListener(){}});globalThis.requestAnimationFrame=cb=>setTimeout(cb,0);
  const $=id=>document.getElementById(id);
  try{
@@ -38,11 +38,21 @@ test('Local Trash shows native actions, original media and independent restore',
   $('trash-select-page').click();
   $('trash-restore').click();
   assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'restore',ids:['IMAGE','GIF','VIDEO']});
-  rows=[];window.eagleMobileOrganizationResult({kind:'local-trash',ok:true,message:'Restored locally'});
+  restored=rows;rows=[];status.restoredIds=restored.map(x=>x.id);status.ids=status.restoredIds;status.metadataVersion='snapshot-restored';status.edits={};window.eagleMobileOrganizationResult({kind:'local-trash',ok:true,message:'Restored locally'});
   await until(()=>$('trash-list').children.length===0,'restored list');
   assert.equal($('trash-dialog').open,true);
   assert(window.eagleMobileBack());
-  $('gallery').children[0].querySelector('.tile-hit').click();await until(()=>$('detail').open,'active detail');
+  await until(()=>$('gallery').children.length===4,'restored originals in connected gallery');
+  const localTile=[...$('gallery').children].find(x=>x.dataset.itemId==='IMAGE');
+  assert.match(localTile.querySelector('img').src,/\/__eagle_mobile\/restored\/thumb\/IMAGE/);assert(localTile.querySelector('.restored-badge'));
+  localTile.querySelector('.tile-hit').click();await until(()=>$('detail').open,'restored detail');
+  assert.equal($('media').querySelector('img').src,'/__eagle_mobile/restored/media/IMAGE');
+  await until(()=>$('trash-item').hidden===false,'local re-trash');$('trash-item').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'move',ids:['IMAGE'],localOnly:true});
+  window.eagleMobileOrganizationResult({kind:'local-trash',ok:false,message:'Cancelled.'});
+  assert(window.eagleMobileBack());
+  await until(()=>$('gallery').children.length===4,'after cancel');
+  [...$('gallery').children].find(x=>x.dataset.itemId==='ACTIVE').querySelector('.tile-hit').click();await until(()=>$('detail').open,'active detail');
   await until(()=>$('trash-item').hidden===false,'move action');
   $('trash-item').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'local-trash',op:'move',ids:['ACTIVE']});
  }finally{if($('detail').open)$('close-detail').click();globalThis.fetch=origFetch;delete globalThis.location}

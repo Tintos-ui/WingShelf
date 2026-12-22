@@ -10,7 +10,7 @@ from PIL import Image
 import audit_packages
 import audit_performance
 import lab_audit as audit
-from lab_report import collect, render
+from lab_report import collect, render, extra_stages, check_perspectives, PERSPECTIVES
 
 
 class AuditTests(unittest.TestCase):
@@ -20,6 +20,25 @@ class AuditTests(unittest.TestCase):
         self.root = Path(work.name)
         self.sha = "a" * 40
         self.jobs = dict.fromkeys(audit.JOBS, "success")
+
+    def test_release_specific_scenarios_are_opt_in(self):
+        scope={"deviceStages":[{"stage":"newFlow", "check":"new-flow", "phase":"connected"}]}
+        self.assertEqual(extra_stages(scope)[0]["check"], "new-flow")
+        self.assertEqual(extra_stages({}), [])
+        scope["deviceStages"].append(dict(scope["deviceStages"][0]))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            extra_stages(scope)
+
+    def test_feature_matrix_must_cover_all_perspectives(self):
+        feature={"name":"New feature", "tests":["node:example.test.mjs"], "device":None, "coverage":{}}
+        scope={"version":"0.8.11", "features":[feature]}
+        with self.assertRaisesRegex(ValueError,"perspectives"):
+            check_perspectives(scope)
+        feature["coverage"]={key:[{"scenario":"Run the action", "expected":"Observe the result", "evidence":"node:example.test.mjs"}] for key in PERSPECTIVES}
+        check_perspectives(scope)
+        feature["coverage"]["safety"][0]["evidence"]="unmapped"
+        with self.assertRaisesRegex(ValueError,"mapped test"):
+            check_perspectives(scope)
 
     def test_incomplete_run(self):
         report = collect(self.root, self.sha, self.jobs)

@@ -36,9 +36,9 @@ final class OfflineStore {
     }
     static final class Snapshot {
         final File file;final int count,skipped;final long time,bytes;
-        final Map<String,Map<String,Ref>> index;final Set<String> names;final Map<String,Integer> folderCounts;
-        Snapshot(File file,int count,int skipped,long time,long bytes,Map<String,Map<String,Ref>> index,Set<String> names,Map<String,Integer> counts){
-            this.file=file;this.count=count;this.skipped=skipped;this.time=time;this.bytes=bytes;this.index=Collections.unmodifiableMap(index);this.names=Collections.unmodifiableSet(names);this.folderCounts=Collections.unmodifiableMap(counts);
+        final Map<String,Map<String,Ref>> index;final Set<String> names,restored;final Map<String,Integer> folderCounts;
+        Snapshot(File file,int count,int skipped,long time,long bytes,Map<String,Map<String,Ref>> index,Set<String> names,Set<String> restored,Map<String,Integer> counts){
+            this.file=file;this.count=count;this.skipped=skipped;this.time=time;this.bytes=bytes;this.index=Collections.unmodifiableMap(index);this.names=Collections.unmodifiableSet(names);this.restored=Collections.unmodifiableSet(restored);this.folderCounts=Collections.unmodifiableMap(counts);
         }
         Ref ref(String id,String variant){Map<String,Ref> refs=index.get(id);return refs==null?null:refs.get(variant);}
     }
@@ -50,7 +50,7 @@ final class OfflineStore {
         if(doc.getInt("schema")!=1||!deviceId.equals(doc.getString("deviceId")))throw new IOException("Offline index does not match this device.");
         JSONArray rows=doc.getJSONArray("items");if(rows.length()>MAX_ITEMS)throw new IOException("Offline index is too large.");
         Map<String,String> parents=parents(doc);Map<String,Integer> counts=new HashMap<>();
-        Map<String,Map<String,Ref>> index=new HashMap<>();Set<String> names=new HashSet<>();long bytes=0;
+        Map<String,Map<String,Ref>> index=new HashMap<>();Set<String> names=new HashSet<>(),restored=new HashSet<>();long bytes=0;
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.getJSONObject(i),files=row.getJSONObject("offlineFiles");String id=row.getString("id");
             if(!OfflineStore.id(id)||index.containsKey(id))throw new IOException("Offline index contains invalid media.");
@@ -60,10 +60,10 @@ final class OfflineStore {
                 refs.put(variant,ref);if(names.add(ref.name))bytes=Math.addExact(bytes,ref.size);
             }
             if(!refs.containsKey("media"))throw new IOException("Original file is missing.");
-            index.put(id,Collections.unmodifiableMap(refs));
+            index.put(id,Collections.unmodifiableMap(refs));if(row.optBoolean("localRestored"))restored.add(id);
             for(String folder:ancestors(row,parents))counts.put(folder,counts.getOrDefault(folder,0)+1);
         }
-        return new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,counts);
+        return new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,restored,counts);
     }
     static Map<String,String> parents(JSONObject doc)throws JSONException{
         Map<String,String> result=new HashMap<>();JSONArray folders=doc.getJSONArray("folders");
