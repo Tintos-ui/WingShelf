@@ -1073,7 +1073,9 @@ public final class DeviceLabTest {
             waitForPage(scenario, "before manual sync", gallery);
             syncToolbar("2 pending changes");
             captureMedia("sync-toolbar", false);
-            syncToolbar("2 pending changes").longClick();
+            // Exercise a physical hold across the device's configured timeout,
+            // allowing for event delivery under concurrent WebView rendering.
+            syncToolbar("2 pending changes").click(android.view.ViewConfiguration.getLongPressTimeout()+1000L);
             syncOptions(false);
             assertTrue(device.hasObject(By.text("Manual synchronization")));
             capture("sync-options");

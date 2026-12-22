@@ -27,6 +27,9 @@ public final class SyncPolicyTest {
         active.configure(false, false, false);
         assert !active.due(620004);
         assert !manual.due(9999999);
+        assert !SyncPolicy.held(5000, 5399, 400);
+        assert SyncPolicy.held(5000, 5400, 400);
+        assert SyncPolicy.held(5000, 8000, 1500);
         for (int mask=0;mask<32;mask++) {
             boolean allowed = SyncPolicy.allowImports((mask&1)>0,(mask&2)>0,(mask&4)>0,(mask&8)>0,(mask&16)>0);
             assert allowed == (mask==31) : "Only confirmed manual imports with both grants";

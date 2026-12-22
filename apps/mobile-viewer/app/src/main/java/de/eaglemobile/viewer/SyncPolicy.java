@@ -29,6 +29,9 @@ final class SyncPolicy {
         awaitingOpen = awaitingReconnect = false;
         last = now;
     }
+    static boolean held(long down, long up, int timeout) {
+        return up - down >= timeout;
+    }
     static boolean allowImports(boolean manual, boolean approved, boolean connected,
                                 boolean canEdit, boolean canImport) {
         return manual && approved && connected && canEdit && canImport;

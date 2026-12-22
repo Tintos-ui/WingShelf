@@ -91,12 +91,24 @@ public final class MainActivity extends Activity {
         final ImageButton action;
         final TextView badge;
         private android.animation.ObjectAnimator rotation;
-        private boolean checked;
+        private boolean checked, held;
         SyncBadge() {
             super(MainActivity.this);
             action=toolbarButton(R.drawable.ic_sync,"Sync now");
             action.setOnClickListener(v->syncNow());
-            action.setOnLongClickListener(v->{openSync();return true;});
+            action.setOnLongClickListener(v->{held=true;openSync();return true;});
+            // A busy UI thread can receive UP before Android runs its delayed
+            // long-click callback. A hold must never submit a transfer.
+            action.setOnTouchListener((v,event)->{
+                if(event.getActionMasked()==MotionEvent.ACTION_DOWN)held=false;
+                if(event.getActionMasked()!=MotionEvent.ACTION_UP)return false;
+                if(!held&&!SyncPolicy.held(event.getDownTime(),event.getEventTime(),ViewConfiguration.getLongPressTimeout()))return false;
+                boolean inside=v.isPressed()&&event.getX()>=0&&event.getY()>=0
+                        &&event.getX()<v.getWidth()&&event.getY()<v.getHeight();
+                v.cancelLongPress();v.setPressed(false);
+                if(!held&&inside)v.performLongClick();
+                return true;
+            });
             addView(action,new FrameLayout.LayoutParams(dp(48),dp(48)));
             badge=label("",10,BG);badge.setGravity(Gravity.CENTER);
             badge.setMinWidth(dp(16));badge.setPadding(dp(3),0,dp(3),0);
@@ -1682,9 +1694,10 @@ public final class MainActivity extends Activity {
         if(connection==null){showPair("");return;}
         LinearLayout p=page("sync");add(p,title("Sync",28),12);
         add(p,label(connection.displayName(),16,BLUE),5);
-        add(p,label(confirmedImports+" confirmed imports · "+(editJournal==null?0:editJournal.count())+" pending edits"+(importAttention>0?" · "+importAttention+" imports to review":""),14,MUTED),10);
+        add(p,label(confirmedImports+(confirmedImports==1?" confirmed import · ":" confirmed imports · ")+(editJournal==null?0:editJournal.count())+(editJournal!=null&&editJournal.count()==1?" pending edit":" pending edits")+(importAttention>0?" · "+importAttention+" imports to review":""),14,MUTED),10);
         Button run=button(metadataBusy||syncing?"Syncing …":"Sync now",true,this::syncNow);
         run.setEnabled(online&&!authInvalid&&metadataSupported&&!syncing&&!metadataBusy&&!catalogLoading&&editJournal!=null);
+        if(!run.isEnabled())run.setAlpha(.5f);
         add(p,run,10);
         if(!online)add(p,label("Offline · Reconnect to the paired desktop to sync.",14,MUTED),8);
         if(!editMessage.isEmpty())add(p,label(editMessage,13,syncAttention?0xffffb45f:BLUE),8);
