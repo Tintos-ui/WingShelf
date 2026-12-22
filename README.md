@@ -94,7 +94,7 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 **Latest release: [v0.8.11 — Trash & Storage Management](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.11).** Restore to connected All Media and the offline library, search and filter the local Trash, review individual download exclusions, and inspect device storage with safe temporary preview clearing. All 216 [automated release checks](https://github.com/Tintos-ui/WingShelf/actions/runs/50942991739) passed; real Eagle/Android acceptance is pending.
 
-WingShelf is actively evolving. The next major milestone is Multi-Library Support (v0.9.0). Other planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
+WingShelf is actively evolving. The v0.9.0 Beta line introduces Multi-Library Support. Planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
 Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 

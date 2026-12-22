@@ -14,6 +14,7 @@ public final class LocalTrashStoreTest {
             String id=OfflineSyncTest.repeat("a",64);
             File offline=new File(root,"offline"),trashBase=new File(root,"trash");
             OfflineStore active=new OfflineStore(offline,id);
+            require(LocalTrashStore.emptyOffline(active,new JSONArray()).getLong("time")==0L,"local recovery is not a successful sync");
             OfflineSyncTest.Fake fake=new OfflineSyncTest.Fake();
             OfflineSyncTest.run(fake,active);
             LocalTrashStore trash=new LocalTrashStore(trashBase,id);

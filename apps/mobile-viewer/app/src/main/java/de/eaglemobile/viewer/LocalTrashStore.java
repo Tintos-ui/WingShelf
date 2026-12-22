@@ -30,7 +30,7 @@ final class LocalTrashStore {
         return new JSONArray(byId.values());
     }
     static JSONObject emptyOffline(OfflineStore target,JSONArray folders)throws Exception{
-        return new JSONObject().put("schema",1).put("deviceId",target.deviceId).put("time",System.currentTimeMillis())
+        return new JSONObject().put("schema",1).put("deviceId",target.deviceId).put("time",0L)
             .put("skipped",0).put("items",new JSONArray()).put("folders",folders);
     }
     static JSONObject copyRow(OfflineStore from,OfflineStore to,JSONObject row)throws Exception{

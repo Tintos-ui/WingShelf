@@ -696,7 +696,7 @@ public final class MainActivity extends Activity {
         if(connection==null||!offlineReady)return;
         OfflineStore.Snapshot snapshot=offlineStore==null?null:offlineStore.current;
         SharedPreferences.Editor prefs=syncPrefs().edit().putBoolean(prefsKey("hasOffline"),snapshot!=null);
-        if(snapshot!=null)prefs.putLong(prefsKey("lastMediaSuccess"),snapshot.time);
+        if(snapshot!=null&&snapshot.time>0)prefs.putLong(prefsKey("lastMediaSuccess"),snapshot.time);
         prefs.apply();
     }
     private void pair(String raw,String name){
@@ -939,7 +939,7 @@ public final class MainActivity extends Activity {
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
         add(notes,title("What's new in "+(update!=null?update.version:BuildConfig.VERSION_NAME),19),0);
-        add(notes,label(update!=null?update.notes:"• Restored media appear in connected All media, with a Local indicator until Eagle is restored independently.\n• Search, sort and restore directly from Trash.\n• Manage download exclusions and review local storage.",15,TEXT),10);
+        add(notes,label(update!=null?update.notes:"• Add Eagle libraries by QR code and give each one a name on this device.\n• Switch from the library menu. Downloads, Trash, searches and pending edits stay with each library.\n• Open a library in Eagle for live access, or browse downloaded media offline.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);
@@ -1359,7 +1359,7 @@ public final class MainActivity extends Activity {
         if(connection==null){showPair("");return;}
         LinearLayout p=page("sync");add(p,title("Sync",28),12);
         OfflineStore offline=offlineStore;OfflineStore.Snapshot snapshot=offline==null?null:offline.current;
-        String summary=snapshot==null?"No offline library yet.":snapshot.count+" items · "+OfflineStore.human(snapshot.bytes)+"\nLast synced: "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.DEFAULT, java.text.DateFormat.DEFAULT, java.util.Locale.ENGLISH).format(new Date(snapshot.time))+(snapshot.skipped>0?" · "+snapshot.skipped+" unavailable":"");
+        String summary=snapshot==null?"No offline library yet.":snapshot.count+" items · "+OfflineStore.human(snapshot.bytes)+(snapshot.time>0?"\nLast synced: "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.DEFAULT, java.text.DateFormat.DEFAULT, java.util.Locale.ENGLISH).format(new Date(snapshot.time)):"")+(snapshot.skipped>0?" · "+snapshot.skipped+" unavailable":"");
         add(p,label(summary,16,TEXT),12);
         if(offline!=null)add(p,label("Used: "+OfflineStore.human(offline.storedBytes())+" · Free: "+OfflineStore.human(offline.freeBytes()),13,MUTED),8);
         if(snapshot!=null)add(p,button("Open offline library",true,this::showOfflineViewer),16);
@@ -1382,7 +1382,7 @@ public final class MainActivity extends Activity {
         add(p,helpHeading("Offline media downloads",18,
             "Save the entire library, selected folders or individual media to this device for offline access. Automatic downloads run on the local network while the app is open.",
             "Select the Travel folder and sync before a trip. You can browse the downloaded media without connecting to your PC."),24);
-        if(!online)add(p,label(authInvalid?"Invalid pairing. Offline data is retained; pair again in Connection.":"Eagle must be reachable on the local network to download media.",14,MUTED),8);
+        if(!online)add(p,label(connection.disconnected?"Offline only. This library has been disconnected.":authInvalid?"Open this library in Eagle and check its pairing. Your local data is retained.":"Eagle must be reachable on the local network to download media.",14,MUTED),8);
         if(catalogLoading)add(p,label("Reading folders …",14,MUTED),8);
         else if(folderCatalog!=null){
             int total=folderCatalog.optInt("total");long size=folderCatalog.optLong("bytes");

@@ -4,7 +4,7 @@ Reviewed: **2026-12-22** · Released source: [`v0.8.11`](https://github.com/Tint
 
 ## Beta line
 
-The v0.9.0 source candidate on `develop/v0.9.0` adds [Multi-Library Support](MULTI_LIBRARY.md). It requires the [version-specific Test Lab](../test-lab/versions/0.9.0.json), artifact verification and a signed GitHub prerelease before distribution. A branch is not an installable release. Direct upgrades from v0.8.11 and switching between two overlapping catalogs are part of the emulator plan. Real-device checks remain open.
+The v0.9.0 [Multi-Library Support](MULTI_LIBRARY.md) candidate is on `release/beta`. The [development run](https://github.com/Tintos-ui/WingShelf/actions/runs/51158492476) passed 222 automated checklist rows including populated upgrades from v0.8.11 and overlapping catalogs on both Android profiles. The integration candidate corrects sync timestamps after local recovery, disconnected-state guidance and in-app release notes. Check the [release page](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) for signed Beta availability after the integration run and release checks. Physical acceptance remains open.
 
 ## Stable baseline
 
