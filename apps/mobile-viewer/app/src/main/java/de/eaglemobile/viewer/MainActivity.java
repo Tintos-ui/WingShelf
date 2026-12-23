@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     private String updateMessage="",notifiedVersion="";
     private String updatesReturn="pair",syncReturn="connection";
 
-    private WebView web;
+    private volatile WebView web;
     private TextView statusLabel,viewerName;
     private EditText pairInput, nameInput;
     private View customView;
@@ -71,7 +71,8 @@ public final class MainActivity extends Activity {
     private SyncClient.Cancel metadataCancel;
     private volatile OfflineStore.Snapshot displayedSnapshot;
     private volatile boolean catalogLoading=false;
-    private boolean offlineView=false, offlineReady=false, authInvalid=false, catalogFailed=false, autoAttempted=false, syncAll=false, autoSync=false;
+    private volatile boolean authInvalid=false;
+    private boolean offlineView=false, offlineReady=false, catalogFailed=false, autoAttempted=false, syncAll=false, autoSync=false;
     private volatile boolean syncing=false;
     private boolean backPending=false;
     private String previousNativeState="";
@@ -421,11 +422,50 @@ public final class MainActivity extends Activity {
             OfflineStore.Snapshot current=off==null?null:off.current;if(local&&OfflineStore.sameMedia(displayed,current))snapshot=current;
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
+            status.put("metadataInspector",true);
             EditJournal j=editJournal;
             status.put("libraryKey",bound.deviceId).put("libraryName",bound.displayName()).put("legacyLibrary",bound.legacy).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
             if(connection!=bound)return OfflineResources.error(403,"Blocked");
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(status.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(Exception e){return OfflineResources.error(500,"Status unavailable");}
+    }
+    private static final String EMBEDDED_PATH="/__eagle_mobile/embedded/";
+    // A cached original must not bypass a newly protected item or revoked pairing.
+    // HEAD rechecks live access without requesting any media bytes.
+    private boolean liveOriginal(Connection bound,String id,OfflineStore.Ref ref)throws IOException{
+        if(!importLive(bound)||!Connection.validBase(bound.base)||!Connection.secret(bound.token)
+                ||!Connection.secret(bound.libraryId))return false;
+        java.net.HttpURLConnection request=(java.net.HttpURLConnection)new java.net.URL(
+                bound.base+"/api/media/"+id).openConnection(java.net.Proxy.NO_PROXY);
+        try{
+            request.setInstanceFollowRedirects(false);request.setUseCaches(false);
+            request.setConnectTimeout(2500);request.setReadTimeout(3500);
+            request.setRequestMethod("HEAD");
+            request.setRequestProperty("Authorization","Bearer "+bound.token);
+            request.setRequestProperty("Accept-Encoding","identity");
+            return request.getResponseCode()==200&&ref.type.equals(request.getContentType())
+                    &&ref.size==request.getContentLengthLong();
+        }finally{request.disconnect();}
+    }
+    private JSONObject embeddedMetadata(Connection bound,OfflineStore.Snapshot displayed,boolean local,String id){
+        try{
+            OfflineStore off=offlineStore;
+            LocalTrashStore trash=localTrash;
+            if(!OfflineStore.id(id)||off==null||trash==null||!bound.deviceId.equals(off.deviceId))return null;
+            OfflineStore.Snapshot current=off.current;
+            OfflineStore.Ref ref=current==null?null:current.ref(id,"media");
+            if(ref==null||!off.complete(ref)||trash.hidden().contains(id))return null;
+            if(local){
+                OfflineStore.Ref visible=displayed==null?null:displayed.ref(id,"media");
+                if(visible==null||!visible.name.equals(ref.name)||visible.size!=ref.size||!visible.type.equals(ref.type))return null;
+            }else if(!liveOriginal(bound,id,ref))return null;
+            File source=off.target(ref);
+            if(connection!=bound||!java.nio.file.Files.isRegularFile(source.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))return null;
+            JSONObject result=EmbeddedMetadata.inspect(source,"original."+ref.type.substring(ref.type.indexOf('/')+1));
+            if(connection!=bound||off!=offlineStore||off.current!=current||!off.complete(ref)
+                    ||(!local&&(!online||authInvalid)))return null;
+            return result;
+        }catch(Exception unavailable){return null;}
     }
     private void pushStatus(){
         if(web==null||!"viewer".equals(screen))return;
@@ -1105,6 +1145,7 @@ public final class MainActivity extends Activity {
         WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);w.setSupportZoom(false);w.setBuiltInZoomControls(false);w.setDisplayZoomControls(false);w.setCacheMode(WebSettings.LOAD_NO_CACHE);
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient(){
+            private volatile boolean trustedViewer;
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
                 if(v!=web||connection!=bound)return true;
                 Uri u=request.getUrl();
@@ -1132,6 +1173,14 @@ public final class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 if(connection!=bound)return OfflineResources.error(403,"Blocked");
                 boolean same=local?OfflineResources.matches(r.getUrl(),origin):liveOrigin(r.getUrl(),bound);
+                String path=r.getUrl().getPath();
+                if(path!=null&&path.startsWith(EMBEDDED_PATH)){
+                    if(!same||v!=web||!trustedViewer||r.isForMainFrame()||!"viewer".equals(screen))
+                        return OfflineResources.error(403,"Blocked");
+                    if(!"GET".equals(r.getMethod()))return OfflineResources.error(405,"Read only");
+                    JSONObject result=embeddedMetadata(bound,localSnapshot,local,path.substring(EMBEDDED_PATH.length()));
+                    return OfflineResources.metadata(v==web&&trustedViewer&&bound==connection&&"viewer".equals(screen)?result:null);
+                }
                 if(same&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/api/trash")||r.getUrl().getPath().startsWith("/api/trash/")))return trashResource(bound,r);
                 if(same&&!local&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/__eagle_mobile/restored")||r.getUrl().getPath().startsWith("/__eagle_mobile/restored/")))return restoredResource(bound,r);
                 if(same&&"/__eagle_mobile/status".equals(r.getUrl().getPath())&&"GET".equals(r.getMethod()))return nativeStatus(bound,local?localSnapshot:null,local);
@@ -1151,7 +1200,12 @@ public final class MainActivity extends Activity {
                 if(!local&&liveOrigin(r.getUrl(),bound))return null;
                 return new WebResourceResponse("text/plain","utf-8",403,"Blocked",Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
             }
-            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){if(v==web){v.setKeepScreenOn(false);if(nativeFocus)setNativeFocus(false);}}
+            @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){
+                Uri page=Uri.parse(url);
+                trustedViewer=v==web&&bound==connection&&"/".equals(page.getPath())
+                        &&(local?OfflineResources.matches(page,origin):liveOrigin(page,bound));
+                if(v==web){v.setKeepScreenOn(false);if(nativeFocus)setNativeFocus(false);}
+            }
             @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')};window.eagleMobileNativeWake=function(on){location.href='eaglemobile://viewer/wake/'+(on?'on':'off')};window.eagleMobileNativeHaptic=function(){location.href='eaglemobile://viewer/haptic'}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!local&&v==web&&r.isForMainFrame()){retryPage=true;online=false;updateViewerBar();if(offlineAvailable())ui.post(()->{if(v==web&&!offlineView&&!online)showOfflineViewer();});}}
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!local&&v==web&&e.getStatusCode()==401){ui.post(()->{if(v==web&&bound==connection)check(false);});}}
@@ -1224,7 +1278,7 @@ public final class MainActivity extends Activity {
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
         add(notes,title("What's new in "+(update!=null?update.version:BuildConfig.VERSION_NAME),19),0);
-        add(notes,label(update!=null?update.notes:"• Tap Sync now to send edits and confirmed imports and update your selected downloads.\n• Hold Sync now to choose when to sync.\n• Review imports offline. Keep the desktop library open during a transfer.",15,TEXT),10);
+        add(notes,label(update!=null?update.notes:"• Inspect downloaded and staged files on this device. Preview fields before applying individual values.\n• Tap Sync now for edits, confirmed imports and selected downloads.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);

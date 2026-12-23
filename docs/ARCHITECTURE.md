@@ -90,3 +90,7 @@ A switch waits for writes and syncs, retires the viewer, cookies, previews and g
 ## Manual sync and imports (0.9.1 development)
 
 `SyncPolicy` separates foreground events from connectivity probes. The per-pairing queue stores immutable confirmation revisions. Manual sync runs the confirmed batch, metadata and selected media through the serialized executor. The managed worker passes only a device-bound operation reference and a validated staging name to the private native import bridge. The plugin checks membership and scope again, reserves a receipt, invokes the documented Eagle API and verifies the result. See [import and recovery](MOBILE_IMPORT.md).
+
+## Metadata Inspector (0.9.2 development)
+
+Android's bounded `EmbeddedMetadata` reader accepts local originals from the queue or active offline store. A viewer request carries only an item ID. The native interceptor checks the paired origin, snapshot, Trash and file, revalidates access on live views and rejects late results. The [inspector](METADATA_INSPECTOR.md) routes explicit catalog changes through the existing inline editing workflow. Import review only modifies editable draft controls.

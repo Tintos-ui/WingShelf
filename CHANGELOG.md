@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.9.2 — Metadata Inspector (unreleased)
+
+- Inspect supported embedded metadata and technical properties locally in Android media details and import review. Compare the file with catalog, pending or draft values. Select individual fields explicitly and keep location data out of mapping.
+- Add a separate, populated upgrade check from the previous development commit alongside Stable and published Beta checks.
+
 ## v0.9.1 — Mobile Media Import (unreleased, blocked)
 
 - Stage private media copies from Android sharing and pickers. Review metadata and an explicit destination. Keep the queue across restarts and distinguish unresolved transfers from retryable failures.

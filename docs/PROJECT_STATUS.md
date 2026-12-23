@@ -12,6 +12,10 @@ The original signing identity and signed Beta manifest were verified. All five p
 
 The [0.9.1 development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.1) adds [manual sync, confirmed imports and the native plugin bridge](MOBILE_IMPORT.md). The earlier [234-check run](https://github.com/Tintos-ui/WingShelf/actions/runs/51169956976) covered staging and Virtual Eagle only. Check the Test Lab for each subsequent commit. The native bridge requires separate real-host acceptance in [#15](https://github.com/Tintos-ui/WingShelf/issues/15). Later development can proceed independently on the tested Android foundations. No publication is implied.
 
+The [0.9.2 development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.2) adds a [local Metadata Inspector](METADATA_INSPECTOR.md) and a populated predecessor upgrade check on both emulator profiles. Physical file samples and the cumulative import acceptance gate remain open.
+
+The [Test Lab run for 0.9.1](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166) passed [244 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166/artifacts/17608508275) at [`e03cb6772`](https://github.com/Tintos-ui/WingShelf/commit/e03cb67721541d4e0ddc0f191c17675c79ab95e6). Both emulator profiles and the independent evidence audit passed. These checks use synthetic data.
+
 ## Stable baseline
 
 | Component | Stable version |

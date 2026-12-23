@@ -139,6 +139,53 @@ class AuditTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 check()
 
+    def test_development_upgrade_evidence(self):
+        device = self.root / "device-34"
+        device.mkdir()
+        extra = (dict(stage="inspectorConnected", check="inspector-connected"),
+                 dict(stage="inspectorOffline", check="inspector-offline"))
+        origin = "b" * 40
+        checks = dict.fromkeys((*audit.DEVICE, *(e["check"] for e in extra)), True)
+        def record(source, code):
+            return dict(profile="34", sha=self.sha, upgradeFrom=source,
+                        oldVersion=code, newVersion="902")
+        (device / "device.json").write_text(json.dumps(dict(record("v0.9.0", "900"), checks=checks)))
+        (device / "stable-upgrade.json").write_text(json.dumps(record("v0.8.11", "811")))
+        predecessor = device / "development-upgrade.json"
+        predecessor.write_text(json.dumps(record(origin, "901")))
+        stages = (*audit.BASE_STAGES, "inspectorConnected", "inspectorOffline")
+        for stage in (*stages, "stable-seed", "development-seed", "directStableUpgrade", "directDevelopmentUpgrade"):
+            (device / f"{stage}.log").write_text("OK (1 test)\n")
+
+        def trace(*names):
+            return "".join(f"finished: {name}(de.eaglemobile.viewer.DeviceLabTest)\n"
+                           "run finished: 1 tests, 0 failed, 0 ignored\n" for name in names)
+        def check():
+            return audit.emulator(self.root, "34", self.sha, "v0.9.0", "902", extra)
+        def git(command, path, *args):
+            if command == "merge-base":
+                return origin
+            return "versionCode 901" if path.startswith(origin) else "versionCode 900"
+        def shot(path):
+            return Image.new("RGB", (844, 390) if path.name == "landscape.png" else (390, 844))
+        stable = trace("seedPrevious", "directStableUpgrade")
+        development = trace("seedPrevious", "directDevelopmentUpgrade")
+        (device / "stable-logcat.log").write_text(stable)
+        with patch.object(audit, "git", side_effect=git), patch.object(audit, "screenshot", side_effect=shot), \
+                patch.object(audit, "plan", return_value={"developmentFrom":origin}), patch.object(audit, "verify_media"):
+            for prefix in ("", stable):
+                (device / "development-logcat.log").write_text(prefix + development)
+                for earlier in ("", prefix + development):
+                    (device / "logcat.log").write_text(earlier + trace(*stages))
+                    self.assertEqual(check(), [])
+            predecessor.write_text(json.dumps(record("f" * 40, "901")))
+            with self.assertRaisesRegex(ValueError, "Invalid direct development"):
+                check()
+            predecessor.write_text(json.dumps(record(origin, "901")))
+            (device / "development-seed.log").write_text("FAILURES\n")
+            with self.assertRaisesRegex(ValueError, "Invalid development migration"):
+                check()
+
     def test_blank_screenshot(self):
         shot = self.root / "offline.png"
         Image.new("RGB", (390, 844)).save(shot)

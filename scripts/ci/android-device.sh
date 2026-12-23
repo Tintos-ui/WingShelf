@@ -107,6 +107,9 @@ upgrade() {
   if [[ "$extra" == *'"multiLibraryConnected"'* || "$seed_log" == stable-seed ]]; then
     adb shell run-as "$pkg" touch files/lab-library-seed
   fi
+  if [[ "$seed_log" == development-seed ]]; then
+    adb shell run-as "$pkg" touch files/lab-development-seed
+  fi
   instrument seedPrevious "$seed_log"
   adb shell am force-stop "$pkg"
   adb install -r -t "$apk/debug/app-debug.apk"
@@ -116,23 +119,29 @@ upgrade() {
     exit 1
   }
 }
-if [[ "$extra" == *'"importConnected"'* && "$previous" == v0.9.0 ]]; then
-  # This is the first install on the verified empty, disposable CI emulator.
-  # Preserve its independent evidence before starting the normal Beta upgrade.
-  upgrade "$build/stable.apk" stable-seed
-  [[ "$old_version" == 811 && "$new_version" == 901 ]]
-  instrument directStableUpgrade
+current=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' "$project/app/build.gradle")
+direct_upgrade() {
+  local lane=$1 origin=$2 expected=$3 stage=$4
+  upgrade "$build/$lane.apk" "$lane-seed"
+  [[ "$old_version" == "$expected" && "$new_version" == "$current" ]]
+  instrument "$stage"
   adb shell am force-stop "$pkg"
   stop_server
-  adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/stable-logcat.log"
-  printf '{"sha":"%s","profile":"%s","upgradeFrom":"v0.8.11","oldVersion":"%s","newVersion":"%s"}\n' \
-    "$sha" "$profile" "$old_version" "$new_version" > "$out/stable-upgrade.json"
+  adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/$lane-logcat.log"
+  printf '{"sha":"%s","profile":"%s","upgradeFrom":"%s","oldVersion":"%s","newVersion":"%s"}\n' \
+    "$sha" "$profile" "$origin" "$old_version" "$new_version" > "$out/$lane-upgrade.json"
   # Only remove the two synthetic debug packages installed by this script.
   [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 && -z "$installed" ]]
   [[ "$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')" == "$app_uid" ]]
   adb uninstall "$pkg.test"
   adb uninstall "$pkg"
   app_uid=
+}
+if (( current >= 901 )); then
+  direct_upgrade stable v0.8.11 811 directStableUpgrade
+fi
+if (( current >= 902 )); then
+  direct_upgrade development "$(cat "$build/development-sha")" "$((current - 1))" directDevelopmentUpgrade
 fi
 upgrade "$build/previous.apk" seedPrevious
 instrument upgradedLive
@@ -167,6 +176,8 @@ run_extra() {
     if [[ "$stage" == importConnected ]]; then
       for name in import-review import-confirm import-queue sync-toolbar sync-options; do capture "$name"; done
     fi
+    if [[ "$stage" == inspectorConnected ]]; then capture inspector-live; capture inspector-import; fi
+    if [[ "$stage" == inspectorOffline ]]; then capture inspector-offline; fi
     if [[ "$stage" == importOffline ]]; then capture import-offline; capture sync-offline; fi
   done
 }

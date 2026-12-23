@@ -2,6 +2,10 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.9.2 development
+
+- The [inspector](METADATA_INSPECTOR.md) requires a downloaded or staged original. Embedded fields vary by format. It excludes GPS, does not cover every vendor-specific container and may report partial data at its parsing limits. Check long fields, accessibility, camera photos and phone videos on a physical device.
+
 ## v0.9.1 development
 
 - [Native import](MOBILE_IMPORT.md) is opt-in. Real Eagle acceptance is pending. A switch on the PC during an asynchronous write may leave the result uncertain. The phone stops the batch and requires verification. Keep the target open until completion. Remote duplicate lookup is unavailable.

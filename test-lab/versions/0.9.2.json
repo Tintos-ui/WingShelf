@@ -1,0 +1,126 @@
+{
+  "version": "0.9.2",
+  "from": "v0.9.0",
+  "deviceStages": [
+    {
+      "stage": "inspectorConnected",
+      "check": "inspector-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "inspectorOffline",
+      "check": "inspector-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "On-device embedded metadata and file properties",
+      "tests": [
+        "java:EmbeddedMetadataTest",
+        "device:inspector-connected",
+        "device:inspector-offline"
+      ],
+      "device": "Compare camera JPEG, GIF, MP4 and a malformed sample with a trusted local tool.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Inspect an original with EXIF, IPTC and XMP",
+            "expected": "Match embedded values and their sources without modifying the input",
+            "evidence": "java:EmbeddedMetadataTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Inspect downloaded files with the desktop disconnected",
+            "expected": "Read available local data without a network fallback",
+            "evidence": "device:inspector-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Inspect still images, animations and video properties",
+            "expected": "Display supported properties and distinguish absent values",
+            "evidence": "java:EmbeddedMetadataTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Read sensitive or malformed metadata",
+            "expected": "Keep location private and bound reads without following links",
+            "evidence": "java:EmbeddedMetadataTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Encounter invalid, truncated or unsupported data",
+            "expected": "Return an explicit unavailable result without disrupting navigation",
+            "evidence": "java:EmbeddedMetadataTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open the inspector during import review",
+            "expected": "Display file details without changing the source or sending an import",
+            "evidence": "device:inspector-connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Selective import and catalog field mapping",
+      "tests": [
+        "node:metadata-inspector.test.mjs",
+        "device:inspector-connected",
+        "device:inspector-offline",
+        "java:ImportQueueTest"
+      ],
+      "device": "Review long values, TalkBack and authorization on a paired phone, then inspect an explicitly confirmed edit in Eagle.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Inspect metadata from the existing Info view",
+            "expected": "Distinguish file values from catalog and edited fields",
+            "evidence": "device:inspector-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare a local original with a missing original",
+            "expected": "Avoid any automatic download and keep unavailable values explicit",
+            "evidence": "node:metadata-inspector.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Choose individual supported fields in a preview",
+            "expected": "Offer only writable metadata and keep unrelated values unchanged",
+            "evidence": "node:metadata-inspector.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt a read-only edit or implicit overwrite",
+            "expected": "Require deliberate field choice and the established authorization path",
+            "evidence": "node:metadata-inspector.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel mapping then reopen the inspector",
+            "expected": "Preserve the current draft or pending journal and the original",
+            "evidence": "device:inspector-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Review user input and file values on the same queued import",
+            "expected": "Only expressly selected fields populate the editable draft",
+            "evidence": "device:inspector-connected"
+          }
+        ]
+      }
+    }
+  ],
+  "developmentFrom": "e03cb67721541d4e0ddc0f191c17675c79ab95e6"
+}

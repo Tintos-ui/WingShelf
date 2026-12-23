@@ -63,6 +63,8 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 ### v0.9.2 — Metadata Inspector
 
+[Development implementation](METADATA_INSPECTOR.md) · prerelease pending cumulative acceptance.
+
 - Extend the existing media Info view with a read-only Metadata section and reuse it in the import review. Show available embedded EXIF, IPTC, XMP and platform-supported video/container properties: technical dimensions, duration/format, dates, title, description, creator, keywords and source reference where present. Display field provenance and distinguish Eagle catalog metadata, file metadata and user-entered values.
 - Process supported local/queued files on-device or use existing authenticated scoped media access. Avoid unrequested original downloads or external services. Make absent, unsupported, malformed or unavailable values explicit. Bound parser work and memory. Preserve original bytes and metadata.
 - Allow field-by-field preview and optional mapping to supported Eagle metadata fields only through the existing authorized editing/confirmation workflow. Preserve existing nonempty values by default; no automatic overwrite, assignment or external enrichment. Do not treat unsupported creator/date fields as writable. Location data stays local; exclude location from automatic mapping and hide sensitive values by default.

@@ -10,6 +10,7 @@ import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
 import {normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
+import {createMetadataInspector} from './metadata-inspector.mjs';
 import {createOfflineApi} from './offline-api.mjs';
 import {createLiveRestoredApi} from './live-restored.mjs';
 
@@ -207,6 +208,13 @@ function setAction(node,field,value,base,id=detailRow?.id,label=detailRow?.name|
   };
   return node;
 }
+const inspector=createMetadataInspector({$,el,ready:inlineReady,bind:setAction,equal:sameField,catalog:()=>allTags(),
+  observe(field){
+    const row=withEdits(detailRow),pending=nativeStatus?.edits?.[row.id]?.patch;
+    return {value:fieldValue(row,field),draft:textDrafts.has(draftKey(row.id,field)),
+      label:Object.prototype.hasOwnProperty.call(pending||{},field)?'Your pending edit':'Eagle catalog'};
+  }
+});
 function actionChip(text,label,field,value,base){
   const n=el('a','tag chip-remove',text);n.setAttribute('aria-label',label);
   return setAction(n,field,value,base);
@@ -224,9 +232,10 @@ function refreshTextControls(x,allowed){
       const prev=textDrafts.get(key),base=prev?.base??current;
       if(input.value===base)textDrafts.delete(key);else textDrafts.set(key,{base,value:input.value});
       actions.hidden=!textDrafts.has(key);
+      if(Boolean(prev)!==textDrafts.has(key))inspector.refresh();
       setAction($('save-'+field),field,()=>textDrafts.get(key)?.value??current,()=>textDrafts.get(key)?.base??current,x.id,x.name);
     };
-    $('cancel-'+field).onclick=()=>{textDrafts.delete(key);refreshTextControls(x,allowed);inlineFeedback()};
+    $('cancel-'+field).onclick=()=>{textDrafts.delete(key);refreshTextControls(x,allowed);inspector.refresh();inlineFeedback()};
     setAction($('save-'+field),field,()=>textDrafts.get(key)?.value??current,()=>textDrafts.get(key)?.base??current,x.id,x.name);
   }
 }
@@ -269,6 +278,8 @@ function paintMetadata(x){
   $('legacy-editor').hidden=viewingTrash()||x.localRestoredOnly||allowed||!nativeStatus?.editing||nativeStatus?.edits?.[x.id]?.conflict;
   if(!$('legacy-editor').hidden)nativeLink($('legacy-edit'),'edit-item',[x.id],'Edit information',!nativeStatus.metadataBusy&&!nativeStatus.syncing);
   refreshTextControls(x,allowed);
+  inspector.update(nativeMode&&nativeStatus?.metadataInspector&&!viewingTrash()?
+    {id:x.id,scope:nativeStatus.libraryKey,local:localIds.has(x.id)}:null);
   paintRating(x,allowed,rating);
   for(const field of ['tags','folders']){
     const list=$('item-'+field),values=fieldValue(x,field);list.replaceChildren();
@@ -1141,8 +1152,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.9.1':'Your Eagle library';
-  $('settings-mode').textContent=data.offline?'Offline library · v0.9.1':data.paired?'Paired device · v0.9.1':testMode?'Password-free test mode · v0.9.1':'Device settings · v0.9.1';
+  $('brand-subtitle').textContent=data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.9.2':'Your Eagle library';
+  $('settings-mode').textContent=data.offline?'Offline library · v0.9.2':data.paired?'Paired device · v0.9.2':testMode?'Password-free test mode · v0.9.2':'Device settings · v0.9.2';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -1472,7 +1483,7 @@ function openDetail(i){
   setImmersive(false);$('detail').showModal();refreshWake();renderDeck(i);$('detail').scrollTop=0;
 }
 function cleanDetail(restore){
-  closeMetadataPicker();detailRow=null;$('detail').classList.remove('text-editing');$('detail').style.removeProperty('--edit-media-height');
+  inspector.update(null);closeMetadataPicker();detailRow=null;$('detail').classList.remove('text-editing');$('detail').style.removeProperty('--edit-media-height');
   const wasTrash=viewingTrash(),saved=anchor,lastId=viewerRows()[index]?.id;
   anchor=null;viewerEpoch++;detailGen++;index=-1;animating=false;gestureInput.reset();
   fullscreenControl.leave();stopGif();viewerStatus();cancelTap();zoomInput.reset();setZoom(false);offset('0px');
@@ -2311,7 +2322,7 @@ if(nativeMode){
     closeSettings:()=>{if(!$('settings-dialog').open)return false;closeSettings();return true},
     closeConnection:()=>{if(!$('connection-dialog').open)return false;closeConnection();return true},
     wallBack:()=>{const consumed=mediaWall.back();if(consumed&&!mediaWall.opened&&nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}return consumed},
-    detailBack:()=>{if(!$('detail').open)return false;if(immersive||document.fullscreenElement){fullscreenControl.leave();return true}if(zoomed){setZoom(false);return true}closeDetail();return true},
+    detailBack:()=>{if(!$('detail').open)return false;if(immersive||document.fullscreenElement){fullscreenControl.leave();return true}if(zoomed){setZoom(false);return true}if(inspector.back())return true;closeDetail();return true},
     closeDrawer:()=>{if(!$('sidebar').classList.contains('open'))return false;closeSidebar();return true},
     closeOrganize:()=>{if(!editMode)return false;if(selectionExpanded){selectionExpanded=false;updateSelectionUI();return true}endEdit();return true},
     closeTemporary:()=>{if(!selectionView)return false;returnGallery();return true},

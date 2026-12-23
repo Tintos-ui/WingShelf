@@ -144,6 +144,7 @@ public final class DeviceLabTest {
         assertTrue(result.snapshot.index.containsKey("MOUNTAIN"));
         new EditJournal(directory("edits"), id).stage("MOUNTAIN",
             new JSONObject().put("rating", 2), new JSONObject().put("rating", 5));
+        if (directory("lab-development-seed").exists()) seedImportApproval(connection);
         if (directory("lab-library-seed").exists()) {
             // These APIs and records already exist in the previous APK.
             OrganizationStore org = new OrganizationStore(directory("organization"), id);
@@ -160,6 +161,38 @@ public final class DeviceLabTest {
             trash.reconcile(store);
             assertFalse(store.current.index.containsKey("FOREST"));
         }
+    }
+
+    private static byte[] upgradeGif() {
+        return android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", 0);
+    }
+
+    private void seedImportApproval(Connection owner) throws Exception {
+        byte[] image = upgradeGif();
+        ImportQueue queue = new ImportQueue(directory("imports"), owner);
+        ImportQueue.Entry draft = queue.stage(new java.io.ByteArrayInputStream(image), "Retained.gif",
+            "image/gif", image.length, "", null, new SyncClient.Cancel(), null);
+        queue.save(draft, "Retained", "NATURE", "Nature", "", "Lab", "Do not send on upgrade", true);
+    }
+
+    @Test public void directDevelopmentUpgrade() throws Exception {
+        assertTrue(directory("lab-development-seed").exists());
+        Connection owner = retained();
+        owner.check();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            waitForConnection(true);
+            waitForLibrary(scenario, owner, true);
+            android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+        }
+        retained();
+        ImportQueue queue = new ImportQueue(directory("imports"), owner);
+        assertEquals(1, queue.list().size());
+        assertEquals(1, queue.confirmed().size());
+        ImportQueue.Entry pending = queue.confirmed().get(0);
+        assertEquals(owner.libraryId, pending.libraryId);
+        assertEquals("NATURE", pending.folderId);
+        assertEquals("Do not send on upgrade", pending.description);
+        assertArrayEquals(upgradeGif(), Files.readAllBytes(queue.file(pending).toPath()));
     }
 
     private Connection retained() throws Exception {
@@ -704,6 +737,66 @@ public final class DeviceLabTest {
         }
     }
 
+    @Test public void inspectorConnected() throws Exception { inspectFile(true); }
+    @Test public void inspectorOffline() throws Exception { inspectFile(false); }
+
+    private void inspectFile(boolean live) throws Exception {
+        Connection owner = new Connection.Store(app).load();
+        assertNotNull(owner);
+        EditJournal journal = new EditJournal(directory("edits"), owner.deviceId);
+        if (!live) journal.stage("MOUNTAIN", new JSONObject().put("rating", 2), new JSONObject().put("rating", 5));
+        retained();
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
+             ImportLab lab = new ImportLab(scenario, owner, live)) {
+            try {
+                waitForConnection(live);
+                waitForLibrary(scenario, owner, live);
+                tapNativeText("Open library");
+                String tile = "#gallery [data-item-id=MOUNTAIN] .tile-hit";
+                waitForPage(scenario, "inspector gallery", "document.querySelector('" + tile + " img')?.naturalWidth>0");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
+                waitForPage(scenario, "inspector detail", "document.querySelector('#detail').open && " +
+                    "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
+                tapWebAction(scenario, "#metadata-toggle");
+                waitForPage(scenario, "on-device XMP", "document.querySelector('#metadata-fields')?.innerText.includes('Summit at dusk') && " +
+                    "document.querySelector('#metadata-fields').innerText.includes('XMP')");
+                tapWebAction(scenario, "[data-metadata-use=name]");
+                waitForPage(scenario, "field preview", "!document.querySelector('#metadata-preview').hidden");
+                capture(live ? "inspector-live" : "inspector-offline");
+                tapWebAction(scenario, "#metadata-cancel");
+                waitForPage(scenario, "metadata cancellation", "document.querySelector('#metadata-preview').hidden");
+                assertFalse(new EditJournal(directory("edits"), owner.deviceId).entry("MOUNTAIN")
+                    .getJSONObject("patch").has("name"));
+                retained();
+                if (!live) {
+                    tapWebAction(scenario, "[data-metadata-use=name]");
+                    tapWebAction(scenario, "#metadata-apply");
+                    long end = SystemClock.elapsedRealtime() + 12000;
+                    JSONObject patch;
+                    do {
+                        patch = new EditJournal(directory("edits"), owner.deviceId).entry("MOUNTAIN").getJSONObject("patch");
+                        if (patch.has("name")) break;
+                        SystemClock.sleep(120);
+                    } while (SystemClock.elapsedRealtime() < end);
+                    assertEquals("Summit at dusk", patch.getString("name"));
+                    assertEquals(5, patch.getInt("rating"));
+                    assertEquals(2, patch.length());
+                } else {
+                    device.pressBack();
+                    waitForPage(scenario, "exit inspector", "!document.querySelector('#detail').open");
+                    device.pressBack();
+                    waitForConnection(true);
+                    lab.inspectImport();
+                }
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+        retained();
+    }
+
     @Test public void importConnected() throws Exception { exerciseImports(true); }
     @Test public void importOffline() throws Exception { exerciseImports(false); }
 
@@ -776,6 +869,21 @@ public final class DeviceLabTest {
                     assertTrue(image.compress("png".equals(ext) ? Bitmap.CompressFormat.PNG :
                         Bitmap.CompressFormat.JPEG, 92, out));
                     image.recycle();
+                }
+            }
+            if (number == 8 && "jpg".equals(ext)) {
+                byte[] original = Files.readAllBytes(file.toPath());
+                byte[] xmp = ("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+                    "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description " +
+                    "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Sunlit ridge</dc:title>" +
+                    "<dc:description>Cloudless sky</dc:description></rdf:Description></rdf:RDF></x:xmpmeta>")
+                    .getBytes(StandardCharsets.UTF_8);
+                try (java.io.DataOutputStream out = new java.io.DataOutputStream(Files.newOutputStream(file.toPath()))) {
+                    out.write(original, 0, 2);
+                    out.writeShort(0xffe1);
+                    out.writeShort(xmp.length + 2);
+                    out.write(xmp);
+                    out.write(original, 2, original.length - 2);
                 }
             }
             CountDownLatch scanned = new CountDownLatch(1);
@@ -1132,6 +1240,35 @@ public final class DeviceLabTest {
             waitForConnection(true);
             tapNativeText("Import");
             queueReady(6);
+        }
+
+        void inspectImport() throws Exception {
+            Uri image = fixture(8, "jpg");
+            byte[] original = bytes(resolver.openInputStream(image));
+            share(image);
+            ImportQueue.Entry draft = queue.list().get(0);
+            review(draft, "User title");
+            tapNativeText("Inspect metadata");
+            assertTrue(device.wait(Until.hasObject(By.text("File metadata")), 10000));
+            assertTrue(device.wait(Until.hasObject(By.res("android", "button1").enabled(false)), 5000));
+            tapNativeText("Use title");
+            UiObject2 apply = device.wait(Until.findObject(By.res("android", "button1").enabled(true)), 5000);
+            assertNotNull(apply);
+            capture("inspector-import");
+            apply.click();
+            assertTrue(device.wait(Until.gone(By.text("File metadata")), 5000));
+            scenario.onActivity(a -> {
+                List<EditText> edits = new ArrayList<>();
+                fields(a.findViewById(android.R.id.content), edits);
+                assertEquals("Sunlit ridge", edits.get(0).getText().toString());
+                assertEquals(SOURCE, edits.get(1).getText().toString());
+                assertEquals("Lab", edits.get(2).getText().toString());
+                assertEquals("A synthetic study", edits.get(3).getText().toString());
+            });
+            assertEquals(draft.name, queue.list().get(0).name);
+            assertTrue(queue.confirmed().isEmpty());
+            assertArrayEquals(original, Files.readAllBytes(queue.file(draft).toPath()));
+            assertArrayEquals(original, bytes(resolver.openInputStream(image)));
         }
 
         void connected() throws Exception {

@@ -288,7 +288,7 @@ final class ImportScreen {
         final ImportQueue.Entry item;
         boolean chosen;
         String folderId,folderName;
-        Button choose;
+        Button choose,inspect;
         TextView target;
         EditText name,url,tags,description;
         Review(ImportQueue.Entry row){
@@ -297,7 +297,9 @@ final class ImportScreen {
         }
         void open(){
             LinearLayout p=header("Review import");
-            LinearLayout card=a.homeCard();summary(card,item);a.add(p,card,12);
+            LinearLayout card=a.homeCard();summary(card,item);
+            inspect=a.button("Inspect metadata",false,this::inspectFile);
+            a.add(card,inspect,8);a.add(p,card,12);
             target=a.label("",15,TEXT);a.add(p,target,16);
             button(p,"Choose library",false,this::library);
             choose=a.button("Choose folder",false,this::folders);a.add(p,choose,8);
@@ -323,6 +325,131 @@ final class ImportScreen {
                         .setPositiveButton("Save changes",(d,w)->save(Decision.SAVE)).show();
             };
             button(p,"Back",false,ImportScreen.this::back);
+        }
+        private void inspectFile(){
+            if(busy())return;
+            SyncClient.Cancel cancel=new SyncClient.Cancel();task=cancel;
+            inspect.setEnabled(false);inspect.setText("Reading metadata…");
+            io.execute(()->{
+                JSONObject result=null;
+                try{
+                    if(!cancel.isCancelled()&&queue.get(item.id).matches(item))
+                        result=EmbeddedMetadata.inspect(queue.file(item),item.filename);
+                }catch(Exception unavailable){/* The staged file may have been removed. */}
+                final JSONObject report=result;
+                a.runOnUiThread(()->{
+                    if(task!=cancel||!a.importVisible(ImportScreen.this))return;
+                    task=null;inspect.setEnabled(true);inspect.setText("Inspect metadata");
+                    if(!cancel.isCancelled())showMetadata(report);
+                });
+            });
+        }
+        private String fileValue(JSONObject values,String key){
+            if(values.isNull(key))return "";
+            if("tags".equals(key)){
+                JSONArray list=values.optJSONArray(key);
+                List<String> tags=new ArrayList<>();
+                if(list!=null)for(int i=0;i<list.length();i++)tags.add(list.optString(i));
+                return String.join(", ",tags);
+            }
+            if("bytes".equals(key))return OfflineStore.human(values.optLong(key));
+            if("duration".equals(key))return values.optString(key)+" s";
+            if("width".equals(key)||"height".equals(key))return values.optString(key)+" px";
+            return values.optString(key).trim();
+        }
+        // Never silently truncate a value, split a keyword or select an unsafe URL.
+        // The normal queue validation still runs on explicit save or confirmation.
+        private boolean canUse(String key,String value){
+            if(value.length()>65536||value.contains("\0"))return false;
+            if("annotation".equals(key))return true;
+            if("name".equals(key))return value.length()<=240&&!value.endsWith(".")
+                    &&!value.matches("(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])([.].*)?")
+                    &&!value.matches("(?s).*[\\\\/:*?\"<>|\\p{Cc}].*");
+            if("url".equals(key)&&value.length()<=4096){
+                try{
+                    java.net.URI u=java.net.URI.create(value);
+                    return u.getHost()!=null&&u.getRawUserInfo()==null
+                            &&("https".equalsIgnoreCase(u.getScheme())||"http".equalsIgnoreCase(u.getScheme()));
+                }catch(IllegalArgumentException invalid){return false;}
+            }
+            return false;
+        }
+        private String mergeTags(JSONArray fileTags,String draft){
+            if(fileTags==null)return null;
+            try{
+                Set<String> seen=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                seen.addAll(ImportQueue.tags(draft));
+                List<String> added=new ArrayList<>();
+                for(int i=0;i<fileTags.length();i++){
+                    String tag=fileTags.optString(i).trim();
+                    if(tag.isEmpty()||tag.contains(","))return null;
+                    if(seen.add(tag))added.add(tag);
+                }
+                if(added.isEmpty())return draft;
+                String merged=(draft.trim().isEmpty()?"":draft+", ")+String.join(", ",added);
+                if(merged.length()>65536)return null;
+                ImportQueue.tags(merged);
+                return merged;
+            }catch(IOException invalid){return null;}
+        }
+        private void showMetadata(JSONObject report){
+            ScrollView scroll=new ScrollView(a);
+            LinearLayout panel=new LinearLayout(a);panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(a.dp(24),a.dp(8),a.dp(24),a.dp(16));scroll.addView(panel);
+            String status=report==null?"unavailable":report.optString("status");
+            JSONObject values=report==null?null:report.optJSONObject("values");
+            JSONObject sources=report==null?null:report.optJSONObject("sources");
+            if(!"ok".equals(status)){
+                String message="partial".equals(status)?"Some file metadata could not be read.":
+                        "unsupported".equals(status)?"This file format is not supported.":
+                        "malformed".equals(status)?"This file has malformed metadata.":"File metadata unavailable.";
+                a.add(panel,a.label(message,14,WARNING),4);
+            }
+            if(values==null)values=new JSONObject();
+            if(sources==null)sources=new JSONObject();
+            // Explicit field allowlist. Location and unrecognized fields never enter the UI.
+            String[] keys={"name","tags","annotation","url","creator","created","format","width","height","duration","bytes"};
+            String[] labels={"Title","Tags","Description","Source URL","Creator","Created","Format","Width","Height","Duration","Size"};
+            EditText[] targets={name,tags,description,url};
+            Map<CheckBox,Runnable> choices=new LinkedHashMap<>();
+            List<String> missing=new ArrayList<>();
+            if(values.length()>0)a.add(panel,a.label("Only selected fields replace draft values. The file stays unchanged.",14,MUTED),4);
+            for(int i=0;i<keys.length;i++){
+                String key=keys[i],label=labels[i],value=fileValue(values,key);
+                if(value.isEmpty()){missing.add(label);continue;}
+                a.add(panel,a.label(label+" · "+sources.optString(key,"File"),13,BLUE),14);
+                a.add(panel,a.label(value,16,TEXT),3);
+                if(i>=targets.length)continue;
+                EditText field=targets[i];
+                String current=text(field);
+                String proposed="tags".equals(key)?mergeTags(values.optJSONArray(key),current):
+                        canUse(key,value)?value:null;
+                if(current.equals(proposed)){a.add(panel,a.label("Already in draft",13,MUTED),4);continue;}
+                a.add(panel,a.label(current.isEmpty()?"Draft is empty":"Draft · "+current,13,MUTED),4);
+                if(proposed==null){
+                    a.add(panel,a.label("Cannot be copied as entered.",13,WARNING),4);
+                    continue;
+                }
+                if(!proposed.equals(value))a.add(panel,a.label("After · "+proposed,13,TEXT),4);
+                CheckBox choice=new CheckBox(a);
+                choice.setText("Use "+("url".equals(key)?"source URL":label.toLowerCase(Locale.ROOT)));
+                choice.setMinHeight(a.dp(48));choice.setTextColor(TEXT);a.add(panel,choice,0);
+                choices.put(choice,()->field.setText(proposed));
+            }
+            if(values.length()>0&&!missing.isEmpty())
+                a.add(panel,a.label("Not present · "+String.join(", ",missing),13,MUTED),16);
+            AlertDialog dialog=new AlertDialog.Builder(a).setTitle("File metadata").setView(scroll)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Apply to draft",(d,w)->{
+                        if(!a.importVisible(ImportScreen.this)||!reviewing||busy())return;
+                        for(Map.Entry<CheckBox,Runnable> entry:choices.entrySet())
+                            if(entry.getKey().isChecked())entry.getValue().run();
+                    }).show();
+            Button apply=dialog.getButton(AlertDialog.BUTTON_POSITIVE);apply.setEnabled(false);
+            for(CheckBox option:choices.keySet())option.setOnCheckedChangeListener((v,checked)->{
+                boolean selected=false;
+                for(CheckBox choice:choices.keySet())if(choice.isChecked()){selected=true;break;}
+                apply.setEnabled(selected);
+            });
         }
         private void removeDraft(){
             if(busy())return;

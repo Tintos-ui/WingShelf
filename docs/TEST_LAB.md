@@ -83,3 +83,7 @@ The opt-in multiLibraryConnected and multiLibraryOffline stages use independent 
 ## Android import evidence (0.9.1 development)
 
 The [0.9.1 plan](../test-lab/versions/0.9.1.json) requires both the direct v0.8.11 upgrade and the v0.9.0 upgrade on each fresh CI emulator. The Android import stages drive the review, cancellation and synthetic transfer, compare the transferred bytes and metadata, then reopen the offline queue in a new process. Picker results come from an instrumentation monitor with MediaStore fixtures. Actual device pickers, OEM providers and real Eagle writes are separate acceptance checks. A successful synthetic audit does not release the [production import gate](MOBILE_IMPORT.md).
+
+### Upgrade evidence for cumulative development candidates
+
+From 0.9.2 each plan pins the exact prior development commit as `developmentFrom`. The two clean emulator jobs build that ancestor and verify an in-place update with a populated pairing, offline store, journal and confirmed private import. The lab separately tests the direct Stable upgrade and the published Beta named in `from`. A development build does not stand in for a published tag. The independent audit verifies the ancestry, actual version codes, individual instrumentation results and app logs for every path. These APKs use the disposable lab signing identity.

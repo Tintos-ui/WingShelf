@@ -28,12 +28,23 @@ if [[ "${GITHUB_ACTIONS:-}" == true && "$previous" == v0.8.11 ]]; then
 fi
 "$wrapper" --no-daemon "${previous_args[@]}" -p "$tmp/$project" :app:assembleDebug
 cp "$tmp/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/previous.apk"
-if [[ "$current" == 901 ]]; then
+if (( current >= 901 )); then
   # Also test the direct jump from Stable with the same ephemeral signer.
   mkdir "$tmp/stable"
   git archive v0.8.11 "$project" | tar -x -C "$tmp/stable"
   "$wrapper" --no-daemon --init-script "$PWD/scripts/ci/previous-central.gradle" -p "$tmp/stable/$project" :app:assembleDebug
   cp "$tmp/stable/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/stable.apk"
+fi
+if (( current >= 902 )); then
+  # The immediately preceding development build may have no release tag.
+  origin=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan; print(plan()["developmentFrom"])')
+  [[ "$origin" =~ ^[0-9a-f]{40}$ ]]
+  git merge-base --is-ancestor "$origin" HEAD
+  mkdir "$tmp/development"
+  git archive "$origin" "$project" | tar -x -C "$tmp/development"
+  "$wrapper" --no-daemon -p "$tmp/development/$project" :app:assembleDebug
+  cp "$tmp/development/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/development.apk"
+  printf '%s\n' "$origin" > "$out/development-sha"
 fi
 "$wrapper" --no-daemon -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
 printf '%s\n' "$previous" > "$out/previous-tag"

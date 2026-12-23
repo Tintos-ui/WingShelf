@@ -1,6 +1,6 @@
 // Test-only service. Both HTTP servers and the device registry belong to a
 // single temporary fixture. No configuration is loaded from a desktop install.
-import {mkdir, writeFile, copyFile, stat} from 'node:fs/promises';
+import {mkdir, writeFile, readFile, copyFile, stat} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
@@ -138,6 +138,22 @@ export async function virtualEagle({profile = 'demo', size = 10000, editing = fa
   });
   try {
     api = nativeApi(fx, faults);
+    if (editing && profile !== 'secondary') {
+      // Only the disposable JPEG copy receives metadata. Its pixels and
+      // catalog title stay unchanged to expose accidental field overwrites.
+      const file = fx.paths.get('MOUNTAIN'), original = await readFile(file);
+      const packet = Buffer.from('http://ns.adobe.com/xap/1.0/\0' +
+        '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+        '<rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Summit at dusk</dc:title>' +
+        '</rdf:Description></rdf:RDF></x:xmpmeta>');
+      const header = Buffer.from([255, 225, 0, 0]);
+      header.writeUInt16BE(packet.length + 2, 2);
+      const tagged = Buffer.concat([original.subarray(0, 2), header, packet, original.subarray(2)]);
+      await writeFile(file, tagged);
+      const mountain = fx.items.find(row => row.id === 'MOUNTAIN');
+      mountain.size = tagged.length;
+      await persist(fx.libraryRoot, mountain);
+    }
     await populateTrash(fx);
     if (profile === 'secondary' || profile === 'edge') {
       const [mountain, coast] = fx.items;
