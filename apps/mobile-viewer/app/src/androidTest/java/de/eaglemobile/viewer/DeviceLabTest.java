@@ -1056,6 +1056,20 @@ public final class DeviceLabTest {
             return action;
         }
 
+        // UiDevice.pressBack reports an accessibility event, which may lag or
+        // never fire on WebView transitions. Assert actual injection and the
+        // destination view separately on every single Back action.
+        private void backKey() {
+            android.app.UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+            long start = SystemClock.uptimeMillis();
+            for (int action : new int[]{android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
+                android.view.KeyEvent event = new android.view.KeyEvent(start, SystemClock.uptimeMillis(),
+                    action, android.view.KeyEvent.KEYCODE_BACK, 0);
+                event.setSource(android.view.InputDevice.SOURCE_KEYBOARD);
+                assertTrue("Android rejected Back", automation.injectInputEvent(event, true));
+            }
+        }
+
         private void manualSync() throws Exception {
             // All four other staged files must stay private, even with an edit
             // and an explicitly approved import in this same pairing.
@@ -1066,7 +1080,7 @@ public final class DeviceLabTest {
             share(source);
             ImportQueue.Entry approved = save("Manual sync study");
             confirmForSync(approved);
-            assertTrue(device.pressBack());
+            backKey();
             waitForConnection(true);
             tapNativeText("Open library");
             String gallery = "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===6"
@@ -1086,7 +1100,7 @@ public final class DeviceLabTest {
             while (!prefs("offline-settings").getBoolean(key, false) && SystemClock.elapsedRealtime() < end)
                 SystemClock.sleep(80);
             assertTrue("Sync trigger not saved", prefs("offline-settings").getBoolean(key, false));
-            assertTrue(device.pressBack());
+            backKey();
             waitForPage(scenario, "same gallery after sync options", gallery);
             assertEquals(6, get("catalog").getInt("total"));
             assertEquals(2, get("item/MOUNTAIN").getInt("rating"));
@@ -1114,7 +1128,7 @@ public final class DeviceLabTest {
             OfflineStore offline = new OfflineStore(directory("offline"), owner.deviceId);
             assertEquals("No download selection was made", 5, offline.current.count);
             assertFalse(offline.current.index.containsKey(id));
-            assertTrue(device.pressBack());
+            backKey();
             waitForConnection(true);
             tapNativeText("Import");
             queueReady(6);
@@ -1130,7 +1144,8 @@ public final class DeviceLabTest {
                 "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5"
                 + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0");
             assertEquals(5, get("catalog").getInt("total"));
-            assertTrue(device.pressBack());
+            captureMedia("import-baseline", false);
+            backKey();
             waitForConnection(true);
             android.util.Log.i("TestRunner", "Stage first share");
             Uri image = fixture(1, "png");
@@ -1148,7 +1163,7 @@ public final class DeviceLabTest {
             assertNotNull(cancel);
             cancel.click();
             leaveDeclinedReview("Import into Eagle?", 1);
-            assertTrue(device.pressBack());
+            backKey();
             waitForConnection(true);
             android.util.Log.i("TestRunner", "Check declined import");
             tapNativeText("Open library");
@@ -1170,7 +1185,7 @@ public final class DeviceLabTest {
             queueReady(1);
             verifyTransfer(draft.id, original, 6);
             assertArrayEquals(original, bytes(resolver.openInputStream(image)));
-            assertTrue(device.pressBack());
+            backKey();
             waitForConnection(true);
             tapNativeText("Open library");
             String importedId = queue.get(draft.id).itemId;
@@ -1179,7 +1194,7 @@ public final class DeviceLabTest {
                 "document.querySelectorAll('#gallery .tile-hit').length===6"
                 + " && Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(e=>e.dataset.itemId==="
                 + JSONObject.quote(importedId) + ")");
-            assertTrue(device.pressBack());
+            backKey();
             waitForConnection(true);
             tapNativeText("Import");
             queueReady(1);
@@ -1222,9 +1237,9 @@ public final class DeviceLabTest {
             capture("sync-offline");
             assertEquals(ImportQueue.CONFIRMED, queue.get(saved.id).state);
             assertEquals(saved.revision, queue.get(saved.id).revision);
-            assertTrue(device.pressBack());
+            backKey();
             waitForPage(scenario, "return from offline sync options", gallery);
-            assertTrue(device.pressBack());
+            backKey();
             waitForConnection(false);
             tapNativeText("Import");
             queueReady(7);
