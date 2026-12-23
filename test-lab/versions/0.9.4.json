@@ -1,0 +1,127 @@
+{
+  "version": "0.9.4",
+  "from": "v0.9.0",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Vertical Media Feed and gallery return",
+      "tests": [
+        "node:media-feed.test.mjs",
+        "node:feed-ui.test.mjs",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Use one hand to switch between continuous scrolling and snap on a phone. Compare the restored position in a long gallery.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Enter Media Feed from the current gallery",
+            "expected": "Show its ordered media with an explicit close action and keep gallery as the default",
+            "evidence": "device:feed-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Swipe in a downloaded library with no backend",
+            "expected": "Only local media appear and unavailable content can be skipped",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Apply folder selection, filters, shuffle and a custom order",
+            "expected": "Preserve the visible gallery order without duplicates or unrelated items",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Close while an item load is pending or leave the active library",
+            "expected": "Discard stale data and stop resource activity",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Use a missing item, empty selection or the last entry",
+            "expected": "Maintain usable controls and stop at the end",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Toggle snapping, rotate then use Android Back",
+            "expected": "Keep the active entry and restore filters, sort and gallery position",
+            "evidence": "device:feed-connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Bounded playback and optional automatic advance",
+      "tests": [
+        "node:media-feed.test.mjs",
+        "node:feed-ui.test.mjs",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Verify audio focus, real video decoding and heat during a longer phone session with typical GIFs and clips.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Move between an image, GIF and video",
+            "expected": "Only the current playable item can run",
+            "evidence": "device:feed-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Background the viewer then restore it",
+            "expected": "Pause, release resources and do not continue a stale timer",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Select Fit or Fill and change mute, loop and playback choices",
+            "expected": "Honor existing playback preferences and provide accessible explicit control",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Explore a large ordered selection",
+            "expected": "Keep mounted media, decoded resources and prefetch bounded",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Enable timed advance and navigate to the end",
+            "expected": "Start disabled, allow interval changes and stop at the last entry",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Interact during a timer and close the feed",
+            "expected": "Do not race manual navigation, leak a timer or disturb Focus and Media Wall",
+            "evidence": "device:feed-offline"
+          }
+        ]
+      }
+    }
+  ],
+  "developmentFrom": "24b940f195d705baec4c59cd55deb2686ae0af61"
+}

@@ -186,6 +186,28 @@ class AuditTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid development migration"):
                 check()
 
+    def test_feed_requires_both_stages_and_rendered_orientation(self):
+        stages = ("feedConnected", "feedOffline")
+        with self.assertRaisesRegex(ValueError, "Missing feed scenarios"):
+            audit.feed_evidence(self.root, "35", stages[:1])
+        def frame(path):
+            wide = path.stem == "feed-landscape"
+            image = Image.new("RGB", (844, 390) if wide else (390, 844))
+            if path.stem == "feed-image":
+                image.paste((88, 124, 146), (20, 200, 320, 600))
+            return image
+        with patch.object(audit, "screenshot", side_effect=frame) as shots:
+            audit.feed_evidence(self.root, "35", stages)
+            self.assertEqual({call.args[0].stem for call in shots.call_args_list},
+                             {"feed-image", "feed-gif", "feed-video", "feed-landscape", "feed-offline"})
+        with patch.object(audit, "screenshot", return_value=Image.new("RGB", (390, 844))):
+            with self.assertRaisesRegex(ValueError, "wrong media view"):
+                audit.feed_evidence(self.root, "35", stages)
+        portrait = frame(self.root / "feed-image.png")
+        with patch.object(audit, "screenshot", return_value=portrait):
+            with self.assertRaisesRegex(ValueError, "Wrong feed orientation"):
+                audit.feed_evidence(self.root, "35", stages)
+
     def test_blank_screenshot(self):
         shot = self.root / "offline.png"
         Image.new("RGB", (390, 844)).save(shot)

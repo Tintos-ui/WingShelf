@@ -201,6 +201,10 @@ run_extra() {
     if [[ "$stage" == importConnected ]]; then
       for name in import-review import-confirm import-queue sync-toolbar sync-options; do capture "$name"; done
     fi
+    if [[ "$stage" == feedConnected ]]; then
+      for name in feed-image feed-gif feed-video feed-landscape; do capture "$name"; done
+    fi
+    if [[ "$stage" == feedOffline ]]; then capture feed-offline; fi
     if [[ "$stage" == insightsConnected ]]; then
       for name in insights-live insights-history insights-storage insights-untagged; do capture "$name"; done
     fi

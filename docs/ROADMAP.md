@@ -81,6 +81,8 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 ### v0.9.4 — Media Feed (optional)
 
+[Development implementation](MEDIA_FEED.md) · optional gallery action. Publication still depends on cumulative acceptance.
+
 - Add an explicit alternative view mode, not a replacement for the existing gallery, focus viewer or Media Wall. Use a vertical feed with continuous scroll and optional full-screen snapping, retaining the current library, folder, filters, sort/shuffle and navigation context. Keep the existing default view unchanged unless selected by the user.
 - Reuse the established image/GIF/video playback and Fit/Fill behavior. Play only the active/visible playable media, honor existing mute/loop/playback settings, and pause/release off-screen or background resources. Use bounded prefetch and decoder concurrency; no unbounded downloads or duplicate caches.
 - An optional timed auto-advance is off by default, user-configurable, paused when interacting where appropriate, and stops safely at the end or when leaving the feed. Keep accessible playback and Back controls; restore gallery position on return.

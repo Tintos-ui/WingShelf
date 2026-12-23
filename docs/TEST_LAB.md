@@ -91,3 +91,7 @@ From 0.9.2 each plan pins the exact prior development commit as `developmentFrom
 ### API 34 cold start
 
 The Google APIs image may restart its persistent services during first boot. Before installing any APK, the disposable driver waits for a new persistent process to settle for 12 seconds or until the emulator reaches three minutes of uptime. No device service is disabled. A process death in any test still fails the job. Inspect the sanitized Android activity events in the failed device artifact for an explicit cause.
+
+### Media Feed coverage
+
+The [0.9.4 plan](../test-lab/versions/0.9.4.json) adds connected and offline feed stages after the standard gallery and upgrade checks. Inspect the active image, GIF, video, landscape and offline screenshots from each profile. The independent audit requires both stages, correct dimensions and a rendered mountain frame. Review motion and navigation through the instrumentation assertions as well. A static frame alone cannot prove playback.

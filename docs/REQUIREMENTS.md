@@ -41,3 +41,10 @@ Durable requirements. For released coverage, see [project status](PROJECT_STATUS
 ## Multi-Library Support · v0.9.0 Beta
 
 Keep live authorization, downloaded media, pending work, organization, hidden items, exclusions and gallery state separate even when two libraries share a host, name or media ID. Accept a populated v0.8.11 upgrade without re-pairing. Reject stale results, never erase data after a failed connection check and require explicit confirmation to disconnect.
+
+## v0.9.1–0.9.4 development
+
+- Keep manual sync within one tap in the gallery. Preserve existing explicit settings. New pairings start in manual mode. Label continuous foreground sync experimental. Automatic events cannot authorize or dispatch imports.
+- Stage a private copy and require an explicit destination and approval per file. Manual sync can include approved revisions. Keep draft changes, uncertain receipts and other libraries out of the batch. Check authorization at the desktop and stop on a scope change.
+- Show the source of each metadata value, apply fields individually on request and leave original files untouched. Derive read-only statistics from the active authorized catalog or the downloaded offline subset. A preview is not permission to change metadata.
+- Preserve the gallery as the default. The optional feed follows the current view, limits media playback to the active item and returns to the original gallery on Back. Timed navigation must require a deliberate start and stop at the end.

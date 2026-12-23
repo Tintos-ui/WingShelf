@@ -2,7 +2,7 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>WingShelf Connect</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · <span id="header-version">v0.9.3</span></p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
+<header class="top"><div class="brand"><img src="logo.png" width="48" height="48" alt=""><div><h1>WingShelf Connect</h1><p>Local connection service · <span id="header-version">v0.9.4</span></p></div></div><span class="pill" id="status-pill" data-phase="stopped"><i></i><span id="status-label">Initializing …</span></span></header>
 <div class="workspace">
 <nav class="rail" aria-label="Connect navigation">
   <button id="nav-overview" class="nav-button active" aria-current="page"><span class="nav-icon">⌂</span>Overview</button>
@@ -19,7 +19,7 @@
   </section>
   <div class="overview-grid">
     <section class="card summary-card"><div class="card-head"><h2>Paired devices</h2><span class="summary-icon">▣</span></div><strong id="device-count" class="summary-number">—</strong><p id="device-summary" class="hint">Start the connection service.</p><button id="go-devices" class="wide">Manage devices</button></section>
-    <section class="card summary-card"><div class="card-head"><h2>Software updates</h2><span class="summary-icon">↻</span></div><strong id="overview-version" class="summary-number">v0.9.3</strong><p id="overview-update" class="hint">Check for signed releases.</p><button id="go-updates" class="wide">Software updates</button></section>
+    <section class="card summary-card"><div class="card-head"><h2>Software updates</h2><span class="summary-icon">↻</span></div><strong id="overview-version" class="summary-number">v0.9.4</strong><p id="overview-update" class="hint">Check for signed releases.</p><button id="go-updates" class="wide">Software updates</button></section>
   </div>
   <section class="card"><div class="card-head"><div><h2>Local access</h2><p class="hint">Only paired Android devices can access your library.</p></div><button id="go-settings">Settings</button></div></section>
 </section>
@@ -62,7 +62,7 @@
 <section class="card updates-card">
   <div class="card-head"><h2>Software updates</h2><span class="small-tag" id="update-channel-label">Stable</span></div>
   <div class="version-grid">
-    <div><span>Installed version</span><strong id="update-version">v0.9.3</strong></div>
+    <div><span>Installed version</span><strong id="update-version">v0.9.4</strong></div>
     <div><span>Available version</span><strong id="update-available">—</strong></div>
   </div>
   <div class="update-feedback" id="update-feedback" data-state="idle">
@@ -74,7 +74,7 @@
     <button id="update-install" class="primary wide" disabled hidden>Prepare install</button>
     <button id="update-check" class="wide" disabled>Check for updates</button>
   </div>
-  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.9.3</h3><p id="update-notes">Development preview. Explore the active library, open matching media and review import history in Library Insights.</p></section>
+  <section class="release-notes"><h3 id="update-notes-title">What's new in v0.9.4</h3><p id="update-notes">Development preview. Try the vertical Media Feed with optional snapping and timed playback. Your gallery remains the default.</p></section>
   <button id="update-repository" class="repository-link" type="button">Full version history on GitHub ↗</button>
   <details class="update-advanced"><summary>Advanced update settings</summary>
     <label for="update-channel">Release channel</label><select id="update-channel"><option value="stable">Stable</option><option value="beta">Beta · includes previews</option></select>

@@ -1296,7 +1296,7 @@ public final class MainActivity extends Activity {
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
         add(notes,title("What's new in "+(update!=null?update.version:BuildConfig.VERSION_NAME),19),0);
-        add(notes,label(update!=null?update.notes:"• Explore the active library, open matching media and review import history in Library Insights.\n• Tap Sync now for edits, confirmed imports and selected downloads.",15,TEXT),10);
+        add(notes,label(update!=null?update.notes:"• Try the vertical Media Feed with optional snapping and timed playback. Your gallery remains the default.\n• Tap Sync now for edits, confirmed imports and selected downloads.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);

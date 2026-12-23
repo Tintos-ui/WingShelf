@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.9.4 — Media Feed (unreleased)
+
+- Open a vertical feed from Gallery actions with the current filters and order. Scroll freely or snap to one item. Switch Fit and Fill, shuffle or start a timed advance. Return to the original gallery with Back.
+- Limit playback to the active item and release off-screen resources. Keep automatic advance off on entry and stop it at the end.
+
 ## v0.9.3 — Library Insights & Organization (unreleased)
 
 - Explore the active catalog, downloaded data, tag and folder usage and completed imports. Preview items missing tags, folders, descriptions or sources. Return to the previous gallery without applying any automatic edits.

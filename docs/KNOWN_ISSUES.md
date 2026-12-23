@@ -2,6 +2,11 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.9.4 development
+
+- [Media Feed](MEDIA_FEED.md) uses WebView codecs and device playback policies. Test sustained scrolling, orientation changes, audio focus, high-bitrate clips and battery use on a phone. Playback can require an explicit tap. A missing original should remain skippable.
+- The development branches still share the open [native Eagle import acceptance](https://github.com/Tintos-ui/WingShelf/issues/15). Neither the production signer nor the public updater is exercised by debug upgrades.
+
 ## v0.9.3 development
 
 - The [first run](https://github.com/Tintos-ui/WingShelf/actions/runs/51207210349) on API 34 stopped when Android killed the instrumentation process because the Google Play services font provider died. The emulator now gets a bounded startup window before any installations. This does not retry failed steps. It does not establish the cause of earlier unexplained process exits.

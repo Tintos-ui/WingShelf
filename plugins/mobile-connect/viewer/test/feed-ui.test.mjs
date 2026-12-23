@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
+import {createDom} from './dom-fixture.mjs';
+import {createOfflineApi} from '../public/offline-api.mjs';
+import {settingsKey} from '../public/preferences.mjs';
+
+const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+const rankKey='eagle-mobile-viewer.custom-order.v1:demo';
+let sequence=0;
+async function until(check,label){
+  for(let n=0;n<200;n++){
+    if(check())return;
+    await delay(15);
+  }
+  assert.fail('Timed out waiting for '+label);
+}
+async function fixture(t,{offline=false,custom=false,extra=0}={}){
+  const media=[
+    ['COAST','Shore','jpg','SEA'],['CLIP','Blue hour','mp4','SEA'],
+    ['MOTION','Blue waves','gif','SEA'],['PINE','Blue spruce','jpg','LAND']
+  ];
+  for(let i=0;i<extra;i++)media.push(['P'+i,'Pine '+i,'jpg','LAND']);
+  const snapshot={
+    folders:[{id:'SEA',name:'Ocean'},{id:'LAND',name:'Forest'}],
+    items:media.map(([id,name,ext,folder],i)=>({id,name,ext,folders:[folder],tags:[],width:360,height:640,
+      size:1000,annotation:'',url:'',rating:0,importedAt:1000-i}))
+  };
+  const state={ready:true,online:!offline,libraryKey:'demo',libraryName:'Demo',folders:{},
+    ids:offline?snapshot.items.map(x=>x.id):['COAST','MOTION'],edits:{},editRevision:1};
+  const prefs={sort:custom?'custom':'import-desc',videoAutoplay:false,videoLoop:true,videoMuted:true,
+    videoRate:1.5,gifDetail:false,gifGallery:true,fit:'cover',keepAwake:true};
+  const storage=new Map([[settingsKey,JSON.stringify(prefs)],[rankKey,JSON.stringify(['PINE','MOTION','COAST','CLIP'])]]);
+  const api=createOfflineApi(snapshot),calls=[],wake=[],hooks={};
+  const document=createDom(html),byId=new Map(document.querySelectorAll('[id]').map(node=>[node.id,node]));
+  const lookup=document.getElementById;
+  document.getElementById=id=>byId.get(id)||lookup(id);
+  const $=document.getElementById,dialog=$('feed-dialog'),stream=$('feed-stream');
+  const globals={
+    document,location:new URL(offline?'https://offline-'+'a'.repeat(24)+'.eagle.invalid/?native=1':'http://192.0.2.1:41732/?native=1'),
+    window:{localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)},
+      innerWidth:390,innerHeight:850,visualViewport:{scale:1},scrollY:0,scrollTo(x,y){this.scrollY=y},scrollBy(){},
+      requestAnimationFrame:cb=>setTimeout(cb,5),cancelAnimationFrame:clearTimeout,eagleMobileNativeWake:on=>wake.push(on)},
+    matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:cb=>setTimeout(cb,0),
+    async fetch(url,options){
+      calls.push({url,options});
+      if(url==='/__eagle_mobile/status')return Response.json(state);
+      if(url==='/__eagle_mobile/organization')return Response.json({});
+      if(url==='/api/offline/snapshot')return Response.json(snapshot);
+      if(url.startsWith('/api/item-ids?'))await hooks.ids?.(options);
+      if(url.startsWith('/api/items-by-id?'))await hooks.rows?.(options);
+      return Response.json(api(url,options));
+    }
+  };
+  const original=new Map();
+  for(const [k,v] of Object.entries(globals)){original.set(k,globalThis[k]);globalThis[k]=v}
+  t.after(async()=>{
+    if(dialog.open)$('feed-close').click();
+    await delay(20);
+    for(const [k,v] of original)if(v===undefined)delete globalThis[k];else globalThis[k]=v;
+  });
+  const ids=()=>$('gallery').children.map(n=>n.dataset.itemId);
+  const open=()=>{
+    $('gallery-menu-open').click();
+    assert($('gallery-dialog').open);
+    assert(!$('feed-open').disabled);
+    return $('feed-open').click();
+  };
+  await import('../public/app.js?feed-ui='+ ++sequence);
+  await until(()=>ids().length===Math.min(60,snapshot.items.length),'initial gallery');
+  assert(!dialog.open);
+  return {$,dialog,stream,ids,open,calls,wake,hooks,state,storage};
+}
+
+test('the feed inherits custom rank, folder, search, temporary selection and shuffle without changing the gallery',async t=>{
+  const {$,dialog,ids,open,storage}=await fixture(t,{custom:true});
+  const stored=storage.get(rankKey);
+  assert.deepEqual(ids(),['PINE','MOTION','COAST','CLIP']);
+  $('folders').querySelector('.folder').click();
+  await until(()=>ids().length===3,'folder');
+  assert.deepEqual(ids(),['MOTION','COAST','CLIP']);
+  $('search').value='Blue';$('search').oninput();
+  await until(()=>ids().length===2,'filtered custom order');
+  assert.deepEqual(ids(),['MOTION','CLIP']);
+  const gif=$('gallery').querySelector('[data-item-id="MOTION"]').querySelector('img');
+  const source=gif.src;
+  assert(source.endsWith('/thumb/MOTION'));
+  window.scrollY=127;
+  await open();
+  assert.equal(dialog.dataset.active,'MOTION');
+  assert.equal(gif.src,'','animated thumbnail released under modal');
+  assert.equal($('feed-position').textContent,'1 / 2');
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  window.scrollY=0;
+  assert.equal(window.eagleMobileBack(),true);
+  assert(!dialog.open);
+  assert.equal(window.scrollY,127);
+  assert.equal($('search').value,'Blue');
+  assert.equal(gif.src,source);
+  await $('shuffle-gallery').click();
+  await until(()=>$('shuffle-gallery').getAttribute('aria-pressed')==='true'&&!$('feed-open').disabled,'shuffled gallery');
+  const shuffled=ids();
+  await open();
+  assert.equal(dialog.dataset.active,shuffled[0]);
+  await $('feed-shuffle').click();
+  assert.equal(dialog.dataset.active,shuffled[1]);
+  $('feed-close').click();
+  assert.deepEqual(ids(),shuffled);
+  assert.equal($('shuffle-gallery').getAttribute('aria-pressed'),'true');
+  assert.equal(storage.get(rankKey),stored);
+  $('edit-gallery').click();
+  $('gallery').children[1].querySelector('.tile-hit').click();
+  $('open-selection').click();
+  await until(()=>ids().length===1&&!$('feed-open').disabled,'temporary gallery');
+  await open();
+  assert.equal(dialog.dataset.active,shuffled[1]);
+  assert($('feed-auto').disabled&&$('feed-next').disabled);
+  assert(window.eagleMobileBack());
+  assert(!$('return-gallery').hidden);
+  assert(window.eagleMobileBack());
+  assert.deepEqual(ids(),shuffled);
+  assert.match($('selection-count').textContent,/1 selected/);
+});
+
+test('native and document visibility release playback and timing while Fit, GIF and video settings remain effective offline',async t=>{
+  const {$,dialog,stream,open,calls,wake}=await fixture(t,{offline:true});
+  await open();
+  assert.equal(dialog.dataset.fit,'cover');
+  assert.equal(dialog.dataset.auto,'false');
+  $('feed-fit').click();
+  assert.equal(dialog.dataset.fit,'contain');
+  $('feed-snap').click();
+  assert.equal(dialog.dataset.snap,'true');
+  assert.equal(wake.at(-1),true);
+  await $('feed-next').click();
+  const clip=stream.querySelector('video');
+  assert.equal(clip.src,'/api/media/CLIP');
+  assert(!clip.autoplay&&clip.controls&&clip.muted&&clip.loop);
+  assert.equal(clip.playbackRate,1.5);
+  await clip.play();
+  $('feed-auto').click();
+  assert.equal(dialog.dataset.auto,'true');
+  window.eagleMobilePlaybackActive(false);
+  assert.equal(wake.at(-1),false);
+  assert(clip.paused);
+  assert.equal(clip.src,'');
+  assert.equal(dialog.dataset.auto,'false');
+  assert.equal(stream.querySelectorAll('.feed-item').length,0);
+  window.eagleMobilePlaybackActive(true);
+  await until(()=>stream.querySelector('video'),'video after resume');
+  assert.equal(dialog.dataset.active,'CLIP');
+  assert.equal(dialog.dataset.auto,'false');
+  assert.notEqual(clip,stream.querySelector('video'));
+  await $('feed-next').click();
+  assert.equal(stream.querySelector('.feed-gif-toggle').textContent,'Play GIF');
+  document.hidden=true;document.dispatch('visibilitychange');
+  assert.equal(stream.querySelectorAll('img').length,0);
+  document.hidden=false;document.dispatch('visibilitychange');
+  await until(()=>stream.querySelector('.feed-gif-toggle'),'GIF resume');
+  assert(window.eagleMobileBack());
+  assert.equal(stream.children.length,0);
+  assert.equal(wake.at(-1),false);
+  assert(!calls.some(c=>c.url.startsWith('/api/items-by-id')||c.url.startsWith('/api/item-ids')));
+});
+
+test('the feed includes unloaded pages and leaving the scope aborts pending metadata',async t=>{
+  const {$,open,hooks,dialog,stream,calls,state,ids}=await fixture(t,{extra:65});
+  const original=ids();
+  const pending=Promise.withResolvers();
+  let signal;
+  hooks.rows=options=>{signal=options.signal;return pending.promise};
+  const launch=open();
+  await until(()=>signal,'first metadata request');
+  assert.equal($('feed-position').textContent,'1 / 69');
+  assert(calls.filter(c=>c.url.startsWith('/api/items-by-id')).every(c=>
+    new URL(c.url,location.href).searchParams.get('ids').split(',').length<=5));
+  state.libraryKey='other';
+  await window.eagleMobileRefreshStatus();
+  assert(signal.aborted);
+  assert(!dialog.open);
+  pending.resolve();
+  await launch;
+  assert.equal(stream.children.length,0);
+  assert.deepEqual(ids(),original);
+  assert(!document.body.classList.contains('feed-open'));
+});
+
+test('Back cancels launch while the filtered ID request is pending',async t=>{
+  const {open,hooks,dialog}=await fixture(t);
+  const pending=Promise.withResolvers();
+  let signal;
+  hooks.ids=options=>{signal=options.signal;return pending.promise};
+  const launch=open();
+  await until(()=>signal,'ID request');
+  assert(window.eagleMobileBack());
+  assert(signal.aborted);
+  pending.resolve();await launch;
+  assert(!dialog.open);
+  hooks.ids=null;
+  await open();
+  assert(dialog.open);
+});

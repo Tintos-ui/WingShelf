@@ -858,3 +858,49 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
   #insights-dialog[open]{width:100%;max-width:100%;height:100dvh;max-height:100dvh;inset:0;border:none;border-radius:0}
 }
 @media(max-width:350px){.insights-grid{grid-template-columns:1fr}}
+
+/* The feed occupies its own scrolling viewport, preserving the gallery beneath. */
+body.feed-open{overflow:hidden}
+body.feed-open #app{visibility:hidden}
+#feed-dialog{width:100%;height:100vh;height:100dvh;overflow:hidden;background:#08090b;overscroll-behavior:none}
+#feed-dialog[open]{display:flex;flex-direction:column}
+.feed-bar{display:flex;align-items:center;gap:6px;flex:none;padding:7px max(10px,env(safe-area-inset-right)) 7px max(10px,env(safe-area-inset-left));background:var(--panel)}
+header.feed-bar{padding-top:max(7px,env(safe-area-inset-top));border-bottom:1px solid var(--border)}
+footer.feed-bar{justify-content:center;gap:clamp(8px,6vw,32px);padding-bottom:max(7px,env(safe-area-inset-bottom));border-top:1px solid var(--border)}
+.feed-caption{display:flex;flex-direction:column;min-width:0;gap:3px;flex:1;padding-inline:5px}
+.feed-caption>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#feed-title{font-size:.92rem;font-weight:600}
+#feed-position{font-size:.76rem;line-height:1.2;color:var(--muted);font-variant-numeric:tabular-nums}
+.feed-bar :is(button,select){min-width:44px;min-height:44px;flex:none;font-size:.86rem;font-weight:550;padding:0 10px}
+.feed-bar .icon-btn{display:grid;place-items:center;padding:0}
+.feed-bar button[aria-pressed=true]{color:var(--accent);background:var(--accentbg);border-color:#4e6794}
+#feed-close{background:transparent;border-color:transparent}
+#feed-close:hover{background:var(--panel2)}
+.feed-timer{display:flex;align-items:center}
+#feed-auto{display:flex;align-items:center;gap:7px;padding-inline:13px;border-radius:12px 0 0 12px}
+#feed-interval{border-radius:0 12px 12px 0;background-color:var(--panel2);font-variant-numeric:tabular-nums}
+#feed-stream{position:relative;display:block;flex:1;min-height:0;overflow:auto;overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:none;background:#050609}
+#feed-stream::-webkit-scrollbar{display:none}
+#feed-stream:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#feed-dialog[data-snap=true] #feed-stream{scroll-snap-type:y mandatory}
+.feed-track{position:relative}
+.feed-item{position:absolute;inset-inline:0;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px}
+.feed-item> :is(img,video,canvas){display:block;width:100%;height:100%;object-fit:contain;flex:none;user-select:none;-webkit-user-drag:none}
+#feed-dialog[data-fit=cover] .feed-item> :is(img,video,canvas){object-fit:cover}
+#feed-dialog[data-snap=false] .feed-item:not(:last-child)::after{content:'';position:absolute;inset:auto 0 0;border-bottom:1px solid #ffffff24;pointer-events:none}
+.feed-gif-toggle{position:absolute;bottom:14px;right:max(14px,env(safe-area-inset-right));background:#10141de8;border-color:#ffffff46;min-height:44px;font-size:.87rem;font-weight:600}
+.feed-message{max-width:min(94%,480px);color:var(--muted);padding:10px;text-align:center;overflow-wrap:anywhere;line-height:1.5}
+.feed-retry{min-width:88px;min-height:44px;color:var(--accent)}
+@media(max-width:350px){
+  header.feed-bar{gap:4px;padding-inline:6px}
+  .feed-bar button{padding-inline:6px}
+  .feed-caption{padding-inline:2px}
+}
+/* Co-locate controls on short displays so the video retains vertical room. */
+@media(orientation:landscape) and (min-width:610px) and (max-height:510px){
+  #feed-dialog[open]{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+  header.feed-bar{grid-area:1/1;padding-right:4px}
+  footer.feed-bar{grid-area:1/2;gap:6px;padding:4px max(10px,env(safe-area-inset-right)) 4px 2px;border-top:0;border-bottom:1px solid var(--border)}
+  .feed-bar{padding-block:max(4px,env(safe-area-inset-top)) 4px}
+  #feed-stream{grid-area:2/1/3/3}
+}

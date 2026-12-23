@@ -1,0 +1,307 @@
+import {uniqueIds,shuffleIds} from './gallery-order.mjs';
+import {imageExts,videoExts,mediaAsset} from './navigation.mjs';
+import {applyVideoPreferences} from './preferences.mjs';
+import {fetchGif,parseGif,makeGifCompositor,makeGifClock} from './gif.mjs';
+
+const settingsKey='eagle-mobile-viewer.feed.v1';
+export function feedSettings(raw){
+  return {
+    fit:['cover','contain'].includes(raw?.fit)?raw.fit:null,
+    snap:raw?.snap===true,
+    seconds:[3,5,10,15,30].includes(raw?.seconds)?raw.seconds:5
+  };
+}
+
+// A feed only owns a snapshot of the ordered IDs. Keep two rows of metadata
+// either side, one neighboring poster per direction, and one active original.
+export function createMediaFeed({document,storage,fetchRows,getPreferences,onState=()=>{},
+  random=Math.random,schedule=setTimeout,cancel=clearTimeout}){
+  const $=name=>document.getElementById('feed-'+name);
+  const dialog=$('dialog'),stream=$('stream');
+  if(!dialog?.showModal||!stream)return {opened:false,open(){},close(){},back:()=>false,setActive(){}};
+  const make=(tag,cls,text)=>{
+    const node=document.createElement(tag);
+    if(cls)node.className=cls;
+    if(text!==undefined)node.textContent=text;
+    return node;
+  };
+  const track=make('div','feed-track'),cards=new Map();
+  track.style.position='relative';
+  const win=document.defaultView;
+  let prefs;
+  try{prefs=feedSettings(JSON.parse(storage.getItem(settingsKey)))}catch{prefs=feedSettings()}
+  const save=()=>{try{storage.setItem(settingsKey,JSON.stringify(prefs))}catch{}};
+  let ids=[],index=0,origin=0,height=0,step=0,fit='contain',request=null;
+  let foreground=true,pageVisible=true,auto=false,timer=null;
+  const pointers=new Set();
+  const active=()=>dialog.open&&ids.length&&foreground&&pageVisible&&!document.hidden;
+  function pressed(key,value,label){
+    const button=$(key);
+    button.setAttribute('aria-pressed',String(value));
+    button.setAttribute('aria-label',label);
+    button.title=label;
+  }
+  function controls(){
+    const row=cards.get(index)?.row,last=index===ids.length-1;
+    if(last)auto=false;
+    dialog.dataset.active=ids[index];
+    dialog.dataset.fit=fit;
+    dialog.dataset.snap=String(prefs.snap);
+    dialog.dataset.auto=String(auto);
+    $('title').textContent=row===undefined?'Loading…':row===null?'Unavailable':row.name||'Untitled';
+    $('position').textContent=(index+1).toLocaleString('en-US')+' / '+ids.length.toLocaleString('en-US');
+    $('prev').disabled=index===0;
+    $('next').disabled=$('auto').disabled=last;
+    $('shuffle').disabled=ids.length<2;
+    $('interval').value=String(prefs.seconds);
+    $('fit').textContent=fit==='cover'?'Fill':'Fit';
+    pressed('fit',fit==='cover',fit==='cover'?'Switch to fit':'Switch to fill');
+    pressed('snap',prefs.snap,'Snap to each item');
+    pressed('auto',auto,'Automatic advance');
+  }
+
+  function disarm(){if(timer!==null)cancel(timer);timer=null}
+  function arm(){
+    disarm();
+    if(!auto||!active()||pointers.size||cards.get(index)?.row===undefined)return;
+    timer=schedule(()=>{timer=null;if(active()&&auto&&!pointers.size)move(index+1)},prefs.seconds*1000);
+  }
+  function clearCard(card){
+    card.stop?.();
+    card.stop=null;
+    card.node.replaceChildren();
+    card.mode='';
+  }
+  function clearWindow(){
+    request?.abort();
+    request=null;
+    for(const card of cards.values())clearCard(card);
+    cards.clear();
+    track.replaceChildren();
+  }
+  function unavailable(card){
+    clearCard(card);
+    card.mode='error';
+    const retry=make('button','feed-retry','Retry');
+    retry.type='button';
+    retry.onclick=()=>{
+      if(!active()||cards.get(index)!==card)return;
+      card.row=undefined;
+      clearCard(card);
+      render();
+    };
+    card.node.append(make('span','feed-message','Media unavailable'),retry);
+  }
+  function image(card,original,failed){
+    const img=make('img');
+    img.alt=card.row.name||'';
+    img.decoding='async';
+    img.draggable=false;
+    img.dataset.original=String(original);
+    img.onerror=()=>{if(img.parentNode===card.node)failed()};
+    card.node.append(img);
+    img.src=mediaAsset(card.row,original?'media':'poster');
+    card.stop=()=>{img.onerror=null;img.removeAttribute('src')};
+  }
+  function video(card){
+    const clip=make('video'),preferences=getPreferences();
+    applyVideoPreferences(clip,preferences);
+    clip.setAttribute('aria-label',card.row.name||'Video');
+    if(!preferences.videoAutoplay)clip.preload='metadata';
+    clip.poster=mediaAsset(card.row,'poster');
+    clip.onplaying=()=>clip.removeAttribute('poster');
+    clip.onerror=()=>{if(clip.parentNode===card.node)unavailable(card)};
+    card.stop=()=>{
+      clip.onerror=clip.onplaying=null;
+      clip.pause();clip.removeAttribute('poster');clip.removeAttribute('src');clip.load();
+    };
+    card.node.append(clip);
+    clip.src=mediaAsset(card.row,'media');
+    if(preferences.videoAutoplay)clip.play()?.catch(()=>{/* Native controls remain available. */});
+  }
+  function gif(card){
+    const preferences=getPreferences(),button=make('button','feed-gif-toggle');
+    button.type='button';
+    function native(playing){
+      clearCard(card);
+      card.mode='active';
+      image(card,playing,()=>{
+        if(playing)unavailable(card);
+        else card.node.firstElementChild?.remove();
+      });
+      button.textContent=playing?'Still image':'Play GIF';
+      button.onclick=()=>native(!playing);
+      card.node.append(button);
+    }
+    if(preferences.gifEngine!=='experimental'){native(preferences.gifDetail);return}
+    const abort=new AbortController();
+    let player;
+    card.stop=()=>{abort.abort();player?.dispose()};
+    const fallback=()=>{if(!abort.signal.aborted)native(preferences.gifDetail)};
+    // Use the same limits, frame clock and native fallback as the detail viewer.
+    fetchGif(mediaAsset(card.row,'media'),{signal:abort.signal}).then(bytes=>{
+      if(abort.signal.aborted)return;
+      const gif=parseGif(bytes),compositor=makeGifCompositor(gif),canvas=make('canvas');
+      canvas.width=gif.width;canvas.height=gif.height;
+      canvas.setAttribute('role','img');
+      canvas.setAttribute('aria-label',card.row.name||'GIF');
+      const ctx=canvas.getContext('2d');
+      player=makeGifClock({
+        delays:gif.frames.map(frame=>frame.delay),rate:preferences.gifRate,
+        loop:preferences.gifLoop,autoplay:preferences.gifDetail,
+        draw:i=>ctx.putImageData(new ImageData(compositor.render(i),gif.width,gif.height),0,0),
+        onChange:state=>{button.textContent=state.playing?'Pause GIF':'Play GIF'},
+        onError:fallback
+      });
+      button.onclick=()=>player.toggle();
+      card.node.append(canvas);
+      if(gif.frames.length>1)card.node.append(button);
+    }).catch(fallback);
+  }
+  function paint(card,i){
+    const distance=Math.abs(i-index),selected=distance===0;
+    const mode=selected?'active':distance===1?'poster':'empty';
+    card.node.dataset.active=String(selected);
+    card.node.setAttribute('aria-hidden',String(!selected));
+    if(card.mode===mode||selected&&card.mode==='error')return;
+    clearCard(card);
+    if(card.row===undefined)return;
+    card.mode=mode;
+    if(!card.row){if(selected)unavailable(card);return}
+    if(mode==='poster')image(card,false,()=>card.node.replaceChildren());
+    if(!selected)return;
+    const {ext}=card.row;
+    if(videoExts.has(ext))video(card);
+    else if(ext==='gif')gif(card);
+    else if(imageExts.has(ext))image(card,true,()=>unavailable(card));
+    else unavailable(card);
+  }
+  async function fill(){
+    // Coalesce rapid scroll events into one bounded in-flight metadata query.
+    if(request||!active())return;
+    const missing=[...cards.values()].filter(card=>card.row===undefined).map(card=>card.id);
+    if(!missing.length)return;
+    const controller=request=new AbortController(),rows=new Map();
+    try{
+      for(const row of await fetchRows(missing,{signal:controller.signal})){
+        if(missing.includes(row?.id))rows.set(row.id,row);
+      }
+    }catch{/* Keep the position and offer an explicit retry. */}
+    if(request!==controller)return;
+    request=null;
+    if(!active())return;
+    for(const card of cards.values())if(missing.includes(card.id))card.row=rows.get(card.id)||null;
+    render();
+  }
+  function render(align=false){
+    if(!active())return;
+    height=Math.max(1,stream.clientHeight);
+    step=prefs.snap?height:Math.max(1,Math.round(height*.82));
+    // Rebase before the browser's maximum layout height, even for long lists
+    // of full-screen cards. Keep real end stops on both sides of the snapshot.
+    const span=4096,offset=stream.scrollTop-(index-origin)*step;
+    const previous=origin;
+    if(index-origin<3||index-origin>=span-3)origin=Math.max(0,Math.min(index-span/2,ids.length-span));
+    track.style.height=(height+(Math.min(span,ids.length-origin)-1)*step)+'px';
+    for(const [i,card] of cards){
+      if(Math.abs(i-index)>2){clearCard(card);card.node.remove();cards.delete(i)}
+      else if(i!==index&&card.node.dataset.active==='true')clearCard(card);
+    }
+    const first=Math.min(...cards.keys()),leading=[];
+    for(let i=Math.max(0,index-2);i<=Math.min(index+2,ids.length-1);i++){
+      let card=cards.get(i);
+      if(!card){
+        const node=make('article','feed-item');
+        node.dataset.itemId=ids[i];
+        node.style.scrollSnapAlign='center';
+        card={node,id:ids[i]};
+        cards.set(i,card);
+        if(i<first)leading.push(node);else track.append(node);
+      }
+      card.node.style.top=((i-origin)*step+(height-step)/2)+'px';
+      card.node.style.height=step+'px';
+      paint(card,i);
+    }
+    if(leading.length)track.prepend(...leading);
+    if(align||previous!==origin)stream.scrollTop=(index-origin)*step+(align?0:offset);
+    controls();arm();
+    return fill();
+  }
+  function move(next){
+    if(!active()||next<0||next>=ids.length)return;
+    index=next;
+    return render(true);
+  }
+  function resize(){if(active()&&height!==stream.clientHeight)render(true)}
+  function setVisibility(){
+    if(!dialog.open)return;
+    if(active())return render(true);
+    disarm();pointers.clear();auto=false;controls();clearWindow();
+  }
+  function open(source,initialId){
+    if(dialog.open)return;
+    ids=uniqueIds(source);
+    if(!ids.length)return;
+    index=Math.max(0,ids.indexOf(initialId));
+    origin=0;fit=prefs.fit||getPreferences().fit;
+    auto=false;
+    stream.replaceChildren(track);
+    dialog.showModal();
+    onState();
+    controls();
+    return render(true);
+  }
+  function close(){
+    if(!ids.length)return;
+    disarm();pointers.clear();clearWindow();
+    ids=[];auto=false;
+    delete dialog.dataset.active;
+    dialog.dataset.auto='false';
+    $('title').textContent=$('position').textContent='';
+    stream.replaceChildren();
+    if(dialog.open)dialog.close();
+    onState();
+  }
+  stream.addEventListener('scroll',()=>{
+    if(!active()||!step)return;
+    if(height!==stream.clientHeight){resize();return}
+    const next=Math.max(0,Math.min(ids.length-1,origin+Math.round(stream.scrollTop/step)));
+    if(index===next){arm();return}
+    index=next;render();
+  },{passive:true});
+  dialog.addEventListener('pointerdown',event=>{pointers.add(event.pointerId);disarm()});
+  for(const name of ['pointerup','pointercancel','lostpointercapture']){
+    dialog.addEventListener(name,event=>{pointers.delete(event.pointerId);arm()});
+  }
+  dialog.addEventListener('keydown',event=>{
+    if(event.target.closest('button,select,video')||event.defaultPrevented)return;
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();move(index+(event.key==='ArrowDown'?1:-1));
+    }
+  });
+  dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
+  dialog.onclose=()=>{if(!dialog.open)close()};
+  document.addEventListener('visibilitychange',setVisibility);
+  win?.addEventListener('pagehide',()=>{pageVisible=false;setVisibility()});
+  win?.addEventListener('pageshow',()=>{pageVisible=true;setVisibility()});
+  win?.addEventListener('resize',resize);
+  if(win?.ResizeObserver)new win.ResizeObserver(resize).observe(stream);
+  $('close').onclick=close;
+  $('prev').onclick=()=>move(index-1);
+  $('next').onclick=()=>move(index+1);
+  $('auto').onclick=()=>{auto=!auto;controls();arm()};
+  $('interval').onchange=event=>{
+    prefs=feedSettings({...prefs,seconds:Number(event.target.value)});save();controls();arm();
+  };
+  $('snap').onclick=()=>{prefs.snap=!prefs.snap;save();controls();render(true)};
+  $('fit').onclick=()=>{prefs.fit=fit=fit==='cover'?'contain':'cover';save();controls();arm()};
+  $('shuffle').onclick=()=>{
+    if(ids.length<2)return;
+    ids=shuffleIds(ids,random,ids[index]);index=0;origin=0;clearWindow();return render(true);
+  };
+  return {
+    open,close,get opened(){return dialog.open},
+    back(){if(!dialog.open)return false;close();return true},
+    setActive(value){if(foreground===!!value)return;foreground=!!value;return setVisibility()}
+  };
+}

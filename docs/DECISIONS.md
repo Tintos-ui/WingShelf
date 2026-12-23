@@ -74,3 +74,11 @@ Eagle does not currently expose a verified, reliable complete Trash lifecycle fo
 ## Multi-Library Support · v0.9.0 Beta
 
 Retain the per-pairing data layout and the original Keystore identity. A native, authenticated device ID owns each local workspace. The desktop library scope is pinned after verification. Names and addresses are display information. Switching never opens another Eagle library remotely. Disconnecting is explicit and retains stored media and pending work without transferring them to another pairing.
+
+## Manual sync and approved imports · v0.9.1 development
+
+Manual sync gives a transfer a predictable start. New pairings have no automatic schedule. Preserve explicitly saved preferences, label continuous mode experimental and keep automatic schedules independent of import consent. One manual run can process confirmed files in series together with ordinary sync work. An edited draft requires fresh approval. During transfer, hold Android library switching and check the active desktop library around each native call. A change or an uncertain result stops the batch without automatic replay. The real-host check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) must record what happened to both disposable libraries.
+
+## Browsing and organization · v0.9.2–0.9.4 development
+
+Reading embedded fields and previewing an organization suggestion never grants write access. Keep the existing editing and import confirmation paths. Reuse scoped gallery identifiers, authorized media routes and playback preferences for Media Feed. Its shuffle and timed navigation belong to the viewing session, so leaving it can restore the original gallery.

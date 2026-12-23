@@ -10,15 +10,16 @@ The original signing identity and signed Beta manifest were verified. All five p
 
 ### Unreleased development
 
-The [0.9.3 development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.3) adds [Library Insights](LIBRARY_INSIGHTS.md), read-only suggestions and previews. The published Beta remains unchanged.
+These cumulative development branches use synthetic test data. The [real Eagle import test](https://github.com/Tintos-ui/WingShelf/issues/15) remains open before release of v0.9.1 or later. Stable and the published Beta are unchanged.
 
-The [0.9.1 development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.1) adds [manual sync, confirmed imports and the native plugin bridge](MOBILE_IMPORT.md). The earlier [234-check run](https://github.com/Tintos-ui/WingShelf/actions/runs/51169956976) covered staging and Virtual Eagle only. Check the Test Lab for each subsequent commit. The native bridge requires separate real-host acceptance in [#15](https://github.com/Tintos-ui/WingShelf/issues/15). Later development can proceed independently on the tested Android foundations. No publication is implied.
+| Branch | Scope | Verified development commit | Test Lab and independent audit |
+| --- | --- | --- | --- |
+| [develop/v0.9.1](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.1) | [Manual sync and confirmed imports](MOBILE_IMPORT.md) | [`e03cb6772`](https://github.com/Tintos-ui/WingShelf/commit/e03cb67721541d4e0ddc0f191c17675c79ab95e6) | [244 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166/artifacts/17608508275) |
+| [develop/v0.9.2](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.2) | [Metadata Inspector](METADATA_INSPECTOR.md) | [`06977b947`](https://github.com/Tintos-ui/WingShelf/commit/06977b9474326f4eb85d9cbaa7e5b27c0b54f77d) | [246 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51205205359) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51205205359/artifacts/17608534495) |
+| [develop/v0.9.3](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.3) | [Library Insights and read-only previews](LIBRARY_INSIGHTS.md) | [`24b940f19`](https://github.com/Tintos-ui/WingShelf/commit/24b940f195d705baec4c59cd55deb2686ae0af61) | [255 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51209114556) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51209114556/artifacts/17609704727) |
+| [develop/v0.9.4](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.4) | [Media Feed](MEDIA_FEED.md) | In development | [Check the exact branch run](https://github.com/Tintos-ui/WingShelf/actions?query=branch%3Adevelop%2Fv0.9.4) |
 
-The [0.9.2 development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.2) adds a [local Metadata Inspector](METADATA_INSPECTOR.md) and a populated predecessor upgrade check on both emulator profiles. Physical file samples and the cumulative import acceptance gate remain open.
-
-The [Test Lab run for 0.9.1](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166) passed [244 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166/artifacts/17608508275) at [`e03cb6772`](https://github.com/Tintos-ui/WingShelf/commit/e03cb67721541d4e0ddc0f191c17675c79ab95e6). Both emulator profiles and the independent evidence audit passed. These checks use synthetic data.
-
-The [Test Lab run for 0.9.2](https://github.com/Tintos-ui/WingShelf/actions/runs/51205205359) passed [246 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51205205359/artifacts/17608534495) at [`06977b947`](https://github.com/Tintos-ui/WingShelf/commit/06977b9474326f4eb85d9cbaa7e5b27c0b54f77d). Both emulator profiles and the independent evidence audit passed. These checks use synthetic data.
+Both emulator profiles passed the recorded runs. The direct upgrade from the prior development commit joins the Stable and published Beta checks starting with v0.9.2. Debug artifacts are not update packages. See [known issues](KNOWN_ISSUES.md) for diagnostic findings and device acceptance.
 
 ## Stable baseline
 

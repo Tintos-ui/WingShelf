@@ -758,6 +758,185 @@ public final class DeviceLabTest {
         }
     }
 
+    @Test public void feedConnected() throws Exception { reviewFeed(true); }
+    @Test public void feedOffline() throws Exception { reviewFeed(false); }
+
+    private static final String FEED_GALLERY =
+        "JSON.stringify([Array.from(document.querySelectorAll('#gallery [data-item-id]'),e=>e.dataset.itemId)," +
+        "document.querySelector('#heading').textContent,document.querySelector('#search').value," +
+        "document.querySelector('#filters .selected')?.dataset.type,document.querySelector('#sort-select').value," +
+        "document.querySelector('#shuffle-gallery').getAttribute('aria-pressed'),Math.round(scrollY)])";
+
+    private void waitForFeed(ActivityScenario<MainActivity> scenario, String id, String check) throws Exception {
+        waitForPage(scenario, "active feed item " + id, "(()=>{" +
+            "const d=document.querySelector('#feed-dialog'),stream=document.querySelector('#feed-stream')," +
+            "active=stream.querySelectorAll('.feed-item[data-active=true]'),card=active[0];" +
+            "if(!d.open||d.dataset.active!=='" + id + "'||active.length!==1||card.dataset.itemId!==d.dataset.active)return false;" +
+            "const r=card.getBoundingClientRect(),s=stream.getBoundingClientRect(),mid=s.top+s.height/2;" +
+            "return r.top<mid&&r.bottom>mid&&stream.querySelectorAll('.feed-item').length<=5" +
+            "&&!stream.querySelector('.feed-item:not([data-active=true]) video')" +
+            "&&!document.querySelector('#gallery video')&&(" + check + ")})()");
+    }
+
+    private void reviewFeed(boolean live) throws Exception {
+        Connection owner = new Connection.Store(app).load();
+        assertNotNull(owner);
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(live);
+                waitForLibrary(scenario, owner, live);
+                tapNativeText("Open library");
+                String origin = live ? "location.hostname==='10.0.2.2'" : "location.hostname.endsWith('.eagle.invalid')";
+                waitForPage(scenario, "default gallery before feed", origin +
+                    " && document.querySelectorAll('#gallery .tile-hit').length===5 && !document.querySelector('#feed-dialog').open");
+                if (live) {
+                    UiObject2 settings = device.wait(Until.findObject(By.desc("Settings")), 10000);
+                    assertNotNull("Native settings missing", settings);
+                    settings.click();
+                    waitForPage(scenario, "playback preferences", "document.querySelector('#settings-dialog').open");
+                    tapWebAction(scenario, "[data-settings-tab=playback]");
+                    for (String key : new String[]{"autoplay", "muted", "loop"}) {
+                        String selector = "#pref-video-" + key;
+                        tapWebAction(scenario, selector);
+                        waitForPage(scenario, selector, "document.querySelector('" + selector + "').checked");
+                    }
+                    device.pressBack();
+                    waitForPage(scenario, "playback settings closed", "!document.querySelector('#settings-dialog').open");
+                } else {
+                    tapWebAction(scenario, "#filter-open");
+                    tapWebAction(scenario, "#filters [data-type=image]");
+                    waitForPage(scenario, "downloaded images", "document.querySelectorAll('#gallery .tile-hit').length===3");
+                    // Use the ordinary select change handler. The Android system
+                    // picker for an HTML select varies with WebView version.
+                    waitForPage(scenario, "name order", "(()=>{const s=document.querySelector('#sort-select');" +
+                        "if(s.value!=='name-asc'){s.value='name-asc';s.dispatchEvent(new Event('change'))}" +
+                        "return Array.from(document.querySelectorAll('#gallery [data-item-id]'),e=>e.dataset.itemId).join()==='COAST,FOREST,MOUNTAIN'})()");
+                    tapWebAction(scenario, "#filter-done");
+                }
+                tapWebAction(scenario, "#gallery-menu-open");
+                waitForPage(scenario, "gallery actions", "document.querySelector('#gallery-dialog').open && " +
+                    "!document.querySelector('#feed-open').disabled && (window.__labFeedGallery=" + FEED_GALLERY + ",true)");
+                tapWebAction(scenario, "#feed-open");
+                waitForPage(scenario, "feed defaults", "document.querySelector('#feed-dialog[open][data-snap=false]" +
+                    "[data-fit=contain][data-auto=false] #feed-close')?.offsetWidth>0");
+                if (live) reviewLiveFeed(scenario);
+                else reviewOfflineFeed(scenario, owner);
+                waitForWebFrame(scenario, "before leaving feed");
+                device.pressBack();
+                waitForPage(scenario, "restore exact gallery and release feed", origin +
+                    " && !document.querySelector('#feed-dialog').open && !document.querySelector('#feed-stream .feed-item')" +
+                    " && !document.querySelector('#detail').open && !document.querySelector('#wall-dialog').open" +
+                    " && window.__labFeedGallery===" + FEED_GALLERY);
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
+    private void reviewLiveFeed(ActivityScenario<MainActivity> scenario) throws Exception {
+        String mountain = "card.querySelector('img')?.naturalWidth===480";
+        waitForFeed(scenario, "MOUNTAIN", mountain);
+        tapWebAction(scenario, "#feed-snap");
+        waitForFeed(scenario, "MOUNTAIN", mountain +
+            " && d.dataset.snap==='true' && getComputedStyle(stream).scrollSnapType.includes('mandatory')");
+        waitForWebFrame(scenario, "full-page image");
+        captureMedia("feed-image", true);
+        tapWebAction(scenario, "#feed-fit");
+        waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='cover' && getComputedStyle(card.querySelector('img')).objectFit==='cover'");
+        try {
+            device.setOrientationLeft();
+            waitForFeed(scenario, "MOUNTAIN", "innerWidth>innerHeight && d.dataset.fit==='cover' && " + mountain);
+            waitForWebFrame(scenario, "landscape feed");
+            capture("feed-landscape");
+        } finally {
+            device.setOrientationNatural();
+        }
+        waitForFeed(scenario, "MOUNTAIN", "innerHeight>innerWidth && d.dataset.snap==='true' && " + mountain);
+        tapWebAction(scenario, "#feed-fit");
+        waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='contain'");
+        tapWebAction(scenario, "#feed-next");
+        waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
+        tapWebAction(scenario, "#feed-next");
+        waitForFeed(scenario, "MOTION", "card.querySelector('img[data-original=true]')?.naturalWidth===320");
+        waitForWebFrame(scenario, "moving GIF");
+        captureAnimatedFeed();
+        tapWebAction(scenario, "#feed-next");
+        waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('video');" +
+            "return stream.querySelectorAll('video').length===1 && v && v.controls && v.muted && v.loop && !v.paused" +
+            " && v.readyState>=2 && v.videoWidth===320 && v.videoHeight===240 && v.currentTime>0.05" +
+            " && (window.__labFeedVideo=v,true)})()");
+        waitForWebFrame(scenario, "playing video");
+        capture("feed-video");
+        tapWebAction(scenario, "#feed-auto");
+        waitForFeed(scenario, "FOREST", "card.querySelector('img')?.naturalWidth===420 && d.dataset.auto==='false'" +
+            " && document.querySelector('#feed-next').disabled && window.__labFeedVideo.paused && !window.__labFeedVideo.isConnected");
+    }
+
+    // Verify movement of the bright disk in motion.gif, not just a loaded
+    // image or a static thumbnail. Compare frames in the central media area.
+    private void captureAnimatedFeed() {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 8;
+        File png = directory("feed-gif.png");
+        long end = SystemClock.elapsedRealtime() + 15000;
+        int previous = -1;
+        do {
+            assertTrue("GIF screenshot failed", device.takeScreenshot(png));
+            Bitmap image = BitmapFactory.decodeFile(png.getPath(), options);
+            assertNotNull("Invalid GIF capture", image);
+            int blue = 0, count = 0, total = 0;
+            for (int y = image.getHeight()/4; y < image.getHeight()*3/4; y++) {
+                for (int x = 0; x < image.getWidth(); x++) {
+                    int color = image.getPixel(x,y);
+                    if (near(color, 28, 52, 75)) blue++;
+                    if (near(color, 169, 197, 255)) { count++; total += x; }
+                }
+            }
+            image.recycle();
+            if (blue > 500 && count > 60) {
+                int center = total / count;
+                if (previous >= 0 && Math.abs(center - previous) > 3) return;
+                previous = center;
+            }
+            SystemClock.sleep(125);
+        } while (SystemClock.elapsedRealtime() < end);
+        fail("No rendered GIF movement");
+    }
+
+    private void reviewOfflineFeed(ActivityScenario<MainActivity> scenario, Connection owner) throws Exception {
+        waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
+        waitForWebFrame(scenario, "offline image");
+        capture("feed-offline");
+        // Temporarily move one disposable original after loading the snapshot.
+        // Leave the index, URI, server state and the other downloads untouched.
+        OfflineStore store = new OfflineStore(directory("offline"), owner.deviceId);
+        OfflineStore.Ref original = store.current.ref("FOREST", "media");
+        File file = store.target(original), held = directory("lab-forest-original");
+        Files.move(file.toPath(), held.toPath());
+        try {
+            tapWebAction(scenario, "#feed-next");
+            waitForFeed(scenario, "FOREST", "card.querySelector('.feed-message')?.textContent.includes('Media unavailable')" +
+                " && card.querySelector('.feed-retry')?.offsetWidth>0");
+            waitForWebFrame(scenario, "unavailable offline media");
+            int x = device.getDisplayWidth()/2, h = device.getDisplayHeight();
+            assertTrue("Feed swipe failed", device.swipe(x, h*3/4, x, h/4, 60));
+            waitForFeed(scenario, "MOUNTAIN", "card.querySelector('img')?.naturalWidth===480 && document.querySelector('#feed-next').disabled");
+        } finally {
+            Files.move(held.toPath(), file.toPath());
+        }
+        assertTrue("Missing restored test original", store.complete(original));
+        tapWebAction(scenario, "#feed-prev");
+        waitForFeed(scenario, "FOREST", "card.querySelector('img')?.naturalWidth===420");
+        waitForPage(scenario, "long interval for manual interaction", "(()=>{const s=document.querySelector('#feed-interval');" +
+            "s.value='30';s.dispatchEvent(new Event('change'));return s.value==='30'})()");
+        tapWebAction(scenario, "#feed-auto");
+        waitForFeed(scenario, "FOREST", "d.dataset.auto==='true'");
+        tapWebAction(scenario, "#feed-prev");
+        waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
+    }
+
     @Test public void insightsConnected() throws Exception { reviewInsights(true); }
     @Test public void insightsOffline() throws Exception { reviewInsights(false); }
 

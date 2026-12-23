@@ -98,3 +98,7 @@ Android's bounded `EmbeddedMetadata` reader accepts local originals from the que
 ## Library Insights (0.9.3 development)
 
 The [Insights](LIBRARY_INSIGHTS.md) read model projects only the fields needed to identify groups. The viewer computes counts and preview IDs for one scope at a time. Native history reads completed receipts for the active pairing, without media bytes, server paths or credentials. The storage link reuses the established native view and returns to the current viewer.
+
+## Media Feed (0.9.4 development)
+
+The [feed](MEDIA_FEED.md) takes a snapshot of the active gallery order. It loads a small window through the existing ID lookup and uses the same paired or offline media URLs as the viewer. No new media endpoint, disk cache or import path is involved. Only the current item owns playback. Changing views invalidates pending work. The native Back handler delegates to the open view before exiting the gallery.

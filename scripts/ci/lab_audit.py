@@ -96,6 +96,18 @@ def check_logcat(log, api, stages=BASE_STAGES):
     return list(dict.fromkeys(warnings))
 
 
+def feed_evidence(path, api, stages):
+    require("feedConnected" in stages and "feedOffline" in stages,
+            f"Missing feed scenarios on API {api}")
+    for name in ("feed-image", "feed-gif", "feed-video", "feed-landscape", "feed-offline"):
+        pic = screenshot(path / f"{name}.png")
+        wide = name == "feed-landscape"
+        require(pic.width > pic.height if wide else pic.width < pic.height,
+                f"Wrong feed orientation API {api} {name}")
+        if name == "feed-image":
+            verify_media(pic, True)
+
+
 def emulator(folder, api, sha, previous, current, extra=()):
     path = folder / f"device-{api}"
     data = read(path / "device.json")
@@ -166,6 +178,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
+        if current == "904":
+            feed_evidence(path, api, stages)
         if current == "903":
             require("insightsConnected" in stages and "insightsOffline" in stages,
                     f"Missing insights scenarios on API {api}")

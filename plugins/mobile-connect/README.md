@@ -4,7 +4,7 @@ WingShelf is an unofficial Eagle companion. Its Android app can store local copi
 
 ## Development scope
 
-The published v0.9.0 Beta supports multiple libraries. Later development branches add [confirmed imports](../../docs/MOBILE_IMPORT.md), the [metadata inspector](../../docs/METADATA_INSPECTOR.md) and [Library Insights](../../docs/LIBRARY_INSIGHTS.md). Native import is an explicit opt-in under separate [real-host acceptance](https://github.com/Tintos-ui/WingShelf/issues/15). Only use released packages to update an existing installation.
+The published v0.9.0 Beta supports multiple libraries. Later development branches add [confirmed imports](../../docs/MOBILE_IMPORT.md), the [metadata inspector](../../docs/METADATA_INSPECTOR.md) [Library Insights](../../docs/LIBRARY_INSIGHTS.md) and [Media Feed](../../docs/MEDIA_FEED.md). Native import is an explicit opt-in under separate [real-host acceptance](https://github.com/Tintos-ui/WingShelf/issues/15). Only use released packages to update an existing installation.
 
 ## Installation and upgrade
 
