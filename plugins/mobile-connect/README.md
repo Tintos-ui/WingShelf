@@ -2,6 +2,10 @@
 
 WingShelf is an unofficial Eagle companion. Its Android app can store local copies of selected folders, individual items or all supported images, GIFs and videos. Eagle on the PC remains the original library. The external HTTP Eagle adapter is read-only. Standalone browser access is retired; the live interface is for paired Android devices. Optional paired Android metadata editing uses the official Eagle native plugin API after explicit per-library authorization. No cloud service or public hosting is required.
 
+## Development scope
+
+The published v0.9.0 Beta supports multiple libraries. Later development branches add [confirmed imports](../../docs/MOBILE_IMPORT.md), the [metadata inspector](../../docs/METADATA_INSPECTOR.md) and [Library Insights](../../docs/LIBRARY_INSIGHTS.md). Native import is an explicit opt-in under separate [real-host acceptance](https://github.com/Tintos-ui/WingShelf/issues/15). Only use released packages to update an existing installation.
+
 ## Installation and upgrade
 
 Requirements: Windows, Eagle with a library open, Node.js 22+, Android 8.0+, and the same trusted Wi-Fi/Ethernet network for live access and synchronization. No additional npm install or config.json copying.
@@ -36,7 +40,7 @@ For the update manager, consult [the update guide](../../docs/UPDATES.md).
 2. Open **Sync** from the app menu, load folders, select the entire supported library or selected folders (including subfolders). Original file size is an estimate; previews and local metadata require additional storage.
 3. Start sync; the progress view shows downloaded/reused bytes and skipped items. Switch to **Open offline library** when complete; the offline viewer does not require the PC or network.
 4. In the live gallery, use folder actions or select individual items under Organize to save them offline. In either view, remove local copies without changing Eagle; items also selected by another folder rule are retained. Individual inclusions/exclusions are persistent; reset them in Sync if desired.
-5. Optional automatic sync runs only while the app is in the foreground on the local network. Cancel preserves the previous complete offline snapshot. Completed files can be reused on retry. **Delete offline data** removes local files and partial downloads and disables automatic sync, not the pairing or PC library.
+5. On the 0.9.1+ development line, tap the sync arrows for manual sync, including previously confirmed imports. Long-press for per-library settings. Opening, reconnect and continuous experimental sync never transfer imports. Optional automatic sync runs only while the app is in the foreground on the local network. Cancel preserves the previous complete offline snapshot. Completed files can be reused on retry. **Delete offline data** removes local files and partial downloads and disables automatic sync, not the pairing or PC library.
 
 Sync uses device-bound paginated read plans, version-checked original files and previews, atomic catalog snapshots, file deduplication/reuse and a 64 MiB free-storage reserve. Obsolete file versions are cleaned up after a successful snapshot provided no open offline view still uses them. Limits: 50,000 supported media, 500 explicit folders, 5,000 individual inclusion/exclusion rules, and 32 MiB serialized catalog per selection. Start with a small library, particularly on devices with limited space or memory.
 
@@ -46,7 +50,7 @@ Live and offline views run at separate isolated WebView origins. Preferences and
 
 - Use only a trusted local network. HTTP is not TLS-encrypted. Do not forward ports, expose the service to the public internet, or use a public tunnel.
 - Catalog, media and sync endpoints require valid device pairing. The standalone browser viewer is no longer available.
-- Paired Android devices can make supported metadata edits only after explicit per-library authorization. Offline edits are journaled and synced with conflict handling through the native Eagle plugin API; direct library-file writes, media import and original-file replacement are not supported. See [metadata synchronization](../../docs/METADATA-SYNC.md). No library data is sent to GitHub. A library switch stops the service; invalid pairing blocks live access and sync but retains the already downloaded offline snapshot until locally removed.
+- Paired Android devices can make supported metadata edits only after explicit per-library authorization. Offline edits are journaled and synced with conflict handling through the native Eagle plugin API; direct library-file writes and original-file replacement are not supported. The development import bridge requires a separate grant in addition to editing. See [metadata synchronization](../../docs/METADATA-SYNC.md). No library data is sent to GitHub. A library switch stops the service; invalid pairing blocks live access and sync but retains the already downloaded offline snapshot until locally removed.
 - Android shortcuts use paired-origin actions rather than an unrestricted JavaScript filesystem bridge. The offline viewer uses a synthetic isolated HTTPS origin; it is not a public web server.
 - See [Architecture](../../docs/ARCHITECTURE.md) and [Development](../../docs/DEVELOPMENT.md).
 

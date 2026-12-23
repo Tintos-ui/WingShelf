@@ -76,6 +76,27 @@ public final class DeviceLabTest {
         assertTrue("Screenshot failed", device.takeScreenshot(directory(label + ".png")));
     }
 
+    // DOM availability precedes the Android render. Wait for the compositor
+    // and a submitted Android frame after scrolling or opening a new dialog.
+    private void waitForWebFrame(ActivityScenario<MainActivity> scenario, String label) throws Exception {
+        CountDownLatch submitted = new CountDownLatch(1);
+        scenario.onActivity(activity -> {
+            WebView view = web(activity.getWindow().getDecorView());
+            assertNotNull("Missing WebView at " + label, view);
+            view.postVisualStateCallback(1, new WebView.VisualStateCallback() {
+                @Override public void onComplete(long id) {
+                    if (android.os.Build.VERSION.SDK_INT >= 29 && view.isHardwareAccelerated()) {
+                        view.getViewTreeObserver().registerFrameCommitCallback(submitted::countDown);
+                        view.invalidate();
+                    } else {
+                        view.postOnAnimation(() -> view.postOnAnimation(submitted::countDown));
+                    }
+                }
+            });
+        });
+        assertTrue("No rendered frame at " + label, submitted.await(15, TimeUnit.SECONDS));
+    }
+
     private static boolean near(int color, int r, int g, int b) {
         return Math.abs(Color.red(color) - r) <= 8 && Math.abs(Color.green(color) - g) <= 8
             && Math.abs(Color.blue(color) - b) <= 8;
@@ -777,12 +798,17 @@ public final class DeviceLabTest {
                     (live ? "Authorized live catalog" : "Downloaded offline subset") + "')" +
                     " && document.querySelector('#insights-library').textContent.includes(" + JSONObject.quote(owner.displayName()) + ")" +
                     " && document.querySelector('#insights-types [data-key=image] [data-count]')?.textContent.trim()==='3'");
+                waitForWebFrame(scenario, "insights overview");
                 capture(live ? "insights-live" : "insights-offline");
                 waitForPage(scenario, "scoped history", "document.querySelector('#insights-imports').textContent.trim()==='1' && " +
                     "document.querySelector('#insights-history').textContent.includes('Evening light')");
                 if (live) {
                     waitForPage(scenario, "reveal history",
                         "(document.querySelector('#insights-history').scrollIntoView({block:'center',behavior:'instant'}),true)");
+                    waitForPage(scenario, "history entry visible",
+                        "(()=>{const r=document.querySelector('#insights-history article').getBoundingClientRect();" +
+                        "return r.top>0 && r.bottom<innerHeight && r.height>0})()");
+                    waitForWebFrame(scenario, "receipt in view");
                     capture("insights-history");
                     tapWebAction(scenario, "#insights-storage");
                     assertTrue(device.wait(Until.hasObject(By.text("Storage overview")), 10000));
@@ -798,7 +824,14 @@ public final class DeviceLabTest {
                     waitForPage(scenario, "downloaded stills", "document.querySelectorAll('#gallery .tile-hit').length===3 && " +
                         "['MOUNTAIN','COAST','FOREST'].every(id=>document.querySelector('#gallery [data-item-id='+id+']'))");
                 }
-                capture(live ? "insights-untagged" : "insights-stills");
+                if (live) {
+                    waitForWebFrame(scenario, "untagged preview");
+                    capture("insights-untagged");
+                } else {
+                    waitForPage(scenario, "downloaded previews rendered",
+                        "['MOUNTAIN','COAST','FOREST'].every(id=>document.querySelector('#gallery [data-item-id='+id+'] img')?.naturalWidth>0)");
+                    captureMedia("insights-stills", false);
+                }
                 device.pressBack();
                 waitForPage(scenario, "original gallery after insights", gallery +
                     " && !document.querySelector('#insights-dialog').open && window.__labInitialGallery===" + state);
