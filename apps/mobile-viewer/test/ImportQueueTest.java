@@ -91,6 +91,81 @@ public final class ImportQueueTest {
         rejects(queue::confirmed);
         rejects(queue::counts);
     }
+    private static ImportQueue.Entry receipt(ImportQueue queue,String title)throws Exception{
+        ImportQueue.Entry draft=stage(queue,"mountain.jpg");
+        ImportQueue.Entry confirmed=queue.save(draft,title,"PRIVATE_FOLDER","Private album",
+                "https://example.net/private","Private tags","Private notes",true);
+        ImportQueue.Entry sending=queue.change(confirmed,ImportQueue.UNCERTAIN,"Awaiting acknowledgement","");
+        return queue.change(sending,ImportQueue.IMPORTED,"Verified","SHARED_ITEM");
+    }
+
+    private static void history(File base)throws Exception{
+        Connection first=connection("d"),second=connection("e");
+        second.libraryId=hex("7");
+        JSONObject empty=ImportQueue.history(base,first);
+        assert empty.getInt("totalImports")==0 && empty.getJSONArray("history").length()==0;
+        assert !base.exists() : "Insights created a directory";
+        ImportQueue queue=new ImportQueue(base,first);
+        ImportQueue.Entry draft=stage(queue,"coast.jpg");
+        queue.save(stage(queue,"forest.jpg"),"Waiting","NATURE","Nature","","","",true);
+        queue.change(stage(queue,"motion.gif"),ImportQueue.UNCERTAIN,"No receipt","");
+        queue.change(stage(queue,"clip.mp4"),ImportQueue.FAILED,"Stopped","");
+        assert ImportQueue.history(base,first).getInt("totalImports")==0;
+        ImportQueue.Entry receipt=receipt(queue,"First summit");
+        ImportQueue.Entry other=receipt(new ImportQueue(base,second),"Second summit");
+        assert receipt.itemId.equals(other.itemId);
+        File directory=new File(base,first.deviceId);
+        Path record=new File(directory,receipt.id+".json").toPath();
+        byte[] before=Files.readAllBytes(record);
+        JSONObject report=ImportQueue.history(base,first);
+        assert report.length()==2 && report.getInt("totalImports")==1;
+        JSONArray history=report.getJSONArray("history");
+        assert history.length()==1;
+        JSONObject row=history.getJSONObject(0);
+        assert row.length()==3 && row.getString("name").equals("First summit");
+        assert row.getLong("importedAt")==receipt.importedAt && row.getString("ext").equals("jpg");
+        assert !report.toString().contains("Private") && !report.toString().contains("https:")
+                && !report.toString().contains("mountain.jpg") && !report.toString().contains(first.deviceId);
+        assert Arrays.equals(before,Files.readAllBytes(record)) && queue.get(draft.id).matches(draft);
+        assert queue.counts().confirmed==1 && queue.counts().attention==2;
+        JSONObject otherReport=ImportQueue.history(base,second);
+        assert otherReport.getInt("totalImports")==1;
+        assert otherReport.getJSONArray("history").getJSONObject(0).getString("name").equals("Second summit");
+        Connection reopened=new Connection(first.base,"",first.serverId,first.deviceId,first.libraryId,
+                first.libraryName,"",false,true);
+        assert ImportQueue.history(base,reopened).toString().equals(report.toString());
+        Connection wrong=connection("d");
+        wrong.libraryId=second.libraryId;
+        rejects(()->ImportQueue.history(base,wrong));
+        Connection wrongServer=new Connection(first.base,first.token,hex("8"),first.deviceId,
+                first.libraryId,"","",false,false);
+        rejects(()->ImportQueue.history(base,wrongServer));
+        Connection unknown=connection("f");
+        unknown.libraryId="";
+        rejects(()->ImportQueue.history(base,unknown));
+
+        // Synthetic older receipts have no retained media. History reads only the confirmed records.
+        JSONObject archived=new JSONObject(new String(before,java.nio.charset.StandardCharsets.UTF_8));
+        for(int i=1;i<=21;i++){
+            String id=String.format(Locale.ROOT,"%064x",i);
+            archived.put("id",id).put("name","Summit "+i).put("itemId","HIST_"+i)
+                    .put("importedAt",receipt.importedAt-i*1000L).put("createdAt",receipt.createdAt-i*1000L);
+            Files.write(new File(directory,id+".json").toPath(),archived.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        report=ImportQueue.history(base,first);
+        history=report.getJSONArray("history");
+        assert report.getInt("totalImports")==22 && history.length()==20;
+        assert history.getJSONObject(0).getString("name").equals("First summit");
+        for(int i=1;i<history.length();i++)assert history.getJSONObject(i).getString("name").equals("Summit "+i);
+        // Missing identity and missing item acknowledgement must not produce a plausible partial history.
+        JSONObject bad=new JSONObject(new String(before,java.nio.charset.StandardCharsets.UTF_8));
+        Files.write(record,bad.put("libraryId","").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        rejects(()->ImportQueue.history(base,first));
+        Files.write(record,bad.put("libraryId",first.libraryId).put("itemId","").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        rejects(()->ImportQueue.history(base,first));
+        assert ImportQueue.history(base,second).getInt("totalImports")==1;
+    }
+
     private static void failures(File base,Connection c,ImportQueue queue)throws Exception{
         int before=queue.list().size();
         SyncClient.Cancel ok=new SyncClient.Cancel();
@@ -147,12 +222,13 @@ public final class ImportQueueTest {
             rejects(()->new ImportQueue(root,connection("e")).get(first.id));
             firstIdentity(root);
             approval(new File(root,"approval"));
+            history(new File(root,"history"));
             downloaded(root,c,queue);
             failures(root,c,queue);
             queue.remove(edited.id);
             assert queue.list().size()==2;
             assert Arrays.equals(photo,fixture("mountain.jpg"));
-            System.out.println("Private import copies, atomic drafts, duplicate detection, cancellation and free space: PASS");
+            System.out.println("Private import copies, atomic drafts, scoped receipt history, duplicate detection, cancellation and free space: PASS");
         }finally{deleteFixture(root);}
     }
 }

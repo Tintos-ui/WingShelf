@@ -176,6 +176,10 @@ run_extra() {
     if [[ "$stage" == importConnected ]]; then
       for name in import-review import-confirm import-queue sync-toolbar sync-options; do capture "$name"; done
     fi
+    if [[ "$stage" == insightsConnected ]]; then
+      for name in insights-live insights-history insights-storage insights-untagged; do capture "$name"; done
+    fi
+    if [[ "$stage" == insightsOffline ]]; then capture insights-offline; capture insights-stills; fi
     if [[ "$stage" == inspectorConnected ]]; then capture inspector-live; capture inspector-import; fi
     if [[ "$stage" == inspectorOffline ]]; then capture inspector-offline; fi
     if [[ "$stage" == importOffline ]]; then capture import-offline; capture sync-offline; fi

@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {MobilePairing} from '../mobile-pairing.mjs';
+import {loadInsights} from '../public/library-insights.mjs';
+import {createOfflineApi} from '../public/offline-api.mjs';
+import {makeFixture} from './mock.mjs';
+import {virtualEagle} from './virtual-eagle.mjs';
+
+const counts = stats => Object.fromEntries(stats.map(s => [s.key,s.count]));
+const find = (stats,key) => stats.find(s => s.key === key);
+const pair = fx => fx.mobile.pair(fx.mobile.issue().value, 'Synthetic phone');
+const request = (fx, phone) => (route,options) => fetch(fx.url + route, {
+  ...options, headers:{authorization:'Bearer ' + phone.token}
+});
+const get = read => async (route,options) => {
+  const response = await read(route,options);
+  assert.equal(response.status,200);
+  return response.json();
+};
+
+test('Live insights expose only authorized compact rows and recheck a previously cached catalog',async t=>{
+  const fx = await virtualEagle({profile:'protected'});
+  t.after(()=>fx.close());
+  const phone = pair(fx), read = request(fx,phone), api = get(read);
+  assert.equal((await fetch(fx.url+'/api/insights')).status,401);
+  assert.equal((await read('/api/insights',{method:'POST'})).status,405);
+  const asset = await read('/library-insights.mjs');
+  assert.match(asset.headers.get('content-type'),/javascript/);
+  const data = await api('/api/insights');
+  assert.doesNotMatch(JSON.stringify(data),/Secret|LOCKED|LOCKCHILD|Landscape tests|Mountain Study|\.library/);
+  assert.deepEqual(Object.keys(data.rows[0]).sort(),['ext','folders','hasDescription','hasSource','id','tags']);
+  assert.deepEqual(Object.keys(data.folders[0]).sort(),['id','name','parentId']);
+  const initial = await loadInsights({api});
+  assert.equal(initial.total,5);
+  assert.deepEqual(counts(initial.types),{image:3,gif:1,video:1,other:0});
+  assert.deepEqual(counts(initial.formats),{jpg:3,gif:1,mp4:1});
+  assert.deepEqual(counts(initial.suggestions),{untagged:0,uncategorized:0,description:0,source:5});
+  assert.equal(find(initial.folders,'ALPINE').label,'Nature / Alpine');
+  assert.equal(find(initial.folders,'EMPTY').count,0);
+  fx.folders.find(f=>f.id==='NATURE').isLocked = true;
+  const refreshed = await loadInsights({api});
+  assert.equal(refreshed.total,2);
+  assert.doesNotMatch(JSON.stringify(refreshed),/Nature|ALPINE|MOUNTAIN|FOREST/);
+  assert(fx.calls.every(([method,route])=>method==='GET' && ['/api/library/info','/api/folder/list','/api/item/list'].includes(route)));
+  fx.faults.offline = true;
+  assert.equal((await read('/api/insights')).status,502);
+  fx.mobile.revoke(phone.deviceId);
+  assert.equal((await read('/api/insights')).status,401);
+});
+
+test('Folder protection or pairing revocation during collection prevents a stale response',async t=>{
+  let lock = false, change = 'lock';
+  const fx = await makeFixture({
+    pairedOnly:true,
+    mobileFactory:libraryRoot=>new MobilePairing({file:path.join(path.dirname(libraryRoot),'devices.json'),libraryRoot}),
+    liveFolderRows:()=>[{id:'NATURE',name:'Nature',isLocked:lock},{id:'MOVING',name:'Motion'}],
+    beforeEagle(url) {
+      if (url.pathname === '/api/item/list') {
+        if (change === 'lock') lock = true;
+        if (change === 'revoke') fx.mobile.revoke(phone.deviceId);
+      }
+    }
+  });
+  t.after(()=>fx.close());
+  const phone = pair(fx), read = request(fx,phone);
+  const rejected = await read('/api/insights');
+  assert.equal(rejected.status,409);
+  assert.doesNotMatch(await rejected.text(),/MOUNTAIN|Nature|MOVING/);
+  change = '';
+  const refreshed = await get(read)('/api/catalog');
+  assert.equal(refreshed.total,2,'A failed protection check must not seed the gallery cache.');
+  fx.items.push({...fx.items.find(x=>x.id==='MOTION')});
+  assert.equal((await read('/api/insights')).status,409);
+  fx.items.pop();
+  change = 'revoke';
+  assert.equal((await read('/api/insights')).status,401);
+});
+
+test('Offline views use exact visible IDs, pending fields, direct nested assignments and gallery tag matching',async()=>{
+  const snapshot = {
+    folders:[{id:'F',name:'Child',parentId:'P'},{id:'P',name:'Parent'},{id:'EMPTY',name:'Empty'}],
+    items:[
+      {id:'A',ext:'JPG',folders:['P','F','F'],tags:['Nature','nature','NATURE'],annotation:'  ',url:''},
+      {id:'B',ext:'pdf',folders:[],tags:[],annotation:'Notes',url:''},
+      {id:'C',ext:'mp4',folders:['F'],tags:['nature'],annotation:'',url:''},
+      {id:'D',ext:'gif',folders:[],tags:['Trash'],annotation:'',url:''}
+    ]
+  };
+  const previous = structuredClone(snapshot);
+  const api = createOfflineApi(snapshot);
+  const hidden = new Set(['D']), edits = {B:{patch:{url:'https://example.test',tags:['Light']}},
+    A:{patch:{annotation:'Pending notes'}},MISSING:{patch:{tags:['Wrong library']}}};
+  const data = await loadInsights({api,hidden,edits});
+  assert.equal(data.total,3);
+  assert.deepEqual(counts(data.types),{image:1,gif:0,video:1,other:1});
+  assert.deepEqual(counts(data.formats),{jpg:1,mp4:1,pdf:1});
+  assert.deepEqual(data.tags,[{key:'nature',label:'Nature',count:2,ids:['A','C']},{key:'light',label:'Light',count:1,ids:['B']}]);
+  assert.deepEqual(counts(data.folders),{F:2,P:1,EMPTY:0});
+  assert.deepEqual(find(data.folders,'F'),{key:'F',label:'Parent / Child',count:2,ids:['A','C']});
+  assert.deepEqual(counts(data.suggestions),{untagged:0,uncategorized:1,description:1,source:2});
+  assert.deepEqual(find(data.suggestions,'description').ids,['C']);
+  assert.deepEqual(find(data.suggestions,'source').ids,['A','C']);
+  assert.deepEqual(find(data.suggestions,'uncategorized').ids,['B']);
+  assert.deepEqual(await loadInsights({api,hidden,edits}),data);
+  assert.deepEqual(snapshot,previous);
+  const other = createOfflineApi({folders:[],items:[{...snapshot.items[1],id:'A',tags:['Different']}]});
+  assert.deepEqual(counts((await loadInsights({api:other})).tags),{different:1});
+});
+
+test('Empty, incomplete and unavailable data remain distinct and invalid folder paths fail closed',async()=>{
+  const empty = await loadInsights({api:createOfflineApi({folders:[],items:[]})});
+  assert.equal(empty.total,0);
+  assert(empty.types.concat(empty.suggestions).every(stat=>stat.count===0 && !stat.ids.length));
+  const unknown = await loadInsights({api:async()=>({folders:[],rows:[
+    {id:'A',ext:'jpg',folders:[],tags:[],hasDescription:false,hasSource:false},
+    {id:'B',ext:'gif',folders:[],tags:[],hasDescription:true,hasSource:null}
+  ]})});
+  assert.equal(find(unknown.suggestions,'description').count,1);
+  assert.equal(find(unknown.suggestions,'source').count,null);
+  assert.deepEqual(find(unknown.suggestions,'source').ids,[]);
+  for (const data of [null, {}, {status:'unavailable'}, {folders:[],rows:[{id:'X'},{id:'X'}]},
+    {rows:[],folders:[{id:'F',parentId:'F'}]}, {rows:[],folders:[{id:'F',name:'x'.repeat(4097)}]},
+    {rows:[],folders:Array.from({length:1100},(_,i)=>({id:'F'+i,name:'n'.repeat(2000)}))}]) {
+    await assert.rejects(loadInsights({api:async()=>data}),/unavailable/);
+  }
+  const controller = new AbortController();
+  await assert.rejects(loadInsights({signal:controller.signal,api:async(route,{signal})=>{
+    assert.equal(signal,controller.signal);
+    controller.abort();
+    return {rows:[],folders:[]};
+  }}),{name:'AbortError'});
+});
+
+test('20,000 items use one bounded projection, with neither per-item reads nor media or metadata writes',async t=>{
+  const fx = await virtualEagle({profile:'stress',size:20000});
+  t.after(()=>fx.close());
+  const read = request(fx,pair(fx));
+  let queries = 0;
+  const result = await loadInsights({api:async(route,options)=>{
+    queries++;
+    assert.equal(route,'/api/insights');
+    const response = await read(route,options);
+    assert.equal(response.status,200);
+    const raw = await response.text();
+    assert(raw.length < 4 * 1024 * 1024);
+    return JSON.parse(raw);
+  }});
+  assert.equal(queries,1);
+  assert.equal(result.total,20000);
+  assert.equal(find(result.types,'image').count,19998);
+  assert.equal(find(result.tags,'landscape').count,19995);
+  assert.equal(find(result.folders,'ALPINE').count,19995);
+  assert.equal(find(result.suggestions,'source').ids.length,20000);
+  assert.equal(fx.calls.filter(([,route])=>route==='/api/item/list').length,101);
+  assert(fx.calls.every(([method,route])=>method==='GET' && ['/api/library/info','/api/folder/list','/api/item/list'].includes(route)));
+});

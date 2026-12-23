@@ -1,0 +1,127 @@
+{
+  "version": "0.9.3",
+  "from": "v0.9.0",
+  "deviceStages": [
+    {
+      "stage": "insightsConnected",
+      "check": "insights-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "insightsOffline",
+      "check": "insights-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Read-only catalog insights and organization previews",
+      "tests": [
+        "node:library-insights.test.mjs",
+        "node:insights-ui.test.mjs",
+        "device:insights-connected",
+        "device:insights-offline"
+      ],
+      "device": "Compare a real library and a smaller download selection, including nested and protected folders.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open Library Insights and compare the selected catalog with its source",
+            "expected": "Show the library name, correct scope, supported types, formats and totals",
+            "evidence": "device:insights-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Inspect a downloaded subset while disconnected",
+            "expected": "Report only downloaded rows and distinguish unknown values from zero",
+            "evidence": "device:insights-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Analyze empty, mixed, nested and 20,000-item fixtures",
+            "expected": "Correct counts, bounded rendering and deterministic preview sets",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Use a protected folder and an unavailable catalog",
+            "expected": "No protected rows, writes or invented counts",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close or switch while an analysis is in flight",
+            "expected": "Discard stale results and permit a fresh analysis",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Follow missing tags, folders, descriptions or sources",
+            "expected": "Open matching media without editing them, retain the previous gallery",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Per-library import history and storage overview",
+      "tests": [
+        "java:ImportQueueTest",
+        "device:insights-connected",
+        "device:insights-offline",
+        "node:insights-ui.test.mjs"
+      ],
+      "device": "Check the history of real imported files and app-wide storage reporting after switching between two pairings.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open the import history from Library Insights",
+            "expected": "Display confirmed receipts with title and date",
+            "evidence": "device:insights-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Restart with the paired service unavailable",
+            "expected": "Previously imported history remains accessible for this pairing",
+            "evidence": "device:insights-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Mix drafts, approvals, uncertain transfers and receipts",
+            "expected": "Only verified, completed imports enter history",
+            "evidence": "java:ImportQueueTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Open two queues with the same media identifiers",
+            "expected": "Never reveal another pairing's records or local paths",
+            "evidence": "java:ImportQueueTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Receive missing or unreadable local data",
+            "expected": "Use an explicit unavailable state while keeping statistics usable",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Navigate to Storage overview and return",
+            "expected": "Use the established accounting and label its app-wide scope",
+            "evidence": "device:insights-connected"
+          }
+        ]
+      }
+    }
+  ],
+  "developmentFrom": "06977b9474326f4eb85d9cbaa7e5b27c0b54f77d"
+}

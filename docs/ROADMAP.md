@@ -72,6 +72,8 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 ### v0.9.3 — Library Insights & Organization
 
+[Development implementation](LIBRARY_INSIGHTS.md) · prerelease pending cumulative acceptance.
+
 - Add a read-only Library Insights destination using the established dark navigation and card/list style. Show the selected library and whether statistics represent the entire authorized live catalog or the downloaded offline subset; unknown values are not zero.
 - Provide totals by supported media type/format, accurate local storage using the existing Storage Overview accounting, tag/folder summaries, untagged and uncategorized counts, and per-library import history. Reuse existing filters and gallery destinations where possible so a statistic can lead to its matching media. Avoid duplicate storage UI and do not infer inaccessible/protected data.
 - Offer deterministic, preview-only organization suggestions (e.g. missing tags, folder association or source/description), showing the basis and affected visible items. No background bulk changes, automatic tag assignment, auto-merge, external lookup, AI or undocumented Smart Folder writes in this phase.

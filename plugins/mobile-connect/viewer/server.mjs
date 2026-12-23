@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import os from 'node:os';
 import {connectionOptions} from './connection.mjs';
 import {sortCatalog} from './sort.mjs';
+import {insightsProjection} from './public/library-insights.mjs';
 import {sortProjection} from './public/live-restored.mjs';
 import {readFilter,makePredicate} from './public/search.mjs';
 import metadata from '../js/metadata.cjs';
@@ -66,19 +67,26 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
       if(metadataScope)await metadataScope();
       const {blocked,folders}=await folderInfo();
       const allowed=new Set(folders.map(f=>f.id));
-      const items=new Map();let offset=0;
+      const items=new Map();let offset=0,stable=true;
       for(let page=0;page<2000;page++){
         const rows=await eagle('item/list',{limit:200,offset,orderBy:'-CREATEDATE'});
         if(metadataScope)await metadataScope();
         if(!Array.isArray(rows))fail(502,'Invalid Eagle item list.');
-        let added=0;
-        for(const x of rows){if(!validId(x.id)||x.isDeleted||strs(x.folders).some(f=>blocked.has(f)||!allowed.has(f)))continue; if(!items.has(x.id)){added++;items.set(x.id,clean(x));}}
+        for(const x of rows){
+          if(!validId(x?.id)||x.isDeleted)continue;
+          // Repeated rows across pages can indicate a moving catalog. The
+          // gallery still deduplicates, but analysis cannot assert exact totals.
+          if(items.has(x.id)){stable=false;continue}
+          if(x.folders!=null&&(!Array.isArray(x.folders)||!x.folders.every(validId))){stable=false;continue}
+          if(strs(x.folders).some(f=>blocked.has(f)||!allowed.has(f)))continue;
+          items.set(x.id,clean(x));
+        }
         if(rows.length<200)break;
         if(page===1999)fail(502,'Library exceeds the prototype limit of 400,000 items.');
         offset+=rows.length;
       }
       const tags=[...new Set([...items.values()].flatMap(x=>x.tags))].sort((a,b)=>a.localeCompare(b));
-      snapshot={time:Date.now(),items,folders,blocked,tags,ordered:new Map()};return snapshot;
+      snapshot={time:Date.now(),items,folders,blocked,tags,stable,ordered:new Map()};return snapshot;
     })().finally(()=>pending=null);
     return pending;
   }
@@ -435,7 +443,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         attempts.delete(ip);const token=randomBytes(32).toString('hex');sessions.set(token,now+12*3600000);
         return json(res,200,{ok:true},{'Set-Cookie':'eagle_session='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200'});
       }
-      const assets={'/metadata-inspector.mjs':['metadata-inspector.mjs','text/javascript; charset=utf-8'],'/live-restored.mjs':['live-restored.mjs','text/javascript; charset=utf-8'],'/search.mjs':['search.mjs','text/javascript; charset=utf-8'],'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
+      const assets={'/library-insights.mjs':['library-insights.mjs','text/javascript; charset=utf-8'],'/insights-ui.mjs':['insights-ui.mjs','text/javascript; charset=utf-8'],'/metadata-inspector.mjs':['metadata-inspector.mjs','text/javascript; charset=utf-8'],'/live-restored.mjs':['live-restored.mjs','text/javascript; charset=utf-8'],'/search.mjs':['search.mjs','text/javascript; charset=utf-8'],'/video-previews.mjs':['video-previews.mjs','text/javascript; charset=utf-8'],'/app-icon.png':['app-icon.png','image/png'],'/mobile-sync-ui.mjs':['mobile-sync-ui.mjs','text/javascript; charset=utf-8'],'/offline-api.mjs':['offline-api.mjs','text/javascript; charset=utf-8'],'/offline-sort.mjs':['offline-sort.mjs','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/navigation.mjs':['navigation.mjs','text/javascript; charset=utf-8'],'/gestures.mjs':['gestures.mjs','text/javascript; charset=utf-8'],'/preferences.mjs':['preferences.mjs','text/javascript; charset=utf-8'],'/fullscreen.mjs':['fullscreen.mjs','text/javascript; charset=utf-8'],'/gif.mjs':['gif.mjs','text/javascript; charset=utf-8'],'/zoom.mjs':['zoom.mjs','text/javascript; charset=utf-8'],'/gallery-order.mjs':['gallery-order.mjs','text/javascript; charset=utf-8'],'/gallery-drag.mjs':['gallery-drag.mjs','text/javascript; charset=utf-8'],'/media-wall.mjs':['media-wall.mjs','text/javascript; charset=utf-8']};
       if(method==='GET'&&assets[route]){const [f,t]=assets[route];res.writeHead(200,{'Content-Type':t});return res.end(await readFile(path.join(here,'public',f)))}
       if(mobileAuth.present&&!mobileAuth.device)fail(401,'Device pairing is no longer valid.');
       if(!pairedOnly&&!testMode&&!mobileAuth.device&&!authenticated(req))fail(401,'Please sign in.');
@@ -495,6 +503,23 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           await recheck(result.items);
           return json(res,200,{items:result.items.slice(offset,offset+120).map(({folders,...row})=>row),total:result.items.length,skipped:result.skipped,offset,more:offset+120<result.items.length});
         }finally{trashBusy=false}
+      }
+      if(route==='/api/insights'){
+        if(method!=='GET')fail(405,'Read-only access.');
+        await checkAccess();
+        // Never answer from the minute-long gallery cache. Check the live
+        // protection tree again after all Eagle item pages have arrived.
+        const current=await catalog(true);
+        try{
+          const {folders}=await folderInfo(true);
+          await checkAccess();
+          if(!current.stable||snapshot!==current||JSON.stringify(current.folders)!==JSON.stringify(folders))
+            fail(409,'Catalog changed. Refresh the library and try again.');
+        }catch(error){
+          if(snapshot===current)snapshot=null;
+          throw error;
+        }
+        return json(res,200,insightsProjection(current.items.values(),current.folders));
       }
       if(route==='/api/catalog'){const c=await catalog(u.searchParams.get('refresh')==='1');await checkAccess();const folders=mobileAuth.device?syncCatalog(c,ext=>Boolean(mime[ext])).folders:c.folders.map(({parentId,...f})=>f);return json(res,200,{folders,tags:c.tags,total:c.items.size})}
       if(route==='/api/items-by-id'){

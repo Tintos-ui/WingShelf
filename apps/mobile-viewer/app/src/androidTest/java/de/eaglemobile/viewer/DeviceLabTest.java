@@ -737,6 +737,83 @@ public final class DeviceLabTest {
         }
     }
 
+    @Test public void insightsConnected() throws Exception { reviewInsights(true); }
+    @Test public void insightsOffline() throws Exception { reviewInsights(false); }
+
+    private void reviewInsights(boolean live) throws Exception {
+        Connection owner = new Connection.Store(app).load();
+        assertNotNull(owner);
+        ImportQueue queue = new ImportQueue(directory("imports"), owner);
+        if (live) {
+            assertTrue(queue.list().isEmpty());
+            byte[] image = upgradeGif();
+            ImportQueue.Entry draft = queue.stage(new java.io.ByteArrayInputStream(image), "Glimmer.gif",
+                "image/gif", image.length, "", null, new SyncClient.Cancel(), null);
+            queue.save(draft, "Evening light", "NATURE", "Nature", "", "", "", true);
+            assertEquals(1, ImportClient.sendConfirmed(owner, queue, new SyncClient.Cancel(), null));
+        }
+        assertEquals(1, queue.list().size());
+        ImportQueue.Entry receipt = queue.list().get(0);
+        assertEquals(ImportQueue.IMPORTED, receipt.state);
+        EditJournal journal = new EditJournal(directory("edits"), owner.deviceId);
+        int pending = journal.count();
+        int expected = live ? 6 : 5;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(live);
+                waitForLibrary(scenario, owner, live);
+                tapNativeText("Open library");
+                String gallery = "document.querySelectorAll('#gallery .tile-hit').length===" + expected;
+                waitForPage(scenario, "catalog before insights", gallery);
+                String state = "JSON.stringify([Array.from(document.querySelectorAll('#gallery [data-item-id]')," +
+                    "e=>e.dataset.itemId),document.querySelector('#heading').textContent,document.querySelector('#search').value])";
+                waitForPage(scenario, "record gallery order", "(window.__labInitialGallery=" + state + ",true)");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
+                waitForPage(scenario, "insights navigation", "document.querySelector('#open-insights')?.offsetWidth>0");
+                tapWebAction(scenario, "#open-insights");
+                String ready = "document.querySelector('#insights-dialog').open && document.querySelector('#insights-dialog').dataset.state==='ready'";
+                waitForPage(scenario, "insights scope", ready + " && document.querySelector('#insights-total').textContent.trim()==='" + expected +
+                    "' && document.querySelector('#insights-scope').textContent.includes('" +
+                    (live ? "Authorized live catalog" : "Downloaded offline subset") + "')" +
+                    " && document.querySelector('#insights-library').textContent.includes(" + JSONObject.quote(owner.displayName()) + ")" +
+                    " && document.querySelector('#insights-types [data-key=image] [data-count]')?.textContent.trim()==='3'");
+                capture(live ? "insights-live" : "insights-offline");
+                waitForPage(scenario, "scoped history", "document.querySelector('#insights-imports').textContent.trim()==='1' && " +
+                    "document.querySelector('#insights-history').textContent.includes('Evening light')");
+                if (live) {
+                    waitForPage(scenario, "reveal history",
+                        "(document.querySelector('#insights-history').scrollIntoView({block:'center',behavior:'instant'}),true)");
+                    capture("insights-history");
+                    tapWebAction(scenario, "#insights-storage");
+                    assertTrue(device.wait(Until.hasObject(By.text("Storage overview")), 10000));
+                    assertTrue(device.wait(Until.hasObject(By.text("Offline media")), 10000));
+                    capture("insights-storage");
+                    device.pressBack();
+                    waitForPage(scenario, "return to insights", ready);
+                    tapWebAction(scenario, "#insights-suggestions [data-key=untagged]");
+                    waitForPage(scenario, "one untagged import", "document.querySelectorAll('#gallery .tile-hit').length===1 && " +
+                        "document.querySelector('#gallery [data-item-id]')?.dataset.itemId===" + JSONObject.quote(receipt.itemId));
+                } else {
+                    tapWebAction(scenario, "#insights-types [data-key=image]");
+                    waitForPage(scenario, "downloaded stills", "document.querySelectorAll('#gallery .tile-hit').length===3 && " +
+                        "['MOUNTAIN','COAST','FOREST'].every(id=>document.querySelector('#gallery [data-item-id='+id+']'))");
+                }
+                capture(live ? "insights-untagged" : "insights-stills");
+                device.pressBack();
+                waitForPage(scenario, "original gallery after insights", gallery +
+                    " && !document.querySelector('#insights-dialog').open && window.__labInitialGallery===" + state);
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+        assertEquals(1, queue.list().size());
+        assertEquals(receipt.revision, queue.get(receipt.id).revision);
+        assertEquals(pending, new EditJournal(directory("edits"), owner.deviceId).count());
+        if (live) retained();
+    }
+
     @Test public void inspectorConnected() throws Exception { inspectFile(true); }
     @Test public void inspectorOffline() throws Exception { inspectFile(false); }
 

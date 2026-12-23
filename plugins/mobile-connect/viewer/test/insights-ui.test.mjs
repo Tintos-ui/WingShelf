@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {setTimeout as delay} from 'node:timers/promises';
+import {createDom} from './dom-fixture.mjs';
+import {createOfflineApi} from '../public/offline-api.mjs';
+
+const html = await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+const deviceRoute = '/__eagle_mobile/insights';
+let sequence = 0;
+async function until(check) {
+  for (let i=0;i<200;i++) {
+    if (check()) return;
+    await delay(15);
+  }
+  assert.fail('Timed out waiting for gallery');
+}
+async function setup(t,offline=false) {
+  const local = {id:'LOCAL',name:'Pines',annotation:'Green',url:'https://example.test/forest',
+    tags:['Forest'],folders:['B'],ext:'jpg',width:320,height:240,size:1000,rating:3,importedAt:2};
+  const other = {...local,id:'OTHER',name:'Dunes',tags:[],folders:[],annotation:'',url:'',ext:'gif',importedAt:1};
+  const snapshot = {folders:[{id:'A',name:'Nature'},{id:'B',name:'Alpine',parentId:'A'}],
+    items:offline?[local]:[local,other]};
+  const api = createOfflineApi(snapshot), document = createDom(html);
+  const state = {ready:true,online:!offline,ids:['LOCAL'],libraryKey:'demo',libraryName:'Sketchbook',
+    folders:{},libraryInsights:true,edits:{},editRevision:1};
+  const responses = {device:{localBytes:2048,totalImports:1,
+    history:[{name:'<img src=untrusted>',ext:'png',importedAt:1760000000000}]}};
+  const calls = [], original = {};
+  const globals = {
+    document, location:new URL(offline ? 'https://offline-'+'a'.repeat(24)+'.eagle.invalid/?native=1' :
+      'http://192.0.2.1:41732/?native=1'),
+    window:{localStorage:{getItem(){},setItem(){}},innerWidth:390,innerHeight:850,visualViewport:{scale:1},
+      scrollY:0,scrollTo(x,y){this.scrollY=y;},scrollBy(){},
+      requestAnimationFrame:cb=>setTimeout(cb,5),cancelAnimationFrame:clearTimeout},
+    matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:cb=>setTimeout(cb,0),
+    async fetch(url,options) {
+      calls.push({url,options});
+      if (url === '/__eagle_mobile/status') return Response.json(state);
+      if (url === '/__eagle_mobile/organization') return Response.json({});
+      if (url === deviceRoute) return Response.json(await responses.device);
+      if (url === '/api/offline/snapshot') return Response.json(snapshot);
+      if (url === '/api/insights' && responses.catalog) return Response.json(await responses.catalog);
+      return Response.json(api(url,options));
+    }
+  };
+  for (const [k,v] of Object.entries(globals)) { original[k]=globalThis[k]; globalThis[k]=v; }
+  t.after(async()=>{
+    await delay(25);
+    for(const [k,v] of Object.entries(original)) if (v===undefined) delete globalThis[k]; else globalThis[k]=v;
+  });
+  const $ = id=>document.getElementById(id);
+  const ids = ()=>$('gallery').children.map(node=>node.dataset.itemId);
+  await import('../public/app.js?insights-test='+ ++sequence);
+  await until(()=>ids().length===snapshot.items.length);
+  const update = async changes=>{Object.assign(state,changes);await window.eagleMobileRefreshStatus();};
+  const open = ()=>{$('open-sidebar').click();return $('open-insights').click();};
+  return {$,ids,calls,responses,update,open,dialog:$('insights-dialog')};
+}
+
+test('Scoped counts, nested folders and confirmed receipts lead to read-only previews and restore the offline-only gallery',async t=>{
+  const {$,ids,calls,open,dialog} = await setup(t);
+  assert(!calls.some(c=>c.url.includes('insights')));
+  $('offline-only').click();
+  await until(()=>ids().join()==='LOCAL');
+  window.scrollY=127;
+  await open();
+  assert.equal(dialog.dataset.state,'ready');
+  assert.equal($('insights-library').textContent,'Sketchbook');
+  assert.equal($('insights-scope').textContent,'Authorized live catalog');
+  assert.equal($('insights-total').textContent,'2');
+  assert.match($('insights-folders').textContent,/Nature \/ Alpine/);
+  assert.match($('insights-formats').textContent,/GIF/);
+  assert.match($('insights-types').textContent,/Images1/);
+  assert.equal($('insights-imports').textContent,'1');
+  assert.equal($('insights-bytes').textContent,'2 KiB');
+  assert.match($('insights-history').textContent,/<img src=untrusted>PNG.*2025/);
+  assert.equal($('insights-history').querySelector('img'),null);
+  $('insights-storage').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'storage-overview',ids:[]});
+  assert(dialog.open);
+  for (const key of ['untagged','uncategorized','description','source']) {
+    const button=$('insights-suggestions').querySelector('[data-key="'+key+'"]');
+    assert.equal(button.querySelector('[data-count]').dataset.count,'1');
+    button.click();
+    assert(!dialog.open);
+    await until(()=>ids().join()==='OTHER');
+    assert(!$('return-gallery').hidden);
+    assert.equal(window.eagleMobileBack(),true);
+    await until(()=>ids().join()==='LOCAL'&&window.scrollY===127);
+    assert.equal($('offline-only').getAttribute('aria-pressed'),'true');
+    assert.equal(window.eagleMobileTakeAction(),null);
+    if (key!=='source') await open();
+  }
+  assert(calls.every(c=>!c.options?.method||c.options.method==='GET'));
+  assert(!calls.some(c=>c.url.includes('/api/media/')));
+});
+
+test('Offline insights use only the selected snapshot, keep receipts independent and distinguish unknown values from zero',async t=>{
+  const {$,ids,calls,open,dialog,responses} = await setup(t,true);
+  responses.device.localBytes=null;
+  await open();
+  assert.equal($('insights-scope').textContent,'Downloaded offline subset');
+  assert.equal($('insights-bytes').textContent,'Unavailable');
+  assert.equal($('insights-total').textContent,'1');
+  assert.equal($('insights-imports').textContent,'1');
+  assert($('insights-suggestions').querySelector('[data-key="untagged"]').disabled);
+  $('insights-folders').querySelector('[data-key="B"]').click();
+  await until(()=>ids().join()==='LOCAL');
+  assert.equal($('heading').textContent,'Nature / Alpine');
+  $('return-gallery').click();
+  await open();
+  responses.device={status:'unavailable'};
+  await $('insights-refresh').click();
+  assert.equal(dialog.dataset.state,'ready');
+  assert.equal($('insights-imports').textContent,'Unavailable');
+  assert.equal($('insights-history').textContent,'');
+  assert(calls.every(c=>c.url.startsWith('/__eagle_mobile/')||c.url==='/api/offline/snapshot'));
+});
+
+test('Back, a pairing change or a catalog revision discards old requests and clears stale buttons',async t=>{
+  const {$,open,dialog,calls,update,responses} = await setup(t);
+  let deliver;
+  responses.device=new Promise(resolve=>{deliver=resolve;});
+  const first=open();
+  assert.equal(dialog.dataset.state,'loading');
+  assert.equal(window.eagleMobileBack(),true);
+  assert(calls.find(c=>c.url===deviceRoute).options.signal.aborted);
+  responses.device={totalImports:0,history:[],localBytes:0};
+  await open();
+  deliver({totalImports:1,history:[{name:'Private',ext:'jpg',importedAt:10}]});
+  await first;
+  assert.equal($('insights-bytes').textContent,'0 B');
+  assert.equal($('insights-imports').textContent,'0');
+  assert(!dialog.textContent.includes('Private'));
+  const button=$('insights-types').querySelector('[data-key="image"]');
+  await update({editRevision:2});
+  assert.equal(dialog.dataset.state,'stale');
+  button.click();
+  assert(dialog.open);
+  assert.equal($('insights-types').children.length,0);
+  responses.device=new Promise(resolve=>{deliver=resolve;});
+  const late=$('insights-refresh').click();
+  await update({libraryKey:'other',libraryName:'Other'});
+  deliver({totalImports:0,history:[],localBytes:200});
+  await late;
+  assert(!dialog.open);
+  assert($('open-insights').hidden);
+  assert.equal($('insights-library').textContent,'');
+  assert.equal($('insights-bytes').textContent,'');
+});
+
+test('Missing catalogs do not become empty results, and long lists have bounded pages and search',async t=>{
+  const {$,open,dialog,responses} = await setup(t);
+  responses.catalog={};
+  await open();
+  assert.equal(dialog.dataset.state,'error');
+  assert.equal($('insights-total').textContent,'');
+  assert.equal($('insights-imports').textContent,'1');
+  responses.catalog={rows:[],folders:[]};
+  await $('insights-refresh').click();
+  assert.equal($('insights-total').textContent,'0');
+  responses.catalog={folders:[],rows:[{id:'A',ext:'jpg',tags:Array.from({length:120},(_,i)=>'Tag '+i),
+    folders:[],hasSource:null,hasDescription:true}]};
+  await $('insights-refresh').click();
+  const unknown=$('insights-suggestions').querySelector('[data-key="source"]');
+  assert(unknown.disabled);
+  assert.match(unknown.textContent,/Unavailable/);
+  const tags=$('insights-tags'),rows=()=>tags.querySelectorAll('[data-count]');
+  assert.equal(rows().length,8);
+  tags.querySelector('[aria-label="Next tags"]').click();
+  assert.match(tags.textContent,/9–16 of 120/);
+  const search=tags.querySelector('input');
+  search.value='TAG 119';search.oninput();
+  assert.equal(rows().length,1);
+  assert.match(tags.textContent,/Tag 119/);
+  search.value='none';search.oninput();
+  assert.match(tags.textContent,/No matching tags/);
+});

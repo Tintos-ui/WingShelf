@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.9.3 — Library Insights & Organization (unreleased)
+
+- Explore the active catalog, downloaded data, tag and folder usage and completed imports. Preview items missing tags, folders, descriptions or sources. Return to the previous gallery without applying any automatic edits.
+
 ## v0.9.2 — Metadata Inspector (unreleased)
 
 - Inspect supported embedded metadata and technical properties locally in Android media details and import review. Compare the file with catalog, pending or draft values. Select individual fields explicitly and keep location data out of mapping.

@@ -7,12 +7,12 @@ import java.io.*;
 import java.util.*;
 
 final class OfflineResources {
-    private static final Set<String> ASSETS=new HashSet<>(Arrays.asList("app-icon.png","index.html","style.css","app.js","navigation.mjs","gestures.mjs","preferences.mjs","fullscreen.mjs","gif.mjs","zoom.mjs","gallery-order.mjs","gallery-drag.mjs","media-wall.mjs","offline-api.mjs","offline-sort.mjs","mobile-sync-ui.mjs","video-previews.mjs","search.mjs","live-restored.mjs","metadata-inspector.mjs"));
+    private static final Set<String> ASSETS=new HashSet<>(Arrays.asList("app-icon.png","index.html","style.css","app.js","navigation.mjs","gestures.mjs","preferences.mjs","fullscreen.mjs","gif.mjs","zoom.mjs","gallery-order.mjs","gallery-drag.mjs","media-wall.mjs","offline-api.mjs","offline-sort.mjs","mobile-sync-ui.mjs","video-previews.mjs","search.mjs","live-restored.mjs","metadata-inspector.mjs","library-insights.mjs","insights-ui.mjs"));
     static String origin(String deviceId){return "https://offline-"+deviceId.substring(0,24)+".eagle.invalid";}
     static boolean matches(Uri u,String origin){return origin!=null&&"https".equals(u.getScheme())&&u.getUserInfo()==null&&u.getPort()==-1&&origin.equals("https://"+u.getHost());}
     static Map<String,String> headers(){Map<String,String> h=new HashMap<>();h.put("Cache-Control","no-store");h.put("X-Content-Type-Options","nosniff");h.put("Referrer-Policy","no-referrer");h.put("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");return h;}
     static WebResourceResponse error(int status,String reason){return new WebResourceResponse("text/plain","utf-8",status,reason,headers(),new ByteArrayInputStream(new byte[0]));}
-    static WebResourceResponse metadata(org.json.JSONObject result){
+    static WebResourceResponse jsonResult(org.json.JSONObject result){
         String json=result==null?"{\"status\":\"unavailable\"}":result.toString();
         return new WebResourceResponse("application/json","utf-8",200,"OK",headers(),
                 new ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8)));

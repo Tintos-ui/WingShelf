@@ -27,11 +27,14 @@ final class ImportQueue {
 
     ImportQueue(File base, Connection connection) throws IOException { this(base,connection,null); }
     ImportQueue(File base, Connection connection, Space available) throws IOException {
+        this(base,connection,available,true);
+    }
+    private ImportQueue(File base, Connection connection, Space available, boolean create) throws IOException {
         owner=connection; deviceId=connection.deviceId; serverId=connection.serverId; libraryId=connection.libraryId;
         require(Connection.secret(deviceId) && Connection.secret(serverId)
                 && (libraryId.isEmpty() || Connection.secret(libraryId)), "Invalid import destination.");
         root=new File(base,deviceId);
-        Files.createDirectories(root.toPath());
+        if(create)Files.createDirectories(root.toPath());
         require(!Files.isSymbolicLink(root.toPath()), "Private storage unavailable.");
         space=available==null ? root::getUsableSpace : available;
     }
@@ -181,6 +184,47 @@ final class ImportQueue {
         String name=file.getName();
         return get(name.substring(0,name.length()-5));
     }
+    private static final int HISTORY_LIMIT=20;
+    private static final class Receipt {
+        final String id,name,ext;
+        final long importedAt;
+        Receipt(Entry item){
+            id=item.id;name=item.name;ext=item.ext;importedAt=item.importedAt;
+        }
+    }
+
+    // Reading Insights must not create a queue, retain draft details, or inspect media.
+    // Count all verified receipts, retaining only the newest small preview.
+    static JSONObject history(File base,Connection connection)throws Exception {
+        ImportQueue queue=new ImportQueue(base,connection,null,false);
+        synchronized(LOCK){
+            String scope=queue.scope();
+            require(Connection.secret(scope),"Library identity unavailable.");
+            Comparator<Receipt> order=Comparator.comparingLong((Receipt r)->r.importedAt).thenComparing(r->r.id);
+            PriorityQueue<Receipt> recent=new PriorityQueue<>(HISTORY_LIMIT,order);
+            int total=0;
+            if(!Files.notExists(queue.root.toPath(),LinkOption.NOFOLLOW_LINKS)){
+                try(DirectoryStream<Path> records=Files.newDirectoryStream(queue.root.toPath(),"*.json")){
+                    for(Path file:records){
+                        Entry item=queue.row(file.toFile());
+                        if(!IMPORTED.equals(item.state))continue;
+                        require(scope.equals(item.libraryId),"Import belongs to a different library.");
+                        total++;
+                        recent.add(new Receipt(item));
+                        if(recent.size()>HISTORY_LIMIT)recent.remove();
+                    }
+                }
+            }
+            queue.scope();
+            List<Receipt> sorted=new ArrayList<>(recent);
+            sorted.sort(order.reversed());
+            JSONArray rows=new JSONArray();
+            for(Receipt row:sorted)rows.put(new JSONObject().put("name",row.name)
+                    .put("importedAt",row.importedAt).put("ext",row.ext));
+            return new JSONObject().put("history",rows).put("totalImports",total);
+        }
+    }
+
     static final class Counts {
         final int confirmed,attention;
         Counts(int confirmed,int attention){this.confirmed=confirmed;this.attention=attention;}

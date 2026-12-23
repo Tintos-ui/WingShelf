@@ -147,6 +147,11 @@ def emulator(folder, api, sha, previous, current, extra=()):
         for name in ("import-offline", "sync-offline"):
             pic = screenshot(path / f"{name}.png")
             require(pic.height > pic.width, f"Wrong offline import orientation API {api} {name}")
+    if "insightsConnected" in stages:
+        for name in ("insights-live", "insights-history", "insights-storage", "insights-untagged",
+                     "insights-offline", "insights-stills"):
+            pic = screenshot(path / f"{name}.png")
+            require(pic.height > pic.width, f"Wrong insights orientation API {api} {name}")
     if "inspectorConnected" in stages:
         for name in ("inspector-live", "inspector-import", "inspector-offline"):
             pic = screenshot(path / f"{name}.png")
@@ -161,6 +166,9 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
+        if current == "903":
+            require("insightsConnected" in stages and "insightsOffline" in stages,
+                    f"Missing insights scenarios on API {api}")
         lanes = [("stable", "v0.8.11", "811", "directStableUpgrade")]
         if int(current) >= 902:
             origin = plan()["developmentFrom"]

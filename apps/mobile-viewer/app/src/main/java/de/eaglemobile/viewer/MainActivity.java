@@ -422,12 +422,27 @@ public final class MainActivity extends Activity {
             OfflineStore.Snapshot current=off==null?null:off.current;if(local&&OfflineStore.sameMedia(displayed,current))snapshot=current;
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
-            status.put("metadataInspector",true);
+            status.put("metadataInspector",true).put("libraryInsights",true);
             EditJournal j=editJournal;
             status.put("libraryKey",bound.deviceId).put("libraryName",bound.displayName()).put("legacyLibrary",bound.legacy).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
             if(connection!=bound)return OfflineResources.error(403,"Blocked");
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(status.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(Exception e){return OfflineResources.error(500,"Status unavailable");}
+    }
+    private static final String INSIGHTS_PATH="/__eagle_mobile/insights";
+    private JSONObject libraryInsights(Connection bound,OfflineStore.Snapshot displayed,boolean local){
+        try{
+            if(!local&&!importLive(bound))return null;
+            JSONObject report=ImportQueue.history(new File(getFilesDir(),"imports"),bound);
+            OfflineStore off=offlineStore;
+            OfflineStore.Snapshot snapshot=off==null?null:off.current;
+            // Each immutable snapshot has already verified the size of every downloaded
+            // original, thumbnail and poster. Its total counts shared filenames only once.
+            boolean known=snapshot!=null&&bound.deviceId.equals(off.deviceId)
+                    &&(!local||OfflineStore.sameMedia(displayed,snapshot));
+            report.put("localBytes",known?snapshot.bytes:JSONObject.NULL);
+            return local||importLive(bound)?report:null;
+        }catch(Exception unavailable){return null;}
     }
     private static final String EMBEDDED_PATH="/__eagle_mobile/embedded/";
     // A cached original must not bypass a newly protected item or revoked pairing.
@@ -478,7 +493,9 @@ public final class MainActivity extends Activity {
         try{
             JSONObject request=new JSONObject(raw);
             if("inline-edit".equals(request.optString("kind"))){handleInlineEdit(request);return;}
-            String action=request.optString("kind");if("sync-settings".equals(action)){openSync();return;}if("libraries".equals(action)){showLibraries();return;}if("local-trash".equals(action)){handleLocalTrash(request);return;}if("trash-command".equals(action)){organizationResult(action,false,"Update WingShelf Connect to use the protected local Trash.");return;}if(Arrays.asList("searches-save","favorites-save","folder-appearance-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
+            String action=request.optString("kind");
+            if("storage-overview".equals(action)){showStorageOverview(true);return;}
+            if("sync-settings".equals(action)){openSync();return;}if("libraries".equals(action)){showLibraries();return;}if("local-trash".equals(action)){handleLocalTrash(request);return;}if("trash-command".equals(action)){organizationResult(action,false,"Update WingShelf Connect to use the protected local Trash.");return;}if(Arrays.asList("searches-save","favorites-save","folder-appearance-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
         }catch(Exception ignored){}
         if(connection==null||offlineStore==null||syncing||catalogLoading||metadataBusy){Toast.makeText(this,"Please wait, another operation is in progress.",Toast.LENGTH_SHORT).show();return;}
         try{
@@ -1174,12 +1191,13 @@ public final class MainActivity extends Activity {
                 if(connection!=bound)return OfflineResources.error(403,"Blocked");
                 boolean same=local?OfflineResources.matches(r.getUrl(),origin):liveOrigin(r.getUrl(),bound);
                 String path=r.getUrl().getPath();
-                if(path!=null&&path.startsWith(EMBEDDED_PATH)){
+                if(INSIGHTS_PATH.equals(path)||path!=null&&path.startsWith(EMBEDDED_PATH)){
                     if(!same||v!=web||!trustedViewer||r.isForMainFrame()||!"viewer".equals(screen))
                         return OfflineResources.error(403,"Blocked");
                     if(!"GET".equals(r.getMethod()))return OfflineResources.error(405,"Read only");
-                    JSONObject result=embeddedMetadata(bound,localSnapshot,local,path.substring(EMBEDDED_PATH.length()));
-                    return OfflineResources.metadata(v==web&&trustedViewer&&bound==connection&&"viewer".equals(screen)?result:null);
+                    JSONObject result=INSIGHTS_PATH.equals(path)?libraryInsights(bound,localSnapshot,local)
+                            :embeddedMetadata(bound,localSnapshot,local,path.substring(EMBEDDED_PATH.length()));
+                    return OfflineResources.jsonResult(v==web&&trustedViewer&&bound==connection&&"viewer".equals(screen)?result:null);
                 }
                 if(same&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/api/trash")||r.getUrl().getPath().startsWith("/api/trash/")))return trashResource(bound,r);
                 if(same&&!local&&r.getUrl().getPath()!=null&&(r.getUrl().getPath().equals("/__eagle_mobile/restored")||r.getUrl().getPath().startsWith("/__eagle_mobile/restored/")))return restoredResource(bound,r);
@@ -1278,7 +1296,7 @@ public final class MainActivity extends Activity {
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
         add(notes,title("What's new in "+(update!=null?update.version:BuildConfig.VERSION_NAME),19),0);
-        add(notes,label(update!=null?update.notes:"• Inspect downloaded and staged files on this device. Preview fields before applying individual values.\n• Tap Sync now for edits, confirmed imports and selected downloads.",15,TEXT),10);
+        add(notes,label(update!=null?update.notes:"• Explore the active library, open matching media and review import history in Library Insights.\n• Tap Sync now for edits, confirmed imports and selected downloads.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);
@@ -1461,7 +1479,7 @@ public final class MainActivity extends Activity {
             }catch(Exception e){failure=e.getMessage()==null?"Could not load media.":e.getMessage();}
             final JSONObject item=row;final JSONArray choices=folders;final String error=failure;
             ui.post(()->{if(gen!=generation||destroyed||!"edit-loading".equals(screen))return;
-                if(item==null||!error.isEmpty()){Toast.makeText(this,error,Toast.LENGTH_LONG).show();returnFromEdit();return;}
+                if(item==null||!error.isEmpty()){Toast.makeText(this,error,Toast.LENGTH_LONG).show();resumeViewer();return;}
                 showEditor(mediaId,item,choices,false,null,field);
             });
         });
@@ -1553,13 +1571,13 @@ public final class MainActivity extends Activity {
                 for(String tag:selectedTags)if(!EditJournal.equal(base.get("tags"),desiredTags)&&tag.length()>256)throw new Exception("A tag exceeds 256 characters.");
                 if(resolving)editJournal.resolve(mediaId,"manual",desired);else editJournal.stage(mediaId,base,desired);
                 schedule.edited();editMessage="Saved locally.";previousNativeState="";
-                if(resolving)showSyncScreen();else returnFromEdit();
+                if(resolving)showSyncScreen();else resumeViewer();
                 pushStatus();runMetadataSync(false);
             }catch(Exception e){feedback.setText(e.getMessage()==null?"Could not save changes.":e.getMessage());}
         }),12);
-        add(p,button("Cancel",false,()->{if(resolving)showSyncScreen();else returnFromEdit();}),8);
+        add(p,button("Cancel",false,()->{if(resolving)showSyncScreen();else resumeViewer();}),8);
     }
-    private void returnFromEdit(){
+    private void resumeViewer(){
         if(viewer!=null&&(!offlineView&&online||offlineView&&offlineAvailable()))showViewer();
         else if(offlineAvailable())showOfflineViewer();else showConnection(online?"Paired device":"PC is unreachable.");
     }
@@ -1712,10 +1730,16 @@ public final class MainActivity extends Activity {
         Set<String> next=saved(field);next.remove(id);syncPrefs().edit().putStringSet(prefsKey(field),next).apply();
         ("excludeFolders".equals(field)?excludedFolders:excludedItems).remove(id);autoAttempted=false;
     }
-    private void showStorageOverview(){
+    private boolean storageFromInsights;
+    private void returnFromStorage(){
+        if(storageFromInsights)resumeViewer();else showSyncScreen();
+    }
+    private void showStorageOverview(boolean fromInsights){
         if(connection==null){showPair("");return;}
+        storageFromInsights=fromInsights;
         final Connection bound=connection;LinearLayout p=page("storage");final int epoch=managementEpoch;
         add(p,title("Storage overview",26),14);
+        add(p,label("App-wide · All libraries",15,BLUE),5);
         TextView total=title("Calculating…",25);add(p,total,18);
         TextView status=label("File sizes on this device, excluding installation files and filesystem overhead. Shared originals count once.",13,MUTED);add(p,status,6);
         LinearLayout breakdown=homeCard();add(p,breakdown,12);
@@ -1723,10 +1747,11 @@ public final class MainActivity extends Activity {
             if(connection!=bound||!managementActive(bound,epoch,"storage"))return;
             try{
                 videoFrames.clear();if(web!=null)web.clearCache(true);else {WebView temp=new WebView(this);try{temp.clearCache(true);}finally{temp.destroy();}}
-                Toast.makeText(this,"Temporary previews cleared.",Toast.LENGTH_SHORT).show();showStorageOverview();
+                Toast.makeText(this,"Temporary previews cleared.",Toast.LENGTH_SHORT).show();showStorageOverview(fromInsights);
             }catch(RuntimeException e){Toast.makeText(this,"Could not clear the WebView cache.",Toast.LENGTH_LONG).show();}
         }).show()),12);
-        add(p,button("Refresh",false,this::showStorageOverview),8);add(p,button("Back to sync",false,this::showSyncScreen),8);
+        add(p,button("Refresh",false,()->showStorageOverview(fromInsights)),8);
+        add(p,button(fromInsights?"Back to insights":"Back to sync",false,this::returnFromStorage),8);
         managementExecutor.execute(()->{
             File files=getFilesDir(),offline=new File(files,"offline"),trash=new File(files,"trash"),cache=getCacheDir(),updates=new File(cache,"updates"),data=getDataDir();
             StorageUsage u=new StorageUsage((f,a)->{try{android.system.StructStat stat=android.system.Os.lstat(f.getAbsolutePath());return stat.st_dev+":"+stat.st_ino;}catch(Exception e){return a.fileKey()==null?null:a.fileKey().toString();}});
@@ -1762,7 +1787,7 @@ public final class MainActivity extends Activity {
         add(p,label(summary,16,TEXT),12);
         if(offline!=null)add(p,label("Used: "+OfflineStore.human(offline.storedBytes())+" · Free: "+OfflineStore.human(offline.freeBytes()),13,MUTED),8);
         if(snapshot!=null)add(p,button("Open offline library",true,this::showOfflineViewer),16);
-        add(p,button("Storage overview",false,this::showStorageOverview),8);
+        add(p,button("Storage overview",false,()->showStorageOverview(false)),8);
         if(online)add(p,button("Open live library",snapshot==null,this::showLiveViewer),10);
         add(p,helpHeading("Library changes",20,
             "Metadata sync sends pending edits to Eagle and refreshes library information. It does not download original media. Review conflicts when changes on both devices disagree.",
@@ -1908,9 +1933,10 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed(){
         if("imports".equals(screen)&&imports!=null){imports.back();return;}
         if(customView!=null){endFullscreen();return;}
-        if("edit".equals(screen)){new AlertDialog.Builder(this).setTitle("Discard unsaved form?").setNegativeButton("Continue editing",null).setPositiveButton("Discard",(d,w)->returnFromEdit()).show();return;}
-        if("edit-loading".equals(screen)){returnFromEdit();return;}
-        if("conflict".equals(screen)||"changes".equals(screen)||"exclusions".equals(screen)||"storage".equals(screen)){showSyncScreen();return;}
+        if("edit".equals(screen)){new AlertDialog.Builder(this).setTitle("Discard unsaved form?").setNegativeButton("Continue editing",null).setPositiveButton("Discard",(d,w)->resumeViewer()).show();return;}
+        if("edit-loading".equals(screen)){resumeViewer();return;}
+        if("storage".equals(screen)){returnFromStorage();return;}
+        if("conflict".equals(screen)||"changes".equals(screen)||"exclusions".equals(screen)){showSyncScreen();return;}
         if("scan".equals(screen)){showPair("");return;}
         if("libraries".equals(screen)){leaveLibraries();return;}
         if("pair".equals(screen)&&connection!=null){showLibraries();return;}

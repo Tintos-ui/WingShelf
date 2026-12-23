@@ -94,3 +94,7 @@ A switch waits for writes and syncs, retires the viewer, cookies, previews and g
 ## Metadata Inspector (0.9.2 development)
 
 Android's bounded `EmbeddedMetadata` reader accepts local originals from the queue or active offline store. A viewer request carries only an item ID. The native interceptor checks the paired origin, snapshot, Trash and file, revalidates access on live views and rejects late results. The [inspector](METADATA_INSPECTOR.md) routes explicit catalog changes through the existing inline editing workflow. Import review only modifies editable draft controls.
+
+## Library Insights (0.9.3 development)
+
+The [Insights](LIBRARY_INSIGHTS.md) read model projects only the fields needed to identify groups. The viewer computes counts and preview IDs for one scope at a time. Native history reads completed receipts for the active pairing, without media bytes, server paths or credentials. The storage link reuses the established native view and returns to the current viewer.

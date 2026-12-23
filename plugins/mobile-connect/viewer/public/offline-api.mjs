@@ -1,4 +1,5 @@
 // Same viewer queries over an immutable, local snapshot. No network fallback.
+import {insightsProjection} from './library-insights.mjs';
 import {sortCatalog} from './offline-sort.mjs';
 import {readFilter,makePredicate} from './search.mjs';
 export function createOfflineApi(snapshot){
@@ -9,6 +10,7 @@ export function createOfflineApi(snapshot){
     if(options?.method&&options.method!=='GET')throw Error('Offline library is read-only.');
     const u=new URL(url,'https://offline.eagle.invalid'),p=u.searchParams;
     if(u.pathname==='/api/session')return {authenticated:true,testMode:false,paired:true,offline:true};
+    if(u.pathname==='/api/insights')return insightsProjection(rows,folders);
     if(u.pathname==='/api/catalog')return {folders,tags,total:rows.length};
     if(u.pathname==='/api/connection')return {options:[],localOnly:true};
     if(u.pathname==='/api/items-by-id')return {items:[...new Set((p.get('ids')||'').split(','))].map(id=>byId.get(id)).filter(Boolean)};
