@@ -22,6 +22,31 @@ previous=$(cat "$build/previous-tag")
 installed=$(adb shell pm list packages "$pkg")
 [[ -z "$installed" ]] || { echo "WingShelf is already installed. Use a clean AVD."; exit 1; }
 profile=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+# On a fresh API 34 Google APIs image the persistent services process can
+# restart during first-boot setup. Android kills clients of its font provider
+# along with it. Start with a settled emulator, before installing either APK.
+# Never disable the provider, retry an instrumented stage or discard a failure.
+if [[ "$profile" == 34 ]]; then
+  echo "Waiting for API 34 first-boot services"
+  timeout 220s adb shell 'set -e
+    initial=$(pidof com.google.android.gms.persistent || true)
+    previous=$initial
+    stable=0
+    while true; do
+      current=$(pidof com.google.android.gms.persistent || true)
+      if [ -n "$current" ] && [ "$current" = "$previous" ]; then
+        stable=$((stable+1))
+      else
+        stable=0
+      fi
+      previous=$current
+      read -r uptime rest < /proc/uptime
+      if [ "${uptime%%.*}" -ge 180 ] || { [ "$current" != "$initial" ] && [ "$stable" -ge 4 ]; }; then
+        break
+      fi
+      sleep 3
+    done'
+fi
 tmp=$(mktemp -d)
 server=
 secondary=

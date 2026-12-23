@@ -4,6 +4,9 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 ## v0.9.3 development
 
+- The [first run](https://github.com/Tintos-ui/WingShelf/actions/runs/51207210349) on API 34 stopped when Android killed the instrumentation process because the Google Play services font provider died. The emulator now gets a bounded startup window before any installations. This does not retry failed steps. It does not establish the cause of earlier unexplained process exits.
+- That run also reported a 24% higher median peak Node RSS (162.59 vs 131.13 MiB, three samples each). Five additional comparisons on a separate Linux host with Node 24.24.0 gave pooled medians of 131.23 vs 140.61 MiB (15 processes each). Timing varied across runs. Twenty offline analysis passes over 20,000 items retained 14.76–14.88 MiB of JS heap after collection. These are host observations, not Android memory limits.
+
 - [Library Insights](LIBRARY_INSIGHTS.md) separates the live catalog from the downloaded subset and shows up to 20 recent mobile import receipts. Storage overview is app-wide. Test large real folder trees, unusual tag names and disconnected pairings on a phone.
 
 ## v0.9.2 development
