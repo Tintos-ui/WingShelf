@@ -103,3 +103,5 @@ Both hosted emulators lost their ADB connection during the connected feed stage 
 On [Emulator 37.3.10](https://github.com/Tintos-ui/WingShelf/actions/runs/52620544834) the API 35 host recorded the GIF marker and lost the device before the video marker. Pin the emulator binary to 36.3.10 (build 14472402) on both profiles while keeping the same Android system images. Check the feed on both profiles before changing this pin.
 
 [Both profiles disconnected](https://github.com/Tintos-ui/WingShelf/actions/runs/52623612544) at the GIF-to-video transition with the direct SwiftShader GLES backend. Route GLES through ANGLE on SwiftShader and wait for the video frame callback before taking the playback screenshot. The device log records selection, playback, presentation and capture separately.
+
+The [API 35 failure capture](https://github.com/Tintos-ui/WingShelf/actions/runs/52626877302) showed text selection on the Playback tab during test setup. Use Espresso-Web for the tab and checkboxes. For touch actions, queue release immediately after touch down and verify the result. The gallery menu requires a trusted click and an open dialog before entering the feed.

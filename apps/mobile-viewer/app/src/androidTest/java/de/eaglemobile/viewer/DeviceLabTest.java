@@ -14,6 +14,8 @@ import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -306,7 +308,21 @@ public final class DeviceLabTest {
                 });
         });
         assertTrue("Action position not available: " + selector, ready.await(5, TimeUnit.SECONDS) && point[0]>=0 && point[1]>=0);
-        assertTrue("Native tap failed: " + selector, device.click(point[0],point[1]));
+        // Waiting for DOWN to finish before sending UP can select text on a
+        // busy WebView. Queue both events as one short tap via Android input.
+        android.app.UiAutomation input = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        long start = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, point[0], point[1], 0);
+        MotionEvent up = MotionEvent.obtain(start, start, MotionEvent.ACTION_UP, point[0], point[1], 0);
+        try {
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            assertTrue("Native touch rejected: " + selector, input.injectInputEvent(down, false));
+            assertTrue("Native release rejected: " + selector, input.injectInputEvent(up, true));
+        } finally {
+            down.recycle();
+            up.recycle();
+        }
     }
 
     private void confirmNativeDialog(String title) {
@@ -803,7 +819,7 @@ public final class DeviceLabTest {
                     assertNotNull("Native settings missing", settings);
                     settings.click();
                     waitForPage(scenario, "playback preferences", "document.querySelector('#settings-dialog').open");
-                    tapWebAction(scenario, "[data-settings-tab=playback]");
+                    onWebView().withElement(findElement(Locator.CSS_SELECTOR, "[data-settings-tab=playback]")).perform(webClick());
                     waitForPage(scenario, "playback tab visible",
                         "document.querySelector('#settings-playback').offsetWidth>0");
                     waitForWebFrame(scenario, "playback settings panel");
