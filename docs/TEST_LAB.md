@@ -94,4 +94,6 @@ The Google APIs image may restart its persistent services during first boot. Bef
 
 ### Media Feed coverage
 
-The [0.9.4 plan](../test-lab/versions/0.9.4.json) adds connected and offline feed stages after the standard gallery and upgrade checks. Inspect the active image, GIF, video, landscape and offline screenshots from each profile. The independent audit requires both stages, correct dimensions and a rendered mountain frame. Review motion and navigation through the instrumentation assertions as well. A static frame alone cannot prove playback.
+The [0.9.4 plan](../test-lab/versions/0.9.4.json) adds connected and offline feed stages after the standard gallery and upgrade checks. Inspect the active image, GIF, video, landscape and offline screenshots from each profile. The independent audit requires both stages, correct dimensions and rendered Mountain and Coast frames. Review motion and navigation through the instrumentation assertions as well. A static frame alone cannot prove playback.
+
+Both hosted emulators lost their ADB connection during connected playback in [run 52615024225](https://github.com/Tintos-ui/WingShelf/actions/runs/52615024225). The underlying cause is unconfirmed. Use SwiftShader and request Android software video decoding on these runners. The same video must play, advance and stop on navigation. Hardware codec behavior still needs a physical phone. An unavailable emulator at cleanup fails the job and preserves the stage logs.

@@ -71,6 +71,12 @@ cleanup() {
   set +e
   stop_server
   rm -rf "$tmp"
+  # A lost emulator leaves adb logcat waiting for a new device indefinitely.
+  # Fail the job and keep the stage logs already collected on the runner.
+  if ! timeout 10s adb get-state 2>/dev/null | grep -qx device; then
+    echo "Emulator unavailable during cleanup" | tee "$out/device-unavailable.log" >&2
+    exit 1
+  fi
   if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
     adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
   fi
@@ -94,6 +100,7 @@ cleanup() {
 trap cleanup EXIT
 instrument() {
   local stage=$1 log=${2:-$1}
+  echo "Running Android API $profile stage $stage"
   timeout 240s adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.
