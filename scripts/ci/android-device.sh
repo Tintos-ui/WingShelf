@@ -125,7 +125,7 @@ instrument() {
   if [[ "$stage" == feedConnected ]]; then
     # Keep only fixed, app-owned stage markers on the host if ADB disconnects.
     adb logcat --uid="$app_uid" -v raw WingShelfLab:I '*:S' > >(
-      grep --line-buffered -Ex 'feed (menu|image|landscape|portrait|gif|video|advance|return)' > "$out/feed-progress.log"
+      grep --line-buffered -Ex 'feed (menu|image|landscape|portrait|gif|selected|playing|presented|capture|video|advance|return)' > "$out/feed-progress.log"
     ) 2>/dev/null &
     feed_trace=$!
   fi

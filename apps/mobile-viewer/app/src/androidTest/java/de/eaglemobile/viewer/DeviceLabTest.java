@@ -888,11 +888,21 @@ public final class DeviceLabTest {
         captureAnimatedFeed();
         android.util.Log.i("WingShelfLab", "feed gif");
         tapWebAction(scenario, "#feed-next");
+        android.util.Log.i("WingShelfLab", "feed selected");
         waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('video');" +
             "return stream.querySelectorAll('video').length===1 && v && v.controls && v.muted && v.loop && !v.paused" +
             " && v.readyState>=2 && v.videoWidth===320 && v.videoHeight===240 && v.currentTime>0.05" +
             " && (window.__labFeedVideo=v,true)})()");
+        android.util.Log.i("WingShelfLab", "feed playing");
+        // Confirm a new decoded frame has reached the compositor after playback started.
+        waitForFeed(scenario, "CLIP", "(()=>{const v=window.__labFeedVideo;" +
+            "if(!v.isConnected||v.paused)return false;" +
+            "if(!window.__labVideoFrame){window.__labVideoFrame='pending';" +
+            "v.requestVideoFrameCallback((t,m)=>{window.__labVideoFrame=m.presentedFrames>0?'ready':'missing'})}" +
+            "return window.__labVideoFrame==='ready'})()");
+        android.util.Log.i("WingShelfLab", "feed presented");
         waitForWebFrame(scenario, "playing video");
+        android.util.Log.i("WingShelfLab", "feed capture");
         capture("feed-video");
         android.util.Log.i("WingShelfLab", "feed video");
         tapWebAction(scenario, "#feed-auto");
