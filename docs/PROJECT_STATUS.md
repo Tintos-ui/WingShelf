@@ -4,13 +4,15 @@ Reviewed: **2026-12-29** · Stable source: [`v0.8.11`](https://github.com/Tintos
 
 ## Beta line
 
-[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) (Android 900 and Connect 0.9.0) ships [Multi-Library Support](MULTI_LIBRARY.md) from [`1964339f1`](https://github.com/Tintos-ui/WingShelf/commit/1964339f12a33cc3c0cd93734444704aac0064c6) on `release/beta`. The [development run](https://github.com/Tintos-ui/WingShelf/actions/runs/51158492476) passed 222 checklist entries. After addressing Maven rate limits and emulator cold-start issues, the [full integration run](https://github.com/Tintos-ui/WingShelf/actions/runs/51163280501) passed 223 checks. It covers 141 Node tests, 11 JVM suites, 22 test-system checks, eight browser flows, six visual comparisons, a 20,000-record performance fixture and populated upgrades from v0.8.11 on API 34 and 35.
-
-The original signing identity and signed Beta manifest were verified. All five public assets matched the checked files byte for byte. Both update managers selected the prerelease on Beta only. Stable remains v0.8.11. See [known issues](KNOWN_ISSUES.md) for physical acceptance.
+[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4) (Android 904 and Connect 0.9.4) is the current public Beta. Stable remains v0.8.11.
 
 ### v0.9.4 cumulative Beta
 
-Only v0.9.4 is approved for the next public Beta. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) moves to post-Beta testing and remains required before a Stable release of these features. The recorded tests use synthetic data. See [Releases](https://github.com/Tintos-ui/WingShelf/releases) for actual availability.
+The [integration run](https://github.com/Tintos-ui/WingShelf/actions/runs/52628518702) passed all [267 checklist entries](https://github.com/Tintos-ui/WingShelf/actions/runs/52628518702/artifacts/18190602235) on [`aaecb994c`](https://github.com/Tintos-ui/WingShelf/commit/aaecb994cca9b6ced3bf60123e61d52cfcc4412d). The independent audit matched the raw evidence. Coverage includes 179 Node tests, 15 JVM suites, 25 test-system checks, eight browser flows, six visual comparisons, a 20,000-item performance fixture and Android API 34 and 35 upgrades from v0.8.11, v0.9.0 and the v0.9.3 development build.
+
+The original Android signer, package identity and signed Beta manifest passed verification. All five public downloads matched the verified files byte for byte. Both Android and Connect selected v0.9.4 from the public feed only on Beta.
+
+[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4) was published on 2026-12-29. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) remains open and is required before a Stable release of these features. The recorded tests use synthetic data.
 
 | Branch | Scope | Verified development commit | Test Lab and independent audit |
 | --- | --- | --- | --- |
@@ -20,6 +22,12 @@ Only v0.9.4 is approved for the next public Beta. It includes the work from v0.9
 | [develop/v0.9.4](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.4) | [Media Feed](MEDIA_FEED.md) | [`52047077d`](https://github.com/Tintos-ui/WingShelf/commit/52047077d3b6b4da9443560fcd6076aa55f83e94) | [267 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51211906380) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51211906380/artifacts/17612317776) |
 
 Both emulator profiles passed the recorded runs. The direct upgrade from the prior development commit joins the Stable and published Beta checks starting with v0.9.2. Debug artifacts are not update packages. See [known issues](KNOWN_ISSUES.md) for diagnostic findings and device acceptance.
+
+### Previous Beta
+
+[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) (Android 900 and Connect 0.9.0) ships [Multi-Library Support](MULTI_LIBRARY.md) from [`1964339f1`](https://github.com/Tintos-ui/WingShelf/commit/1964339f12a33cc3c0cd93734444704aac0064c6) on `release/beta`. The [development run](https://github.com/Tintos-ui/WingShelf/actions/runs/51158492476) passed 222 checklist entries. After addressing Maven rate limits and emulator cold-start issues, the [full integration run](https://github.com/Tintos-ui/WingShelf/actions/runs/51163280501) passed 223 checks. It covers 141 Node tests, 11 JVM suites, 22 test-system checks, eight browser flows, six visual comparisons, a 20,000-record performance fixture and populated upgrades from v0.8.11 on API 34 and 35.
+
+The original signing identity and signed Beta manifest were verified. All five public assets matched the checked files byte for byte. Both update managers selected the prerelease on Beta only. Stable remains v0.8.11. See [known issues](KNOWN_ISSUES.md) for physical acceptance.
 
 ## Stable baseline
 

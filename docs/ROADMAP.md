@@ -36,9 +36,9 @@ The maintainer approved the following ordered scope for autonomous development a
 | v0.9.1 | Mobile Media Import | Synthetic transfer tested. Real Eagle check after v0.9.4 Beta. |
 | v0.9.2 | Metadata Inspector | Read-only extraction and explicit mapping verified |
 | v0.9.3 | Library Insights & Organization | Scoped, accurate analysis and previews verified |
-| v0.9.4 | Media Feed (optional) | Previous milestones verified; playback and navigation tested |
+| v0.9.4 | Media Feed (optional) | Shipped as the cumulative public Beta. Playback and navigation tested on emulators. |
 
-[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). **2026-12-29 decision** · Only v0.9.4 is approved for the next public Beta. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) moves to post-Beta testing and remains required before a Stable release of these features.
+[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). [v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4) was published on 2026-12-29. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) remains open and is required before a Stable release of these features.
 
 ### v0.9.0 — Multi-Library Support
 

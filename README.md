@@ -22,7 +22,7 @@ Browse your favorite images, GIFs and videos, explore folders and tags, save med
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
 
-The **v0.9.4 Beta** line combines manual sync, reviewed mobile imports, Metadata Inspector, Library Insights and an optional Media Feed. Check [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed builds. Stable stays on v0.8.11.
+The **[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4)** release combines manual sync, reviewed mobile imports, Metadata Inspector, Library Insights and an optional Media Feed. Update both the Android app and WingShelf Connect directly from v0.9.0. Stable stays on v0.8.11.
 
 **Experimental imports** · Keep the target library open on the desktop until the transfer finishes. Test with a disposable library first. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) is pending.
 

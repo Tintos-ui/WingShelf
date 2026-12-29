@@ -2,11 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.9.4 — Cumulative Beta
+## [v0.9.4](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4) — Cumulative Beta
 
 - Upgrade directly from v0.9.0. The v0.9.1–v0.9.3 milestones below are included in this Beta.
 - **Experimental media import.** Real Eagle acceptance remains open in [#15](https://github.com/Tintos-ui/WingShelf/issues/15). Keep the active desktop library open for the entire transfer. A change during a native write can leave its destination uncertain.
-
 - Open a vertical feed from Gallery actions with the current filters and order. Scroll freely or snap to one item. Switch Fit and Fill, shuffle or start a timed advance. Return to the original gallery with Back.
 - Limit playback to the active item and release off-screen resources. Keep automatic advance off on entry and stop it at the end.
 

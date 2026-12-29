@@ -4,6 +4,9 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 ## v0.9.4 cumulative Beta
 
+- The [release run](https://github.com/Tintos-ui/WingShelf/actions/runs/52628518702) passed 267 automated checks on [`aaecb994c`](https://github.com/Tintos-ui/WingShelf/commit/aaecb994cca9b6ced3bf60123e61d52cfcc4412d). API 35 logged 4 WebView renderer exits during teardown after the tested interactions finished. Real Windows import and physical phone checks remain open.
+- An [earlier Android 15 capture](https://github.com/Tintos-ui/WingShelf/actions/runs/52613320581) showed the offline Feed header before the image was visible. Device tests and the independent audit now check for the rendered offline photo in the screenshot.
+
 - [Media Feed](MEDIA_FEED.md) uses WebView codecs and device playback policies. Test sustained scrolling, orientation changes, audio focus, high-bitrate clips and battery use on a phone. Playback can require an explicit tap. A missing original should remain skippable.
 - Media import is experimental. Real Eagle transfers on Windows still need testing. Keep the destination library open on the PC until the transfer finishes. If the outcome is unclear, check both libraries and use Check status before any retry. See [#15](https://github.com/Tintos-ui/WingShelf/issues/15). Automatic sync never dispatches imports.
 
