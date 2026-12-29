@@ -242,8 +242,10 @@ jobs:
           ram-size: 3072M
           profile: ${{ matrix.profile }}
           disable-animations: true
+          # Android Emulator 36.3.10. Keep the playback environment reproducible.
+          emulator-build: 14472402
           # Exercise actual H.264 playback via Android's software decoder on hosted runners.
-          emulator-options: -no-window -gpu swiftshader -feature -HardwareDecoder -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -HardwareDecoder -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci/android-device.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
