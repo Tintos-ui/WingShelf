@@ -286,7 +286,7 @@ public final class DeviceLabTest {
         device.waitForIdle(1500);
         waitForPage(activity, "action hit target " + selector,
             "(()=>{const e="+element+";if(!e)return false;const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()");
-        SystemClock.sleep(350);
+        waitForWebFrame(activity, "scrolled action " + selector);
         CountDownLatch ready = new CountDownLatch(1);
         int[] point = {-1,-1};
         activity.onActivity(a -> {
@@ -804,11 +804,17 @@ public final class DeviceLabTest {
                     settings.click();
                     waitForPage(scenario, "playback preferences", "document.querySelector('#settings-dialog').open");
                     tapWebAction(scenario, "[data-settings-tab=playback]");
+                    waitForPage(scenario, "playback tab visible",
+                        "document.querySelector('#settings-playback').offsetWidth>0");
+                    waitForWebFrame(scenario, "playback settings panel");
+                    // Use Espresso-Web for the HTML checkbox in the nested scrolling panel.
+                    // Exercise the normal change handler and verify each setting independently.
                     for (String key : new String[]{"autoplay", "muted", "loop"}) {
                         String selector = "#pref-video-" + key;
-                        tapWebAction(scenario, selector);
+                        onWebView().withElement(findElement(Locator.CSS_SELECTOR, selector)).perform(webClick());
                         waitForPage(scenario, selector, "document.querySelector('" + selector + "').checked");
                     }
+                    waitForWebFrame(scenario, "saved playback preferences");
                     device.pressBack();
                     waitForPage(scenario, "playback settings closed", "!document.querySelector('#settings-dialog').open");
                 } else {
