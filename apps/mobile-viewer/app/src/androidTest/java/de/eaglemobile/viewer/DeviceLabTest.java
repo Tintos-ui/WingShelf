@@ -822,9 +822,19 @@ public final class DeviceLabTest {
                         "return Array.from(document.querySelectorAll('#gallery [data-item-id]'),e=>e.dataset.itemId).join()==='COAST,FOREST,MOUNTAIN'})()");
                     tapWebAction(scenario, "#filter-done");
                 }
+                // A closed dialog in the DOM can still cover the previous Android frame.
+                // Confirm that a single physical tap reaches the button, then check its effect.
+                waitForPage(scenario, "gallery ready after settings or filter", "(()=>{" +
+                    "if(document.querySelector('dialog[open]')||document.querySelector('#feed-open').disabled)return false;" +
+                    "window.__labFeedGallery=" + FEED_GALLERY + ";window.__labMenuClick=false;" +
+                    "document.querySelector('#gallery-menu-open').addEventListener('click'," +
+                    "e=>{window.__labMenuClick=e.isTrusted},{capture:true,once:true});return true})()");
+                waitForWebFrame(scenario, "restored gallery controls");
                 tapWebAction(scenario, "#gallery-menu-open");
-                waitForPage(scenario, "gallery actions", "document.querySelector('#gallery-dialog').open && " +
-                    "!document.querySelector('#feed-open').disabled && (window.__labFeedGallery=" + FEED_GALLERY + ",true)");
+                waitForPage(scenario, "gallery actions tap received", "window.__labMenuClick===true");
+                waitForPage(scenario, "gallery actions open", "document.querySelector('#gallery-dialog').open && " +
+                    "!document.querySelector('#feed-open').disabled && window.__labFeedGallery===" + FEED_GALLERY);
+                waitForWebFrame(scenario, "gallery actions");
                 tapWebAction(scenario, "#feed-open");
                 waitForPage(scenario, "feed defaults", "document.querySelector('#feed-dialog[open][data-snap=false]" +
                     "[data-fit=contain][data-auto=false] #feed-close')?.offsetWidth>0");
