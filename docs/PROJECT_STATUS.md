@@ -1,6 +1,6 @@
 # WingShelf project status
 
-Reviewed: **2026-12-23** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
+Reviewed: **2026-12-29** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
 ## Beta line
 
@@ -8,16 +8,16 @@ Reviewed: **2026-12-23** · Stable source: [`v0.8.11`](https://github.com/Tintos
 
 The original signing identity and signed Beta manifest were verified. All five public assets matched the checked files byte for byte. Both update managers selected the prerelease on Beta only. Stable remains v0.8.11. See [known issues](KNOWN_ISSUES.md) for physical acceptance.
 
-### Unreleased development
+### v0.9.4 cumulative Beta
 
-These cumulative development branches use synthetic test data. The [real Eagle import test](https://github.com/Tintos-ui/WingShelf/issues/15) remains open before release of v0.9.1 or later. Stable and the published Beta are unchanged.
+Only v0.9.4 is approved for the next public Beta. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) moves to post-Beta testing and remains required before a Stable release of these features. The recorded tests use synthetic data. See [Releases](https://github.com/Tintos-ui/WingShelf/releases) for actual availability.
 
 | Branch | Scope | Verified development commit | Test Lab and independent audit |
 | --- | --- | --- | --- |
 | [develop/v0.9.1](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.1) | [Manual sync and confirmed imports](MOBILE_IMPORT.md) | [`e03cb6772`](https://github.com/Tintos-ui/WingShelf/commit/e03cb67721541d4e0ddc0f191c17675c79ab95e6) | [244 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166/artifacts/17608508275) |
 | [develop/v0.9.2](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.2) | [Metadata Inspector](METADATA_INSPECTOR.md) | [`06977b947`](https://github.com/Tintos-ui/WingShelf/commit/06977b9474326f4eb85d9cbaa7e5b27c0b54f77d) | [246 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51205205359) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51205205359/artifacts/17608534495) |
 | [develop/v0.9.3](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.3) | [Library Insights and read-only previews](LIBRARY_INSIGHTS.md) | [`24b940f19`](https://github.com/Tintos-ui/WingShelf/commit/24b940f195d705baec4c59cd55deb2686ae0af61) | [255 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51209114556) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51209114556/artifacts/17609704727) |
-| [develop/v0.9.4](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.4) | [Media Feed](MEDIA_FEED.md) | In development | [Check the exact branch run](https://github.com/Tintos-ui/WingShelf/actions?query=branch%3Adevelop%2Fv0.9.4) |
+| [develop/v0.9.4](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.9.4) | [Media Feed](MEDIA_FEED.md) | [`52047077d`](https://github.com/Tintos-ui/WingShelf/commit/52047077d3b6b4da9443560fcd6076aa55f83e94) | [267 checks](https://github.com/Tintos-ui/WingShelf/actions/runs/51211906380) · [evidence](https://github.com/Tintos-ui/WingShelf/actions/runs/51211906380/artifacts/17612317776) |
 
 Both emulator profiles passed the recorded runs. The direct upgrade from the prior development commit joins the Stable and published Beta checks starting with v0.9.2. Debug artifacts are not update packages. See [known issues](KNOWN_ISSUES.md) for diagnostic findings and device acceptance.
 
@@ -56,7 +56,7 @@ Since v0.8.10 WingShelf uses an independent local Android Trash. Secure local me
 ## Next focus
 
 - Check the signed v0.9.0 upgrade, real QR pairing, scope and offline fallback on a physical Android device with disposable test libraries. Include the offline Trash flow. The historical [preview issue](https://github.com/Tintos-ui/WingShelf/issues/9) is closed.
-- Resolve [the v0.9.1 import blocker](https://github.com/Tintos-ui/WingShelf/issues/15) before publishing the [Beta sequence](ROADMAP.md#v09x--approved-beta-development-sequence). Stable stays at v0.8.11 pending separate approval.
+- Complete the real-host import tests in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) with two disposable libraries. Keep the import permission off for production libraries until verified.
 
 ## Development infrastructure
 

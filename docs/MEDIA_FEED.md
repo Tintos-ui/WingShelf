@@ -1,4 +1,4 @@
-# Media Feed · Android development
+# Media Feed · Android v0.9.4 Beta
 
 Open **Gallery actions** in the gallery and choose **Media feed**. The gallery stays the default. Focus and Media Wall remain available separately. No library setting needs to change.
 

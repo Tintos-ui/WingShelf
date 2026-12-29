@@ -2,12 +2,12 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
-## v0.9.4 development
+## v0.9.4 cumulative Beta
 
 - [Media Feed](MEDIA_FEED.md) uses WebView codecs and device playback policies. Test sustained scrolling, orientation changes, audio focus, high-bitrate clips and battery use on a phone. Playback can require an explicit tap. A missing original should remain skippable.
-- The development branches still share the open [native Eagle import acceptance](https://github.com/Tintos-ui/WingShelf/issues/15). Neither the production signer nor the public updater is exercised by debug upgrades.
+- Media import is experimental. Real Eagle transfers on Windows still need testing. Keep the destination library open on the PC until the transfer finishes. If the outcome is unclear, check both libraries and use Check status before any retry. See [#15](https://github.com/Tintos-ui/WingShelf/issues/15). Automatic sync never dispatches imports.
 
-## v0.9.3 development
+### v0.9.3 scope included in v0.9.4
 
 - The [first run](https://github.com/Tintos-ui/WingShelf/actions/runs/51207210349) on API 34 stopped when Android killed the instrumentation process because the Google Play services font provider died. The emulator now gets a bounded startup window before any installations. This does not retry failed steps. It does not establish the cause of earlier unexplained process exits.
 - On API 35 the same run verified DOM content but captured the offline overview and history before the WebView presented the expected frames. The test now waits for a submitted frame and checks the downloaded preview pixels.
@@ -15,11 +15,11 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 - [Library Insights](LIBRARY_INSIGHTS.md) separates the live catalog from the downloaded subset and shows up to 20 recent mobile import receipts. Storage overview is app-wide. Test large real folder trees, unusual tag names and disconnected pairings on a phone.
 
-## v0.9.2 development
+### v0.9.2 scope included in v0.9.4
 
 - The [inspector](METADATA_INSPECTOR.md) requires a downloaded or staged original. Embedded fields vary by format. It excludes GPS, does not cover every vendor-specific container and may report partial data at its parsing limits. Check long fields, accessibility, camera photos and phone videos on a physical device.
 
-## v0.9.1 development
+### v0.9.1 scope included in v0.9.4
 
 - The [manual Sync run](https://github.com/Tintos-ui/WingShelf/actions/runs/51203555166) passed 244 checks. A slower Android 15 run exposed an unintended tap on long press. Holds now check touch duration before accepting a tap. Previously, two API 34 instrumentation processes exited at the transition from a declined import to the gallery without a captured Java crash. The test now compares the same live gallery across Share, checks its rendered frame before navigating, and verifies Back input and the resulting destination separately. The original process exits remain unexplained. In the successful run, all five Android 15 renderer exits occurred during teardown after completed interactions.
 

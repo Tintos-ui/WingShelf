@@ -22,7 +22,9 @@ Browse your favorite images, GIFs and videos, explore folders and tags, save med
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
 
-In [**v0.9.0 Beta**](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0), [Manage libraries](docs/MULTI_LIBRARY.md) lets you add independent QR pairings and switch between live and downloaded collections. Check [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed previews. The Stable download remains v0.8.11.
+The **v0.9.4 Beta** line combines manual sync, reviewed mobile imports, Metadata Inspector, Library Insights and an optional Media Feed. Check [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed builds. Stable stays on v0.8.11.
+
+**Experimental imports** · Keep the target library open on the desktop until the transfer finishes. Test with a disposable library first. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) is pending.
 
 ## WingShelf for Android
 
@@ -39,6 +41,10 @@ In [**v0.9.0 Beta**](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0)
 | Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
 | Media wall | Open directly from selection actions; view multiple media items with adjustable columns and fullscreen controls. |
 | Multiple libraries (Beta) | [Pair more than one library](docs/MULTI_LIBRARY.md) and switch between authorized live collections and independent offline copies. |
+| Manual sync and import (Beta) | [Sync approved imports](docs/MOBILE_IMPORT.md), edits and offline selections from the gallery. |
+| Metadata Inspector (Beta) | [Compare file and catalog values](docs/METADATA_INSPECTOR.md) and select individual fields to apply. |
+| Library Insights (Beta) | [Review the live catalog or downloaded subset](docs/LIBRARY_INSIGHTS.md) and preview organization suggestions. |
+| Media Feed (Beta) | [Scroll vertically](docs/MEDIA_FEED.md), snap, shuffle or use a timer, then return to the gallery. |
 | Library navigation | Browse expandable media folders, Tag Groups, offline, untagged and uncategorized media, customizable shortcuts and pinned Quick Access. Tap the WingShelf logo to reset to All Media. |
 | Folder Manager | Browse the folder hierarchy, see media counts, create root or nested folders and edit names and descriptions when authorized; choose local folder colors/icons. |
 | Live & advanced search | See text results as you type, including Android keyboard composition; combine case-insensitive tag filters (AND/OR/NOT), media type, rating, size, dates, file format, orientation, dimensions and offline availability. |

@@ -33,12 +33,12 @@ The maintainer approved the following ordered scope for autonomous development a
 | Milestone | Scope | Release gate |
 | --- | --- | --- |
 | v0.9.0 | Multi-Library Support | Isolation and migration verified |
-| v0.9.1 | Mobile Media Import | Authorized end-to-end import verified |
+| v0.9.1 | Mobile Media Import | Synthetic transfer tested. Real Eagle check after v0.9.4 Beta. |
 | v0.9.2 | Metadata Inspector | Read-only extraction and explicit mapping verified |
 | v0.9.3 | Library Insights & Organization | Scoped, accurate analysis and previews verified |
 | v0.9.4 | Media Feed (optional) | Previous milestones verified; playback and navigation tested |
 
-[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). The [v0.9.1 Android queue and native bridge](MOBILE_IMPORT.md) are in development. [Real Eagle acceptance remains open](https://github.com/Tintos-ui/WingShelf/issues/15). See [project status](PROJECT_STATUS.md) for verification and remaining acceptance checks.
+[v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) shipped with [Multi-Library Support](MULTI_LIBRARY.md). **2026-12-29 decision** · Only v0.9.4 is approved for the next public Beta. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) moves to post-Beta testing and remains required before a Stable release of these features.
 
 ### v0.9.0 — Multi-Library Support
 
@@ -49,7 +49,7 @@ The maintainer approved the following ordered scope for autonomous development a
 - On a library switch, complete or safely suspend in-flight operations, clear stale UI state and reject late results from the old scope. Retain pending work for its original library. Resume writes only with the matching active, authorized library. Confirm any connection removal, preserving retained data unless the user separately confirms its deletion.
 - **Acceptance:** upgrade a populated v0.8.11 fixture; add two libraries with overlapping item IDs, switch connected/offline and restart; confirm correct names, media, favorites, Trash, restored items, exclusions and pending journal. Test revoked/protected scope, inactive remote library, interrupted migration, switch during sync and stale responses. No cross-library read or mutation. Verify on both emulator profiles; real Eagle switching remains a targeted physical check.
 
-The development sequence can proceed on verified, synthetic foundations while real Eagle acceptance remains open. Keep releases cumulative and separately gated on the real import test. The first public Beta is unchanged.
+The original gates below still apply to Stable. For the cumulative v0.9.4 Beta, require passing synthetic transfer tests and explicit disclosure of outstanding real-host acceptance.
 
 ### v0.9.1 — Mobile Media Import
 
@@ -63,7 +63,7 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 ### v0.9.2 — Metadata Inspector
 
-[Development implementation](METADATA_INSPECTOR.md) · prerelease pending cumulative acceptance.
+[Usage guide](METADATA_INSPECTOR.md) · included in the cumulative v0.9.4 Beta.
 
 - Extend the existing media Info view with a read-only Metadata section and reuse it in the import review. Show available embedded EXIF, IPTC, XMP and platform-supported video/container properties: technical dimensions, duration/format, dates, title, description, creator, keywords and source reference where present. Display field provenance and distinguish Eagle catalog metadata, file metadata and user-entered values.
 - Process supported local/queued files on-device or use existing authenticated scoped media access. Avoid unrequested original downloads or external services. Make absent, unsupported, malformed or unavailable values explicit. Bound parser work and memory. Preserve original bytes and metadata.
@@ -72,7 +72,7 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 ### v0.9.3 — Library Insights & Organization
 
-[Development implementation](LIBRARY_INSIGHTS.md) · prerelease pending cumulative acceptance.
+[Usage guide](LIBRARY_INSIGHTS.md) · included in the cumulative v0.9.4 Beta.
 
 - Add a read-only Library Insights destination using the established dark navigation and card/list style. Show the selected library and whether statistics represent the entire authorized live catalog or the downloaded offline subset; unknown values are not zero.
 - Provide totals by supported media type/format, accurate local storage using the existing Storage Overview accounting, tag/folder summaries, untagged and uncategorized counts, and per-library import history. Reuse existing filters and gallery destinations where possible so a statistic can lead to its matching media. Avoid duplicate storage UI and do not infer inaccessible/protected data.
@@ -81,7 +81,7 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 ### v0.9.4 — Media Feed (optional)
 
-[Development implementation](MEDIA_FEED.md) · optional gallery action. Publication still depends on cumulative acceptance.
+[Usage guide](MEDIA_FEED.md) · included in the cumulative v0.9.4 Beta.
 
 - Add an explicit alternative view mode, not a replacement for the existing gallery, focus viewer or Media Wall. Use a vertical feed with continuous scroll and optional full-screen snapping, retaining the current library, folder, filters, sort/shuffle and navigation context. Keep the existing default view unchanged unless selected by the user.
 - Reuse the established image/GIF/video playback and Fit/Fill behavior. Play only the active/visible playable media, honor existing mute/loop/playback settings, and pause/release off-screen or background resources. Use bounded prefetch and decoder concurrency; no unbounded downloads or duplicate caches.
@@ -92,7 +92,7 @@ The development sequence can proceed on verified, synthetic foundations while re
 
 - Work sequentially from v0.8.11 and each preceding verified candidate; use dedicated development branches and a reviewed Beta release integration branch/tag rather than shipping an unfinished development branch. Preserve the Stable baseline and channel. Use the existing compatible signing identity, unique ascending numeric versions/version codes and the documented [release process](RELEASES.md). No tag/assets are overwritten, no stable promotion or downgrade is assumed.
 - For each milestone, record the six required feature scenario perspectives and version plan before implementation; run the complete [Test Lab](TEST_LAB.md) on the exact candidate (both emulators, browser, visual/performance, version-specific coverage and independent evidence audit). Review screenshots, raw evidence and genuine warnings. Fix failures and rerun. Verification uses synthetic fixtures; physical device and real Eagle checks stay explicitly open.
-- Publish completed, signed and fully verified milestones as GitHub prereleases only. Verify the signed Beta channel, checksums, all five assets, original signer, availability and updater selection as specified in [Updates](UPDATES.md). Do not publish a blocked or incompletely qualified milestone; do not advance a dependent release on an unsafe foundation. Prepare the latest usable Beta and a residual physical acceptance checklist. No Stable publication without separate approval.
+- For v0.9.4 only, the real-host import check follows the public Beta. Require a reviewed integration commit, a complete Test Lab pass, signed Beta assets, checksum and availability checks, correct prerelease status and both updater checks. No Stable promotion without separate approval.
 - Adapt routine implementation and reversible UI details within the documented scope. Defer decisions that require unsupported interfaces, destructive changes, major new product design, new paid infrastructure or user data. Continue independent approved investigation where safe; report blocked items accurately.
 
 ## Web Capture & Browser Integration — after the initial v0.9.x Beta sequence (proposed)

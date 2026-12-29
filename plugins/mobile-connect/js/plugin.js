@@ -108,7 +108,7 @@
       if(!['stopped','error'].includes(controller.state.phase))throw Error('Stop the service to change permissions.');
       if(!importMedia.supports(eagle)||!store.sameLibrary(settings.editLibrary,library))
         throw Error('This library requires native import support and mobile editing permission.');
-      if(enabled&&!confirm('Allow media imports for this library?\n\nPaired devices can add reviewed files to existing folders. Keep this library open until imports finish. A desktop switch during a write can leave the destination uncertain.'))
+      if(enabled&&!confirm('Allow media imports for this library?\n\nExperimental Beta. Real Eagle transfers are still under test. Paired devices can add reviewed files to existing folders. Keep this library open until imports finish. A desktop switch during a write can leave the destination uncertain.'))
         throw Error('Import permission was not changed.');
       if(!store.sameLibrary(library,canonical(getLibrary().path)))throw Error('Library changed. Review access again.');
       settings=store.save({...settings,importLibrary:enabled?library:''});

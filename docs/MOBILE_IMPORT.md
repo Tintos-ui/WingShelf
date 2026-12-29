@@ -1,6 +1,6 @@
-# Mobile media import · development only
+# Mobile media import · v0.9.4 Beta
 
-**Unreleased development.** Android can stage media and send confirmed files through the native Eagle bridge. Verification with a real Eagle host remains open in [#15](https://github.com/Tintos-ui/WingShelf/issues/15). The installable Beta is still [v0.9.0](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0).
+**Experimental and off by default.** Media import is experimental. Real Eagle transfers on Windows still need testing. Keep the destination library open on the PC until the transfer finishes. If the outcome is unclear, check both libraries and use Check status before any retry. Follow the real-host checks in [#15](https://github.com/Tintos-ui/WingShelf/issues/15).
 
 ## Manual sync
 

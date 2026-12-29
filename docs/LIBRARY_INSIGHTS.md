@@ -1,4 +1,4 @@
-# Library Insights · Android development
+# Library Insights · Android v0.9.4 Beta
 
 Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. A connected view analyzes the authorized live catalog. Offline, the analysis covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 

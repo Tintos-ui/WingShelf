@@ -82,3 +82,7 @@ Manual sync gives a transfer a predictable start. New pairings have no automatic
 ## Browsing and organization · v0.9.2–0.9.4 development
 
 Reading embedded fields and previewing an organization suggestion never grants write access. Keep the existing editing and import confirmation paths. Reuse scoped gallery identifiers, authorized media routes and playback preferences for Media Feed. Its shuffle and timed navigation belong to the viewing session, so leaving it can restore the original gallery.
+
+## Cumulative Beta · 2026-12-29
+
+Only v0.9.4 is approved for the next public Beta. It includes the work from v0.9.1 through v0.9.3. Those milestones have no separate releases. The real Eagle import check in [#15](https://github.com/Tintos-ui/WingShelf/issues/15) moves to post-Beta testing and remains required before a Stable release of these features. No automatic transfer of drafts or unconfirmed imports is permitted. Keep the original signing identities, per-library permissions and the Stable release unchanged.

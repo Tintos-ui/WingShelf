@@ -2,21 +2,24 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.9.4 — Media Feed (unreleased)
+## v0.9.4 — Cumulative Beta
+
+- Upgrade directly from v0.9.0. The v0.9.1–v0.9.3 milestones below are included in this Beta.
+- **Experimental media import.** Real Eagle acceptance remains open in [#15](https://github.com/Tintos-ui/WingShelf/issues/15). Keep the active desktop library open for the entire transfer. A change during a native write can leave its destination uncertain.
 
 - Open a vertical feed from Gallery actions with the current filters and order. Scroll freely or snap to one item. Switch Fit and Fill, shuffle or start a timed advance. Return to the original gallery with Back.
 - Limit playback to the active item and release off-screen resources. Keep automatic advance off on entry and stop it at the end.
 
-## v0.9.3 — Library Insights & Organization (unreleased)
+### v0.9.3 — Library Insights & Organization (included in v0.9.4)
 
 - Explore the active catalog, downloaded data, tag and folder usage and completed imports. Preview items missing tags, folders, descriptions or sources. Return to the previous gallery without applying any automatic edits.
 
-## v0.9.2 — Metadata Inspector (unreleased)
+### v0.9.2 — Metadata Inspector (included in v0.9.4)
 
 - Inspect supported embedded metadata and technical properties locally in Android media details and import review. Compare the file with catalog, pending or draft values. Select individual fields explicitly and keep location data out of mapping.
 - Add a separate, populated upgrade check from the previous development commit alongside Stable and published Beta checks.
 
-## v0.9.1 — Mobile Media Import (unreleased, blocked)
+### v0.9.1 — Mobile Media Import (included in v0.9.4)
 
 - Stage private media copies from Android sharing and pickers. Review metadata and an explicit destination. Keep the queue across restarts and distinguish unresolved transfers from retryable failures.
 - Sync manually from the gallery, including confirmed imports and saved download selections. Hold to manage per-library automation. [Connect supports an opt-in import bridge](docs/MOBILE_IMPORT.md). Real Eagle acceptance is pending.

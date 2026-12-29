@@ -1,4 +1,4 @@
-# Metadata Inspector · Android development
+# Metadata Inspector · Android v0.9.4 Beta
 
 Open **Metadata** in the detail view of a downloaded item. In the import queue, choose **Review → Inspect metadata**. The inspector reads the original stored on this device. It never fetches a source URL or automatically downloads an original. In the connected viewer it first checks current access with a paired HEAD request. A missing or restricted copy is unavailable. The displayed file may predate a desktop edit. Refresh the local copy if needed.
 
