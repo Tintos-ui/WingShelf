@@ -51,6 +51,7 @@ tmp=$(mktemp -d)
 server=
 secondary=
 app_uid=
+feed_trace=
 stop_server() {
   if [[ -n "$secondary" ]]; then
     kill -TERM "$secondary"
@@ -69,12 +70,22 @@ sanitize() {
 cleanup() {
   local status=$?
   set +e
+  if [[ -n "$feed_trace" ]]; then
+    kill "$feed_trace" 2>/dev/null
+    wait "$feed_trace" 2>/dev/null
+  fi
   stop_server
   rm -rf "$tmp"
   # A lost emulator leaves adb logcat waiting for a new device indefinitely.
   # Fail the job and keep the stage logs already collected on the runner.
   if ! timeout 10s adb get-state 2>/dev/null | grep -qx device; then
-    echo "Emulator unavailable during cleanup" | tee "$out/device-unavailable.log" >&2
+    {
+      echo "Emulator unavailable during cleanup"
+      grep -E '^(MemAvailable|SwapFree):' /proc/meminfo
+      if [[ -r /sys/fs/cgroup/memory.events ]]; then
+        grep -E '^(oom|oom_kill) ' /sys/fs/cgroup/memory.events
+      fi
+    } | tee "$out/device-unavailable.log" >&2
     exit 1
   fi
   if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
@@ -101,6 +112,13 @@ trap cleanup EXIT
 instrument() {
   local stage=$1 log=${2:-$1}
   echo "Running Android API $profile stage $stage"
+  if [[ "$stage" == feedConnected ]]; then
+    # Keep only fixed, app-owned stage markers on the host if ADB disconnects.
+    adb logcat --uid="$app_uid" -v raw WingShelfLab:I '*:S' > >(
+      grep --line-buffered -Ex 'feed (menu|image|landscape|portrait|gif|video|advance|return)' > "$out/feed-progress.log"
+    ) 2>/dev/null &
+    feed_trace=$!
+  fi
   timeout 240s adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.

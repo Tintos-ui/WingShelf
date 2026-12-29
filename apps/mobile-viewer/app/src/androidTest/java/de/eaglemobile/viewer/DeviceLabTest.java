@@ -835,12 +835,14 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "gallery actions open", "document.querySelector('#gallery-dialog').open && " +
                     "!document.querySelector('#feed-open').disabled && window.__labFeedGallery===" + FEED_GALLERY);
                 waitForWebFrame(scenario, "gallery actions");
+                android.util.Log.i("WingShelfLab", "feed menu");
                 tapWebAction(scenario, "#feed-open");
                 waitForPage(scenario, "feed defaults", "document.querySelector('#feed-dialog[open][data-snap=false]" +
                     "[data-fit=contain][data-auto=false] #feed-close')?.offsetWidth>0");
                 if (live) reviewLiveFeed(scenario);
                 else reviewOfflineFeed(scenario, owner);
                 waitForWebFrame(scenario, "before leaving feed");
+                android.util.Log.i("WingShelfLab", "feed return");
                 device.pressBack();
                 waitForPage(scenario, "restore exact gallery and release feed", origin +
                     " && !document.querySelector('#feed-dialog').open && !document.querySelector('#feed-stream .feed-item')" +
@@ -862,6 +864,7 @@ public final class DeviceLabTest {
             " && d.dataset.snap==='true' && getComputedStyle(stream).scrollSnapType.includes('mandatory')");
         waitForWebFrame(scenario, "full-page image");
         captureMedia("feed-image", FixtureView.MOUNTAIN);
+        android.util.Log.i("WingShelfLab", "feed image");
         tapWebAction(scenario, "#feed-fit");
         waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='cover' && getComputedStyle(card.querySelector('img')).objectFit==='cover'");
         try {
@@ -869,10 +872,12 @@ public final class DeviceLabTest {
             waitForFeed(scenario, "MOUNTAIN", "innerWidth>innerHeight && d.dataset.fit==='cover' && " + mountain);
             waitForWebFrame(scenario, "landscape feed");
             capture("feed-landscape");
+            android.util.Log.i("WingShelfLab", "feed landscape");
         } finally {
             device.setOrientationNatural();
         }
         waitForFeed(scenario, "MOUNTAIN", "innerHeight>innerWidth && d.dataset.snap==='true' && " + mountain);
+        android.util.Log.i("WingShelfLab", "feed portrait");
         tapWebAction(scenario, "#feed-fit");
         waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='contain'");
         tapWebAction(scenario, "#feed-next");
@@ -881,6 +886,7 @@ public final class DeviceLabTest {
         waitForFeed(scenario, "MOTION", "card.querySelector('img[data-original=true]')?.naturalWidth===320");
         waitForWebFrame(scenario, "moving GIF");
         captureAnimatedFeed();
+        android.util.Log.i("WingShelfLab", "feed gif");
         tapWebAction(scenario, "#feed-next");
         waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('video');" +
             "return stream.querySelectorAll('video').length===1 && v && v.controls && v.muted && v.loop && !v.paused" +
@@ -888,9 +894,11 @@ public final class DeviceLabTest {
             " && (window.__labFeedVideo=v,true)})()");
         waitForWebFrame(scenario, "playing video");
         capture("feed-video");
+        android.util.Log.i("WingShelfLab", "feed video");
         tapWebAction(scenario, "#feed-auto");
         waitForFeed(scenario, "FOREST", "card.querySelector('img')?.naturalWidth===420 && d.dataset.auto==='false'" +
             " && document.querySelector('#feed-next').disabled && window.__labFeedVideo.paused && !window.__labFeedVideo.isConnected");
+        android.util.Log.i("WingShelfLab", "feed advance");
     }
 
     // Verify movement of the bright disk in motion.gif, not just a loaded
