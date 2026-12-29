@@ -195,6 +195,9 @@ class AuditTests(unittest.TestCase):
             image = Image.new("RGB", (844, 390) if wide else (390, 844))
             if path.stem == "feed-image":
                 image.paste((88, 124, 146), (20, 200, 320, 600))
+            if path.stem == "feed-offline":
+                image.paste((214, 167, 123), (20, 200, 320, 600))
+                image.paste((232, 206, 169), (200, 220, 260, 280))
             return image
         with patch.object(audit, "screenshot", side_effect=frame) as shots:
             audit.feed_evidence(self.root, "35", stages)
@@ -202,6 +205,14 @@ class AuditTests(unittest.TestCase):
                              {"feed-image", "feed-gif", "feed-video", "feed-landscape", "feed-offline"})
         with patch.object(audit, "screenshot", return_value=Image.new("RGB", (390, 844))):
             with self.assertRaisesRegex(ValueError, "wrong media view"):
+                audit.feed_evidence(self.root, "35", stages)
+        def missing_coast(path):
+            pic = frame(path)
+            if path.stem == "feed-offline":
+                pic.paste((6, 7, 10), (0, 200, pic.width, 600))
+            return pic
+        with patch.object(audit, "screenshot", side_effect=missing_coast):
+            with self.assertRaisesRegex(ValueError, "Missing rendered Coast"):
                 audit.feed_evidence(self.root, "35", stages)
         portrait = frame(self.root / "feed-image.png")
         with patch.object(audit, "screenshot", return_value=portrait):

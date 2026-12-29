@@ -102,7 +102,9 @@ public final class DeviceLabTest {
             && Math.abs(Color.blue(color) - b) <= 8;
     }
 
-    private void captureMedia(String label, boolean detail) {
+    private enum FixtureView { GALLERY, MOUNTAIN, COAST }
+
+    private void captureMedia(String label, FixtureView expected) {
         // The WebView can report a decoded image before Android has drawn the frame.
         // Check the actual saved PNG. The gallery must also include the Coast palette,
         // so an old gallery frame cannot be mistaken for the open Mountain original.
@@ -124,7 +126,14 @@ public final class DeviceLabTest {
                 }
             }
             image.recycle();
-            if (sky >= 100 && sun >= 20 && (detail ? coast < 20 : coast >= 100)) return;
+            boolean visible;
+            switch (expected) {
+                case COAST: visible = coast >= 100 && sky < 20; break;
+                case MOUNTAIN: visible = sky >= 100 && coast < 20; break;
+                case GALLERY: visible = sky >= 100 && coast >= 100; break;
+                default: throw new AssertionError(expected);
+            }
+            if (sun >= 20 && visible) return;
             SystemClock.sleep(300);
         } while (SystemClock.elapsedRealtime() < end);
         fail("No rendered fixture at " + label);
@@ -382,11 +391,11 @@ public final class DeviceLabTest {
         String tile = "#gallery [data-item-id=MOUNTAIN] .tile-hit";
         waitForPage(scenario, mode + " gallery", origin + " && document.querySelector('" + tile +
             " img')?.naturalWidth>0 && document.querySelectorAll('#gallery .tile-hit').length===5");
-        captureMedia(mode, false);
+        captureMedia(mode, FixtureView.GALLERY);
         onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
         waitForPage(scenario, mode + " original", "document.querySelector('#detail').open && " +
             "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
-        captureMedia(mode + "-detail", true);
+        captureMedia(mode + "-detail", FixtureView.MOUNTAIN);
         // UI Automator may report no accessibility event for a DOM-only change.
         device.pressBack();
         waitForPage(scenario, mode + " back", "!document.querySelector('#detail').open");
@@ -498,7 +507,7 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "restored item visible in connected All Media", "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5 && document.querySelector('"+tile+" img')?.naturalWidth>0 && document.querySelector('"+tile+" img').src.includes('/__eagle_mobile/restored/thumb/') && document.querySelector('"+tile+" .restored-badge')");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#trash-close")).perform(webClick());
                 waitForPage(scenario, "close Trash", "!document.querySelector('#trash-dialog').open");
-                captureMedia("connected-restore",false);
+                captureMedia("connected-restore", FixtureView.GALLERY);
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
                 waitForPage(scenario,"restored original in live detail","document.querySelector('#detail').open && document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0 && document.querySelector('#media img[data-original=true]').src.includes('/__eagle_mobile/restored/media/')");
                 device.pressBack();
@@ -749,7 +758,7 @@ public final class DeviceLabTest {
                 tapNativeText("Open library");
                 waitForPage(scenario, "secondary offline gallery",
                     "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('#gallery [data-item-id=FOREST]') && document.querySelector('#gallery [data-item-id=MOUNTAIN] .tile-hit')?.getAttribute('aria-label')==='Second Library' && document.querySelector('#library-switcher')?.textContent.includes('Archive') && !document.querySelector('#quick-access').textContent.includes('Alpine picks')");
-                captureMedia("library-secondary", false);
+                captureMedia("library-secondary", FixtureView.GALLERY);
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {
                 try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
@@ -842,7 +851,7 @@ public final class DeviceLabTest {
         waitForFeed(scenario, "MOUNTAIN", mountain +
             " && d.dataset.snap==='true' && getComputedStyle(stream).scrollSnapType.includes('mandatory')");
         waitForWebFrame(scenario, "full-page image");
-        captureMedia("feed-image", true);
+        captureMedia("feed-image", FixtureView.MOUNTAIN);
         tapWebAction(scenario, "#feed-fit");
         waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='cover' && getComputedStyle(card.querySelector('img')).objectFit==='cover'");
         try {
@@ -908,7 +917,7 @@ public final class DeviceLabTest {
     private void reviewOfflineFeed(ActivityScenario<MainActivity> scenario, Connection owner) throws Exception {
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
         waitForWebFrame(scenario, "offline image");
-        capture("feed-offline");
+        captureMedia("feed-offline", FixtureView.COAST);
         // Temporarily move one disposable original after loading the snapshot.
         // Leave the index, URI, server state and the other downloads untouched.
         OfflineStore store = new OfflineStore(directory("offline"), owner.deviceId);
@@ -1009,7 +1018,7 @@ public final class DeviceLabTest {
                 } else {
                     waitForPage(scenario, "downloaded previews rendered",
                         "['MOUNTAIN','COAST','FOREST'].every(id=>document.querySelector('#gallery [data-item-id='+id+'] img')?.naturalWidth>0)");
-                    captureMedia("insights-stills", false);
+                    captureMedia("insights-stills", FixtureView.GALLERY);
                 }
                 device.pressBack();
                 waitForPage(scenario, "original gallery after insights", gallery +
@@ -1484,7 +1493,7 @@ public final class DeviceLabTest {
                 + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0";
             waitForPage(scenario, "before manual sync", gallery);
             syncToolbar("2 pending changes");
-            captureMedia("sync-toolbar", false);
+            captureMedia("sync-toolbar", FixtureView.GALLERY);
             // Exercise a physical hold across the device's configured timeout,
             // allowing for event delivery under concurrent WebView rendering.
             syncToolbar("2 pending changes").click(android.view.ViewConfiguration.getLongPressTimeout()+1000L);
@@ -1570,7 +1579,7 @@ public final class DeviceLabTest {
                 "location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5"
                 + " && document.querySelector('#gallery [data-item-id=MOUNTAIN] img')?.naturalWidth>0");
             assertEquals(5, get("catalog").getInt("total"));
-            captureMedia("import-baseline", false);
+            captureMedia("import-baseline", FixtureView.GALLERY);
             backKey();
             waitForConnection(true);
             android.util.Log.i("TestRunner", "Stage first share");
@@ -1708,7 +1717,7 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "local thumbnail", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-entry .trash-card img')?.naturalWidth>0");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-entry .trash-card")).perform(webClick());
                 waitForPage(scenario, "local original", "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0 && document.querySelector('#media img[data-original=true]').src.includes('/api/trash/media/')");
-                captureMedia("local-trash-detail", true);
+                captureMedia("local-trash-detail", FixtureView.MOUNTAIN);
                 device.pressBack();
                 waitForPage(scenario, "return to local Trash", "document.querySelector('#trash-dialog').open && document.querySelector('.trash-check')!==null");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, ".trash-check")).perform(webClick());

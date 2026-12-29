@@ -20,7 +20,7 @@ def screenshot(path):
         return rgb
 
 
-def verify_media(pic, detail):
+def verify_media(pic, detail, *, coast_feed=False):
     # DOM readiness may precede the frame shown by the WebView compositor.
     # The demo mountain has a blue sky, the other gallery tiles include tan.
     colors = pic.resize((96, 160), Image.Resampling.NEAREST).getcolors(96 * 160)
@@ -30,6 +30,10 @@ def verify_media(pic, detail):
 
     sky = area((88, 124, 146))
     coast = area((214, 167, 123))
+    if coast_feed:
+        require(coast > 240 and sky < 80 and area((232, 206, 169)) > 20,
+                "Missing rendered Coast image in offline feed")
+        return
     require(sky > 240 and (coast < 80 if detail else coast > 120),
             "Captured a loading screen or the wrong media view")
 

@@ -106,6 +106,8 @@ def feed_evidence(path, api, stages):
                 f"Wrong feed orientation API {api} {name}")
         if name == "feed-image":
             verify_media(pic, True)
+        elif name == "feed-offline":
+            verify_media(pic, True, coast_feed=True)
 
 
 def emulator(folder, api, sha, previous, current, extra=()):
