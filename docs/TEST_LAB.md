@@ -88,9 +88,11 @@ The [0.9.1 plan](../test-lab/versions/0.9.1.json) requires both the direct v0.8.
 
 From 0.9.2 each plan pins the exact prior development commit as `developmentFrom`. The two clean emulator jobs build that ancestor and verify an in-place update with a populated pairing, offline store, journal and confirmed private import. The lab separately tests the direct Stable upgrade and the published Beta named in `from`. A development build does not stand in for a published tag. The independent audit verifies the ancestry, actual version codes, individual instrumentation results and app logs for every path. These APKs use the disposable lab signing identity.
 
-### API 34 cold start
+### API 34 and 35 cold start
 
 The Google APIs image may restart its persistent services during first boot. Before installing any APK, the disposable driver waits for a new persistent process to settle for 12 seconds or until the emulator reaches three minutes of uptime. No device service is disabled. A process death in any test still fails the job. Inspect the sanitized Android activity events in the failed device artifact for an explicit cause.
+
+On API 35, wait until at least two minutes of uptime even if the service restarts earlier. The [initial pinned run](https://github.com/Tintos-ui/WingShelf/actions/runs/52622138315) captured an unresponsive Pixel Launcher during the second upgrade at first boot. The same checks for system dialogs and application errors remain in effect.
 
 ### Media Feed coverage
 
