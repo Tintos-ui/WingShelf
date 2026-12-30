@@ -3,6 +3,35 @@ import {imageExts,videoExts,mediaAsset} from './navigation.mjs';
 import {applyVideoPreferences} from './preferences.mjs';
 import {makeFullscreen} from './fullscreen.mjs';
 
+export function comparisonReady(rows,images){
+  return rows.length===2&&rows[0].id!==rows[1].id&&rows.every(({ext},i)=>{
+    const image=images[i];
+    return Boolean(['jpg','jpeg','png'].includes(ext)&&image?.dataset.original==='true'&&
+      image.complete&&image.naturalWidth>0&&image.naturalHeight>0);
+  });
+}
+export function splitPercent(value){
+  const n=Number(value);
+  return Number.isFinite(n)?Math.max(0,Math.min(100,n)):50;
+}
+
+const sampleEdge=160;
+export function sampleSize(w,h){
+  const scale=Math.min(1,sampleEdge/Math.max(w,h));
+  return [w,h].map(n=>Math.max(1,Math.round(n*scale)));
+}
+export function toneSample(rgba){
+  if(rgba.length%4||rgba.length>sampleEdge*sampleEdge*4)throw new RangeError('Invalid sample size');
+  const bins=Array(32).fill(0);
+  let total=0,weighted=0;
+  for(let i=0;i<rgba.length;i+=4){
+    const y=Math.round(.2126*rgba[i]+.7152*rgba[i+1]+.0722*rgba[i+2]);
+    const alpha=rgba[i+3];
+    bins[y>>3]+=alpha;total+=alpha;weighted+=y*alpha;
+  }
+  return total?{bins:bins.map(v=>v/total),mean:Math.round(weighted/total)}:null;
+}
+
 export const wallLimit=8;
 // Immediate applies on entry; a deliberate tap still allows interaction.
 export function wallControlDelay(value){return value==='always'?null:({'0':2000,'2':2000,'4':4000,'8':8000}[value]??2000)}
@@ -58,7 +87,7 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
   function reveal(){
     clearTimeout(focusTimer);stage.classList.add('wall-ui');
     const delay=wallControlDelay(getPreferences().wallControls);
-    if(focus&&!busy&&delay!==null)focusTimer=setTimeout(()=>{
+    if(focus&&!busy&&!comparing&&delay!==null)focusTimer=setTimeout(()=>{
       // Keep native select popups and keyboard controls usable.
       if(document.activeElement?.tagName==='SELECT'&&toolbar.contains(document.activeElement))return;
       hideControls();
@@ -72,9 +101,78 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     $('wall-fullscreen').setAttribute('aria-pressed',String(focus));if(focus&&getPreferences().wallControls==='0')hideControls();else reveal();
   }
   const fullscreen=makeFullscreen({document,stage,setFocus,isOpen:()=>dialog.open});
+  const compare=$('wall-compare'),slider=$('wall-slider');
+  let comparing=false;
+  const tones=$('wall-tones'),charts=$('wall-charts');
+  function clearCharts(){
+    charts.hidden=true;
+    charts.replaceChildren();
+    tones.setAttribute('aria-expanded','false');
+  }
+  function sample(card){
+    const image=card.querySelector('img'),canvas=make('canvas');
+    try{
+      const [w,h]=sampleSize(image.naturalWidth,image.naturalHeight);
+      canvas.width=w;canvas.height=h;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0,w,h);
+      return toneSample(ctx.getImageData(0,0,w,h).data);
+    }catch{return null}
+    finally{canvas.width=canvas.height=0}
+  }
+  tones.onclick=()=>{
+    if(!comparing)return;
+    if(!charts.hidden){clearCharts();return}
+    const samples=[...grid.children].map(sample);
+    const peak=Math.max(...samples.flatMap(t=>t?.bins||[]));
+    samples.forEach((result,i)=>{
+      const label=i?'Right':'Left';
+      const panel=make('div','tone-panel');
+      panel.append(make('span','',label+(result?' · brightness ≈ '+result.mean+'/255':' · no sample')));
+      if(result){
+        const bars=make('div','tone-bars');
+        bars.setAttribute('aria-hidden','true');
+        for(const part of result.bins){
+          const bar=make('i');
+          bar.style.height=100*part/peak+'%';
+          bars.append(bar);
+        }
+        panel.append(bars);
+      }
+      charts.append(panel);
+    });
+    charts.hidden=false;
+    tones.setAttribute('aria-expanded','true');
+  };
+  function position(){
+    const amount=splitPercent(slider.value);
+    grid.style.setProperty('--divider',amount+'%');
+    slider.setAttribute('aria-valuetext',amount+'% left, '+(100-amount)+'% right');
+  }
+  function setCompare(on){
+    comparing=on;
+    tones.hidden=!on;
+    if(!on)clearCharts();
+    stage.classList.toggle('wall-comparing',on);
+    compare.textContent=on?'Grid':'Compare';
+    compare.setAttribute('aria-pressed',String(on));
+    $('wall-split').hidden=!on;
+    $('wall-left').textContent=on?'Left · '+(rows[0].name||'Untitled'):'';
+    $('wall-right').textContent=on?'Right · '+(rows[1].name||'Untitled'):'';
+    if(on){slider.value='50';position();slider.focus()}
+    else if(!compare.hidden&&dialog.open)compare.focus();
+    reveal();
+  }
+  function refreshComparison(){
+    const ready=!busy&&rows.length===2&&comparisonReady(rows,[...grid.children].map(card=>card.querySelector('img')));
+    compare.hidden=!ready;
+    if(!ready&&comparing)setCompare(false);
+  }
+  slider.oninput=position;
+  compare.onclick=()=>{refreshComparison();if(!compare.hidden)setCompare(!comparing)};
   function dispose(card){
     for(const video of card.querySelectorAll('video')){video.onerror=null;video.pause();video.removeAttribute('src');video.load()}
-    for(const img of card.querySelectorAll('img')){img.onerror=null;img.removeAttribute('src')}
+    for(const img of card.querySelectorAll('img')){img.onload=img.onerror=null;img.removeAttribute('src')}
     card.remove();
   }
   function makeCard(row){
@@ -83,7 +181,9 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     const fail=()=>surface.replaceChildren(make('div','wall-fallback','Playback unavailable'));
     function image(original){
       const img=make('img');img.alt=row.name||'';img.draggable=false;img.decoding='async';
-      img.onerror=()=>{if(img.parentNode!==surface)return;if(original){img.onerror=fail;img.src=mediaAsset(row,'poster')}else fail()};
+      img.dataset.original=String(original);
+      img.onload=refreshComparison;
+      img.onerror=()=>{if(img.parentNode!==surface)return;img.dataset.original='false';refreshComparison();if(original){img.onerror=fail;img.src=mediaAsset(row,'poster')}else fail()};
       surface.replaceChildren(img);img.src=mediaAsset(row,original?'media':'poster');
     }
     if(videoExts.has(row.ext)){
@@ -105,6 +205,7 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     card.append(surface,tools,label);return card;
   }
   function updateControls(){
+    refreshComparison();
     const count=rows.length;
     $('wall-count').value=String(count||Math.min(prefs.count,pool.length)||1);
     for(const option of $('wall-count').querySelectorAll('option')){
@@ -160,17 +261,18 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     await change(next,selected?.length>wallLimit?'Showing the first 8 selected items. Shuffle uses the current gallery.':'');
   }
   function cleanup(){
+    if(comparing)setCompare(false);
     sessionActive=false;revision++;busy=false;fullscreen.leave();clearTimeout(focusTimer);clearTimeout(noticeTimer);
     for(const node of [...grid.children])dispose(node);
     rows=[];pool=[];grid.replaceChildren();message();$('app').classList.remove('wall-open');
   }
   function close(){if(dialog.open){cleanup();dialog.close();onState()}}
   // Escape/native Back leaves fullscreen before closing the wall.
-  dialog.addEventListener('cancel',e=>{e.preventDefault();if(focus)fullscreen.leave();else close()});
+  dialog.addEventListener('cancel',e=>{e.preventDefault();if(comparing)setCompare(false);else if(focus)fullscreen.leave();else close()});
   dialog.onclose=()=>{if(!dialog.open&&sessionActive){cleanup();onState()}};
   document.addEventListener('fullscreenchange',()=>fullscreen.change());
   stage.addEventListener('click',e=>{
-    if(!focus||e.target.closest?.('button,select,label'))return;
+    if(comparing||!focus||e.target.closest?.('button,select,label'))return;
     if(e.target.closest?.('video')){reveal();return}
     if(stage.classList.contains('wall-ui'))hideControls();else reveal();
   });
@@ -190,5 +292,5 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     reveal();change(resizeWall(pool,ids(),count,random));
   };
   $('wall-shuffle').onclick=()=>{if(!busy){reveal();change(wallShuffle(pool,rows.length||prefs.count,ids(),random))}};
-  return {open,close,back(){if(!dialog.open)return false;if(focus){fullscreen.leave();return true}close();return true},get opened(){return dialog.open}};
+  return {open,close,back(){if(!dialog.open)return false;if(comparing){setCompare(false);return true}if(focus){fullscreen.leave();return true}close();return true},get opened(){return dialog.open}};
 }

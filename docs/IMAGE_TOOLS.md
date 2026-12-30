@@ -32,3 +32,11 @@ Check portrait and landscape layouts, cancellation before writing, revoked
 access, unavailable storage and reopening after a library switch. No edit
 may cross libraries or write into the original. Return to the gallery and
 check that video and GIF controls still work. Device checks are pending.
+
+## Compare two images in Media Wall
+
+In v0.10.6 development builds, open **Gallery actions → Select & manage**, select two JPEG or PNG images and tap **Open media wall → Compare**. Both originals must load successfully. A fallback poster, GIF or video does not enable Compare.
+
+Drag the slider or use its arrow keys to move the divider. The viewer fits each image independently, so different aspect ratios can leave empty space. **Grid** or Android Back returns to the original wall. Closing the wall keeps your selection.
+
+**Tones** samples the current images locally at up to 160 × 160 pixels. The two histograms use a shared scale. Dark samples appear on the left and bright samples on the right. The displayed mean uses weighted RGB brightness on a 0–255 scale, with partial transparency weighted by coverage. Fully transparent or unreadable samples display no estimate. The chart is approximate and does not measure exposure or identify duplicates. Exit comparison to discard the charts. No library fields or files change.

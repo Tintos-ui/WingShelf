@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.6 development
+
+Check [comparison scope](superpowers/plans/2026-12-31-comparison.md), the [version plan](../test-lab/versions/0.10.6.json) and the live and offline comparison captures. Keep Firefox distribution, AI and resampling experiments separate. Require an independent review and all existing Beta gates.
+
 ## v0.10.5 Beta handover
 
 Review the [cumulative plan](superpowers/plans/2026-12-30-cumulative-beta.md), [version evidence map](../test-lab/versions/0.10.5.json) and [current checks](KNOWN_ISSUES.md#v0105-checks). See [release evidence](PROJECT_STATUS.md#v0105-beta) for the published build. Record physical results separately from the emulator run. The developer XPI is outside the five signed release assets.

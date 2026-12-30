@@ -951,12 +951,43 @@ public final class DeviceLabTest {
                     " && !document.querySelector('#feed-dialog').open && !document.querySelector('#feed-stream .feed-item')" +
                     " && !document.querySelector('#detail').open && !document.querySelector('#wall-dialog').open" +
                     " && window.__labFeedGallery===" + FEED_GALLERY);
+                reviewComparison(scenario,live);
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {
                 try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
                 throw failure;
             }
         }
+    }
+
+    private void reviewComparison(ActivityScenario<MainActivity> scenario, boolean live) throws Exception {
+        waitForWebFrame(scenario, "restored comparison gallery");
+        tapWebAction(scenario, "#gallery-menu-open");
+        tapWebAction(scenario, "#edit-gallery");
+        for (String id : new String[]{"MOUNTAIN", "COAST"}) {
+            String selector = "#gallery [data-item-id=" + id + "] .tile-hit";
+            tapWebAction(scenario, selector);
+            waitForPage(scenario, "selected " + id,
+                "document.querySelector('" + selector + "').getAttribute('aria-pressed')==='true'");
+        }
+        tapWebAction(scenario, "#wall-selection");
+        waitForPage(scenario, "comparison originals loaded", "document.querySelector('#wall-compare').offsetWidth>0");
+        tapWebAction(scenario, "#wall-compare");
+        tapWebAction(scenario, "#wall-tones");
+        waitForPage(scenario, "paired tone samples",
+            "document.querySelectorAll('#wall-charts .tone-bars i').length===64 && " +
+            "document.querySelector('#wall-slider').value==='50'");
+        waitForWebFrame(scenario, "comparison divider");
+        capture(live ? "compare-live" : "compare-offline");
+        device.pressBack();
+        waitForPage(scenario, "Back restores wall",
+            "document.querySelector('#wall-dialog').open && document.querySelector('#wall-split').hidden && " +
+            "!document.querySelector('#wall-charts .tone-bars')");
+        device.pressBack();
+        waitForPage(scenario, "Back preserves selected photos",
+            "!document.querySelector('#wall-dialog').open && !document.querySelector('#wall-grid img') && " +
+            "document.querySelectorAll('#gallery .tile-hit[aria-pressed=true]').length===2");
+        tapWebAction(scenario, "#selection-done");
     }
 
     private void reviewLiveFeed(ActivityScenario<MainActivity> scenario) throws Exception {

@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.6 in development
+
+[Build 908](../test-lab/versions/0.10.6.json) adds [comparison and sampled brightness](IMAGE_TOOLS.md#compare-two-images-in-media-wall) to Media Wall. Test two available originals in connected and offline libraries. Check rotation, missing files, text scaling, fullscreen and the Back sequence on a physical device. The public Beta remains v0.10.5.
+
 ## [v0.10.5 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5)
 
 Published on 2026-12-30 UTC from [`0e12937`](https://github.com/Tintos-ui/WingShelf/commit/0e1293727065b6b09abb34829b768debaa857a3e) with Android build 907 and Connect 0.10.5. See the [change list](../CHANGELOG.md) and [test plan](../test-lab/versions/0.10.5.json).

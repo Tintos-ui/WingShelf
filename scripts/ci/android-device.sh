@@ -247,6 +247,10 @@ run_extra() {
     fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; fi
     if [[ "$stage" == videoToolsOffline ]]; then capture video-tools; fi
+    if (( current >= 908 )); then
+      if [[ "$stage" == feedConnected ]]; then capture compare-live; fi
+      if [[ "$stage" == feedOffline ]]; then capture compare-offline; fi
+    fi
     if [[ "$stage" == feedOffline ]]; then capture feed-offline; fi
     if [[ "$stage" == insightsConnected ]]; then
       for name in insights-live insights-history insights-storage insights-untagged; do capture "$name"; done

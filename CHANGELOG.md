@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.6 · Unreleased
+
+- Compare two loaded JPEG or PNG images in [Media Wall](docs/IMAGE_TOOLS.md#compare-two-images-in-media-wall). Move the divider with touch or arrow keys. Check sampled brightness distributions with **Tones**.
+
 ## [v0.10.5 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) · Capture, editing and Media Feed · 2026-12-30
 
 - Review filtered selections and public metadata in [Web capture](docs/WEB_CAPTURE.md). Share individual links without installing an extension.

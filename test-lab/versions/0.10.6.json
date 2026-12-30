@@ -1,0 +1,148 @@
+{
+  "version": "0.10.6",
+  "from": "v0.10.5",
+  "developmentFrom": "0e1293727065b6b09abb34829b768debaa857a3e",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Media Wall image comparison",
+      "tests": [
+        "node:media-wall.test.mjs",
+        "node:wall-comparison.test.mjs",
+        "browser:media",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Compare two saved photos offline. Rotate and verify the divider, Back and unchanged selection.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select two photos in Gallery and open Media Wall",
+            "expected": "Compare reveals a movable divider without changing the selection",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open comparison connected",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-connected"
+          },
+          {
+            "scenario": "Open comparison offline",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Try a GIF, video, missing original, or three cards",
+            "expected": "Only two decoded JPEG or PNG originals enable Compare",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Move divider with keys and touch",
+            "expected": "Keep the two sides within bounds without writing metadata",
+            "evidence": "browser:media"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close and reopen after comparing",
+            "expected": "Reset the divider and release media on exit",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Press Back in comparison and return to selection",
+            "expected": "Restore the grid, then leave the wall with both selections intact",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Sampled brightness histograms",
+      "tests": [
+        "node:wall-comparison.test.mjs",
+        "browser:media",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Check graph labels and divider with two offline originals, including a transparent PNG.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Tap Tones",
+            "expected": "Show both sampled graphs",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open comparison connected",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-connected"
+          },
+          {
+            "scenario": "Open comparison offline",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Use black, white and transparent pixels",
+            "expected": "Weight visible pixels only",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt an oversized input",
+            "expected": "Reject oversized samples",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Sample a fully transparent image",
+            "expected": "Report missing data without a false average",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Leave comparison",
+            "expected": "Clear tone charts and retain selection",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    }
+  ]
+}

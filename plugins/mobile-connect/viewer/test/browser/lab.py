@@ -392,7 +392,65 @@ def decoded(ui, item, trash=False):
         }""", arg=path)
 
 
+def compare_wall(ui):
+    ui.step("Compare two still originals without changing the selection")
+    ui.tap('#gallery-menu-open')
+    ui.tap('#edit-gallery')
+    for item in ['MOUNTAIN', 'COAST']:
+        ui.tap(f'#gallery [data-item-id="{item}"] .tile-hit')
+    ui.tap('#wall-selection')
+    ui.tap('#wall-compare')
+    slider = ui.locate('#wall-slider')
+    expect(slider).to_be_visible()
+    expect(slider).to_have_value('50')
+    slider.tap(position={"x": 80, "y": 20})
+    assert 0 < int(slider.input_value()) < 50
+    slider.fill("50")
+    slider.press('ArrowRight')
+    expect(slider).to_have_value('51')
+    for width, height in [(891, 411), (320, 640), (411, 891)]:
+        ui.page.set_viewport_size({"width": width, "height": height})
+        expect(slider).to_be_in_viewport()
+        assert ui.page.evaluate("""() => {
+          const grid = document.querySelector('#wall-grid')
+          const [a,b] = [...grid.children].map(x=>x.getBoundingClientRect())
+          return a.x===b.x && a.y===b.y && a.height===b.height && a.height>120 &&
+              a.width===b.width && grid.scrollWidth<=grid.clientWidth+2
+        }""")
+    ui.tap("#wall-tones")
+    expect(ui.locate("#wall-charts .tone-bars i")).to_have_count(64)
+    ui.reach("#wall-slider")
+    require(ui.locate("#wall-left").bounding_box()["y"] == ui.locate("#wall-right").bounding_box()["y"],
+            "Both image labels must stay above the divider control")
+    ui.screenshot("wall-comparison")
+    ui.page.keyboard.press('Escape')
+    expect(slider).to_be_hidden()
+    expect(ui.locate('#wall-charts')).to_be_empty()
+    expect(ui.locate('#wall-grid .wall-tile')).to_have_count(2)
+    ui.tap('#wall-compare')
+    expect(slider).to_have_value('50')
+    ui.tap('#wall-fullscreen')
+    expect(ui.locate('#wall-fullscreen')).to_have_attribute('aria-pressed', 'true')
+    expect(slider).to_be_in_viewport()
+    ui.page.evaluate("window.eagleMobileBack()")
+    expect(slider).to_be_hidden()
+    ui.page.evaluate("window.eagleMobileBack()")
+    expect(ui.locate('#wall-fullscreen')).to_have_attribute('aria-pressed', 'false')
+    ui.tap('#wall-close')
+    expect(ui.locate('#wall-grid img')).to_have_count(0)
+    expect(ui.locate('#selection-count')).to_have_text('2 selected')
+    ui.page.route("**/api/media/COAST", lambda route: route.fulfill(content_type="image/jpeg", body=b"invalid"))
+    ui.tap("#wall-selection")
+    ui.page.wait_for_function("""() => document.querySelector('#wall-grid [data-wall-id="COAST"] img[data-original=false]')?.complete""")
+    expect(ui.locate('#wall-compare')).to_be_hidden()
+    ui.tap('#wall-close')
+    ui.page.unroute("**/api/media/COAST")
+    ui.tap("#selection-done")
+    assert not ui.errors, ui.errors
+
+
 def media(ui, check):
+    compare_wall(ui)
     for item in ("MOUNTAIN", "MOTION", "CLIP"):
         ui.tap(f"[data-item-id={item}] .tile-hit")
         decoded(ui, item)
