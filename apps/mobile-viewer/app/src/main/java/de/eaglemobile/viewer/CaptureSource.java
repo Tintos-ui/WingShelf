@@ -5,6 +5,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
@@ -46,6 +47,25 @@ final class CaptureSource {
         throw new Problem("Enter a public HTTPS link without credentials or a custom port.");
     }
     static String publicSource(URI uri){return uri.toASCIIString().split("[?#]",2)[0];}
+    static final class Item {
+        final String url,source,title,description;
+        Item(String url,String source,String title,String description){
+            this.url=url;this.source=source;this.title=title;this.description=description;
+        }
+    }
+    static List<Item> selection(List<String> urls,List<String> titles,String source,String description)throws Problem{
+        if(urls.isEmpty()||urls.size()>12||(!titles.isEmpty()&&titles.size()!=urls.size()))
+            throw new Problem("Invalid capture selection.");
+        String page=source==null?"":publicSource(checked(source));
+        List<Item> items=new ArrayList<>();
+        Set<String> seen=new HashSet<>();
+        for(int i=0;i<urls.size();i++){
+            String link=checked(urls.get(i)).toASCIIString();
+            if(!seen.add(link))throw new Problem("Repeated capture link.");
+            items.add(new Item(link,page,titles.isEmpty()?"":titles.get(i),description==null?"":description));
+        }
+        return items;
+    }
     static boolean external(InetAddress address){
         if(address.isAnyLocalAddress()||address.isLoopbackAddress()||address.isLinkLocalAddress()
                 ||address.isSiteLocalAddress()||address.isMulticastAddress())return false;
@@ -62,6 +82,10 @@ final class CaptureSource {
                 &&!(a==203&&b==0&&c==113);
     }
     static List<URI> candidates(URI page,String text){
+        return inspect(page,text,"text/html").links;
+    }
+    private static Preview inspect(URI page,String text,String mime){
+        String title="",description="";
         LinkedHashSet<URI> links=new LinkedHashSet<>();
         if(text.length()>MAX_PAGE)text=text.substring(0,MAX_PAGE);
         Matcher tag=START.matcher(text);
@@ -81,6 +105,9 @@ final class CaptureSource {
             String target;
             if(type.equals("meta")){
                 String role=attrs.getOrDefault("property",attrs.getOrDefault("name",""));
+                String value=attrs.getOrDefault("content","").trim();
+                if(title.isEmpty()&&role.matches("(?i)(og|twitter):title")&&value.length()<=240)title=value;
+                if(description.isEmpty()&&role.matches("(?i)((og|twitter):)?description")&&value.length()<=500)description=value;
                 if(!role.matches("(?i)(og|twitter):(video|image)(:(url|src|secure_url))?"))continue;
                 target=attrs.get("content");
             }else target=attrs.getOrDefault("src",attrs.get("poster"));
@@ -90,18 +117,22 @@ final class CaptureSource {
                 if(!page.equals(candidate))links.add(candidate);
             }catch(IllegalArgumentException|Problem ignored){}
         }
-        return new ArrayList<>(links);
+        return new Preview(mime,new ArrayList<>(links),title,description,publicSource(page));
     }
     static final class Preview {
         final String mime;
         final List<URI> links;
-        Preview(String mime,List<URI> links){this.mime=mime;this.links=links;}
+        final String title,description,source;
+        Preview(String mime,List<URI> links){this(mime,links,"","","");}
+        Preview(String mime,List<URI> links,String title,String description,String source){
+            this.mime=mime;this.links=links;this.title=title;this.description=description;this.source=source;
+        }
     }
     void cancel(){
         HttpsURLConnection c=active;
         if(c!=null)new Thread(c::disconnect,"Cancel web capture").start();
     }
-    Preview preview(URI address,File file,BooleanSupplier cancelled)throws IOException{
+    Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
         URI uri=checked(address.toASCIIString());
         InetAddress[] addresses=InetAddress.getAllByName(uri.getHost());
         if(addresses.length==0)throw new Problem("Could not resolve this site.");
@@ -125,16 +156,20 @@ final class CaptureSource {
             String mime=c.getContentType();
             mime=mime==null?"application/octet-stream":mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
             try(InputStream in=new BufferedInputStream(c.getInputStream())){
-                return read(uri,mime,c.getContentLengthLong(),in,file,cancelled);
+                return read(uri,mime,c.getContentLengthLong(),in,file,cancelled,progress);
             }
         }finally{active=null;c.disconnect();}
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled)throws IOException{
+        return read(uri,mime,knownSize,in,file,cancelled,bytes->{});
+    }
+    static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
+                        IntConsumer progress)throws IOException{
         boolean html="text/html".equals(mime)||"application/xhtml+xml".equals(mime);
         if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime))
             throw new Problem("Share a supported image or video, or a page linking to one.");
         if(!html&&knownSize>MAX_BYTES)throw new Problem("For files over 128 MB, download in the browser and import from Files.");
-        int total=0;
+        int total=0,reported=0;
         byte[] buffer=new byte[32768];
         long deadline=System.nanoTime()+120000000000L;
         ByteArrayOutputStream page=html?new ByteArrayOutputStream():null;
@@ -149,14 +184,18 @@ final class CaptureSource {
                 if(!html&&file.getParentFile().getUsableSpace()<64L*1024*1024+n)
                     throw new Problem("Not enough free storage.");
                 out.write(buffer,0,n);
+                if(!html&&(reported==0||total-reported>=1024*1024)){
+                    progress.accept(total);reported=total;
+                }
             }
         }
         if(html){
-            List<URI> links=candidates(uri,new String(page.toByteArray(),StandardCharsets.UTF_8));
-            if(links.isEmpty())throw new Problem("No public media links found. Share a file or a direct media link.");
-            return new Preview(mime,links);
+            Preview preview=inspect(uri,new String(page.toByteArray(),StandardCharsets.UTF_8),mime);
+            if(preview.links.isEmpty())throw new Problem("No public media links found. Share a file or a direct media link.");
+            return preview;
         }
         if(total==0||(knownSize>=0&&knownSize!=total))throw new Problem("Incomplete response. Try loading again.");
+        if(total!=reported)progress.accept(total);
         return new Preview(mime,Collections.emptyList());
     }
 }

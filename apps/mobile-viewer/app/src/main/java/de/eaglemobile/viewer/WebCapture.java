@@ -24,7 +24,9 @@ final class WebCapture extends MediaSheet {
     private final EditText link,title,origin,tags,notes;
     private final TextView target,summary;
     private final ImageView image;
-    private final Button save,choose;
+    private final Button save,choose,loadButton,suggest;
+    private CaptureSource.Preview page;
+    private String provenance="";
     private File ready;
     private String extension="";
     private List<URI> choices=Collections.emptyList();
@@ -40,56 +42,79 @@ final class WebCapture extends MediaSheet {
     }
     static void show(Activity owner,OfflineStore store,Intent intent,Executor io,Runnable saved){
         if(store==null||owner.isFinishing()||owner.isDestroyed()||showing(owner))return;
-        String link="",page="",name="";
         if(accepts(intent))try{
             if(Intent.ACTION_VIEW.equals(intent.getAction())){
                 Uri data=intent.getData();
                 if(data.toString().length()<=32000){
-                    link=CaptureSource.checked(data.getQueryParameter("url")).toASCIIString();
-                    page=CaptureSource.publicSource(CaptureSource.checked(data.getQueryParameter("source")));
-                    name=data.getQueryParameter("title");
+                    List<CaptureSource.Item> items=CaptureSource.selection(data.getQueryParameters("url"),
+                            data.getQueryParameters("title"),data.getQueryParameter("source"),data.getQueryParameter("description"));
+                    review(owner,store,io,saved,items,0);
+                    return;
                 }
             }else{
                 CharSequence raw=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-                link=CaptureSource.shared(raw==null?null:raw.toString());
-                name=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                String link=CaptureSource.shared(raw==null?null:raw.toString());
+                String name=intent.getStringExtra(Intent.EXTRA_SUBJECT);
+                review(owner,store,io,saved,Collections.singletonList(
+                        new CaptureSource.Item(link,"",name==null?"":name,"")),0);
+                return;
             }
         }catch(Exception ignored){/* A broken share still permits manual input. */}
-        new WebCapture(owner,store,io,saved,link,page,name==null?"":name);
+        review(owner,store,io,saved,Collections.singletonList(new CaptureSource.Item("","","","")),0);
     }
-    private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,String url,String page,String name){
-        super(a,store,true,io,saved,"Web capture");
+    private static void review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index){
+        if(owner.isFinishing()||owner.isDestroyed()||showing(owner))return;
+        Runnable next=index+1<items.size()?()->review(owner,store,io,saved,items,index+1):null;
+        Runnable completed=()->{
+            saved.run();
+            if(next!=null)owner.getWindow().getDecorView().post(next);
+        };
+        new WebCapture(owner,store,io,completed,items.get(index),index,items.size(),next);
+    }
+    private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,CaptureSource.Item item,int index,int count,Runnable next){
+        super(a,store,true,io,saved,"Web capture"+(count>1?" · "+(index+1)+" of "+count:""));
+        if(count>1){
+            label("Review each link separately. Close discards the remaining links. Saved items stay in your library.");
+            if(next!=null)button("Skip this link",()->{
+                dialog.dismiss();
+                owner.getWindow().getDecorView().post(next);
+            });
+        }
         message.setText("Load a public link to review media before saving. No browser login or Eagle connection is used.");
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         target=label("");
-        button("Load preview",this::load);
+        loadButton=button("Load preview",this::load);
         choose=button("Choose media link",this::chooseLink);
         choose.setVisibility(View.GONE);
         image=add(new ImageView(a));image.getLayoutParams().height=dp(158);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setContentDescription("Media preview");
         summary=label("");
+        suggest=button("Review page metadata",this::reviewMetadata);
         title=field("Title",240);origin=field("Source link (optional)",4096);
         origin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         tags=field("Tags, separated by commas",2048);notes=field("Description",4096);
         save=button("Save to library",this::save);
-        title.setText(clean(name));origin.setText(page);
+        if(!item.source.isEmpty())provenance="Shared source (unverified) · "+item.source;
+        title.setText(clean(item.title));origin.setText(item.source);notes.setText(item.description);
         link.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
                 reset();
+                loadButton.setText("Load preview");
                 if(!selecting){
+                    page=null;provenance="";
                     choices=Collections.emptyList();choose.setVisibility(View.GONE);
-                    origin.setText("");title.setText("");
+                    origin.setText("");title.setText("");notes.setText("");tags.setText("");
                     message.setText("Check the destination, then load the preview.");
                 }
                 try{target.setText("Request to "+CaptureSource.checked(s.toString()).getHost());}
                 catch(Exception e){target.setText("Public HTTPS only · up to 128 MB");}
             }
         });
-        link.setText(url);link.setSelection(0);selecting=false;
+        link.setText(item.url);link.setSelection(0);selecting=false;
     }
     private static String clean(String s){
         String title=s.substring(0,Math.min(s.length(),240)).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]"," ").trim();
@@ -98,7 +123,7 @@ final class WebCapture extends MediaSheet {
     private void reset(){
         if(ready!=null){ready.delete();ready=null;}
         image.setImageDrawable(null);
-        for(View v:new View[]{image,summary,title,origin,tags,notes,save})v.setVisibility(View.GONE);
+        for(View v:new View[]{image,summary,suggest,title,origin,tags,notes,save})v.setVisibility(View.GONE);
     }
     @Override void release(){source.cancel();reset();}
     private void chooseLink(){
@@ -114,12 +139,29 @@ final class WebCapture extends MediaSheet {
                 message.setText("Check the destination, then load the preview.");
             }).setNegativeButton("Cancel",null).show();
     }
+    private void reviewMetadata(){
+        if(page==null)return;
+        String name=clean(page.title);
+        String preview="Suggested by "+page.source+"\n\nTitle · "+(name.isEmpty()?"—":name)
+                +"\nDescription · "+(page.description.isEmpty()?"—":page.description)
+                +"\n\nReplace the available fields in this preview? Check them before saving.";
+        new AlertDialog.Builder(owner).setTitle("Page metadata").setMessage(preview)
+            .setPositiveButton("Use suggestions",(dialog,which)->{
+                if(!name.isEmpty())title.setText(name);
+                if(!page.description.isEmpty())notes.setText(page.description);
+                origin.setText(page.source);
+                provenance="Page suggestions · "+page.source;
+                summary.append("\n"+provenance);
+                suggest.setVisibility(View.GONE);
+            }).setNegativeButton("Cancel",null).show();
+    }
     private void load(){
         final URI uri;
         try{uri=CaptureSource.checked(link.getText().toString());}
         catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
         owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(link.getWindowToken(),0);
+        loadButton.setText("Load preview");
         reset();working(true,false);
         message.setText("Loading from "+uri.getHost()+" …");
         io.execute(()->{
@@ -127,13 +169,16 @@ final class WebCapture extends MediaSheet {
             try{
                 requireActive();
                 file=scratch(".part");
-                CaptureSource.Preview preview=source.preview(uri,file,()->closed||owner.isDestroyed());
+                CaptureSource.Preview preview=source.preview(uri,file,()->closed||owner.isDestroyed(),
+                    bytes->ui(()->message.setText("Loading from "+uri.getHost()+" · "
+                            +android.text.format.Formatter.formatFileSize(owner,bytes))));
                 if(!preview.links.isEmpty()){
                     ui(()->{
                         working(false,false);
                         if(origin.length()==0)origin.setText(CaptureSource.publicSource(uri));
                         choices=preview.links;choose.setVisibility(View.VISIBLE);
                         boolean redirect="redirect".equals(preview.mime);
+                        if(!redirect)page=preview;
                         choose.setText(redirect?"Review redirect":"Choose media link · "+choices.size());
                         message.setText(redirect?"This link redirects. Review the next address.":"Select a media link from this page.");
                         chooseLink();
@@ -159,7 +204,9 @@ final class WebCapture extends MediaSheet {
                     image.setImageBitmap(thumbnail);
                     if(thumbnail!=null)image.setVisibility(View.VISIBLE);
                     summary.setText(ext.toUpperCase(Locale.ROOT)+" · "+android.text.format.Formatter.formatFileSize(owner,result.length())
-                        +(thumbnail==null?" · Preview unavailable":"")+"\nSource link omits query parameters by default.");
+                        +(thumbnail==null?" · Preview unavailable":"")+"\nSource link omits query parameters by default."
+                        +(provenance.isEmpty()?"":"\n"+provenance));
+                    if(page!=null&&(!page.title.isEmpty()||!page.description.isEmpty()))suggest.setVisibility(View.VISIBLE);
                     save.setText("Save to "+destination);
                     for(View v:new View[]{summary,title,origin,tags,notes,save})v.setVisibility(View.VISIBLE);
                 });
@@ -167,6 +214,7 @@ final class WebCapture extends MediaSheet {
             }catch(Exception e){
                 ui(()->{
                     working(false,false);
+                    loadButton.setText("Retry preview");
                     message.setText(e instanceof CaptureSource.Problem?e.getMessage():"Could not load this link. Check your connection or share the file itself.");
                 });
             }finally{if(file!=null)file.delete();}

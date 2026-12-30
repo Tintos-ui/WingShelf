@@ -39,18 +39,24 @@ export function warmLocalVideo(win,row){
 }
 
 export function nativeVideoBridge(win){
-  let port=null,current=null,sequence=0,foreground=true;
+  let music=false,port=null,current=null,sequence=0,foreground=true;
   win?.addEventListener?.('message',event=>{
     if(port||event.data!=='wingshelf-video-v1'||event.ports?.length!==1)return;
     port=event.ports[0];
     port.onmessage=({data})=>{
       let value;
       try{value=JSON.parse(data)}catch{return}
+      if(typeof value?.music==='boolean'){
+        music=value.music;
+        const browserClip=music&&win.document?.querySelector('#feed-stream video');
+        if(browserClip)browserClip.muted=true;
+        return;
+      }
       if(current&&value?.session===current.session)current.receive(value);
     };
   });
 
-  function mount(panel,row,preferences,fallback,resume){
+  function mount(panel,row,preferences,fallback,resume,onEnd){
     if(!port||row.localRestoredOnly||!/^[a-zA-Z0-9_-]{1,100}$/.test(row.id))return null;
     current?.dispose();
     const document=panel.ownerDocument,feed=panel.closest('#feed-dialog');
@@ -85,7 +91,9 @@ export function nativeVideoBridge(win){
     let audioUnavailable=false;
     let fallbackStop=null;
     const owner=feed||document.getElementById('viewer');
-    const state={session:0,receive,dispose,pause,activate,panel,snapshot:()=>({position,play:desired,muted})};
+    let looping=!!preferences.videoLoop;
+    function setLoop(loop){if(!!loop!==looping){looping=!!loop;post('loop',{loop:looping})}}
+    const state={setLoop,session:0,receive,dispose,pause,activate,panel,snapshot:()=>({position,play:desired,muted})};
     current=state;
     function post(command,data={}){
       if(disposed||current!==state)return;
@@ -145,7 +153,7 @@ export function nativeVideoBridge(win){
       message.hidden=false;
       document.body.classList.add('native-playing');
       icons();
-      post('open',{id:row.id,position,play:desired,muted,loop:!!preferences.videoLoop,rate:preferences.videoRate,...geometry()});
+      post('open',{id:row.id,position,play:desired,muted,loop:looping,rate:preferences.videoRate,...geometry()});
       reposition();
       win.clearTimeout(timeout);
       timeout=win.setTimeout(()=>showError('player'),18000);
@@ -171,6 +179,7 @@ export function nativeVideoBridge(win){
     function receive(value){
       if(disposed||failed||pausedByHost)return;
       if(value.error){showError(value.error);return}
+      if(value.ended&&onEnd?.())return;
       desired=value.play;
       muted=value.muted;
       audioUnavailable=!!value.audioUnavailable;
@@ -227,6 +236,9 @@ export function nativeVideoBridge(win){
   }
   return {
     mount,
+    get connected(){return !!port},
+    get music(){return music},
+    stopMusic(){if(!music)return;music=false;port?.postMessage(JSON.stringify({command:'music-stop',session:1}))},
     warm(row){return port?warmLocalVideo(win,row):null},
     clear(panel){if(current?.panel===panel)current.dispose()},
     pause(){current?.pause()},

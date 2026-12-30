@@ -157,7 +157,7 @@ export function makeGifCompositor(gif){
   }};
 }
 // Separate, injectable frame clock. Pausing never redraws a frame.
-export function makeGifClock({delays,draw,onChange=()=>{},onError=()=>{},now=()=>performance.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),rate=1,loop=true,autoplay=true}){
+export function makeGifClock({delays,draw,onCycle=()=>{},onChange=()=>{},onError=()=>{},now=()=>performance.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),rate=1,loop=true,autoplay=true}){
   let index=0,playing=false,disposed=false,timer=null,remaining=delays[0],deadline=0;
   const notify=()=>onChange({index,total:delays.length,playing,rate,loop});
   function clear(){if(timer!==null)cancel(timer);timer=null}
@@ -177,6 +177,7 @@ export function makeGifClock({delays,draw,onChange=()=>{},onError=()=>{},now=()=
     // disposal patches before drawing the one frame that is due.
     if(loop&&cycle>0)deadline+=Math.floor((time-deadline)*rate/cycle)*cycle/rate;
     for(let n=0;n<delays.length&&time>=deadline;n++){
+      if(index===delays.length-1){onCycle();if(disposed)return}
       if(index===delays.length-1&&!loop){playing=false;remaining=0;break}
       index=(index+1)%delays.length;
       deadline+=delays[index]/rate;

@@ -111,15 +111,22 @@ test('standalone actions, offline editors, dynamic review collection and a versi
   assert(window.eagleMobileBack());
 });
 
-test('only a locally accessible video exposes the explicit video tools action',async t=>{
+test('local video and still image actions open the right tools while GIFs stay excluded',async t=>{
   const {$}=await setup(t,true,true);
   $('gallery').children.find(tile=>tile.dataset.itemId==='V').querySelector('.tile-hit').click();
   await until(()=>$('detail').open&&!$('media-tools').hidden);
   assert($('detail-offline-action').hidden);
+  assert.equal($('media-tools').title,'Video tools');
   $('media-tools').click();
   assert.deepEqual(window.eagleMobileTakeAction(),{kind:'media-tools',ids:['V']});
   assert(window.eagleMobileBack());
   $('gallery').children.find(tile=>tile.dataset.itemId==='LOCAL').querySelector('.tile-hit').click();
+  await until(()=>$('detail').open&&!$('media-tools').hidden&&$('media-tools').title==='Image tools');
+  assert.equal(window.eagleMobileTakeAction(),null);
+  $('media-tools').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'media-tools',ids:['LOCAL']});
+  assert(window.eagleMobileBack());
+  $('gallery').children.find(tile=>tile.dataset.itemId==='OTHER').querySelector('.tile-hit').click();
   await until(()=>$('detail').open&&$('media-tools').hidden);
   assert(window.eagleMobileBack());
 });
@@ -261,4 +268,109 @@ test('Missing catalogs do not become empty results, and long lists have bounded 
   assert.match(tags.textContent,/Tag 119/);
   search.value='none';search.oninput();
   assert.match(tags.textContent,/No matching tags/);
+});
+
+test('selection previews names and quick tags before an explicit local commit',async t=>{
+  const {$}=await setup(t,true,true);
+  $('edit-gallery').click();
+  await $('select-all').click();
+  $('bulk-metadata-open').click();
+  $('bulk-field').value='name';$('bulk-field').onchange();
+  $('bulk-name').value='Field';$('bulk-name').oninput();
+  await until(()=>$('bulk-metadata-review').textContent.includes('Field 003'));
+  assert.match($('bulk-metadata-review').textContent,/Pines → Field 001/);
+  $('bulk-field').value='tags';$('bulk-field').onchange();
+  $('bulk-tag-values').value='Travel, Travel';$('bulk-tag-values').oninput();
+  $('quick-save').click();
+  assert.equal(window.eagleMobileTakeAction(),null);
+  $('bulk-field').value='rating';$('bulk-field').onchange();
+  $('quick-list').querySelector('button').click();
+  assert.equal(window.eagleMobileTakeAction(),null);
+  $('bulk-metadata-apply').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'bulk-metadata',libraryKey:'demo',
+    ids:['LOCAL','OTHER','V'],field:'tags',mode:'add',value:['Travel'],version:'snapshot-01.json'});
+});
+
+test('import inbox reuses the active library review and never sends writes on open',async t=>{
+  const {$,ids,open}=await setup(t,true,true);
+  await open();
+  $('insights-suggestions').querySelector('[data-key="inbox"]').click();
+  await until(()=>ids().join()==='LOCAL,OTHER,V'&&!$('review-organize').hidden);
+  assert.equal(window.eagleMobileTakeAction(),null);
+});
+
+test('visual search is opt-in, offline only and returns a scoped color gallery',async t=>{
+  const {$,open,ids,calls}=await setup(t,true,true);
+  const original=globalThis.fetch,create=document.createElement;
+  globalThis.fetch=async(url,options)=>{
+    if(!url.startsWith('/api/poster/'))return original(url,options);
+    calls.push({url,options});
+    return new Response(new Uint8Array([1]),{headers:{'Content-Type':'image/png','Content-Length':'1'}});
+  };
+  const old=globalThis.createImageBitmap;
+  globalThis.createImageBitmap=async()=>({close(){}});
+  t.after(()=>{if(old)globalThis.createImageBitmap=old;else delete globalThis.createImageBitmap;});
+  document.createElement=tag=>{
+    const node=create(tag);
+    if(tag==='canvas')node.getContext=()=>({drawImage(){},getImageData:()=>({data:new Uint8ClampedArray(324).fill(255)})});
+    return node;
+  };
+  const scans=()=>calls.filter(x=>x.url.startsWith('/api/poster/'));
+  await open();
+  assert(!scans().length);
+  await $('visual-scan').click();
+  assert.deepEqual(scans().map(x=>x.url),['/api/poster/LOCAL','/api/poster/OTHER']);
+  assert(scans().every(x=>x.options.redirect==='error'&&x.options.credentials==='omit'));
+  $('visual-colors').querySelector('[data-key="White"]').click();
+  await until(()=>ids().join()==='LOCAL,OTHER');
+  assert($('review-collect').hidden);
+});
+
+test('a live catalog cannot request visual previews',async t=>{
+  const {$,open,calls}=await setup(t);
+  await open();
+  assert($('visual-search').hidden);
+  assert(!calls.some(x=>x.url.startsWith('/api/poster/')));
+});
+
+test('cancel and library changes discard late poster responses',async t=>{
+  const {$,open,update}=await setup(t,true,true);
+  const original=globalThis.fetch;
+  let release,signal;
+  globalThis.fetch=(url,options)=>{
+    if(!url.startsWith('/api/poster/'))return original(url,options);
+    signal=options.signal;
+    return new Promise(resolve=>{release=()=>resolve(new Response(null,{status:404}));});
+  };
+  await open();
+  const first=$('visual-scan').click();
+  await $('visual-scan').click();
+  assert(signal.aborted);
+  release();
+  await first;
+  assert.match($('visual-progress').textContent,/canceled/);
+  const second=$('visual-scan').click();
+  await update({libraryKey:'another'});
+  assert(signal.aborted);
+  release();
+  await second;
+  assert($('visual-results').hidden);
+  assert.equal($('visual-progress').textContent,'');
+});
+
+test('local image search requires an explicit detail action and passes only its ID, including GIF posters',async t=>{
+  const {$,update}=await setup(t,true,true);
+  await update({imageSearch:true});
+  for(const id of ['LOCAL','OTHER','V']){
+    $('gallery').querySelector('[data-item-id="'+id+'"]').querySelector('.tile-hit').click();
+    await until(()=>$('detail').open);
+    assert.equal(window.eagleMobileTakeAction(),null);
+    assert.equal($('image-search').hidden,id==='V');
+    if(id!=='V'){
+      $('image-search').click();
+      assert.deepEqual(window.eagleMobileTakeAction(),{kind:'image-search',ids:[id]});
+    }
+    assert(window.eagleMobileBack());
+    await until(()=>!$('detail').open);
+  }
 });

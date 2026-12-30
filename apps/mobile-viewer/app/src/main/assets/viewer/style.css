@@ -882,6 +882,12 @@ footer.feed-bar{bottom:0;justify-content:center;gap:clamp(7px,3vw,24px);padding-
 .feed-bar button[aria-pressed=true]{color:var(--accent);background:var(--accentbg);border-color:#4e6794}
 #feed-close{background:transparent;border-color:transparent}
 #feed-close:hover{background:var(--panel2)}
+#feed-options{position:absolute;z-index:4;inset:0;margin:auto;width:min(330px,94%);height:fit-content;max-height:88%;overflow:auto;background:#171d27;color:white;padding:14px;border-radius:16px;box-shadow:0 8px 45px #0009}
+#feed-options :is(div,label){display:flex;align-items:center;gap:10px;min-height:48px}
+#feed-options div{justify-content:space-between;flex-wrap:wrap}
+#feed-options :is(a,button,select){min-height:44px;padding:10px;color:white;border-radius:10px;background:#303947}
+#feed-options input{width:20px;height:20px}
+#feed-options a:not([hidden]){display:block;background:#305689;text-align:center;margin-top:8px}
 .feed-timer{display:flex;align-items:center}
 #feed-auto{display:flex;align-items:center;gap:7px;padding-inline:13px;border-radius:12px 0 0 12px}
 #feed-interval{border-radius:0 12px 12px 0;background-color:var(--panel2);font-variant-numeric:tabular-nums}
@@ -928,6 +934,11 @@ footer.feed-bar{bottom:0;justify-content:center;gap:clamp(7px,3vw,24px);padding-
 #bulk-metadata-dialog select{min-width:0}
 #bulk-metadata-dialog .muted:empty{display:none}
 #bulk-repeat{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent)}
+#visual-results{display:grid;gap:9px}
+#visual-results h3{margin-top:6px}
+#visual-scan{justify-content:center;color:var(--accent);background:var(--accentbg)}
+.visual-color{width:16px;height:16px;flex:none;border-radius:50%;border:1px solid #ffffff80}
+#visual-colors .insights-row strong{margin-left:auto}
 #insights-review details summary{padding:12px;border-radius:10px;background:var(--panel2);cursor:pointer}
 #insights-review .review-name{padding:11px 12px;border-top:1px solid var(--border)}
 #insights-review details[open] summary{margin-bottom:6px;color:var(--accent)}
@@ -949,3 +960,9 @@ body.native-playing #detail .details{background:var(--bg)}
 
 #media-diagnostics,#insights-health,#original-file{min-height:48px}
 #media-diagnostics{margin:0 0 12px}
+
+#bulk-metadata-review {white-space:pre-line;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
+#quick-actions summary,#related-items summary {padding:12px 0;cursor:pointer;font-weight:600}
+#quick-list>div {display:flex;justify-content:space-between;gap:8px}
+#quick-list button,#related-list button,#bulk-suggest button {white-space:normal;overflow-wrap:anywhere;text-align:left;min-height:42px}
+#bulk-tag-values,#bulk-name {display:block;width:100%;padding:10px;box-sizing:border-box}

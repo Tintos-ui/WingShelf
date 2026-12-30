@@ -8,20 +8,57 @@ The development build uses Media3 ExoPlayer for videos in the detail viewer and 
 
 Downloaded and on-device videos use local files. A live video uses authenticated ranges from the active Eagle connection. A failed transfer can be retried without modifying the original. For unsupported tracks or decoder errors the viewer can try WebView once. Trash previews and restored items visible only on the phone in a live gallery still use WebView. Available tracks depend on the container, codec profile and device. An unsupported sound track can leave a clip silent.
 
-## Save a still
+## Development editor (unreleased)
 
-Move the timeline or enter a time in seconds and choose **Go to time**. The preview shows the closest frame the device can decode. **Save frame to library** adds a JPEG to the same on-device library. **Export frame** opens the Android document picker for a downloaded Eagle video. JPEG copies use a maximum long edge of 2,560 pixels.
+Tap one of five thumbnails to jump across the video. Drag the seek bar,
+step by 100 ms or choose **Exact…** for a time in seconds with up to three
+decimals. The decoder shows the closest available frame. Choose **Start here**
+and **End here**, or enter both endpoints in **Range…**. The end is exclusive.
+Selecting the last position as the end includes that frame.
 
-## Make a GIF
+**Markers and ranges…** saves named points or intervals. Pick one and choose
+**Go to marker** to seek and restore a saved range. The limit is 48 per
+original. These private, local sidecar files use the library, item ID and
+original revision. They are separate from the Eagle catalog, sync and backup.
+Deleting a download may leave markers for a later download of the same revision.
+Use **Delete marker** to remove an entry.
 
-1. Move to the first frame and choose **Set GIF start here**.
-2. Move to the last frame and choose **Set GIF end here**. Check the displayed range. A clip must be 0.1 to 6 seconds long. When a boundary would place the other endpoint out of range, the other endpoint adjusts automatically.
-3. Choose a size and frame rate. **Compact** uses up to 240 pixels and 6 fps, **Balanced** uses 360 and 10, and **Detailed** uses 480 and 12. Small videos retain their original size.
-4. Choose **Create GIF preview**. Encoding runs on the device. Tap the finished preview to replay it. The saved GIF loops and contains no audio.
-5. Choose **Save GIF to library** for a local copy or **Export GIF** to save a derivative of a downloaded Eagle video with Android Files.
+### Make a GIF
 
-Cancel during generation or close the preview to discard it. If the process is interrupted, reopen the source and select the range again. The editor checks the library and original file identity before exporting. A generated file is never sent to Eagle by the editor.
+1. Select 0.1 to 12 seconds. Longer selections disable GIF creation.
+2. Choose Compact (240 px, 6 fps), Balanced (360 px, 10 fps) or Detailed
+   (480 px, 12 fps). The maximum is 144 frames. Smaller inputs keep their size.
+3. Choose **Create GIF preview**. The frame counter tracks progress. Tap the
+   preview to replay. Choose **Save GIF to library** or **Export GIF…** above
+   the timeline. The saved GIF loops without sound.
 
-## Limits and checks
+### Other copies
 
-Timing and orientation depend on the Android video decoder. Unsupported codecs, missing originals and unusually large videos on older phones may prevent extraction. Use a smaller profile for slow devices. Host tests independently decode generated GIFs, check frame delays and exercise a full encoder dictionary. The device scenario uses the downloaded two-second synthetic clip, checks the decoded still and animated preview, closes the editor and compares original bytes. Physical checks include a portrait video, precise trim points, saving to each destination and playing the output in a second viewer.
+- **Save frame to library** or **Export frame…** produces a JPEG up to 2,560 px.
+- A storyboard is a 960 × 960 JPEG with six samples labeled by requested time.
+  **Export 6 JPEG frames as ZIP…** puts the separate frames (up to 1,920 px)
+  in Android Files. Decoder rounding may repeat frames.
+- **Prepare MP4 trim** copies 0.1–120 s without transcoding, up to 256 MiB
+  of samples. Check the actual start before saving. A video keyframe must
+  occur inside the selection. The last frame or audio sample can shift the
+  effective end. Supported tracks are one AVC or HEVC video and optionally
+  one AAC audio track. Other audio formats and multiple audio tracks prevent
+  export. Subtitles and metadata tracks are omitted.
+
+On-device libraries receive new items. Downloaded Eagle originals export via
+Android Files. ZIP always uses Android Files. Cancel during processing to
+close the editor and discard temporary output. Reopen and select again to
+retry. The editor checks library and file identity before export. It never
+sends copies to Eagle. Playback, rotation and timing depend on device codecs.
+
+## Development acceptance plan
+
+From **Video tools**, select a timestamp thumbnail and change the range, then
+preview and save a longer GIF. Check decoded timing independently. Repeat on
+a phone library and an offline download. Compare a portrait clip and a clip
+with audio. Check the sheet timestamps, ZIP entries and MP4 track timing.
+Cancel midway, change library and reopen. Markers should survive reopening
+only on the same original. Retry after an unsupported format, return to the
+gallery and compare original bytes. Host timing tests and the synthetic
+Android scenario cover different parts of this plan. Physical export,
+interruption and playback in another app need separate evidence.

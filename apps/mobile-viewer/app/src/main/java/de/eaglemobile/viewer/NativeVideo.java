@@ -37,6 +37,7 @@ import org.json.JSONObject;
  * The origin-bound port accepts an opaque ID and scalar controls only.
  */
 final class NativeVideo {
+    final FeedMusic music;
     private final FrameLayout slot;
     private final WebView web;
     private final Connection owner;
@@ -57,6 +58,9 @@ final class NativeVideo {
                 OfflineStore.Snapshot displayed,BooleanSupplier active){
         this.slot=slot;this.web=web;this.owner=owner;this.storage=storage;
         this.displayed=displayed;this.active=active;
+        music=new FeedMusic((android.app.Activity)slot.getContext(),active,playing->{
+            try{send(new JSONObject().put("music",playing));}catch(org.json.JSONException ignored){}
+        },()->{if(player!=null){setMuted(true);publish();}});
     }
 
     void attach(String origin){
@@ -75,6 +79,7 @@ final class NativeVideo {
     }
 
     void detach(){
+        music.stop();
         stop();
         if(port!=null){port.close();port=null;}
     }
@@ -87,6 +92,7 @@ final class NativeVideo {
         String command=request.getString("command");
         int session=request.getInt("session");
         if(session<=0)return;
+        if("music-stop".equals(command)){music.stop();return;}
         if("stop".equals(command)){if(key==session)stop();return;}
         if(!active.getAsBoolean()){stop();return;}
         if("open".equals(command)){
@@ -103,6 +109,7 @@ final class NativeVideo {
                 if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(0);
                 player.play();break;
             case "pause": player.pause();break;
+            case "loop": player.setRepeatMode(request.optBoolean("loop")?Player.REPEAT_MODE_ONE:Player.REPEAT_MODE_OFF);break;
             case "mute": setMuted(request.optBoolean("muted"));break;
             case "seek":
                 if(player.isCurrentMediaItemSeekable())
@@ -114,6 +121,7 @@ final class NativeVideo {
     }
 
     private void setMuted(boolean muted){
+        if(!muted)music.stop();
         player.setAudioAttributes(AudioAttributes.DEFAULT,!muted);
         player.setVolume(muted?0f:1f);
     }
@@ -246,6 +254,7 @@ final class NativeVideo {
         try{
             send(new JSONObject().put("session",key).put("position",player.getCurrentPosition())
                     .put("duration",Math.max(0,player.getDuration())).put("seekable",player.isCurrentMediaItemSeekable())
+                    .put("ended",player.getPlaybackState()==Player.STATE_ENDED)
                     .put("playing",player.isPlaying()).put("play",player.getPlayWhenReady()&&player.getPlaybackState()!=Player.STATE_ENDED)
                     .put("muted",player.getVolume()==0).put("loop",player.getRepeatMode()==Player.REPEAT_MODE_ONE)
                     .put("frame",frame).put("frames",renderedFrames()).put("width",size.width).put("height",size.height)

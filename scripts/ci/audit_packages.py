@@ -43,7 +43,7 @@ def verify_zip(path, sources, prefix=""):
 
 
 def diagnostics(version):
-    if version != "0.10.4":
+    if version not in ("0.10.4", "0.10.5"):
         return {}
     return {"assets/diagnostics/" + name: ROOT / "apps/mobile-viewer/app/src/main/assets/diagnostics" / name
             for name in ("avc.mp4", "hevc.mp4", "vp9.webm", "av1.mkv", "pulse.gif")}

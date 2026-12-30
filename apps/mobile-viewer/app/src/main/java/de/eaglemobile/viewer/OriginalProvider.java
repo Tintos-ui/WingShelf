@@ -8,13 +8,14 @@ import android.provider.OpenableColumns;
 import java.io.*;
 import java.util.*;
 
-/** One short-lived read grant per explicit "Open with" action. No path is accepted from a URI. */
+/** Short-lived read grants for explicit original or poster handoffs. No path is accepted from a URI. */
 public final class OriginalProvider extends ContentProvider {
+    private static final long LIFETIME=15*60*1000L;
     private static final Map<Uri,Original> grants=new LinkedHashMap<>();
     static final class Original {
         final File file;
         final String name,type;
-        final long expires=SystemClock.elapsedRealtime()+15*60*1000;
+        final long expires=SystemClock.elapsedRealtime()+LIFETIME;
         Original(File file,String name,String type){this.file=file;this.name=name;this.type=type;}
     }
     static synchronized Uri issue(Context context,File file,String name,String type){
@@ -25,13 +26,25 @@ public final class OriginalProvider extends ContentProvider {
         grants.put(uri,new Original(file,name,type));
         return uri;
     }
+    static Uri issuePoster(Context context,File file){
+        if(!new File(context.getCacheDir(),"search-posters").equals(file.getParentFile())
+                ||!file.getName().startsWith("poster-")||!file.getName().endsWith(".jpg"))throw new SecurityException();
+        Uri uri=issue(context,file,"search.jpg","image/jpeg");
+        Context app=context.getApplicationContext();
+        new Handler(Looper.getMainLooper()).postDelayed(()->{
+            synchronized(OriginalProvider.class){grants.remove(uri);}
+            file.delete();
+            app.revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        },LIFETIME);
+        return uri;
+    }
     private static synchronized Original find(Uri uri){
         Original item=grants.get(uri);
         if(item==null||item.expires<SystemClock.elapsedRealtime()||!item.file.isFile())
             throw new SecurityException("This temporary original is unavailable.");
         return item;
     }
-    @Override public boolean onCreate(){return true;}
+    @Override public boolean onCreate(){SearchPoster.clear(getContext().getCacheDir());return true;}
     @Override public String getType(Uri uri){return find(uri).type;}
     @Override public ParcelFileDescriptor openFile(Uri uri,String mode)throws FileNotFoundException{
         if(!"r".equals(mode))throw new SecurityException("Read only.");

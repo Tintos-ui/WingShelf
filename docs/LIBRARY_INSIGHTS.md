@@ -12,6 +12,15 @@ Open the navigation drawer in the gallery and choose **Library Insights**. The h
 - Downloaded bytes refer to the current local snapshot of the selected library. **Storage overview** uses the existing app-wide accounting, including caches and Trash. Its total can be larger.
 - Eagle import history counts completed receipts from the current pairing on this device. The most recent 20 entries display a title, format and completion time. Drafts, unconfirmed transfers and desktop-only imports are outside this history. A receipt records an import even if the corresponding item was later removed from Eagle.
 
+## Color and visual similarity (development build)
+
+Open an on-device library or a downloaded offline subset, then choose **Library Insights → Color & visual similarity**. Select a range and tap **Scan**. The live desktop view cannot start this scan. **Cancel scan**, closing Insights or changing libraries discards results. Scanning makes no edits.
+
+- Each range includes up to 120 still previews in catalog order, images first and then GIF posters. Only items in the same range are compared. Videos, unavailable posters and previews larger than 2 MiB are skipped. No original is requested by the viewer. Android may generate a bounded local poster from an on-device original.
+- Tap a dominant color to open a temporary gallery. The most frequent color family on a 9 × 9 sample represents the preview. The result may differ from the subject color or another animation frame.
+- A suggested set shares a color family and similar light-to-dark transitions with the first preview in that set. Low-detail or mostly transparent previews may have color results only. Crops, rotations and color changes can hide matches. Unrelated images can look similar. Compare the originals before taking any action.
+- Fingerprints stay in memory during the scan. Results are snapshots and cannot be saved as dynamic rules.
+
 ## Work from a preview
 
 1. Choose **Select & manage** or open the [Media feed](MEDIA_FEED.md) directly. Choose individual items or **Select all**.

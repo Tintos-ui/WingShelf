@@ -1,6 +1,7 @@
 package de.eaglemobile.viewer;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.*;
 import android.media.MediaMetadataRetriever;
@@ -24,10 +25,13 @@ final class VideoTools extends MediaSheet {
     private final String id;
     private final Preview preview;
     private final TextView position,range;
+    private final LinearLayout strip;
+    private final Button trim;
+    private final Button[] thumbnails=new Button[5];
     private final SeekBar seek;
     private final Spinner quality;
-    private final Button markStart,markEnd,create,frame,saveGif;
-    private final EditText exact;
+    private final Button create,saveGif;
+
     private int duration,at,start,end;
     private volatile int generation;
     private String original;
@@ -63,23 +67,25 @@ final class VideoTools extends MediaSheet {
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){s.removeCallbacks(seekPreview);previewFrame();}
         });
-        exact=field("Frame time in seconds",12);
-        exact.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        exact.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        exact.setOnEditorActionListener((v,action,e)->{if(!busy)go();return true;});
-        button("Go to time",this::go);
-        frame=button(local?"Save frame to library":"Export frame…",()->produce(false));
+        strip=row();
+        LinearLayout steps=row();
+        action(steps,"−100 ms",()->jump(VideoSelection.step(at,-100,duration)));
+        action(steps,"+100 ms",()->jump(VideoSelection.step(at,100,duration)));
+        action(steps,"Exact…",this::go);
         range=label("");
-        markStart=button("Set GIF start here",()->{
-            start=Math.min(at,Math.max(0,duration-100));
-            if(end-start<100||end-start>VideoGif.MAX_MS)end=Math.min(start+3000,duration);
-            resetGif();updateLabels();previewFrame();
+        LinearLayout marks=row();
+        action(marks,"Start here",()->{
+            start=at;
+            if(end<=start)end=(int)Math.min(start+3000L,duration);
+            updateLabels();previewFrame();
         });
-        markEnd=button("Set GIF end here",()->{
-            end=Math.max(100,at+1);
-            if(end-start<100||end-start>VideoGif.MAX_MS)start=Math.max(0,end-VideoGif.MAX_MS);
-            resetGif();updateLabels();previewFrame();
+        action(marks,"End here",()->{
+            if(at==0){message.setText("Choose a later end.");return;}
+            end=at==duration-1?duration:at;
+            if(start>=end)start=Math.max(0,end-3000);
+            updateLabels();previewFrame();
         });
+        action(marks,"Range…",this::editRange);
         quality=add(new Spinner(a));
         quality.setContentDescription("GIF size and frame rate");
         ArrayAdapter<String> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,
@@ -93,6 +99,12 @@ final class VideoTools extends MediaSheet {
             public void onNothingSelected(AdapterView<?> v){}
         });
         create=button("Create GIF preview",()->produce(true));
+        button("Markers and ranges…",this::markers);
+        button(local?"Save frame to library":"Export frame…",()->produce(false));
+        button(local?"Save storyboard to library":"Export storyboard…",()->sequence(false));
+        button("Export 6 JPEG frames as ZIP…",()->sequence(true));
+        trim=button("Prepare MP4 trim",this::trim);
+        label("Trim starts at the next video keyframe. Check the actual start before saving. Supported MP4 tracks only.");
         working(true,false);message.setText("Reading video …");
         io.execute(()->{
             MediaMetadataRetriever reader=new MediaMetadataRetriever();
@@ -108,8 +120,7 @@ final class VideoTools extends MediaSheet {
                 ui(()->{
                     duration=length;end=Math.min(duration,3000);
                     seek.setMax(duration-1);working(false,false);
-                    if(duration<100)for(View v:new View[]{range,markStart,markEnd,quality,create})v.setVisibility(View.GONE);
-                    updateLabels();previewFrame();
+                    previewFrame();loadStrip();
                 });
             }catch(Exception e){
                 ui(()->{
@@ -119,20 +130,216 @@ final class VideoTools extends MediaSheet {
             }finally{releaseReader(reader);}
         });
     }
-    private void go(){
-        try{
-            double t=Double.parseDouble(exact.getText().toString().replace(',','.'));
-            if(!(t>=0&&t*1000<=duration))throw new NumberFormatException();
-            at=Math.min(duration-1,(int)Math.round(t*1000));
-            owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
-                    .hideSoftInputFromWindow(exact.getWindowToken(),0);
-            seek.setProgress(at);updateLabels();previewFrame();
-        }catch(NumberFormatException e){exact.setError("Enter a time within this video.");}
+    private LinearLayout row(){
+        LinearLayout row=add(new LinearLayout(owner));
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        return row;
     }
+    private Button action(LinearLayout row,String label,Runnable run){
+        Button button=new Button(owner);
+        button.setAllCaps(false);button.setText(label);
+        button.setPadding(dp(2),dp(4),dp(2),dp(4));
+        row.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+        button.setOnClickListener(v->{if(!busy&&!closed)run.run();});
+        return button;
+    }
+    private void jump(int ms){
+        at=ms;seek.setProgress(at);updateLabels();previewFrame();
+    }
+    private void loadStrip(){
+        VideoSelection whole=new VideoSelection(duration,0,duration);
+        for(int i=0;i<thumbnails.length;i++){
+            int time=whole.sample(i,thumbnails.length);
+            Button cell=action(strip,VideoSelection.seconds(time),()->jump(time));
+            cell.setTextSize(11);
+            cell.setEnabled(false);
+            thumbnails[i]=cell;
+        }
+        io.execute(()->{
+            MediaMetadataRetriever r=new MediaMetadataRetriever();
+            try{
+                requireActive();r.setDataSource(source().getAbsolutePath());
+                for(int i=0;i<thumbnails.length&&!closed;i++){
+                    int time=whole.sample(i,thumbnails.length);
+                    Button cell=thumbnails[i];
+                    Bitmap thumb=extract(r,time,128);
+                    ui(()->{
+                        android.graphics.drawable.BitmapDrawable icon=new android.graphics.drawable.BitmapDrawable(owner.getResources(),thumb);
+                        float scale=dp(42)/(float)Math.max(thumb.getWidth(),thumb.getHeight());
+                        icon.setBounds(0,0,Math.round(thumb.getWidth()*scale),Math.round(thumb.getHeight()*scale));
+                        cell.setCompoundDrawables(null,icon,null,null);
+                        cell.setContentDescription("Seek to "+VideoSelection.seconds(time)+" s");
+                        cell.setEnabled(!busy);
+                    });
+                }
+            }catch(Exception unavailable){ui(()->strip.setVisibility(View.GONE));}
+            finally{releaseReader(r);}
+        });
+    }
+    private EditText seconds(LinearLayout form,String label,int ms){
+        TextView title=new TextView(owner);title.setText(label);form.addView(title);
+        EditText field=new EditText(owner);
+        field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        field.setSelectAllOnFocus(true);
+        field.setContentDescription(label);
+        field.setText(VideoSelection.seconds(ms));form.addView(field);
+        return field;
+    }
+    private void go(){timeDialog(false);}
+    private void editRange(){timeDialog(true);}
+    private void timeDialog(boolean both){
+        LinearLayout form=new LinearLayout(owner);
+        form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(24),dp(8),dp(24),0);
+        EditText first=seconds(form,both?"Start in seconds":"Time in seconds",both?start:at);
+        EditText last=both?seconds(form,"End in seconds (exclusive)",end):null;
+        AlertDialog edit=new AlertDialog.Builder(owner).setTitle(both?"Set range":"Go to time").setView(form)
+                .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).show();
+        edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(closed||busy){edit.dismiss();return;}
+            try{
+                int ms=VideoSelection.parse(first.getText().toString(),duration);
+                if(both){
+                    VideoSelection value=new VideoSelection(duration,ms,VideoSelection.parse(last.getText().toString(),duration));
+                    start=value.start;end=value.end;
+                }
+                edit.dismiss();jump(Math.min(duration-1,ms));
+            }catch(IllegalArgumentException invalid){
+                first.setError("Use seconds through "+VideoSelection.seconds(duration)+" with up to three decimals. End must follow start.");
+            }
+        });
+    }
+    private VideoSelection selection(){return new VideoSelection(duration,start,end);}
     private void updateLabels(){
-        exact.setText(String.format(Locale.ROOT,"%.3f",at/1000d));
         position.setText(String.format(Locale.ROOT,"Frame %.3f / %.3f s",at/1000d,duration/1000d));
-        range.setText(String.format(Locale.ROOT,"Animated GIF · %.3f to %.3f s\nSelect up to 6 seconds. No audio.",start/1000d,end/1000d));
+        range.setText(String.format(Locale.ROOT,"%.3f – %.3f s  ·  %.3f s selected\nGIF 0.1–12 s, silent  ·  MP4 0.1–120 s",
+                start/1000d,end/1000d,(end-start)/1000d));
+        create.setEnabled(!busy&&selection().canGif());
+        trim.setEnabled(!busy&&selection().canTrim());
+    }
+    @Override void working(boolean state,boolean write){
+        super.working(state,write);
+        for(int i=1;i<body.getChildCount();i++){
+            View view=body.getChildAt(i);
+            if(view instanceof LinearLayout){
+                LinearLayout group=(LinearLayout)view;
+                for(int j=0;j<group.getChildCount();j++){
+                    View child=group.getChildAt(j);
+                    child.setEnabled(!state&&(group!=strip||child.getContentDescription()!=null));
+                }
+            }
+        }
+        if(duration>0)updateLabels();
+    }
+    private interface MarkerTask {
+        void apply(VideoSelection.Markers markers)throws Exception;
+    }
+    private void markerTask(MarkerTask task,boolean write){
+        working(true,write);
+        io.execute(()->{
+            try{
+                requireActive();source();
+                VideoSelection.Markers markers=new VideoSelection.Markers(store.root,original,duration);
+                task.apply(markers);
+                java.util.List<VideoSelection.Marker> values=markers.list();
+                ui(()->{working(false,false);markerDialog(values);});
+            }catch(Exception e){
+                ui(()->{working(false,false);message.setText("Cannot access markers. Check the original and the 48 marker limit.");});
+            }
+        });
+    }
+    private void markers(){markerTask(values->{},false);}
+    private void markerDialog(java.util.List<VideoSelection.Marker> values){
+        String[] choices=new String[values.size()+2];
+        choices[0]="Name current time · "+VideoSelection.seconds(at)+" s";
+        choices[1]="Name selected range";
+        for(int i=0;i<values.size();i++)choices[i+2]=values.get(i).toString();
+        new AlertDialog.Builder(owner).setTitle("Local markers · "+values.size()+" / 48")
+                .setItems(choices,(d,index)->{
+                    if(index<2){
+                        EditText name=new EditText(owner);
+                        name.setSingleLine(true);name.setHint("Marker name");
+                        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+                        AlertDialog edit=new AlertDialog.Builder(owner).setTitle(choices[index]).setView(name)
+                                .setNegativeButton("Cancel",null).setPositiveButton("Save",null).show();
+                        edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+                            String text=name.getText().toString().trim();
+                            if(text.isEmpty()){name.setError("Enter a name.");return;}
+                            edit.dismiss();
+                            markerTask(m->m.add(text,index==0?at:start,index==0?at:end),true);
+                        });
+                    }else{
+                        VideoSelection.Marker marker=values.get(index-2);
+                        new AlertDialog.Builder(owner).setTitle(marker.toString())
+                                .setPositiveButton("Go to marker",(dialog,which)->{
+                                    if(marker.start<marker.end){start=marker.start;end=marker.end;}
+                                    jump(marker.start);
+                                    ((ScrollView)body.getParent()).smoothScrollTo(0,0);
+                                })
+                                .setNeutralButton("Delete marker",(dialog,which)->markerTask(m->m.remove(marker),true))
+                                .setNegativeButton("Cancel",null).show();
+                    }
+                }).setNegativeButton("Close",null).show();
+    }
+    private void sequence(boolean zip){copyRange(zip?"Frames":"Storyboard",zip?".zip":".jpg",false,zip);}
+    private void trim(){copyRange("Trim",".mp4",true,false);}
+    private void copyRange(String label,String ext,boolean mp4,boolean zip){
+        VideoSelection range=selection();
+        seek.removeCallbacks(seekPreview);
+        generation++;
+        if(gif!=null)preview.frame(null);
+        resetGif();
+        working(true,false);message.setText(label+" …");
+        ((ScrollView)body.getParent()).smoothScrollTo(0,0);
+        io.execute(()->{
+            File temp=null;
+            try{
+                requireActive();
+                File video=source();
+                temp=scratch(ext);
+                VideoCopies.Progress progress=(done,total)->{
+                    if(closed||owner.isDestroyed()||owner.isFinishing()||Thread.currentThread().isInterrupted())
+                        throw new InterruptedIOException();
+                    ui(()->message.setText(label+" · "+done+" / "+total));
+                };
+                long actual;
+                if(mp4){
+                    actual=VideoCopies.trim(video,temp,range,progress);
+                    MediaFormats.verifyMovie(temp);
+                }
+                else{
+                    VideoCopies.sequence(video,temp,range,zip,progress);
+                    actual=range.start*1000L;
+                }
+                requireActive();source();
+                File result=temp;
+                String suffix=label+" "+actual/1000+"-"+range.end+ext;
+                owner.runOnUiThread(()->{
+                    if(closed||owner.isDestroyed()||owner.isFinishing()){result.delete();return;}
+                    working(false,false);
+                    if(!mp4){
+                        sendCopy(result,suffix,zip?"application/zip":"image/jpeg");
+                        return;
+                    }
+                    if(pending!=null)pending.delete();
+                    pending=result;
+                    message.setText("MP4 prepared.");
+                    new AlertDialog.Builder(owner).setTitle("Save MP4 copy?")
+                            .setMessage(String.format(Locale.ROOT,
+                                    "Keyframe start %.6f s. Cut before %.3f s. The last sample may end slightly earlier or later. Only video and supported audio are copied.",
+                                    actual/1000000d,range.end/1000d))
+                            .setPositiveButton(standalone?"Save to library":"Export…",(d,w)->sendCopy(result,suffix,"video/mp4"))
+                            .setNegativeButton("Discard",(d,w)->{result.delete();message.setText("Trim discarded.");})
+                            .setOnCancelListener(d->{result.delete();message.setText("Trim discarded.");}).show();
+                });
+                temp=null;
+            }catch(Exception e){
+                ui(()->{
+                    working(false,false);
+                    message.setText(mp4?"Cannot trim. Include a keyframe and use AVC or HEVC with optional AAC, up to 256 MiB."
+                            :"Could not decode all frames. Try a different range.");
+                });
+            }finally{if(temp!=null)temp.delete();}
+        });
     }
     private File source()throws IOException {
         OfflineStore.Snapshot snapshot=store.current;
@@ -144,7 +351,7 @@ final class VideoTools extends MediaSheet {
     }
     private static int value(MediaMetadataRetriever r,int key){return Integer.parseInt(r.extractMetadata(key));}
     private static void releaseReader(MediaMetadataRetriever r){try{r.release();}catch(Exception ignored){}}
-    private static Bitmap extract(MediaMetadataRetriever r,int ms,int side)throws Exception{
+    static Bitmap extract(MediaMetadataRetriever r,int ms,int side)throws Exception{
         int w=value(r,MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
         int h=value(r,MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
         if(w<=0||h<=0)throw new IOException();
@@ -192,6 +399,7 @@ final class VideoTools extends MediaSheet {
         resetGif();
         final int time=at,q=quality.getSelectedItemPosition();
         message.setText(animated?"Encoding GIF …":"Extracting frame …");
+        ((ScrollView)body.getParent()).smoothScrollTo(0,0);
         working(true,false);
         io.execute(()->{
             File temp=null;
@@ -249,12 +457,15 @@ final class VideoTools extends MediaSheet {
         });
     }
     private void send(File file,boolean animated){
-        if(pending!=null&&pending!=file&&pending!=gif)pending.delete();
-        pending=file;
         String suffix=animated?"clip "+start+"-"+end+".gif":"frame "+at+".jpg";
         String type=animated?"image/gif":"image/jpeg";
+        sendCopy(file,suffix,type);
+    }
+    private void sendCopy(File file,String suffix,String type){
+        if(pending!=null&&pending!=file&&pending!=gif)pending.delete();
+        pending=file;
         String filename=title+" - "+suffix;
-        if(standalone){saveLocal(file,filename,type,new JSONObject());return;}
+        if(standalone&&!type.equals("application/zip")){saveLocal(file,filename,type,new JSONObject());return;}
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(type).putExtra(Intent.EXTRA_TITLE,filename);
         try{

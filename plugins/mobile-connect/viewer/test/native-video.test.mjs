@@ -191,3 +191,24 @@ test('the next offline clip warms one bounded range and cancels on swipe',async(
   assert.equal(reads,1);
   cancel();assert(request.signal.aborted);
 });
+
+test('feed lets music span swipes, silences the next clip and releases music on close',async()=>{
+  const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+  const {doc,messages,bridge,attach,receive}=fixture(html);
+  attach();
+  const feed=createMediaFeed({document:doc,nativeVideo:bridge,getPreferences:()=>({videoMuted:false,videoLoop:true}),
+    fetchRows:async ids=>ids.map(id=>({id,ext:'mp4'}))});
+  await feed.open(['ONE','TWO','THREE']);
+  receive({music:true});
+  await doc.getElementById('feed-next').click();
+  assert.equal(messages.at(-1).muted,true);
+  assert(!messages.some(m=>m.command==='music-stop'));
+  const end=doc.getElementById('feed-until-end');
+  end.checked=true;end.onchange();
+  doc.getElementById('feed-auto').click();
+  assert.equal(messages.at(-1).command,'loop');
+  receive({ended:true,muted:true});
+  assert.equal(doc.getElementById('feed-dialog').dataset.active,'THREE');
+  feed.close();
+  assert(messages.some(m=>m.command==='music-stop'));
+});

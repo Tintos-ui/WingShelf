@@ -347,3 +347,29 @@ test('experimental GIF uses the bounded viewer decoder, respects pause and relea
   finish(new Response(data));await settle();
   assert.equal($('stream').children.length,0);
 });
+
+test('Feed options hide redundant navigation, wait for actual video end and repeat only on request',async()=>{
+  const {feed,$,current,timers,advance}=fixture({prefs:{videoLoop:true}});
+  await feed.open(['V','B']);
+  assert($('options').hidden);
+  $('more').click();
+  assert(!$('options').hidden);
+  $('until-end').checked=true;
+  $('until-end').onchange();
+  assert(feed.back()&&$('dialog').open&&$('options').hidden);
+  $('auto').click();
+  const clip=current().querySelector('video');
+  assert.equal(clip.loop,false);
+  assert.equal(timers.size,0);
+  clip.dispatch('ended');
+  assert.equal($('dialog').dataset.active,'B');
+  assert($('auto').disabled);
+  $('repeat').checked=true;
+  $('repeat').onchange();
+  $('auto').click();
+  advance(5000);
+  assert.equal($('dialog').dataset.active,'V');
+  $('auto').click();
+  assert.equal(current().querySelector('video').loop,true);
+  feed.close();
+});

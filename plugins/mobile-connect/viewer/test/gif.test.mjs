@@ -107,3 +107,13 @@ test('a missing poster keeps its animated original eligible for a visible slot',
   blocked=true;api.refresh();assert.equal(target.src,undefined);
   blocked=false;api.refresh();assert.equal(target.src,'original');
 });
+
+test('feed cycle notifications include the final frame hold and exclude paused time',()=>{
+  let time=0,run,loops=0;
+  const clock=makeGifClock({delays:[100,200],draw(){},now:()=>time,schedule:fn=>{run=fn;return fn},cancel(){},onCycle:()=>loops++});
+  time=100;run();time=150;clock.pause();time=500;clock.play();
+  time=649;run();assert.equal(loops,0);
+  time=650;run();assert.equal(loops,1);
+  clock.setLoop(false);time=950;run();assert.equal(loops,2);
+  clock.dispose();
+});

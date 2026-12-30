@@ -11,3 +11,18 @@ textarea { resize: vertical; font-size: 13px }
 a, button { text-align: center; cursor: pointer; font-weight: 600 }
 a { background: #a7c7ff; color: #0e2b51; text-decoration: none }
 [hidden] { display: none }
+body { width: min(400px, 100%); padding: 14px; overflow-wrap: anywhere }
+.row { display: flex; gap: 8px }
+.row > * { flex: 1; min-width: 0 }
+button { padding: 8px; font-size: 14px }
+button:disabled { opacity: .6 }
+#choices { max-height: 34vh; overflow: auto; border-block: 1px solid #3c4656 }
+#choices label, #metadata { display: flex; gap: 8px; padding: 10px 4px; align-items: center; min-height: 48px; cursor: pointer }
+#choices label:has(:checked) { background: #223652 }
+#choices label + label { border-top: 1px solid #222b38 }
+input[type=checkbox] { flex: none; width: 21px; height: 21px; accent-color: #a7c7ff }
+img { width: 48px; height: 48px; object-fit: contain }
+small, #description { display: block; color: #bcc7d7; font-size: 13px }
+#metadata { flex-wrap: wrap }
+#metadata[hidden] { display: none }
+#selection { margin-top: 10px }

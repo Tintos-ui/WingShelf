@@ -210,6 +210,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
             prior_beta = ("v0.9.4", "904")
         if int(current) >= 906:
             prior_beta = ("v0.10.3", "905")
+        if int(current) >= 907:
+            prior_beta = ("v0.10.4", "906")
         require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
         if current == "901":
@@ -218,9 +220,9 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
-        if current in ("904", "905", "906"):
+        if current in ("904", "905", "906", "907"):
             feed_evidence(path, api, stages)
-        if current in ("905", "906"):
+        if current in ("905", "906", "907"):
             for stage, label in (("standaloneOffline", "standalone-gallery"), ("videoToolsOffline", "video-tools")):
                 require(stage in stages, f"Missing {stage} on API {api}")
                 pic = screenshot(path / f"{label}.png")

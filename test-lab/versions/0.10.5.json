@@ -1,0 +1,401 @@
+{
+  "version": "0.10.5",
+  "from": "v0.10.4",
+  "developmentFrom": "bc95912af7eff4f2dbf1f9713612527ff232fee5",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Reviewed capture batches and source suggestions",
+      "tests": [
+        "node:browser-capture.test.mjs",
+        "java:CaptureSourceTest",
+        "device:standalone-offline"
+      ],
+      "device": "After Mozilla signing, check a self-hosted synthetic page in Firefox Android. Review each destination, cancel, retry and check stored attribution.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select multiple links",
+            "expected": "Only selected URLs enter the intent",
+            "evidence": "node:browser-capture.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open a shared link or extension intent",
+            "expected": "Stop at library review",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Collect lazy sources and video links",
+            "expected": "Use intrinsic dimensions and skip manifests",
+            "evidence": "node:browser-capture.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Submit an oversized selection",
+            "expected": "Reject the batch",
+            "evidence": "node:browser-capture.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Interrupt a transfer",
+            "expected": "Cancel and retry into a fresh file",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Skip the first capture",
+            "expected": "Review the next destination before saving",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Video ranges, markers, storyboard and derivatives",
+      "tests": [
+        "java:VideoSelectionTest",
+        "java:VideoGifTest",
+        "device:video-tools-offline"
+      ],
+      "device": "Compare a short synthetic video and trimmed copy with audio. Reopen markers and inspect the exported frames and timestamps.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open Video tools",
+            "expected": "Show thumbnail controls and step the timeline",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Change source identity",
+            "expected": "Keep markers separate",
+            "evidence": "java:VideoSelectionTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Encode a twelve second GIF",
+            "expected": "Verify the frame count and duration",
+            "evidence": "java:VideoGifTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Bound a range",
+            "expected": "Reject invalid times",
+            "evidence": "java:VideoSelectionTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel an export and reopen the original",
+            "expected": "Leave source and previous exports intact",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Play the exported clip",
+            "expected": "Check seek and audio timing against the selected range",
+            "evidence": "physical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Feed sound and playback controls",
+      "tests": [
+        "java:FeedTracksTest",
+        "node:media-feed.test.mjs",
+        "node:feed-ui.test.mjs",
+        "node:gif.test.mjs",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Play a synthetic playlist while swiping. Check background, headset disconnect, interrupted playback and missing grants.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open feed options",
+            "expected": "Review playback and navigation controls",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Navigate live media",
+            "expected": "Display active feed content",
+            "evidence": "device:feed-connected"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Run offline",
+            "expected": "Restore gallery after leaving feed",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Filter picker results",
+            "expected": "Keep only authorized documents",
+            "evidence": "java:FeedTracksTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Disconnect the headset",
+            "expected": "Pause while audio routing changes",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Finish a GIF cycle",
+            "expected": "Include the last frame hold",
+            "evidence": "node:gif.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Organization, related media and import inbox",
+      "tests": [
+        "node:workbench.test.mjs",
+        "node:insights-ui.test.mjs",
+        "java:BulkMetadataTest"
+      ],
+      "device": "Confirm reviewed changes on a disposable library and compare after reopening.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Preview numbered titles",
+            "expected": "Keep selection order",
+            "evidence": "node:workbench.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open recent imports",
+            "expected": "Reuse the local review gallery",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Rank related items",
+            "expected": "Prefer shared tags and explain each result",
+            "evidence": "node:workbench.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Submit invalid batch",
+            "expected": "Reject before changing names",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Reopen local store",
+            "expected": "Retain committed metadata",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Use quick tags",
+            "expected": "Require confirmation before any write",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Library navigation and viewer settings",
+      "tests": [
+        "browser:media",
+        "device:standalone-offline"
+      ],
+      "device": "Check system Back, local library switching and touch feedback with device vibration preferences.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open playback settings",
+            "expected": "Show fit and playback together",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open picker from local gallery",
+            "expected": "Offer switching and separate management",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Reset playback defaults",
+            "expected": "Preserve appearance values",
+            "evidence": "browser:media"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Return to previous library",
+            "expected": "Retain the pending queue",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Press Back in the picker",
+            "expected": "Return to the local gallery",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Try touch feedback",
+            "expected": "Respect Android preferences",
+            "evidence": "physical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "On-device image derivatives and search handoff",
+      "tests": [
+        "java:ImageEditTest",
+        "java:SearchPosterTest",
+        "device:standalone-offline"
+      ],
+      "device": "Check oriented photo and GIF poster, preview a derivative, cancel external sharing and verify that originals remain unchanged.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Transform an image",
+            "expected": "Bound output dimensions",
+            "evidence": "java:ImageEditTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Select an image in a local library",
+            "expected": "Enter the local image editor",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Prepare a search poster",
+            "expected": "Bound the bitmap size",
+            "evidence": "java:SearchPosterTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Decline the handoff",
+            "expected": "Do not send image bytes",
+            "evidence": "physical"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel editing",
+            "expected": "Retain original bytes",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Choose a compatible target",
+            "expected": "Send only the reviewed poster",
+            "evidence": "physical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Scoped visual review and color filtering",
+      "tests": [
+        "node:library-insights.test.mjs",
+        "node:insights-ui.test.mjs"
+      ],
+      "device": "Compare synthetic image variants in a disposable library. Confirm approximate matches never remove a file.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Compare preview pixels",
+            "expected": "Identify candidate similarity",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open Library Insights",
+            "expected": "Review within the current library",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Filter by color",
+            "expected": "Use bounded local previews",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Switch libraries",
+            "expected": "Discard stale results",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel comparison",
+            "expected": "Return to the library without writes",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Inspect suggested variants",
+            "expected": "Preserve independent originals",
+            "evidence": "physical"
+          }
+        ]
+      }
+    }
+  ]
+}

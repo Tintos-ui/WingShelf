@@ -23,6 +23,7 @@ export function insightsProjection(items, folders, {local=false}={}) {
   for (const row of items) {
     if (row.isDeleted) continue;
     add(data.rows, {id:row.id, ext:row.ext, tags:list(row.tags), folders:list(row.folders),
+      ...(local&&Number.isSafeInteger(row.importedAt)&&row.importedAt>0?{importedAt:row.importedAt}:{}),
       hasSource:present(row.url), hasDescription:present(row.annotation)});
     // Original revisions on an Eagle download are not content hashes.
     // A real local SHA-256 can establish equality. Other views may only
@@ -103,6 +104,7 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal,
   if (!Array.isArray(data?.rows) || !Array.isArray(data.folders)) unavailable();
   const types = [stat('image','Images'),stat('gif','GIFs'),stat('video','Videos'),stat('other','Other')];
   const formats = new Map(), tags = new Map(), folders = folderGroups(data.folders);
+  const imports=[];
   const untagged = stat('untagged','Without tags'), uncategorized = stat('uncategorized','Without a folder');
   const description = stat('description','Missing description'), source = stat('source','Missing source link');
   const seen = new Set();
@@ -118,6 +120,7 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal,
     }
     if (hidden.has(id)) continue;
     total++;
+    if(Number.isSafeInteger(row.importedAt)&&row.importedAt>0)imports.push(row);
     const entry = edits instanceof Map ? edits.get(id) : edits?.[id];
     const patch = entry?.patch || {};
     const ext = typeof row.ext === 'string' ? row.ext.trim().toLowerCase() : '';
@@ -175,7 +178,101 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal,
       if(!hidden.has(id))compared--;
     }
   }
+  const suggestions=[untagged,uncategorized,description,source];
+  if(imports.length){
+    const inbox=stat('inbox','Import inbox · latest 50');
+    for(const row of imports.sort((a,b)=>b.importedAt-a.importedAt).slice(0,50))include(inbox,row.id);
+    suggestions.unshift(inbox);
+    if(untagged.count!==null&&uncategorized.count!==null){
+      const unsorted=stat('unorganized','Missing tags or folder');
+      for(const id of new Set([...untagged.ids,...uncategorized.ids]))include(unsorted,id);
+      suggestions.splice(1,0,unsorted);
+    }
+  }
   return {total, types, formats:sorted(formats), tags:sorted(tags), folders:sorted(folders),
     duplicates,compared,empty,unused:unused?sorted(unused):null,
-    suggestions:[untagged,uncategorized,description,source]};
+    suggestions};
+}
+
+// Visual review is an explicit, bounded operation on one authorized snapshot.
+// Keep only coarse descriptors in memory, never persist pixels or fingerprints.
+export const scanLimit = 120;
+export function previewRange([images,gifs],offset) {
+  const ids=images.ids.slice(offset,offset+scanLimit);
+  const start=Math.max(0,offset-images.ids.length);
+  ids.push(...gifs.ids.slice(start,start+scanLimit-ids.length));
+  return ids;
+}
+function colorName(r,g,b) {
+  const high=Math.max(r,g,b),low=Math.min(r,g,b),range=high-low;
+  if(high<37)return 'Black';
+  if(range<22||range/high<0.16)return low>210?'White':'Gray';
+  const hue=((high===r?(g-b)/range:high===g?(b-r)/range+2:(r-g)/range+4)*60+360)%360;
+  return hue<16?'Red':hue<45?'Orange':hue<70?'Yellow':hue<158?'Green':
+    hue<195?'Cyan':hue<255?'Blue':hue<290?'Purple':hue<344?'Pink':'Red';
+}
+function descriptor(pixels) {
+  if(pixels?.length!==9*9*4)return null;
+  const bins=new Map(),light=[];
+  let visible=0;
+  for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2],alpha=pixels[i+3];
+    light.push((0.299*r+0.587*g+0.114*b)*alpha/255);
+    if(alpha<128)continue;
+    const color=colorName(r,g,b);
+    bins.set(color,(bins.get(color)||0)+1);
+    visible++;
+  }
+  if(!visible)return null;
+  const color=[...bins].sort((a,b)=>b[1]-a[1])[0][0];
+  // Horizontal and vertical difference hash. Flat or nearly transparent
+  // posters remain searchable by color but are weak similarity evidence.
+  const bits=[];
+  let edges=0;
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const pos=9*y+x;
+    for(const delta of [1,9]){
+      const difference=light[pos]-light[pos+delta];
+      if(Math.abs(difference)>=8)edges++;
+      bits.push(difference>0);
+    }
+  }
+  return {color,bits:edges>=8&&visible>=16?bits:null};
+}
+function resembles(left,right) {
+  if(left.color!==right.color)return false;
+  let distance=0;
+  for(let i=0;i<left.bits.length;i++)
+    if(left.bits[i]!==right.bits[i]&&++distance>8)return false;
+  return true;
+}
+export async function scanPreviews(ids,read,signal,progress=()=>{}) {
+  const seen=new Set(),colors=new Map(),anchors=[];
+  let checked=0;
+  check(signal);
+  for(const id of ids){
+    if(seen.size===scanLimit)break;
+    if(!validId(id)||seen.has(id))continue;
+    seen.add(id);
+    check(signal);
+    let pixels;
+    try{pixels=await read(id,signal);}catch{/* Unavailable or unsupported local poster. */}
+    check(signal);
+    const sample=descriptor(pixels);
+    if(sample){
+      checked++;
+      group(colors,sample.color,sample.color,id);
+      if(sample.bits){
+        const match=anchors.find(row=>resembles(row.sample,sample));
+        if(match)match.ids.push(id);
+        else anchors.push({sample,ids:[id]});
+      }
+    }
+    progress(seen.size);
+  }
+  check(signal);
+  const similar=anchors.filter(row=>row.ids.length>1).map(({sample,ids},index)=>({
+    key:'similar-'+index,label:sample.color+' · Similar set '+(index+1),ids,count:ids.length
+  }));
+  return {checked,attempted:seen.size,colors:sorted(colors),similar};
 }

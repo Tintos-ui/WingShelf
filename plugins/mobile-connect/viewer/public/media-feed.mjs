@@ -45,7 +45,26 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   const save=()=>{try{storage.setItem(settingsKey,JSON.stringify(prefs))}catch{}};
   let ids=[],index=0,origin=0,height=0,step=0,fit='contain',request=null;
   let foreground=true,pageVisible=true,auto=false,timer=null;
-  let suspendedVideo=null;
+  let suspendedVideo=null,repeat=false,untilEnd=false,cycles=0;
+  const options=$('options');
+  function panel(show){
+    options.hidden=!show;
+    stream.inert=show;
+    $('more').setAttribute('aria-expanded',String(show));
+    if(show){disarm();cancelIdle();$('done').focus()}
+    else if(active()){$('more').focus();arm();restartIdle()}
+  }
+  function back(){
+    if(!dialog.open)return false;
+    if(options.hidden)close();else panel(false);
+    return true;
+  }
+  function advance(card){
+    if(!active()||!auto||cards.get(index)!==card)return false;
+    if(pointers.size||!options.hidden){card.pending=true;return false}
+    move((index+1)%ids.length);
+    return true;
+  }
   const pointers=new Set();
   const active=()=>dialog.open&&ids.length&&foreground&&pageVisible&&!document.hidden;
   let idle=null,pinned=false,keyboard=false,dragged=false,press=null;
@@ -56,7 +75,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   }
   function restartIdle(){
     cancelIdle();
-    if(pinned||!active()||keyboard||pointers.size||dialog.dataset.controls==='hidden')return;
+    if(!options.hidden||pinned||!active()||keyboard||pointers.size||dialog.dataset.controls==='hidden')return;
     idle=idleSchedule(()=>{
       idle=null;
       // Do not fade the interval selector under an open system picker.
@@ -85,7 +104,8 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   }
   function controls(){
     const row=cards.get(index)?.row,last=index===ids.length-1;
-    if(last)auto=false;
+    const done=last&&(!repeat||ids.length===1);
+    if(done)auto=false;
     dialog.dataset.active=ids[index];
     dialog.dataset.fit=fit;
     dialog.dataset.snap=String(prefs.snap);
@@ -94,7 +114,8 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     $('title').textContent=row===undefined?'Loading…':row===null?'Unavailable':row.name||'Untitled';
     $('position').textContent=(index+1).toLocaleString('en-US')+' / '+ids.length.toLocaleString('en-US');
     $('prev').disabled=index===0;
-    $('next').disabled=$('auto').disabled=last;
+    $('next').disabled=last;
+    $('auto').disabled=done;
     $('shuffle').disabled=ids.length<2;
     $('interval').value=String(prefs.seconds);
     $('fit').textContent=fit==='cover'?'Fill':'Fit';
@@ -106,12 +127,20 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   function disarm(){if(timer!==null)cancel(timer);timer=null}
   function arm(){
     disarm();
-    if(!auto||!active()||pointers.size||cards.get(index)?.row===undefined)return;
-    timer=schedule(()=>{timer=null;if(active()&&auto&&!pointers.size)move(index+1)},prefs.seconds*1000);
+    const card=cards.get(index);
+    if(!card||!active()||card.row===undefined)return;
+    const waitVideo=auto&&untilEnd&&videoExts.has(card.row?.ext)&&card.mode!=='error';
+    card.setLoop?.(!waitVideo&&getPreferences().videoLoop);
+    card.gifLoop?.(auto&&cycles>0||getPreferences().gifLoop);
+    if(!auto){card.pending=false;card.count=0;return}
+    if(!options.hidden||pointers.size)return;
+    if(card.pending){card.pending=false;advance(card);return}
+    if(waitVideo||cycles&&card.gifLoop)return;
+    timer=schedule(()=>{timer=null;advance(card)},prefs.seconds*1000);
   }
   function clearCard(card){
     card.stop?.();
-    card.stop=null;
+    card.stop=card.setLoop=card.gifLoop=null;card.count=0;card.pending=false;
     card.captureVideo=null;
     card.node.replaceChildren();
     card.mode='';
@@ -135,6 +164,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
       render();
     };
     card.node.append(make('span','feed-message','Media unavailable'),retry);
+    arm();
   }
   function image(card,original,failed){
     const img=make('img');
@@ -148,17 +178,25 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     img.src=mediaAsset(card.row,original?'media':'poster');
     card.stop=()=>{img.onerror=null;img.removeAttribute('src')};
   }
+  function clipPreferences(){
+    const prefs=getPreferences();
+    return {...prefs,videoMuted:nativeVideo?.music||prefs.videoMuted,videoLoop:!(auto&&untilEnd)&&prefs.videoLoop};
+  }
   function video(card){
     const resume=suspendedVideo?.id===card.id?suspendedVideo:null;
     suspendedVideo=null;
-    const player=nativeVideo?.mount(card.node,card.row,getPreferences(),state=>browserVideo(card,state),resume);
+    const player=nativeVideo?.mount(card.node,card.row,clipPreferences(),state=>browserVideo(card,state),resume,()=>untilEnd&&advance(card));
     if(player){
       card.captureVideo=player.snapshot;
+      card.setLoop=player.setLoop;
       card.stop=player.dispose;
     }else card.stop=browserVideo(card,resume);
   }
   function browserVideo(card,resume){
-    const clip=make('video'),preferences=getPreferences();
+    const clip=make('video'),preferences=clipPreferences();
+    card.setLoop=loop=>{clip.loop=loop};
+    clip.addEventListener('ended',()=>{if(untilEnd&&clip.parentNode===card.node)advance(card)});
+    clip.addEventListener('volumechange',()=>{if(!clip.muted&&clip.parentNode===card.node)nativeVideo?.stopMusic()});
     const play=resume?.play??preferences.videoAutoplay;
     applyVideoPreferences(clip,{...preferences,videoAutoplay:play,videoMuted:resume?.muted??preferences.videoMuted});
     if(resume?.position)clip.addEventListener('loadedmetadata',()=>{
@@ -197,6 +235,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
       button.textContent=playing?'Still image':'Play GIF';
       button.onclick=()=>native(!playing);
       card.node.append(button);
+      arm();
     }
     if(!['precise','experimental'].includes(preferences.gifEngine)||typeof ImageData==='undefined'){native(preferences.gifDetail);return}
     const abort=new AbortController();
@@ -214,14 +253,19 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
       let bitmap;
       player=makeGifClock({
         delays:gif.frames.map(frame=>frame.delay),rate:preferences.gifRate,
-        loop:preferences.gifLoop,autoplay:preferences.gifDetail,
+        loop:auto&&cycles>0||preferences.gifLoop,autoplay:preferences.gifDetail,
+        onCycle:()=>{if(auto&&cycles&&++card.count>=cycles)advance(card)},
         draw:i=>{const pixels=compositor.render(i);ctx.putImageData(bitmap??=new ImageData(pixels,gif.width,gif.height),0,0)},
         onChange:state=>{button.textContent=state.playing?'Pause GIF':'Play GIF'},
         onError:fallback
       });
       button.onclick=()=>player.toggle();
       card.node.append(canvas);
-      if(gif.frames.length>1)card.node.append(button);
+      if(gif.frames.length>1){
+        card.gifLoop=loop=>player.setLoop(loop);
+        card.node.append(button);
+        arm();
+      }
     }).catch(fallback);
   }
   function paint(card,i){
@@ -324,6 +368,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     // checkpoint while releasing every player, including the HTML fallback.
     const card=cards.get(index);
     if(card?.captureVideo)suspendedVideo={id:card.id,...card.captureVideo()};
+    nativeVideo?.stopMusic?.();
     remember();cancelIdle();press=null;keyboard=false;
     disarm();pointers.clear();auto=false;controls();clearWindow();
   }
@@ -334,6 +379,12 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     index=Math.max(0,ids.indexOf(initialId));
     origin=0;fit=prefs.fit||getPreferences().fit;
     auto=false;
+    options.hidden=true;stream.inert=false;
+    $('more').setAttribute('aria-expanded','false');
+    $('music').hidden=!nativeVideo?.connected;
+    repeat=$('repeat').checked=false;
+    untilEnd=$('until-end').checked=false;
+    cycles=0;$('cycles').value='0';
     stream.replaceChildren(track);
     dialog.showModal();
     keyboard=dragged=false;
@@ -344,6 +395,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   }
   function close(){
     if(!ids.length)return;
+    nativeVideo?.stopMusic?.();
     remember();cancelIdle();press=null;
     disarm();pointers.clear();clearWindow();
     ids=[];auto=false;suspendedVideo=null;
@@ -391,12 +443,12 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   dialog.addEventListener('keydown',event=>{
     keyboard=true;
     showControls(true);
-    if(event.target.closest('button,select,input,video')||event.defaultPrevented)return;
+    if(!options.hidden||event.target.closest('select,input,video')||event.defaultPrevented)return;
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();move(index+(event.key==='ArrowDown'?1:-1));
     }
   });
-  dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
+  dialog.addEventListener('cancel',event=>{event.preventDefault();back()});
   dialog.onclose=()=>{if(!dialog.open)close()};
   document.addEventListener('visibilitychange',setVisibility);
   win?.addEventListener('pagehide',()=>{pageVisible=false;setVisibility()});
@@ -409,8 +461,13 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     try{storage.setItem(pinKey,String(pinned))}catch{}
     showControls(true);
   };
-  $('prev').onclick=()=>move(index-1);
-  $('next').onclick=()=>move(index+1);
+  $('more').onclick=()=>panel(options.hidden);
+  $('done').onclick=()=>panel(false);
+  $('repeat').onchange=()=>{repeat=$('repeat').checked;controls();arm()};
+  $('until-end').onchange=()=>{untilEnd=$('until-end').checked;arm()};
+  $('cycles').onchange=()=>{cycles=Number($('cycles').value);arm()};
+  $('prev').onclick=()=>{const result=move(index-1);panel(false);return result};
+  $('next').onclick=()=>{const result=move(index+1);panel(false);return result};
   $('auto').onclick=()=>{auto=!auto;controls();arm()};
   $('interval').onchange=event=>{
     prefs=feedSettings({...prefs,seconds:Number(event.target.value)});save();controls();arm();showControls(true);
@@ -423,7 +480,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   };
   return {
     open,close,get opened(){return dialog.open},
-    back(){if(!dialog.open)return false;close();return true},
+    back,
     setActive(value){if(foreground===!!value)return;foreground=!!value;return setVisibility()}
   };
 }

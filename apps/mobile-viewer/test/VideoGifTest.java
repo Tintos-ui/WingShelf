@@ -16,7 +16,25 @@ public final class VideoGifTest {
     }
     public static void main(String[] args)throws Exception {
         invalid(()->new VideoGif.Clip(7500,-1,50,12));
-        invalid(()->new VideoGif.Clip(7500,0,6001,12));
+        invalid(()->new VideoGif.Clip(13000,0,12001,12));
+        VideoGif.Clip longer=new VideoGif.Clip(14000,1000,13000,12);
+        assert longer.count==144;
+        ByteArrayOutputStream encoded=new ByteArrayOutputStream();
+        VideoGif loop=new VideoGif(encoded,1,1);
+        for(int i=0;i<longer.count;i++)loop.frame(new int[]{0xff000000+i},longer.delayCs(i));
+        loop.finish();
+        ImageReader animation=ImageIO.getImageReadersByFormatName("gif").next();
+        try(ImageInputStream in=ImageIO.createImageInputStream(new ByteArrayInputStream(encoded.toByteArray()))){
+            animation.setInput(in);
+            assert animation.getNumImages(true)==144;
+            int total=0;
+            for(int i=0;i<144;i++){
+                Node control=animation.getImageMetadata(i).getAsTree("javax_imageio_gif_image_1.0").getFirstChild();
+                while(control!=null&&!"GraphicControlExtension".equals(control.getNodeName()))control=control.getNextSibling();
+                total+=Integer.parseInt(control.getAttributes().getNamedItem("delayTime").getNodeValue());
+            }
+            assert total==1200;
+        }finally{animation.dispose();}
         invalid(()->new VideoGif.Clip(7500,7000,7501,12));
         invalid(()->new VideoGif.Clip(7500,0,300,13));
         invalid(()->new VideoGif.Clip(7500,25,100,6));

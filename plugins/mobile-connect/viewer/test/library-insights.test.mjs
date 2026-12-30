@@ -209,3 +209,37 @@ test('20,000 items use one bounded projection, with neither per-item reads nor m
   assert.equal(fx.calls.filter(([,route])=>route==='/api/item/list').length,101);
   assert(fx.calls.every(([method,route])=>method==='GET' && ['/api/library/info','/api/folder/list','/api/item/list'].includes(route)));
 });
+
+test('visual groups use texture and dominant color without mistaking flat frames for matches',async()=>{
+  const {scanPreviews}=await import('../public/library-insights.mjs');
+  const sample=(red,blue,grid)=>Uint8ClampedArray.from(Array.from({length:81},(_,i)=>
+    grid&&i%2?[24,24,24,255]:[red,20,blue,255]).flat());
+  const frames={A:sample(230,10,true),B:sample(211,12,true),C:sample(5,220,true),
+    D:sample(230,10,false),E:sample(230,10,false),F:new Uint8ClampedArray(324)};
+  const result=await scanPreviews(Object.keys(frames),async id=>frames[id],new AbortController().signal);
+  assert.deepEqual(result.similar.map(row=>row.ids),[['A','B']]);
+  assert.deepEqual(result.colors.map(row=>[row.label,row.count]),[['Red',4],['Blue',1]]);
+  assert.equal(result.checked,5);
+  assert(!JSON.stringify(result).includes('hash'));
+});
+
+test('visual analysis caps requests, ignores missing previews, deduplicates IDs and aborts before another request',async()=>{
+  const {scanPreviews}=await import('../public/library-insights.mjs');
+  const ids=['../bad','X','X',...Array.from({length:150},(_,i)=>'A'+i)];
+  const calls=[],controller=new AbortController();
+  const result=await scanPreviews(ids,async id=>{calls.push(id);throw Error('missing');},controller.signal);
+  assert.deepEqual(calls,['X',...ids.slice(3,122)]);
+  assert.equal(result.checked,0);
+  let attempts=0;
+  await assert.rejects(scanPreviews(ids,async()=>{attempts++;controller.abort();},controller.signal),{name:'AbortError'});
+  assert.equal(attempts,1);
+});
+
+test('visual ranges cover stills then GIFs once across scan boundaries',async()=>{
+  const {previewRange}=await import('../public/library-insights.mjs');
+  const images=Array.from({length:121},(_,i)=>'A'+i);
+  const types=[{ids:images},{ids:['G1','G2']}];
+  assert.deepEqual(previewRange(types,0),images.slice(0,120));
+  assert.deepEqual(previewRange(types,120),['A120','G1','G2']);
+  assert.deepEqual(previewRange(types,240),[]);
+});

@@ -64,10 +64,17 @@ public final class BulkMetadataTest {
             BulkMetadata.apply(store,request(store,ids,"url","replace","https://example.test/"));
             BulkMetadata.apply(store,request(store,ids,"annotation","replace","Field notes"));
             BulkMetadata.apply(store,request(store,ids,"rating","replace",4));
+            reject(store,request(store,ids,"name","sequence",new JSONArray().put("Good").put("../invalid")));
+            assert !"Good".equals(store.row(ids.getString(0)).getString("name"));
+            reject(store,request(store,ids,"name","sequence",new JSONArray().put("Only one")));
+            BulkMetadata.apply(store,request(store,ids,"name","sequence",new JSONArray().put("Trip 01").put("Trip 02")));
+            BulkMetadata.apply(store,request(store,ids,"tags","add",new JSONArray().put("Trip")));
             OfflineStore restored=LocalLibrary.storage(root,library.deviceId);
             for (int i=0; i<2; ++i) {
                 JSONObject row=restored.row(ids.getString(i));
                 assert row.getInt("rating")==4;
+                assert row.getString("name").equals("Trip 0"+(i+1));
+                assert row.getJSONArray("tags").toList().contains("Trip");
                 assert "Field notes".equals(row.getString("annotation"));
                 assert "https://example.test/".equals(row.getString("url"));
                 assert row.getJSONArray("folders").length()==1;

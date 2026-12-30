@@ -18,7 +18,28 @@ From a browser, share a link with **WingShelf**. Choose an on-device library or 
 
 The Android share target works without an extension. [WingShelf Web Capture](../apps/browser-capture/) is a separate experimental Manifest V3 extension supplied as source. It is not included in the APK or published in a browser store. For developer testing, load the folder as an unpacked extension in a compatible browser or load its manifest as a temporary extension.
 
-Open the extension on an HTTPS page. It reads the active tab only when invoked and lists the page and up to 80 current media links. Review the selected URL before sending it. **Open in WingShelf** uses a package-targeted Android intent. If your browser does not pass the intent to Android, use **Share link** where available or copy the address into WingShelf. Browser support for extension actions, Android intents and Web Share varies.
+Open the extension on a public HTTPS page. Choose **Type** and a minimum **Long edge** in pixels. Unknown dimensions appear only under **Any size**. Image thumbnails use already decoded page images when canvas access permits. A blank thumbnail does not mean the file is unavailable.
+
+- **Scroll & collect** advances the active page by most of one screen. Scrolling can trigger the site's normal lazy loading. Choose **Scan again** if it takes longer. The popup retains up to 80 distinct media links from the same page and the page address itself. Closing it clears the list.
+- Select up to 12 links across filters. **Select visible** fills the remaining slots from the filtered results. Review every selected title and URL, including query strings, and the shared source path. You can include the page description. Very long URLs may require smaller batches.
+- **Open in WingShelf** targets the Android package. Use a build supporting batch review. Older versions may receive only the first link. Choose the local destination when prompted. Each link needs its own **Load preview** and **Save to**. **Skip this link** advances without saving. **Retry preview** repeats a failed request. **Cancel** while loading or closing the sheet ends the remaining batch. Already saved files remain.
+- If the browser does not open the app, select one link and use **Share link** where available, or copy the URL into Web capture. The Android share target accepts a single text link. For a downloaded file, use Android file sharing instead.
+
+The page can suggest untrusted metadata. After loading a public HTML page and choosing media, **Review page metadata** shows available Open Graph or Twitter titles, page descriptions and the actual page URL without query or fragment. **Use suggestions** edits the preview only. Check each field before saving. The existing metadata inspector compares embedded values from a local original separately. It does not contact the source site.
+
+A direct HTTPS video must be a complete supported file. A video-only track can be silent. There is no separate audio retrieval, stream assembly, protected playback capture, browser cookie export or login bypass. The extension skips blob URLs and common streaming manifest suffixes. Reddit and Instagram compatibility is unverified. Screenshots are outside this build.
+
+## Developer checks
+
+Run from the repository root with Node, Python 3.12 and Playwright with Chromium installed. Set CHROMIUM to a browser executable if needed. Use a new output path outside the checkout.
+
+```sh
+node --test plugins/mobile-connect/viewer/test/browser-capture.test.mjs
+python apps/browser-capture/test_popup.py
+python apps/browser-capture/package_xpi.py ../capture-test.xpi
+```
+
+The XPI contains only the five runtime files. It is unsigned. Normal Firefox Android distribution requires [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/) and a separate [installation check](https://extensionworkshop.com/documentation/publish/install-self-distributed/). Do not upload it without separate authorization. The Chromium popup test uses synthetic tab and share APIs. Verify the actual Firefox Android action, scrolling, intent delivery and Share fallback on the target device.
 
 ## Evidence and remaining checks
 

@@ -11,14 +11,37 @@
   <header>WingShelf</header>
   <h1>Web capture</h1>
   <p id="status" role="status">Reading the active page…</p>
+  <div class="row">
+    <button id="scan">Scan again</button>
+    <button id="collect" disabled>Scroll &amp; collect</button>
+  </div>
   <section id="review" hidden>
-    <label for="choices">Choose a link</label>
-    <select id="choices"></select>
-    <label for="url">Address to share</label>
-    <textarea id="url" rows="3" readonly></textarea>
-    <a id="open">Open in WingShelf</a>
-    <button id="share" type="button" hidden>Share link…</button>
-    <p>Review the full link before sending. On Android, you can also copy the link and paste it into Web capture.</p>
+    <div class="row">
+      <label>Type<select id="kind">
+        <option value="">All links</option><option>Image</option><option>Video</option><option>Page</option>
+      </select></label>
+      <label>Long edge<select id="minimum">
+        <option value="0">Any size</option><option value="720">720+ px</option>
+        <option value="1080">1080+ px</option><option value="1920">1920+ px</option>
+      </select></label>
+    </div>
+    <div id="choices" role="group" aria-label="Available links"></div>
+    <div class="row">
+      <button id="select">Select visible</button>
+      <button id="clear">Clear all</button>
+    </div>
+    <strong id="count" aria-live="polite"></strong>
+    <section id="selection" hidden>
+      <p id="source"></p>
+      <label id="metadata"><input id="include" type="checkbox"> Include page description
+        <span id="description"></span>
+      </label>
+      <label>Titles and links to send<textarea id="url" rows="4" readonly></textarea></label>
+      <p>Check every address for private details. Choose a local library and review each preview in WingShelf.</p>
+      <a id="open" hidden>Open in WingShelf</a>
+      <button id="share" type="button" hidden>Share link…</button>
+      <p>For other browsers or older apps, select one link at a time. You can also copy its address into Web capture.</p>
+    </section>
   </section>
 </body>
 </html>

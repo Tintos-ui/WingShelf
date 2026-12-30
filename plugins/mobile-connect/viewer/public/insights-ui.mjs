@@ -1,4 +1,4 @@
-import {loadInsights} from './library-insights.mjs';
+import {loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
 import {normalizeFilter,hasTag} from './search.mjs';
 
 // Only offer dynamic collections when the saved-search schema can faithfully
@@ -50,6 +50,31 @@ async function deviceInfo(signal) {
   return data?.status === 'unavailable' ? null : data;
 }
 
+// Only the Android offline origin serves a local poster without network fallback.
+async function localPoster(id,signal) {
+  if(!/^https:\/\/offline-[a-f0-9]{24}\.eagle\.invalid$/.test(location.origin))return null;
+  const response=await fetch('/api/poster/'+encodeURIComponent(id),{
+    signal,cache:'no-store',redirect:'error',credentials:'omit',mode:'same-origin'
+  });
+  const length=Number(response.headers.get('content-length'));
+  if(!response.ok||!/^image\/(png|jpeg|webp)$/i.test(response.headers.get('content-type'))||
+     !Number.isSafeInteger(length)||length<1||length>2*1024*1024){
+    await response.body?.cancel();
+    return null;
+  }
+  const blob=await response.blob();
+  if(signal.aborted||blob.size!==length)return null;
+  const frame=await createImageBitmap(blob,{resizeWidth:9,resizeHeight:9,resizeQuality:'medium'});
+  try{
+    if(signal.aborted)return null;
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=9;
+    const context=canvas.getContext('2d');
+    context.drawImage(frame,0,0,9,9);
+    return context.getImageData(0,0,9,9).data;
+  }finally{frame.close();}
+}
+
 export function createInsights({$, el, icon, api, offline, current, openMenu, nativeLink, preview}) {
   const dialog = $('insights-dialog'), opener = $('open-insights'), status = $('insights-status');
   const sections = ['overview','review','breakdown','device'].map(key => $('insights-' + key));
@@ -60,7 +85,21 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
   $('insights-refresh').replaceChildren(icon('refresh'));
   nativeLink($('insights-storage'), 'storage-overview', [], 'Storage overview · All libraries');
 
+  let scan=null;
+  const scanButton=$('visual-scan'),progress=$('visual-progress');
+  function clearVisual() {
+    scan?.abort();
+    scan=null;
+    scanButton.onclick=$('visual-previous').onclick=$('visual-next').onclick=null;
+    $('visual-range').textContent=scanButton.textContent='';
+    $('visual-search').hidden=$('visual-results').hidden=true;
+    $('visual-colors').replaceChildren();
+    $('visual-similar').replaceChildren();
+    progress.textContent='';
+  }
+
   function reset() {
+    clearVisual();
     request?.abort();
     request = null;
     for (const section of sections) section.hidden = true;
@@ -166,6 +205,75 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     },5);
   }
 
+  function visualSearch(data,token){
+    const [images,gifs]=data.types;
+    const count=images.count+gifs.count;
+    if(!offline||!count)return;
+    const previous=$('visual-previous'),next=$('visual-next');
+    const active=()=>dialog.open&&request===token&&current().status?.libraryKey===scope;
+    let offset=0,ids,label;
+    function selectRange(start){
+      if(scan||!active()||start<0||start>=count)return;
+      offset=start;
+      ids=previewRange(data.types,start);
+      label='Scan '+ids.length+' local preview'+(ids.length===1?'':'s');
+      scanButton.textContent=label;
+      $('visual-pages').hidden=count<=scanLimit;
+      $('visual-range').textContent=number(start+1)+'–'+number(start+ids.length)+' of '+number(count);
+      previous.disabled=!start;
+      next.disabled=start+ids.length>=count;
+      $('visual-results').hidden=true;
+      $('visual-colors').replaceChildren();
+      $('visual-similar').replaceChildren();
+      progress.textContent=count>scanLimit?'Only previews in this range are compared.':'';
+    }
+    $('visual-search').hidden=false;
+    previous.onclick=()=>selectRange(offset-scanLimit);
+    next.onclick=()=>selectRange(offset+scanLimit);
+    selectRange(0);
+    scanButton.onclick=async()=>{
+      if(!active())return;
+      if(scan){
+        scan.abort();
+        $('visual-pages').hidden=count<=scanLimit;
+        scan=null;
+        progress.textContent='Scan canceled. No results retained.';
+        scanButton.textContent=label;
+        return;
+      }
+      const task=scan=new AbortController();
+      $('visual-results').hidden=true;
+      $('visual-colors').replaceChildren();
+      $('visual-similar').replaceChildren();
+      $('visual-pages').hidden=true;
+      scanButton.textContent='Cancel scan';
+      progress.textContent='Reading local previews…';
+      try{
+        const result=await scanPreviews(ids,localPoster,task.signal,n=>{
+          if(active()&&scan===task)progress.textContent='Checking '+n+' of '+ids.length;
+        });
+        if(!active()||scan!==task)return;
+        progress.textContent='Analyzed '+result.checked+' of '+result.attempted+' previews · '+
+          (result.attempted-result.checked)+' unavailable';
+        if(!result.checked)return;
+        paged($('visual-colors'),result.colors,'colors',stat=>{
+          const row=statRow(stat,token,'colors');
+          const dot=el('span','visual-color');
+          dot.style.backgroundColor=stat.key.toLowerCase();
+          dot.setAttribute('aria-hidden','true');
+          row.prepend(dot);
+          return row;
+        },12);
+        paged($('visual-similar'),result.similar,'similar sets',stat=>statRow(stat,token,'similar'));
+        $('visual-results').hidden=false;
+      }catch{
+        if(active()&&scan===task)progress.textContent='Scan interrupted. Try again.';
+      }finally{
+        if(scan===task){scan=null;scanButton.textContent=label;$('visual-pages').hidden=count<=scanLimit;}
+      }
+    };
+  }
+
   function renderCatalog(data, token) {
     if (!known(data?.total)) return false;
     $('insights-total').textContent = number(data.total);
@@ -177,6 +285,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     }
     if (!data.total) status.textContent = 'No media in this catalog.';
     $('insights-review').hidden = false;
+    visualSearch(data,token);
     $('insights-breakdown').hidden = !data.total;
     $('insights-duplicate-summary').textContent = data.compared===null?'Comparison unavailable. Update WingShelf Connect.':
       'Compared '+number(data.compared)+' of '+number(data.total)+' items. Possible matches share file size, format and dimensions. Review the originals before removing anything.';

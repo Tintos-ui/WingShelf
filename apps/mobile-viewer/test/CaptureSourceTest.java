@@ -32,6 +32,18 @@ public final class CaptureSourceTest {
                 "169.254.1.2","224.0.0.1","::1","fc00::1","fd00:1111::1","fe80::1","::ffff:127.0.0.1"})
             assert !CaptureSource.external(InetAddress.getByName(ip));
         assert CaptureSource.external(InetAddress.getByName("93.184.216.34"));
+        List<String> batch=Arrays.asList(url,"https://photos.example/clip.mp4#preview");
+        List<CaptureSource.Item> reviewed=CaptureSource.selection(batch,Arrays.asList("Album","Clip"),url,"Notes");
+        assert reviewed.size()==2&&reviewed.get(1).url.equals("https://photos.example/clip.mp4");
+        assert reviewed.get(1).source.equals("https://photos.example/docs/album");
+        assert reviewed.get(1).description.equals("Notes")&&reviewed.get(1).title.equals("Clip");
+        for(List<String> invalid:Arrays.asList(Collections.nCopies(13,url),Arrays.asList(url,"http://a.example/"),
+                Arrays.asList(url,url),Collections.<String>emptyList())){
+            try{
+                CaptureSource.selection(invalid,Collections.nCopies(invalid.size(),"Name"),url,"");
+                throw new AssertionError("Accepted invalid batch");
+            }catch(CaptureSource.Problem expected){}
+        }
         String html="<meta content='/media/one.jpg?q=1&amp;size=2' property='og:image'>"
                 +"<IMG SRC='/media/one.jpg?q=1&amp;size=2'><img src='http://a.example/a'>"
                 +"<meta NAME='twitter:image' content='https://cdn.example/three.png'>"
@@ -46,9 +58,13 @@ public final class CaptureSourceTest {
         assert CaptureSource.candidates(uri,many.toString()).size()==CaptureSource.MAX_CHOICES;
         File file=Files.createTempFile("capture-test",".part").toFile();
         try{
-            byte[] page=html.getBytes(StandardCharsets.UTF_8);
+            byte[] page=("<meta property='og:title' content='My &amp; your album'>"
+                    +"<meta name='description' content='Source notes'>"
+                    +"<meta property='og:url' content='https://unrelated.example/'>"+html).getBytes(StandardCharsets.UTF_8);
             CaptureSource.Preview list=CaptureSource.read(uri,"text/html",page.length,new ByteArrayInputStream(page),file,()->false);
             assert list.links.equals(links);
+            assert list.title.equals("My & your album")&&list.description.equals("Source notes");
+            assert list.source.equals("https://photos.example/docs/album");
             assert file.length()==0;
             reject(uri,"image/svg+xml",24,file,false);
             reject(uri,"text/javascript",24,file,false);
@@ -57,6 +73,18 @@ public final class CaptureSourceTest {
             reject(uri,"text/html",24,file,false);
             reject(uri,"image/jpeg",25,file,false);
             byte[] content=new byte[68000];new Random(10).nextBytes(content);
+            List<Integer> progress=new ArrayList<>();
+            try{
+                CaptureSource.read(uri,"video/mp4",content.length,new ByteArrayInputStream(content),file,
+                        ()->!progress.isEmpty(),progress::add);
+                throw new AssertionError("Cancellation ignored");
+            }catch(InterruptedIOException expected){}
+            assert progress.size()==1&&progress.get(0)<content.length;
+            progress.clear();
+            CaptureSource.Preview retry=CaptureSource.read(uri,"video/mp4",content.length,
+                    new ByteArrayInputStream(content),file,()->false,progress::add);
+            assert retry.mime.equals("video/mp4")&&retry.links.isEmpty();
+            assert progress.get(progress.size()-1)==content.length&&Arrays.equals(content,Files.readAllBytes(file.toPath()));
             CaptureSource.Preview media=CaptureSource.read(uri,"image/png",-1,new ByteArrayInputStream(content),file,()->false);
             assert media.links.isEmpty()&&media.mime.equals("image/png");
             assert Arrays.equals(content,Files.readAllBytes(file.toPath()));

@@ -27,7 +27,23 @@ final class BulkMetadata {
             String field = action.getString("field"), mode = action.getString("mode");
             Object value = action.get("value");
             boolean folder = "folders".equals(field);
-            if (folder) {
+            boolean rename = "name".equals(field), tag = "tags".equals(field);
+            if (rename) {
+                if (!"sequence".equals(mode) || !(value instanceof JSONArray)
+                        || ((JSONArray)value).length()!=selection.length())
+                    throw new IOException("Review a name for every selected item.");
+                Set<String> names = new LinkedHashSet<>();
+                for (int k=0; k<selection.length(); k++) {
+                    Object name=((JSONArray)value).get(k);
+                    InlineEdit.validateType(field,name,true);
+                    if (!names.add(((String)name).toLowerCase(java.util.Locale.ROOT)))
+                        throw new IOException("Choose distinct names.");
+                }
+            } else if (tag) {
+                InlineEdit.validateType(field,value,true);
+                if (!"add".equals(mode) || ((JSONArray)value).length()==0)
+                    throw new IOException("Choose at least one tag.");
+            } else if (folder) {
                 if (!("add".equals(mode) || "remove".equals(mode)) ||
                     !(value instanceof String) || !OfflineStore.parents(doc).containsKey((String)value))
                     throw new IOException("Choose an existing folder.");
@@ -45,7 +61,15 @@ final class BulkMetadata {
                 if (!(id instanceof String) || !rows.containsKey(id) || patches.containsKey(id))
                     throw new IOException("Selection is unavailable or contains repeated items.");
                 Object desired = value;
-                if (folder) {
+                if (rename) {
+                    desired = ((JSONArray)value).getString(i);
+                } else if (tag) {
+                    Map<String,String> merged = new LinkedHashMap<>();
+                    for (JSONArray list : new JSONArray[]{rows.get(id).getJSONArray(field), (JSONArray)value})
+                        for (int k=0; k<list.length(); k++)
+                            merged.putIfAbsent(TagLibrary.key(list.getString(k)),list.getString(k));
+                    desired = new JSONArray(merged.values());
+                } else if (folder) {
                     Set<String> assigned = new LinkedHashSet<>();
                     JSONArray before = rows.get(id).getJSONArray(field);
                     for (int j=0; j<before.length(); ++j) assigned.add(before.getString(j));

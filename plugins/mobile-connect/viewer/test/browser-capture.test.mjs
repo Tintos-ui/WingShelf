@@ -34,3 +34,42 @@ test('Web capture lists the current responsive source once, removes fragments an
   doc.querySelectorAll = () => Array.from({length:2000}, (_,index)=>({tagName:'IMG',src:'/'+index+'.jpg'}))
   assert.equal(inspect(doc,{href:page}).length,81)
 })
+
+test('Collect filters by intrinsic size, updates lazy images and skips stream manifests', async () => {
+  const { matches, merge } = await import('../../../../apps/browser-capture/capture.mjs')
+  const page = 'https://photos.example/album?q=42'
+  const nodes = [
+    {tagName:'IMG',src:'/lazy.gif'},
+    {tagName:'VIDEO',currentSrc:'/clip.mp4',videoWidth:720,videoHeight:1280},
+    {tagName:'VIDEO',src:'/stream.m3u8?t=1'},
+    {tagName:'SOURCE',src:'/stream.mpd'},
+    {tagName:'IMG',src:'/bad%0d.jpg'}
+  ]
+  const doc = {baseURI:page,title:'Album',querySelectorAll:()=>nodes}
+  const scan = Function('document','location','return ('+collectLinks.toString()+')()')
+  const first = scan(doc,{href:page})
+  assert.equal(first.length,3)
+  assert.ok(matches(first[2],'Video',1080))
+  assert.ok(!matches(first[2],'Image',0))
+  assert.ok(!matches(first[1],'Image',1))
+  nodes[0].naturalWidth = 1920
+  nodes[0].naturalHeight = 1080
+  nodes[1] = {tagName:'IMG',src:'/new.png'}
+  const all = merge(first,scan(doc,{href:page}))
+  assert.equal(all.length,4)
+  assert.ok(matches(all[1],'Image',1920))
+  assert.throws(()=>merge(first,scan(doc,{href:page+'2'})))
+})
+
+test('Only a small reviewed selection from one page can enter a batch intent', async () => {
+  const { batchIntent } = await import('../../../../apps/browser-capture/capture.mjs')
+  const links = Array.from({length:13},(_,i)=>({source:'https://a.example/',title:'A #Intent;&'+i,url:'https://a.example/'+i+'.mp4?x=1&y=2'}))
+  const params = new URL(batchIntent(links.slice(0,2),'Notes & #')).searchParams
+  assert.deepEqual(params.getAll('url'), links.slice(0,2).map(link=>link.url))
+  assert.deepEqual(params.getAll('title'), links.slice(0,2).map(link=>link.title))
+  assert.equal(params.get('description'),'Notes & #')
+  assert.throws(()=>batchIntent([]))
+  assert.throws(()=>batchIntent(links))
+  assert.throws(()=>batchIntent([links[0],{...links[1],source:'https://b.example/'}]))
+  assert.throws(()=>batchIntent(links.slice(0,10).map(link=>({...link,url:link.url+'x'.repeat(3800)}))))
+})

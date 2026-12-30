@@ -935,6 +935,13 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "single tap reveals controls", "document.querySelector('#feed-dialog').dataset.controls==='visible'");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#feed-pin")).perform(webClick());
                 waitForPage(scenario, "pin visible controls", "document.querySelector('#feed-pin').getAttribute('aria-pressed')==='true'");
+                tapWebAction(scenario, "#feed-more");
+                tapWebAction(scenario, "#feed-music");
+                assertTrue("Native music chooser unavailable", device.wait(
+                        Until.hasObject(By.text("Choose audio files (replace playlist)")), 8000));
+                device.pressBack();
+                assertTrue(device.wait(Until.gone(By.text("Choose audio files (replace playlist)")), 5000));
+                tapWebAction(scenario, "#feed-done");
                 if (live) reviewLiveFeed(scenario);
                 else reviewOfflineFeed(scenario, owner);
                 waitForWebFrame(scenario, "before leaving feed");
@@ -976,13 +983,16 @@ public final class DeviceLabTest {
         android.util.Log.i("WingShelfLab", "feed portrait");
         tapWebAction(scenario, "#feed-fit");
         waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='contain'");
+        tapWebAction(scenario, "#feed-more");
         tapWebAction(scenario, "#feed-next");
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
+        tapWebAction(scenario, "#feed-more");
         tapWebAction(scenario, "#feed-next");
         waitForFeed(scenario, "MOTION", "card.querySelector('canvas')?.width===320 && card.querySelector('.feed-gif-toggle')?.textContent==='Pause GIF'");
         waitForWebFrame(scenario, "moving GIF");
         captureAnimatedFeed();
         android.util.Log.i("WingShelfLab", "feed gif");
+        tapWebAction(scenario, "#feed-more");
         tapWebAction(scenario, "#feed-next");
         android.util.Log.i("WingShelfLab", "feed selected");
         waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('[data-native-video]');" +
@@ -1048,6 +1058,7 @@ public final class DeviceLabTest {
         File file = store.target(original), held = directory("lab-forest-original");
         Files.move(file.toPath(), held.toPath());
         try {
+            tapWebAction(scenario, "#feed-more");
             tapWebAction(scenario, "#feed-next");
             waitForFeed(scenario, "FOREST", "card.querySelector('.feed-message')?.textContent.includes('Media unavailable')" +
                 " && card.querySelector('.feed-retry')?.offsetWidth>0");
@@ -1059,14 +1070,60 @@ public final class DeviceLabTest {
             Files.move(held.toPath(), file.toPath());
         }
         assertTrue("Missing restored test original", store.complete(original));
+        tapWebAction(scenario, "#feed-more");
         tapWebAction(scenario, "#feed-prev");
         waitForFeed(scenario, "FOREST", "card.querySelector('img')?.naturalWidth===420");
         waitForPage(scenario, "long interval for manual interaction", "(()=>{const s=document.querySelector('#feed-interval');" +
             "s.value='30';s.dispatchEvent(new Event('change'));return s.value==='30'})()");
         tapWebAction(scenario, "#feed-auto");
         waitForFeed(scenario, "FOREST", "d.dataset.auto==='true'");
+        tapWebAction(scenario, "#feed-more");
         tapWebAction(scenario, "#feed-prev");
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
+    }
+
+    // Intercept the chooser before dispatch. No external app receives even the synthetic copy.
+    private void reviewImageSearch(ActivityScenario<MainActivity> scenario,String id)throws Exception{
+        Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        java.util.concurrent.atomic.AtomicReference<Intent> chooser=new java.util.concurrent.atomic.AtomicReference<>();
+        Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent){
+                if(!Intent.ACTION_CHOOSER.equals(intent.getAction()))return null;
+                chooser.set(intent);
+                return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null);
+            }
+        };
+        instrumentation.addMonitor(monitor);
+        try{
+            tapWebAction(scenario,"#gallery [data-item-id='"+id+"'] .tile-hit");
+            waitForPage(scenario,"search available in image details","document.querySelector('#image-search')?.offsetWidth>0");
+            tapWebAction(scenario,"#image-search");
+            assertTrue(device.wait(Until.hasObject(By.desc("JPEG to share")),10000));
+            assertNull(chooser.get());
+            device.pressBack();
+            assertTrue(device.wait(Until.gone(By.desc("JPEG to share")),5000));
+            assertNull(chooser.get());
+            tapWebAction(scenario,"#image-search");
+            tapNativeText("Choose search app…");
+            instrumentation.waitForIdleSync();
+            assertNotNull(chooser.get());
+            Intent send=chooser.get().getParcelableExtra(Intent.EXTRA_INTENT);
+            assertEquals(Intent.ACTION_SEND,send.getAction());
+            assertEquals("image/jpeg",send.getType());
+            assertEquals(0,send.getFlags()&Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            assertTrue((send.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)!=0);
+            Uri uri=send.getParcelableExtra(Intent.EXTRA_STREAM);
+            assertEquals("search.jpg",uri.getLastPathSegment());
+            assertEquals(uri,send.getClipData().getItemAt(0).getUri());
+            try(InputStream source=app.getContentResolver().openInputStream(uri)){
+                Bitmap copy=BitmapFactory.decodeStream(source);
+                assertNotNull(copy);
+                assertTrue(Math.max(copy.getWidth(),copy.getHeight())<=1024);
+                copy.recycle();
+            }
+            device.pressBack();
+            waitForPage(scenario,"leave image search","!document.querySelector('#detail').open");
+        }finally{instrumentation.removeMonitor(monitor);}
     }
 
     /** A disposable MediaStore source and a real picker request, after the paired offline checks. */
@@ -1103,9 +1160,13 @@ public final class DeviceLabTest {
                 Uri extension=new Uri.Builder().scheme("wingshelf").authority("capture")
                     .appendQueryParameter("url",address).appendQueryParameter("source","https://gallery.example/album")
                     .appendQueryParameter("title","Sunset").build();
+                String second="https://video.example/clip.mp4?width=720&height=400";
+                Uri batch=extension.buildUpon().appendQueryParameter("url",second)
+                    .appendQueryParameter("title","Sample clip").build();
                 for(Intent request:new Intent[]{
                     new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,address),
-                    new Intent(Intent.ACTION_VIEW,extension).addCategory(Intent.CATEGORY_BROWSABLE)
+                    new Intent(Intent.ACTION_VIEW,extension).addCategory(Intent.CATEGORY_BROWSABLE),
+                    new Intent(Intent.ACTION_VIEW,batch).addCategory(Intent.CATEGORY_BROWSABLE)
                 }){
                     request.setPackage(app.getPackageName());
                     assertEquals(MainActivity.class.getName(),request.resolveActivity(app.getPackageManager()).getClassName());
@@ -1116,6 +1177,13 @@ public final class DeviceLabTest {
                     assertTrue("Shared address not reviewed",device.wait(Until.hasObject(By.text(address)),15000));
                     assertTrue(device.wait(Until.hasObject(By.text("Request to gallery.example")),10000));
                     assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
+                    if(batch.equals(request.getData())){
+                        tapNativeText("Skip this link");
+                        assertTrue(device.wait(Until.hasObject(By.text(second)),10000));
+                        assertTrue(device.wait(Until.hasObject(By.text("Request to video.example")),10000));
+                        assertFalse(device.hasObject(By.text("Skip this link")));
+                        assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
+                    }
                     UiObject2 close=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
                     assertNotNull(close);close.click();
                     assertTrue(device.wait(Until.gone(By.text("Load preview")),10000));
@@ -1202,6 +1270,26 @@ public final class DeviceLabTest {
                     SystemClock.sleep(250);
                 }while(SystemClock.elapsedRealtime()<deadline);
                 assertTrue("Local image was not rendered",colored>=100);
+                reviewImageSearch(scenario,id);
+                assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
+
+                tapWebAction(scenario,"#gallery .tile-hit");
+                waitForPage(scenario,"image tools action","document.querySelector('#detail').open"+
+                        " && document.querySelector('#media-tools')?.textContent.includes('Image tools')"+
+                        " && document.querySelector('#media-tools')?.offsetWidth>0");
+                tapWebAction(scenario,"#media-tools");
+                assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 240 × 150")),15000));
+                tapNativeText("Rotate 90°");
+                assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 150 × 240")),5000));
+                tapNativeText("Save PNG copy to library");
+                waitForPage(scenario,"image copy in gallery","document.querySelectorAll('#gallery .tile-hit').length===2");
+                localStore=new OfflineStore(directory("offline"),local.deviceId);
+                assertEquals(2,localStore.current.count);
+                assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
+                for(String copyId:localStore.current.index.keySet())if(!id.equals(copyId)){
+                    Bitmap copy=BitmapFactory.decodeFile(localStore.target(localStore.current.ref(copyId,"media")).getPath());
+                    assertNotNull(copy);assertEquals(150,copy.getWidth());assertEquals(240,copy.getHeight());copy.recycle();
+                }
 
                 // Re-import the same bytes via the standalone library writer.
                 // Recreate before opening to avoid a stale WebView or snapshot.
@@ -1229,6 +1317,13 @@ public final class DeviceLabTest {
                     Files.readAllBytes(localStore.target(localStore.current.ref(clipId,"media")).toPath()));
 
                 UiObject2 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
+                assertNotNull(switcher);
+                switcher.click();
+                assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
+                device.pressBack();
+                waitForPage(scenario,"Back from library picker restores local gallery",
+                    "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length>0");
+                switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
                 assertNotNull(switcher);
                 switcher.click();
                 String description="Switch to Eagle connection: "+previous.displayName();
@@ -2111,6 +2206,36 @@ public final class DeviceLabTest {
         assertTrue(store.complete(original));
         byte[] before = Files.readAllBytes(store.target(original).toPath());
         File scratch = new File(app.getCacheDir(), "media-tools");
+        assertTrue(scratch.isDirectory()||scratch.mkdirs());
+        File sheet=File.createTempFile("check-", ".jpg",scratch);
+        File zip=File.createTempFile("check-", ".zip",scratch);
+        File mp4=File.createTempFile("check-", ".mp4",scratch);
+        try{
+            VideoSelection range=new VideoSelection(2000,0,1500);
+            VideoCopies.Progress progress=(count,total)->assertTrue(count>=0&&count<=total);
+            VideoCopies.sequence(store.target(original),sheet,range,false,progress);
+            android.graphics.Bitmap contact=android.graphics.BitmapFactory.decodeFile(sheet.getPath());
+            assertNotNull(contact);assertEquals(960,contact.getWidth());contact.recycle();
+            VideoCopies.sequence(store.target(original),zip,range,true,progress);
+            try(java.util.zip.ZipFile frames=new java.util.zip.ZipFile(zip)){
+                assertEquals(6,frames.size());
+                assertNotNull(frames.getEntry("01-0ms.jpg"));
+                assertNotNull(frames.getEntry("06-1499ms.jpg"));
+            }
+            try{
+                VideoCopies.sequence(store.target(original),sheet,range,false,(count,total)->{
+                    if(count==2)throw new java.io.InterruptedIOException();
+                });
+                fail("Cancelled export continued");
+            }catch(java.io.InterruptedIOException expected){}
+            VideoCopies.trim(store.target(original),mp4,range,progress);
+            android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
+            try{
+                reader.setDataSource(mp4.getPath());
+                android.graphics.Bitmap first=reader.getFrameAtTime(0);
+                assertNotNull(first);first.recycle();
+            }finally{reader.release();}
+        }finally{sheet.delete();zip.delete();mp4.delete();}
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             try {
                 waitForConnection(false);
@@ -2122,6 +2247,11 @@ public final class DeviceLabTest {
                     " && document.querySelector('#media-tools')?.offsetWidth>0");
                 tapWebAction(scenario, "#media-tools");
                 assertTrue("No video frame decoded", device.wait(Until.hasObject(By.desc("Selected video frame")), 30000));
+                assertTrue("Missing thumbnail",device.wait(Until.hasObject(By.desc("Seek to 0.000 s")),30000));
+                tapNativeText("+100 ms");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.100 /")),5000));
+                tapNativeText("−100 ms");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.000 /")),5000));
                 tapNativeText("Create GIF preview");
                 assertTrue("No animated preview rendered", device.wait(Until.hasObject(By.desc("GIF preview. Tap to replay.")), 60000));
                 File[] files = scratch.listFiles((dir, name) -> name.endsWith(".gif"));

@@ -46,7 +46,7 @@ async function fixture(t,{offline=false,custom=false,extra=0}={}){
     async fetch(url,options){
       calls.push({url,options});
       if(url==='/__eagle_mobile/status')return Response.json(state);
-      if(url==='/__eagle_mobile/organization')return Response.json({});
+      if(url==='/__eagle_mobile/organization')return Response.json({searches:state.searches});
       if(url==='/api/offline/snapshot')return Response.json(snapshot);
       if(url.startsWith('/api/item-ids?'))await hooks.ids?.(options);
       if(url.startsWith('/api/items-by-id?'))await hooks.rows?.(options);
@@ -229,4 +229,17 @@ test('continue feed resumes by ID, honors the current filter and restores native
   assert.match($('status').textContent,/outside this view/);
   await open();assert.equal(dialog.dataset.active,'PINE');
   assert(window.eagleMobileBack());
+});
+
+test('Saved searches → Feed reapplies the current library folder and type',async t=>{
+  const {$,state,dialog,ids}=await fixture(t,{offline:true});
+  state.searches=[{id:'sea',name:'Sea',filter:{folder:'SEA',type:'video'}}];
+  $('saved-open').click();
+  await until(()=>$('saved-list').querySelector('.saved-row'),'saved profile');
+  $('saved-close').click();$('saved-open').click();await delay(20);
+  await $('saved-list').querySelector('.saved-feed').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  assert.equal($('feed-position').textContent,'1 / 1');
+  assert(window.eagleMobileBack());
+  assert.deepEqual(ids(),['CLIP']);
 });
