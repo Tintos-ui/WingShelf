@@ -101,7 +101,7 @@ cleanup() {
     exit 1
   fi
   if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
-    adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/logcat.log"
+    adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E WingShelfViewer:I TestRunner:I '*:S' | sanitize > "$out/logcat.log"
   fi
   if (( status != 0 )); then
     # A terminated instrumentation process can leave only "Process crashed".
@@ -189,7 +189,7 @@ direct_upgrade() {
   instrument "$stage"
   adb shell am force-stop "$pkg"
   stop_server
-  adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E TestRunner:I '*:S' | sanitize > "$out/$lane-logcat.log"
+  adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E WingShelfViewer:I TestRunner:I '*:S' | sanitize > "$out/$lane-logcat.log"
   printf '{"sha":"%s","profile":"%s","upgradeFrom":"%s","oldVersion":"%s","newVersion":"%s"}\n' \
     "$sha" "$profile" "$origin" "$old_version" "$new_version" > "$out/$lane-upgrade.json"
   # Only remove the two synthetic debug packages installed by this script.

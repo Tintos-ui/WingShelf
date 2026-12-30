@@ -419,7 +419,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStart(){super.onStart();schedule.opened();}
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();if(web!=null){web.stopLoading();web.destroy();web=null;}if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -991,10 +991,19 @@ public final class MainActivity extends Activity {
         add(software,label(update!=null?"Version "+update.version+" available":"Version "+BuildConfig.VERSION_NAME+" · "+("beta".equals(releaseChannel())?"Beta":"Stable"),14,update!=null?0xff83dbb3:MUTED),6);
         add(software,button(update!=null?"View update  ›":"Software updates  ›",false,this::openUpdates),8);add(p,software,12);
     }
+    private void releaseWebView(){
+        WebView old=web;
+        if(old==null)return;
+        web=null;
+        if(old.getParent() instanceof ViewGroup)((ViewGroup)old.getParent()).removeView(old);
+        old.stopLoading();
+        old.destroy();
+        if(BuildConfig.DEBUG)android.util.Log.i("WingShelfViewer","WebView destroyed");
+    }
     private void disposeViewer(){
         previousNativeState="";backPending=false;
         endFullscreen();if(viewer!=null&&viewer.getParent() instanceof ViewGroup)((ViewGroup)viewer.getParent()).removeView(viewer);
-        if(web!=null){web.stopLoading();web.destroy();web=null;}viewer=null;nativeBar=null;webSlot=null;viewerName=null;statusLabel=null;syncBadge=null;displayedSnapshot=null;loaded=false;retryPage=false;
+        releaseWebView();viewer=null;nativeBar=null;webSlot=null;viewerName=null;statusLabel=null;syncBadge=null;displayedSnapshot=null;loaded=false;retryPage=false;
     }
     // Selection never destroys a library. A connection change only retires the
     // old UI and its capabilities, after outstanding writes have completed.
@@ -1294,6 +1303,7 @@ public final class MainActivity extends Activity {
         ImageButton menu=toolbarButton(R.drawable.ic_more,"App menu");menu.setOnClickListener(this::showViewerMenu);bar.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(48)));
         viewer.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
         webSlot=new FrameLayout(this);viewer.addView(webSlot,new LinearLayout.LayoutParams(-1,0,1));
+        if(BuildConfig.DEBUG)android.util.Log.i("WingShelfViewer","Creating WebView");
         web=new WebView(this);web.setBackgroundColor(BG);webSlot.addView(web,new FrameLayout.LayoutParams(-1,-1));
         WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);w.setSupportZoom(false);w.setBuiltInZoomControls(false);w.setDisplayZoomControls(false);w.setCacheMode(WebSettings.LOAD_NO_CACHE);
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);

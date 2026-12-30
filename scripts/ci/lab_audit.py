@@ -69,6 +69,10 @@ def check_logcat(log, api, stages=BASE_STAGES):
     warnings = []
     closing = False
     upgraded_launch = False
+    # A standalone library test deliberately releases two WebViews, once on
+    # recreation and again when returning to the paired library. Require proof
+    # of destroy() completion and end the interval before the next constructor.
+    standalone = live_view = released_view = None
     recovered = set()
     system_anrs = {
         "Pixel Launcher": "system launcher",
@@ -77,16 +81,32 @@ def check_logcat(log, api, stages=BASE_STAGES):
     for row in log.splitlines():
         if "run started:" in row:
             closing = False
+            standalone = live_view = released_view = None
             upgraded_launch = False
         if "started: upgradedLive(de.eaglemobile.viewer.DeviceLabTest)" in row:
             upgraded_launch = True
+        start = re.search(r"I/TestRunner\(\s*(\d+)\): started: standaloneOffline\(", row)
+        if start:
+            standalone = start.group(1)
         if "finished:" in row:
+            standalone = live_view = released_view = None
             upgraded_launch = False
+        lifecycle = re.search(r"I/WingShelfViewer\(\s*(\d+)\): (Creating WebView|WebView destroyed)$", row)
+        if lifecycle and lifecycle.group(1) == standalone:
+            if lifecycle.group(2) == "Creating WebView":
+                live_view, released_view = standalone, None
+            elif live_view:
+                live_view, released_view = None, standalone
         if "Closing completed WingShelf scenario" in row:
             closing = True
         if "Renderer process" in row and "crash detected" in row:
-            require(closing, f"WebView renderer failed during interaction on API {api}")
-            warnings.append(f"API {api} reported WebView renderer exit during activity teardown. Inspect logcat.")
+            process = re.search(r"E/chromium\(\s*(\d+)\): .*crash detected \(code -1\)", row)
+            if not closing and process and process.group(1) == released_view:
+                released_view = None
+                warnings.append(f"API {api} reported a renderer exit after explicit WebView destruction. Inspect logcat.")
+            else:
+                require(closing, f"WebView renderer failed during interaction on API {api}")
+                warnings.append(f"API {api} reported WebView renderer exit during activity teardown. Inspect logcat.")
         if "Cold boot: dismissing " in row:
             match = re.search(r"Cold boot: dismissing (.+) ANR$", row)
             require(upgraded_launch and not closing and match and match[1] in system_anrs

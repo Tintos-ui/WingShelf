@@ -271,6 +271,22 @@ class AuditTests(unittest.TestCase):
         self.assertIn("teardown", warnings[0])
         self.assertEqual(audit.check_logcat(log, "35"), [])
 
+    def test_standalone_renderer_lifetime(self):
+        def review(events):
+            start = "run started: 1 tests\nI/TestRunner( 123): started: standaloneOffline(de.eaglemobile.viewer.DeviceLabTest)\n"
+            end = "\nfinished: standaloneOffline(de.eaglemobile.viewer.DeviceLabTest)\nrun finished: 1 tests, 0 failed, 0 ignored\n"
+            return audit.check_logcat(start + "\n".join(events) + end, "35", ("standaloneOffline",))
+
+        create = "I/WingShelfViewer( 123): Creating WebView"
+        destroy = "I/WingShelfViewer( 123): WebView destroyed"
+        exit_row = "E/chromium( 123): Renderer process (99) crash detected (code -1)."
+        self.assertIn("explicit WebView destruction", review([create, destroy, exit_row, create])[0])
+        for rows in ([create, exit_row], [destroy, exit_row], [create, destroy, create, exit_row],
+                     [create, destroy, exit_row, exit_row], [create, destroy, exit_row.replace("123", "124")],
+                     [create, destroy, exit_row.replace("-1", "5")]):
+            with self.subTest(rows=rows), self.assertRaisesRegex(ValueError, "failed during interaction"):
+                review(rows)
+
     def test_missing_measurements(self):
         (self.root / "performance.json").write_text(json.dumps(dict(schema=1, status="passed",
             sha=self.sha, baselineSha=audit_performance.BASELINE, workload=audit_performance.WORKLOAD,
