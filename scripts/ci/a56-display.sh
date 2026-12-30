@@ -5,6 +5,10 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 config="${ANDROID_AVD_HOME:?}/WingShelf_A56.avd/config.ini"
 test -f "$config"
+# AVD creation can succeed with target=android-0 under old SDK tools. This
+# causes repeated SurfaceFlinger crashes before instrumentation can start.
+grep '^target=' "$ANDROID_AVD_HOME/WingShelf_A56.ini" | tee -a test-lab-results/device/avd-tools.log
+grep -Eq '^target=android-37(\.[0-9]+)?$' "$ANDROID_AVD_HOME/WingShelf_A56.ini"
 sed -Ei '/^[[:space:]]*(hw\.lcd\.(width|height|density)|skin\.(name|path))[[:space:]]*=/d' "$config"
 cat >> "$config" <<'DISPLAY'
 

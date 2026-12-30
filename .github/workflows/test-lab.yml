@@ -225,6 +225,19 @@ jobs:
           sudo chmod g+rw /dev/kvm
           test -w /dev/kvm
           bash scripts/ci/android-device-build.sh 2>&1 | tee test-lab-results/device/build.log
+      - name: Use an AVD manager that understands Android 17 minor versions
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools"
+          grep '^Pkg.Revision' "$tools/latest/source.properties"
+          if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*22\.0([.]0)?$' "$tools/latest/source.properties"; then
+            "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+            test -x "$tools/22.0/bin/avdmanager"
+            # The emulator action prepends latest/bin to PATH. Keep the runner's
+            # original installation outside the SDK during the device job.
+            mv "$tools/latest" "$RUNNER_TEMP/runner-command-line-tools"
+            ln -s "$tools/22.0" "$tools/latest"
+          fi
+          grep '^Pkg.Revision' "$tools/latest/source.properties" | tee test-lab-results/device/avd-tools.log
       - name: Exercise the installed APK on a clean emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
