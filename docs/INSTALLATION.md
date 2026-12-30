@@ -2,9 +2,9 @@
 
 Download approved Android and Windows packages from [GitHub Releases](https://github.com/Tintos-ui/WingShelf/releases), or use the signed package provided privately for acceptance testing. GitHub hosts software updates only, not your personal Eagle files.
 
-## Android only · v0.10.3 Beta
+## Android only · v0.10.4 Beta
 
-Install the [signed Beta APK](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) over your existing installation, or use **Software updates → Beta → Check for updates**. Choose **Create library** at first launch or from **Manage libraries**, then **Import media**. Android stores a private copy. [Export a backup](LOCAL_LIBRARIES.md) before uninstalling or clearing app data.
+Install the [signed Beta APK](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) over your existing installation, or use **Software updates → Beta → Check for updates**. Choose **Create library** at first launch or from **Manage libraries**, then **Create on this device → Add media**. Android stores a private copy. [Export a backup](LOCAL_LIBRARIES.md) before uninstalling or clearing app data.
 
 ## Connect to Eagle on Windows
 

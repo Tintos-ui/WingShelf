@@ -2,11 +2,15 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
-## v0.10.4 in development
+## [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4)
 
-The [development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.10.4) contains Android build 906 and Connect 0.10.4. The public Beta remains v0.10.3 and Stable remains v0.8.11. See the [change list](../CHANGELOG.md), [verification plan](../test-lab/versions/0.10.4.json) and [remaining hardware checks](KNOWN_ISSUES.md#v0104-device-acceptance). No publication or production signing is part of this development pass.
+Published on 2026-12-30 from [`bc95912`](https://github.com/Tintos-ui/WingShelf/commit/bc95912af7eff4f2dbf1f9713612527ff232fee5) with Android build 906 and Connect 0.10.4. Stable remains v0.8.11. See the [change list](../CHANGELOG.md) and [verification plan](../test-lab/versions/0.10.4.json).
 
-The [first complete Android 17 run](https://github.com/Tintos-ui/WingShelf/actions/runs/52825953236) on [ba3f56e](https://github.com/Tintos-ui/WingShelf/commit/ba3f56e7a66a23b48c5ac88231902b0ee414aa27) passed all [291 checklist entries](https://github.com/Tintos-ui/WingShelf/actions/runs/52825953236/artifacts/18272251832). Rechecking the downloaded evidence reproduced the audit. All four gallery and tag comparisons matched exactly. Android captures showed the media during the tested interactions. The emulator logged Chromium texture messages without a visible failure in the captures. No performance threshold was exceeded. Review each subsequent commit independently.
+[Run 52827882119](https://github.com/Tintos-ui/WingShelf/actions/runs/52827882119) passed 291/291 checklist entries on the tagged commit. The independent audit matched the downloaded evidence. All four browser comparisons matched exactly. The Android 17 emulator used the Galaxy A56 display profile. Median peak Node memory rose from 129.00 to 160.71 MiB (+24.6%) on the CI host. This advisory remains open.
+
+All five published files matched the verified assets byte for byte. The downloaded APK, Connect plugin, update package, manifest and checksum list passed `verify_release.py --channel beta`, including the original APK signer, signed manifest, alignment and deterministic plugin rebuild. The Connect updater downloaded and verified v0.10.4 on Beta and v0.8.11 on Stable.
+
+[Galaxy A56 5G checks](KNOWN_ISSUES.md#v0104-device-acceptance) and [real Eagle import acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remain open.
 
 Local preflight on 2026-12-30 passed 199 Node tests (`npm test` in the plugin), 22 JVM suites (`bash scripts/ci/android-host-tests.sh`), 28 test-system checks (`python3 -m unittest discover -s scripts/ci -p 'test_*.py'`), seven browser checks (Chromium 131, [browser instructions](../plugins/mobile-connect/viewer/test/browser/README.md)) and the viewer copy check (`python3 scripts/sync_viewer_assets.py --check`). These checks are independent of the installed-APK run on the [development branch](https://github.com/Tintos-ui/WingShelf/actions/workflows/test-lab.yml?query=branch%3Adevelop%2Fv0.10.4). Check its exact commit and audit before handover.
 
@@ -22,7 +26,7 @@ The [Test Lab run](https://github.com/Tintos-ui/WingShelf/actions/runs/527985889
 
 A separate JVM exercise imported 250 generated JPEG, PNG and GIF originals, detected ten renamed duplicates and verified every original byte for byte in the source and ZIP-restored libraries. A local HTTP test against Virtual Eagle covered uploads, downloads, metadata edits and repeat comparisons. See the [on-phone checklist](KNOWN_ISSUES.md#on-phone-acceptance-for-v0103).
 
-The production signing identity, update manifest, deterministic plugin package and checksums were verified. All five public assets matched the signed release files. Android and Connect select v0.10.3 on Beta and exclude it on Stable. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remains open.
+The production signing identity, update manifest, deterministic plugin package and checksums were verified. All five public assets matched the signed release files. At publication, Android and Connect selected v0.10.3 on Beta and excluded it on Stable. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remains open.
 
 ## Previous Beta releases
 

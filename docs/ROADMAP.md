@@ -6,7 +6,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## v0.10.4 planning
 
-The [single library model](DECISIONS.md#one-local-library-model), video and GIF player replacements and the [Android reference device](DECISIONS.md#android-reference-device) share this milestone. Implemented on the development branch. [Physical acceptance](KNOWN_ISSUES.md#v0104-device-acceptance) and publication are pending.
+The [single library model](DECISIONS.md#one-local-library-model), video and GIF player replacements and the [Android reference device](DECISIONS.md#android-reference-device) share this milestone. Published as [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) on 2026-12-30. [Physical acceptance](KNOWN_ISSUES.md#v0104-device-acceptance) remains open.
 
 - Upgrade existing libraries once, offline and restartably. Preserve downloaded originals, folder paths, item dates, tags, ratings, notes, saved views, Trash, pairing identities, conflicts and pending edits or transfers. Verify the migrated catalog before switching. Reuse local bytes where safe. Never discard an existing original because the new picker or player rejects its format.
 - Create libraries on the device. Offer **Import from Eagle** for the authorized library, selected folders or selected items. Show what is already present and what needs downloading. Keep a manual sync link optional. Adding media locally never authorizes a desktop upload.

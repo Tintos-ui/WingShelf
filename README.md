@@ -22,9 +22,9 @@ Browse your favorite images, GIFs and videos, explore folders and tags, save med
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), with an Android app and an optional Windows plugin in the Beta.
 
-**[v0.10.3 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)** · [Create an on-device library](docs/LOCAL_LIBRARIES.md), [compare an Eagle folder](docs/LIBRARY_LINKS.md), [capture media from the browser](docs/WEB_CAPTURE.md) or [export frames and GIFs](docs/VIDEO_TOOLS.md). [Media Feed](docs/MEDIA_FEED.md) can hide every overlay while you browse.
+**[v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4)** · [Create an on-device library](docs/LOCAL_LIBRARIES.md), [compare an Eagle folder](docs/LIBRARY_LINKS.md), [capture media from the browser](docs/WEB_CAPTURE.md) or [export frames and GIFs](docs/VIDEO_TOOLS.md). [Media Feed](docs/MEDIA_FEED.md) can hide every overlay while you browse.
 
-Install the Beta over v0.9.4. Update WingShelf Connect as well if you use Eagle. Stable stays on v0.8.11.
+Back up your libraries before upgrading from v0.10.3. See the [migration guide](docs/LOCAL_LIBRARIES.md#upgrading-from-a-paired-library) and [media diagnostics](docs/MEDIA_HEALTH.md). Update WingShelf Connect as well if you use Eagle. Stable stays on v0.8.11.
 
 **Experimental imports** · Keep the target library open on the desktop until the transfer finishes. Test with a disposable library first. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) is pending.
 
@@ -81,7 +81,7 @@ No standalone browser login is required or supported in the current production s
 
 ## Getting started
 
-**Android only (Beta)** · Install the [signed APK](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) on Android 8 or newer and choose **Create library → Import media**. Export a ZIP backup before clearing app data or uninstalling.
+**Android only (Beta)** · Install the [signed APK](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) on Android 8 or newer and choose **Create library → Create on this device → Add media**. Export a ZIP backup before clearing app data or uninstalling.
 
 **Optional Eagle connection** · Use Eagle on Windows, Node.js 22+, Android 8 or newer and a trusted private local network.
 
@@ -106,9 +106,9 @@ Read more about [architecture and privacy](docs/ARCHITECTURE.md) and [metadata s
 
 ## What's next?
 
-**Latest release: [v0.8.11 — Trash & Storage Management](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.11).** Restore to connected All Media and the offline library, search and filter the local Trash, review individual download exclusions, and inspect device storage with safe temporary preview clearing. All 216 [automated release checks](https://github.com/Tintos-ui/WingShelf/actions/runs/50942991739) passed; real Eagle/Android acceptance is pending.
+**Latest stable release: [v0.8.11 — Trash & Storage Management](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.8.11).** Restore to connected All Media and the offline library, search and filter the local Trash, review individual download exclusions, and inspect device storage with safe temporary preview clearing. All 216 [automated release checks](https://github.com/Tintos-ui/WingShelf/actions/runs/50942991739) passed; real Eagle/Android acceptance is pending.
 
-WingShelf is actively evolving. The v0.9.0 Beta line introduces Multi-Library Support. Planned areas include mobile plugins, mobile browser extensions for media capture, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
+WingShelf is actively evolving. The current Beta adds local library migration and native video playback. Planned areas include mobile plugins, Smart Folder interoperability and local AI integration. These are roadmap ideas, not currently available features.
 
 Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 

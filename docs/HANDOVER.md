@@ -2,13 +2,13 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
-## v0.10.4 development
+## v0.10.4 Beta handover
 
-Use `develop/v0.10.4`, based on the v0.10.3 Beta and subsequent planning updates. See the [version plan](../test-lab/versions/0.10.4.json) and [reference profile](TEST_LAB.md#android-reference-profile). Review the latest exact-commit workflow including the single Android 17 job, the independent audit and the [hardware checklist](KNOWN_ISSUES.md#v0104-device-acceptance). Preserve the separation between paired history and local edits. This development handover leaves signing and publication to the [release process](RELEASES.md).
+[v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) shipped on 2026-12-30 from [`bc95912`](https://github.com/Tintos-ui/WingShelf/commit/bc95912af7eff4f2dbf1f9713612527ff232fee5). See [project status](PROJECT_STATUS.md) for the exact run, signed asset verification and host memory advisory. Continue with the [Galaxy A56 and Eagle checklist](KNOWN_ISSUES.md#v0104-device-acceptance) using disposable media. Preserve the separation between local edits and pending Eagle transfers.
 
 ## v0.10.3 Beta handover
 
-The [public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) ships from [9bcf81d7e](https://github.com/Tintos-ui/WingShelf/commit/9bcf81d7ea5981e7d623575c6ae96e767d9ae597) on release/beta. The next step is physical acceptance with disposable media. Keep main and Stable independent. Check the [release plan](../test-lab/versions/0.10.3.json), [project status](PROJECT_STATUS.md) and [physical acceptance](KNOWN_ISSUES.md) before further release work.
+The [previous Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) shipped from [9bcf81d7e](https://github.com/Tintos-ui/WingShelf/commit/9bcf81d7ea5981e7d623575c6ae96e767d9ae597) on release/beta. The next step is physical acceptance with disposable media. Keep main and Stable independent. Check the [release plan](../test-lab/versions/0.10.3.json), [project status](PROJECT_STATUS.md) and [physical acceptance](KNOWN_ISSUES.md) before further release work.
 
 ## Starting a task
 

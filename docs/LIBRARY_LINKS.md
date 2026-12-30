@@ -1,6 +1,6 @@
 # Manual sync with Eagle
 
-These instructions cover the v0.10.4 development branch.
+These instructions cover the v0.10.4 Beta.
 
 ## Import without a sync link
 
