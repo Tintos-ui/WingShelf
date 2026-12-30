@@ -41,7 +41,7 @@ python apps/browser-capture/test_popup.py
 python apps/browser-capture/package_xpi.py ../capture-test.xpi
 ```
 
-The XPI contains only the five runtime files. It is unsigned. Normal Firefox Android distribution requires [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/) and a separate [installation check](https://extensionworkshop.com/documentation/publish/install-self-distributed/). Do not upload it without separate authorization. The Chromium popup test uses synthetic tab and share APIs. Verify the actual Firefox Android action, scrolling, intent delivery and Share fallback on the target device.
+The XPI contains only the five runtime files. It is unsigned. Normal Firefox Android distribution requires [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/) and a separate [installation check](https://extensionworkshop.com/documentation/publish/install-self-distributed/). Do not upload it without separate authorization. With Playwright Firefox installed, run the same popup scenario using `CAPTURE_BROWSER=firefox python apps/browser-capture/test_popup.py`. Both engines use synthetic tab and share APIs. Verify the actual Firefox Android action, scrolling, intent delivery and Share fallback on the target device.
 
 ## Evidence and remaining checks
 

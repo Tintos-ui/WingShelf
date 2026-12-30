@@ -80,7 +80,7 @@ final class VideoTools extends MediaSheet {
             updateLabels();previewFrame();
         });
         action(marks,"End here",()->{
-            if(at==0){message.setText("Choose a later end.");return;}
+            if(at==0){message.setText(R.string.video_end);return;}
             end=at==duration-1?duration:at;
             if(start>=end)start=Math.max(0,end-3000);
             updateLabels();previewFrame();
@@ -105,7 +105,7 @@ final class VideoTools extends MediaSheet {
         button("Export 6 JPEG frames as ZIP…",()->sequence(true));
         trim=button("Prepare MP4 trim",this::trim);
         label("Trim starts at the next video keyframe. Check the actual start before saving. Supported MP4 tracks only.");
-        working(true,false);message.setText("Reading video …");
+        working(true,false);message.setText(R.string.video_read);
         io.execute(()->{
             MediaMetadataRetriever reader=new MediaMetadataRetriever();
             try{
@@ -125,7 +125,7 @@ final class VideoTools extends MediaSheet {
             }catch(Exception e){
                 ui(()->{
                     for(int i=1;i<body.getChildCount();i++)body.getChildAt(i).setVisibility(View.GONE);
-                    message.setText("Use a downloaded, supported video. Originals stay unchanged.");
+                    message.setText(R.string.video_unavailable);
                 });
             }finally{releaseReader(reader);}
         });
@@ -243,7 +243,7 @@ final class VideoTools extends MediaSheet {
                 java.util.List<VideoSelection.Marker> values=markers.list();
                 ui(()->{working(false,false);markerDialog(values);});
             }catch(Exception e){
-                ui(()->{working(false,false);message.setText("Cannot access markers. Check the original and the 48 marker limit.");});
+                ui(()->{working(false,false);message.setText(R.string.marker_error);});
             }
         });
     }
@@ -288,7 +288,7 @@ final class VideoTools extends MediaSheet {
         generation++;
         if(gif!=null)preview.frame(null);
         resetGif();
-        working(true,false);message.setText(label+" …");
+        working(true,false);message.setText(owner.getString(R.string.video_working,label));
         ((ScrollView)body.getParent()).smoothScrollTo(0,0);
         io.execute(()->{
             File temp=null;
@@ -299,7 +299,7 @@ final class VideoTools extends MediaSheet {
                 VideoCopies.Progress progress=(done,total)->{
                     if(closed||owner.isDestroyed()||owner.isFinishing()||Thread.currentThread().isInterrupted())
                         throw new InterruptedIOException();
-                    ui(()->message.setText(label+" · "+done+" / "+total));
+                    ui(()->message.setText(owner.getString(R.string.video_progress,label,done,total)));
                 };
                 long actual;
                 if(mp4){
@@ -322,14 +322,14 @@ final class VideoTools extends MediaSheet {
                     }
                     if(pending!=null)pending.delete();
                     pending=result;
-                    message.setText("MP4 prepared.");
+                    message.setText(R.string.trim_ready);
                     new AlertDialog.Builder(owner).setTitle("Save MP4 copy?")
                             .setMessage(String.format(Locale.ROOT,
                                     "Keyframe start %.6f s. Cut before %.3f s. The last sample may end slightly earlier or later. Only video and supported audio are copied.",
                                     actual/1000000d,range.end/1000d))
                             .setPositiveButton(standalone?"Save to library":"Export…",(d,w)->sendCopy(result,suffix,"video/mp4"))
-                            .setNegativeButton("Discard",(d,w)->{result.delete();message.setText("Trim discarded.");})
-                            .setOnCancelListener(d->{result.delete();message.setText("Trim discarded.");}).show();
+                            .setNegativeButton("Discard",(d,w)->{result.delete();message.setText(R.string.trim_discarded);})
+                            .setOnCancelListener(d->{result.delete();message.setText(R.string.trim_discarded);}).show();
                 });
                 temp=null;
             }catch(Exception e){
@@ -389,7 +389,7 @@ final class VideoTools extends MediaSheet {
                 r.setDataSource(source().getAbsolutePath());
                 final Bitmap bitmap=extract(r,time,640);
                 ui(()->{if(request==generation)preview.frame(bitmap);else bitmap.recycle();});
-            }catch(Exception e){ui(()->{if(request==generation){preview.frame(null);message.setText("Could not decode this frame. Choose another position.");}});}
+            }catch(Exception e){ui(()->{if(request==generation){preview.frame(null);message.setText(R.string.frame_error);}});}
             finally{releaseReader(r);}
         });
     }
@@ -416,7 +416,7 @@ final class VideoTools extends MediaSheet {
                         for(int i=0;i<clip.count;i++){
                             if(closed||owner.isDestroyed()||Thread.currentThread().isInterrupted())throw new IOException();
                             final int next=i+1;
-                            ui(()->message.setText("Encoding GIF · "+next+" / "+clip.count));
+                            ui(()->message.setText(owner.getString(R.string.gif_progress,next,clip.count)));
                             Bitmap bitmap=extract(r,clip.timeMs(i),sides[q]);
                             try{
                                 int width=bitmap.getWidth(),height=bitmap.getHeight();
@@ -452,7 +452,7 @@ final class VideoTools extends MediaSheet {
                 });
                 temp=null;
             }catch(Exception e){
-                ui(()->{working(false,false);message.setText("Could not export this selection. Try another frame or a shorter clip.");});
+                ui(()->{working(false,false);message.setText(R.string.clip_error);});
             }finally{if(temp!=null)temp.delete();releaseReader(r);}
         });
     }
@@ -472,7 +472,7 @@ final class VideoTools extends MediaSheet {
             working(true,false);
             pickers.put(owner,new WeakReference<>(this));owner.startActivityForResult(intent,EXPORT);
         }catch(Exception e){
-            pickers.remove(owner);working(false,false);message.setText("No document picker is available.");
+            pickers.remove(owner);working(false,false);message.setText(R.string.picker_error);
         }
     }
     static boolean result(Activity owner,int code,int result,Intent data){
@@ -486,10 +486,10 @@ final class VideoTools extends MediaSheet {
     }
     private void export(Uri uri){
         if(uri==null||!"content".equals(uri.getScheme())){
-            working(false,false);message.setText("Export cancelled.");return;
+            working(false,false);message.setText(R.string.export_cancel);return;
         }
         final File file=pending;
-        working(true,true);message.setText("Exporting copy …");
+        working(true,true);message.setText(R.string.export_working);
         io.execute(()->{
             try{
                 requireActive();source();
@@ -498,8 +498,8 @@ final class VideoTools extends MediaSheet {
                     byte[] b=new byte[32768];int n;
                     while((n=in.read(b))!=-1)out.write(b,0,n);
                 }
-                ui(()->{working(false,false);message.setText("Copy exported.");});
-            }catch(Exception e){ui(()->{working(false,false);message.setText("Export failed. Check the destination and try again.");});}
+                ui(()->{working(false,false);message.setText(R.string.export_done);});
+            }catch(Exception e){ui(()->{working(false,false);message.setText(R.string.export_error);});}
         });
     }
     @Override void release(){

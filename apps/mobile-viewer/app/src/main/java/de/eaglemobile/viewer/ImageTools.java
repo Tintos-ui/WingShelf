@@ -56,13 +56,13 @@ final class ImageTools extends MediaSheet {
             public void onStartTrackingTouch(SeekBar bar){}
             public void onStopTrackingTouch(SeekBar bar){}
         });
-        draw=add(new CheckBox(a));draw.setText("Draw on preview");
+        draw=add(new CheckBox(a));draw.setText(R.string.edit_draw);
         draw.setOnCheckedChangeListener((v,checked)->{if(!busy)refresh();});
         undo=button("Undo stroke",()->{if(!strokes.isEmpty())strokes.remove(strokes.size()-1);refresh();});
         button(local?"Save PNG copy to library":"Export PNG copy…",this::save);
         button("Reset edits",this::reset);
         label("Still image only. Drawings are flattened in the copy. Undo strokes before changing the crop or orientation.");
-        working(true,false);message.setText("Reading original …");
+        working(true,false);message.setText(R.string.edit_read);
         io.execute(this::load);
     }
     private Button action(LinearLayout row,String text,Runnable task){
@@ -110,8 +110,8 @@ final class ImageTools extends MediaSheet {
         }catch(Exception e){
             ui(()->{
                 for(int i=1;i<body.getChildCount();i++)body.getChildAt(i).setVisibility(View.GONE);
-                message.setText("Cannot read this image. Check the download, size and format.");
-                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
+                message.setText(R.string.edit_unavailable);
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(R.string.edit_close);
             });
         }
     }
@@ -127,7 +127,8 @@ final class ImageTools extends MediaSheet {
         undo.setEnabled(!busy&&!strokes.isEmpty());
         String dimensions=edit.outputWidth(cap)+" × "+edit.outputHeight(cap);
         preview.setContentDescription("Image preview · "+dimensions);
-        message.setText("PNG · "+dimensions+" px"+(draw.isChecked()?" · "+strokes.size()+"/32 strokes":""));
+        message.setText(draw.isChecked() ? owner.getString(R.string.edit_strokes,dimensions,strokes.size())
+                : owner.getString(R.string.edit_dimensions,dimensions));
         preview.invalidate();
     }
     private void cropDialog(){
@@ -227,7 +228,7 @@ final class ImageTools extends MediaSheet {
     }
 
     private void save(){
-        working(true,false);message.setText("Rendering PNG …");
+        working(true,false);message.setText(R.string.edit_render);
         io.execute(()->{
             File temp=null;
             try{
@@ -272,7 +273,7 @@ final class ImageTools extends MediaSheet {
     }
     private void export(Uri uri){
         if(uri==null||!"content".equals(uri.getScheme())){finishExport("Export cancelled.");return;}
-        working(true,true);message.setText("Exporting PNG …");
+        working(true,true);message.setText(R.string.edit_export);
         io.execute(()->{
             try{
                 source();

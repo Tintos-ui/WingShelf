@@ -80,7 +80,7 @@ final class WebCapture extends MediaSheet {
                 owner.getWindow().getDecorView().post(next);
             });
         }
-        message.setText("Load a public link to review media before saving. No browser login or Eagle connection is used.");
+        message.setText(R.string.capture_intro);
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -103,15 +103,15 @@ final class WebCapture extends MediaSheet {
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
                 reset();
-                loadButton.setText("Load preview");
+                loadButton.setText(R.string.capture_load);
                 if(!selecting){
                     page=null;provenance="";
                     choices=Collections.emptyList();choose.setVisibility(View.GONE);
                     origin.setText("");title.setText("");notes.setText("");tags.setText("");
-                    message.setText("Check the destination, then load the preview.");
+                    message.setText(R.string.capture_check);
                 }
-                try{target.setText("Request to "+CaptureSource.checked(s.toString()).getHost());}
-                catch(Exception e){target.setText("Public HTTPS only · up to 128 MB");}
+                try{target.setText(owner.getString(R.string.capture_host,CaptureSource.checked(s.toString()).getHost()));}
+                catch(Exception e){target.setText(R.string.capture_https);}
             }
         });
         link.setText(item.url);link.setSelection(0);selecting=false;
@@ -136,7 +136,7 @@ final class WebCapture extends MediaSheet {
             .setItems(options,(dialog,i)->{
                 selecting=true;link.setText(choices.get(i).toASCIIString());link.setSelection(0);selecting=false;
                 title.setText("");
-                message.setText("Check the destination, then load the preview.");
+                message.setText(R.string.capture_check);
             }).setNegativeButton("Cancel",null).show();
     }
     private void reviewMetadata(){
@@ -161,17 +161,17 @@ final class WebCapture extends MediaSheet {
         catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
         owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(link.getWindowToken(),0);
-        loadButton.setText("Load preview");
+        loadButton.setText(R.string.capture_load);
         reset();working(true,false);
-        message.setText("Loading from "+uri.getHost()+" …");
+        message.setText(owner.getString(R.string.capture_loading,uri.getHost()));
         io.execute(()->{
             File file=null;
             try{
                 requireActive();
                 file=scratch(".part");
                 CaptureSource.Preview preview=source.preview(uri,file,()->closed||owner.isDestroyed(),
-                    bytes->ui(()->message.setText("Loading from "+uri.getHost()+" · "
-                            +android.text.format.Formatter.formatFileSize(owner,bytes))));
+                    bytes->ui(()->message.setText(owner.getString(R.string.capture_progress,uri.getHost(),
+                            android.text.format.Formatter.formatFileSize(owner,bytes)))));
                 if(!preview.links.isEmpty()){
                     ui(()->{
                         working(false,false);
@@ -200,21 +200,22 @@ final class WebCapture extends MediaSheet {
                         String last=clean(path.substring(path.lastIndexOf('/')+1).replaceFirst("\\.[a-zA-Z0-9]{2,5}$",""));
                         title.setText(last.isEmpty()?uri.getHost():last);
                     }
-                    message.setText("Review before saving to "+destination+".");
+                    message.setText(owner.getString(R.string.capture_review,destination));
                     image.setImageBitmap(thumbnail);
                     if(thumbnail!=null)image.setVisibility(View.VISIBLE);
-                    summary.setText(ext.toUpperCase(Locale.ROOT)+" · "+android.text.format.Formatter.formatFileSize(owner,result.length())
-                        +(thumbnail==null?" · Preview unavailable":"")+"\nSource link omits query parameters by default."
-                        +(provenance.isEmpty()?"":"\n"+provenance));
+                    summary.setText(owner.getString(R.string.capture_summary,ext.toUpperCase(Locale.ROOT),
+                            android.text.format.Formatter.formatFileSize(owner,result.length()),
+                            thumbnail==null?" · "+owner.getString(R.string.capture_unavailable):"",
+                            provenance.isEmpty()?"":"\n"+provenance));
                     if(page!=null&&(!page.title.isEmpty()||!page.description.isEmpty()))suggest.setVisibility(View.VISIBLE);
-                    save.setText("Save to "+destination);
+                    save.setText(owner.getString(R.string.capture_save,destination));
                     for(View v:new View[]{summary,title,origin,tags,notes,save})v.setVisibility(View.VISIBLE);
                 });
                 file=null;
             }catch(Exception e){
                 ui(()->{
                     working(false,false);
-                    loadButton.setText("Retry preview");
+                    loadButton.setText(R.string.capture_retry);
                     message.setText(e instanceof CaptureSource.Problem?e.getMessage():"Could not load this link. Check your connection or share the file itself.");
                 });
             }finally{if(file!=null)file.delete();}
@@ -250,6 +251,6 @@ final class WebCapture extends MediaSheet {
                     .put("annotation",notes.getText().toString());
             saveLocal(ready,name+"."+extension,ImportQueue.mimeFor(extension),data);
         }catch(CaptureSource.Problem e){origin.setError(e.getMessage());}
-        catch(Exception e){message.setText("Check the title, tags and selected library before saving.");}
+        catch(Exception e){message.setText(R.string.capture_error);}
     }
 }

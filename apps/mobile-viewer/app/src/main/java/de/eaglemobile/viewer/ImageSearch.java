@@ -27,7 +27,7 @@ final class ImageSearch extends MediaSheet {
         snapshot=store.current;
         ref=snapshot.ref(id,"media");
         working(true,false);
-        message.setText("Preparing a local preview…");
+        message.setText(R.string.search_preparing);
         io.execute(()->{
             try{
                 validate();
@@ -36,7 +36,7 @@ final class ImageSearch extends MediaSheet {
                 if(preview==null)throw new IOException();
                 ui(()->review(preview,jpeg));
             }catch(Exception failure){
-                ui(()->{working(false,false);message.setText("This image is unavailable, too large or unsupported.");});
+                ui(()->{working(false,false);message.setText(R.string.search_unavailable);});
             }
         });
     }
@@ -97,8 +97,7 @@ final class ImageSearch extends MediaSheet {
     private void review(Bitmap preview,byte[] jpeg){
         working(false,false);
         String kind="image/gif".equals(ref.type)?"First GIF frame":"Still image";
-        message.setText(kind+" · "+preview.getWidth()+" × "+preview.getHeight()+" JPEG\n"+
-                "Only this copy is shared. It can contain faces or private details. The app you select may upload or keep it. Choose a trusted image search app. Not all apps support search.");
+        message.setText(owner.getString(R.string.search_disclosure,kind,preview.getWidth(),preview.getHeight()));
         ImageView image=add(new ImageView(owner));
         image.setAdjustViewBounds(true);
         image.setMaxHeight(dp(260));
@@ -117,7 +116,7 @@ final class ImageSearch extends MediaSheet {
                     if(closed||owner.isFinishing()||owner.isDestroyed()||!dialog.isShowing()
                             ||!dialog.getWindow().getDecorView().hasWindowFocus()||activity.activeStorage()!=store||snapshot!=store.current){
                         file.delete();
-                        ui(()->{working(false,false);message.setText("Sharing interrupted. Close and reopen the preview.");});
+                        ui(()->{working(false,false);message.setText(R.string.search_interrupted);});
                         return;
                     }
                     try{
@@ -134,11 +133,11 @@ final class ImageSearch extends MediaSheet {
                     }catch(RuntimeException failure){
                         file.delete();
                         working(false,false);
-                        message.setText("Could not open the Android chooser. Check available apps.");
+                        message.setText(R.string.search_chooser_error);
                     }
                 });
             }catch(Exception failure){
-                ui(()->{working(false,false);message.setText("The library or file changed, or storage is unavailable.");});
+                ui(()->{working(false,false);message.setText(R.string.search_changed);});
             }
         });
     }

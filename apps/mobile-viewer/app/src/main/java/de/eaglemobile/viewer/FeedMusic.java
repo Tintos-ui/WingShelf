@@ -153,6 +153,14 @@ final class FeedMusic {
         dialog.show();
     }
 
+    // Media3 1.8.0: constrain all data reads to picker content URIs, including
+    // playlist-like inputs. Recheck the progressive source API on upgrades.
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    private void addLocalTracks(ExoPlayer engine,List<String> tracks){
+        ProgressiveMediaSource.Factory source=new ProgressiveMediaSource.Factory(()->new ContentDataSource(host));
+        for(String uri:tracks)engine.addMediaSource(source.createMediaSource(MediaItem.fromUri(uri)));
+    }
+
     private void play(List<String> tracks){
         muteVideo.run();
         if(player==null){
@@ -176,8 +184,7 @@ final class FeedMusic {
                     if(player==engine&&state==Player.STATE_ENDED)engine.pause();
                 }
             });
-            ProgressiveMediaSource.Factory source=new ProgressiveMediaSource.Factory(()->new ContentDataSource(host));
-            for(String uri:tracks)engine.addMediaSource(source.createMediaSource(MediaItem.fromUri(uri)));
+            addLocalTracks(engine,tracks);
             engine.setRepeatMode(prefs.getBoolean("loop",false)?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);
             if(prefs.getBoolean("shuffle",false)){
                 engine.setShuffleModeEnabled(true);

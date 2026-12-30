@@ -7,7 +7,14 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).parent
 with sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+    engine = os.getenv("CAPTURE_BROWSER", "chromium")
+    if engine == "firefox":
+        browser = playwright.firefox.launch()
+    elif engine == "chromium":
+        browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+    else:
+        raise ValueError("Expected CAPTURE_BROWSER=chromium or firefox")
+    print(f"Testing popup in {engine} {browser.version}")
     page = browser.new_page(viewport={"width": 320, "height": 640})
     page.set_default_timeout(3000)
     errors = []
