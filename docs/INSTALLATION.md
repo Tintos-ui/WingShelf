@@ -2,7 +2,13 @@
 
 Download approved Android and Windows packages from [GitHub Releases](https://github.com/Tintos-ui/WingShelf/releases), or use the signed package provided privately for acceptance testing. GitHub hosts software updates only, not your personal Eagle files.
 
-## Windows and Android
+## Android only · v0.10.3 Beta
+
+Install the [signed Beta APK](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) over your existing installation, or use **Software updates → Beta → Check for updates**. Choose **Create library** at first launch or from **Manage libraries**, then **Import media**. Android stores a private copy. [Export a backup](LOCAL_LIBRARIES.md) before uninstalling or clearing app data.
+
+## Connect to Eagle on Windows
+
+Update both components for [manual transfers](LIBRARY_LINKS.md). Keep the selected Eagle library open on the desktop until transfers finish.
 
 1. Install Node.js 22+ on Windows and open Eagle. Install WingShelf Connect using the .eagleplugin file; for an upgrade, stop the existing service first. The plugin ID is unchanged and preferences and device credentials live in %APPDATA%\EagleMobileConnect.
 2. Open **Overview** in WingShelf Connect and start the service. No standalone browser password is needed: access requires a paired Android device. Existing autostart, network and pairing settings remain.

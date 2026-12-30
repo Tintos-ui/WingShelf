@@ -20,11 +20,11 @@ Love organizing your visual collection in Eagle, but wish you could take it with
 
 Browse your favorite images, GIFs and videos, explore folders and tags, save media for offline viewing, and even edit supported metadata from your phone. You can also start a collection entirely on the phone.
 
-WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
+WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), with an Android app and an optional Windows plugin in the Beta.
 
-**v0.10.3 Beta candidate** · [Create an on-device library](docs/LOCAL_LIBRARIES.md), [compare an Eagle folder](docs/LIBRARY_LINKS.md), [capture media from the browser](docs/WEB_CAPTURE.md) or [export frames and GIFs](docs/VIDEO_TOOLS.md). [Media Feed](docs/MEDIA_FEED.md) can hide every overlay while you browse.
+**[v0.10.3 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)** · [Create an on-device library](docs/LOCAL_LIBRARIES.md), [compare an Eagle folder](docs/LIBRARY_LINKS.md), [capture media from the browser](docs/WEB_CAPTURE.md) or [export frames and GIFs](docs/VIDEO_TOOLS.md). [Media Feed](docs/MEDIA_FEED.md) can hide every overlay while you browse.
 
-The **[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4)** release combines manual sync, reviewed mobile imports, Metadata Inspector, Library Insights and an optional Media Feed. Update both the Android app and WingShelf Connect directly from v0.9.0. Stable stays on v0.8.11.
+Install the Beta over v0.9.4. Update WingShelf Connect as well if you use Eagle. Stable stays on v0.8.11.
 
 **Experimental imports** · Keep the target library open on the desktop until the transfer finishes. Test with a disposable library first. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) is pending.
 
@@ -42,11 +42,14 @@ The **[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4)*
 | Images, GIFs & videos | Enjoy animated media, video previews and configurable playback. |
 | Immersive viewing | Swipe between media, pinch to zoom and switch between Fit and Fill. |
 | Media wall | Open directly from selection actions; view multiple media items with adjustable columns and fullscreen controls. |
+| On-device libraries (Beta) | [Create independent collections](docs/LOCAL_LIBRARIES.md), import originals and restore ZIP backups into new libraries. |
+| Eagle links (Beta) | [Compare a folder](docs/LIBRARY_LINKS.md), pick transfers in either direction and resolve conflicts by field. |
+| Browser and video tools (Beta) | [Capture HTTPS media](docs/WEB_CAPTURE.md) or [save video frames and GIFs](docs/VIDEO_TOOLS.md). |
 | Multiple libraries (Beta) | [Pair more than one library](docs/MULTI_LIBRARY.md) and switch between authorized live collections and independent offline copies. |
 | Manual sync and import (Beta) | [Sync approved imports](docs/MOBILE_IMPORT.md), edits and offline selections from the gallery. |
 | Metadata Inspector (Beta) | [Compare file and catalog values](docs/METADATA_INSPECTOR.md) and select individual fields to apply. |
-| Library Insights (Beta) | [Review the live catalog or downloaded subset](docs/LIBRARY_INSIGHTS.md) and preview organization suggestions. |
-| Media Feed (Beta) | [Scroll vertically](docs/MEDIA_FEED.md), snap, shuffle or use a timer, then return to the gallery. |
+| Library Insights (Beta) | [Review organization](docs/LIBRARY_INSIGHTS.md), inspect duplicates, save dynamic collections and edit local selections in bulk. |
+| Media Feed (Beta) | [Scroll vertically](docs/MEDIA_FEED.md), tap to reveal controls and pin them or let them fade after 2.5 seconds. |
 | Library navigation | Browse expandable media folders, Tag Groups, offline, untagged and uncategorized media, customizable shortcuts and pinned Quick Access. Tap the WingShelf logo to reset to All Media. |
 | Folder Manager | Browse the folder hierarchy, see media counts, create root or nested folders and edit names and descriptions when authorized; choose local folder colors/icons. |
 | Live & advanced search | See text results as you type, including Android keyboard composition; combine case-insensitive tag filters (AND/OR/NOT), media type, rating, size, dates, file format, orientation, dimensions and offline availability. |
@@ -78,7 +81,9 @@ No standalone browser login is required or supported in the current production s
 
 ## Getting started
 
-**Requirements:** Eagle on Windows, Node.js 22+, Android 8 or newer, and a trusted private local network.
+**Android only (Beta)** · Install the [signed APK](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) on Android 8 or newer and choose **Create library → Import media**. Export a ZIP backup before clearing app data or uninstalling.
+
+**Optional Eagle connection** · Use Eagle on Windows, Node.js 22+, Android 8 or newer and a trusted private local network.
 
 1. Download the signed plugin and Android APK from [GitHub Releases](https://github.com/Tintos-ui/WingShelf/releases).
 2. Install the .eagleplugin file in Eagle and start WingShelf Connect.

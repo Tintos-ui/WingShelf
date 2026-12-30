@@ -2,9 +2,9 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
-## v0.10.3 Beta work
+## v0.10.3 Beta handover
 
-The cumulative branch starts at the published v0.9.4 line. Keep main and Stable independent. Check the [release plan](../test-lab/versions/0.10.3.json), [project status](PROJECT_STATUS.md) and [physical acceptance](KNOWN_ISSUES.md) before further release work.
+The [public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) ships from [9bcf81d7e](https://github.com/Tintos-ui/WingShelf/commit/9bcf81d7ea5981e7d623575c6ae96e767d9ae597) on release/beta. The next step is physical acceptance with disposable media. Keep main and Stable independent. Check the [release plan](../test-lab/versions/0.10.3.json), [project status](PROJECT_STATUS.md) and [physical acceptance](KNOWN_ISSUES.md) before further release work.
 
 ## Starting a task
 

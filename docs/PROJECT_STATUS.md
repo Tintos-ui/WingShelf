@@ -1,14 +1,16 @@
 # WingShelf project status
 
-Reviewed: **2026-12-29** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
+Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
-## v0.10.3 cumulative Beta candidate
+## [v0.10.3 cumulative Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)
 
-Android code 905 and Connect 0.10.3 combine the four v0.10.x milestones. The integration target is the Beta channel only. See [change history](../CHANGELOG.md) for user guides and [open checks](KNOWN_ISSUES.md) for verification limits.
+Android code 905 and Connect 0.10.3 combine all four v0.10.x milestones in one public prerelease. Stable remains v0.8.11. See the [change history](../CHANGELOG.md) for user guides and [open checks](KNOWN_ISSUES.md) for hardware acceptance.
 
-## Beta line
+The [Test Lab run](https://github.com/Tintos-ui/WingShelf/actions/runs/52798588955) on [9bcf81d7e](https://github.com/Tintos-ui/WingShelf/commit/9bcf81d7ea5981e7d623575c6ae96e767d9ae597) passed all [292 checklist entries](https://github.com/Tintos-ui/WingShelf/actions/runs/52798588955/artifacts/18262181014). The independent audit matched the raw evidence. Coverage includes 190 Node tests, 20 Java suites, 26 test-system checks, eight browser flows, six visual comparisons, a 20,000-item performance fixture and Android API 34 and 35 upgrades from Stable, the preceding Beta and the prior development baseline. The Android stages exercise standalone import, both Web capture entry points, the immersive feed and local video decoding.
 
-[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4) (Android 904 and Connect 0.9.4) is the current public Beta. Stable remains v0.8.11.
+The production signing identity, update manifest, deterministic plugin package and checksums were verified. All five public assets matched the signed release files. Android and Connect select v0.10.3 on Beta and exclude it on Stable. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remains open.
+
+## Previous Beta releases
 
 ### v0.9.4 cumulative Beta
 
@@ -27,7 +29,7 @@ The original Android signer, package identity and signed Beta manifest passed ve
 
 Both emulator profiles passed the recorded runs. The direct upgrade from the prior development commit joins the Stable and published Beta checks starting with v0.9.2. Debug artifacts are not update packages. See [known issues](KNOWN_ISSUES.md) for diagnostic findings and device acceptance.
 
-### Previous Beta
+### v0.9.0 Beta
 
 [v0.9.0 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.0) (Android 900 and Connect 0.9.0) ships [Multi-Library Support](MULTI_LIBRARY.md) from [`1964339f1`](https://github.com/Tintos-ui/WingShelf/commit/1964339f12a33cc3c0cd93734444704aac0064c6) on `release/beta`. The [development run](https://github.com/Tintos-ui/WingShelf/actions/runs/51158492476) passed 222 checklist entries. After addressing Maven rate limits and emulator cold-start issues, the [full integration run](https://github.com/Tintos-ui/WingShelf/actions/runs/51163280501) passed 223 checks. It covers 141 Node tests, 11 JVM suites, 22 test-system checks, eight browser flows, six visual comparisons, a 20,000-record performance fixture and populated upgrades from v0.8.11 on API 34 and 35.
 

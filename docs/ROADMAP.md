@@ -4,9 +4,9 @@ WingShelf aims to extend Eagle's desktop library workflows to Android while pres
 
 Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
-## v0.10.0 through v0.10.3 · combined Beta track
+## v0.10.0 through v0.10.3 · [combined public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)
 
-[Local libraries](LOCAL_LIBRARIES.md), immersive browsing and organization, [two-way folder links](LIBRARY_LINKS.md), [Web capture](WEB_CAPTURE.md) and [video tools](VIDEO_TOOLS.md) are implemented together for one update. Validate on hardware before expanding scope. AI integration remains future work.
+[Local libraries](LOCAL_LIBRARIES.md), immersive browsing and organization, [two-way folder links](LIBRARY_LINKS.md), [Web capture](WEB_CAPTURE.md) and [video tools](VIDEO_TOOLS.md) shipped as one Beta update. Validate on hardware before expanding scope. AI integration remains future work.
 
 ## Near-term priorities
 
@@ -53,7 +53,7 @@ The maintainer approved the following ordered scope for autonomous development a
 - On a library switch, complete or safely suspend in-flight operations, clear stale UI state and reject late results from the old scope. Retain pending work for its original library. Resume writes only with the matching active, authorized library. Confirm any connection removal, preserving retained data unless the user separately confirms its deletion.
 - **Acceptance:** upgrade a populated v0.8.11 fixture; add two libraries with overlapping item IDs, switch connected/offline and restart; confirm correct names, media, favorites, Trash, restored items, exclusions and pending journal. Test revoked/protected scope, inactive remote library, interrupted migration, switch during sync and stale responses. No cross-library read or mutation. Verify on both emulator profiles; real Eagle switching remains a targeted physical check.
 
-The original gates below still apply to Stable. For the cumulative v0.9.4 Beta, require passing synthetic transfer tests and explicit disclosure of outstanding real-host acceptance.
+The original gates below still apply to Stable. For the cumulative v0.9.4 and v0.10.3 Betas, synthetic transfer tests and disclosure of outstanding real-host acceptance precede publication.
 
 ### v0.9.1 — Mobile Media Import
 
@@ -96,14 +96,13 @@ The original gates below still apply to Stable. For the cumulative v0.9.4 Beta, 
 
 - Work sequentially from v0.8.11 and each preceding verified candidate; use dedicated development branches and a reviewed Beta release integration branch/tag rather than shipping an unfinished development branch. Preserve the Stable baseline and channel. Use the existing compatible signing identity, unique ascending numeric versions/version codes and the documented [release process](RELEASES.md). No tag/assets are overwritten, no stable promotion or downgrade is assumed.
 - For each milestone, record the six required feature scenario perspectives and version plan before implementation; run the complete [Test Lab](TEST_LAB.md) on the exact candidate (both emulators, browser, visual/performance, version-specific coverage and independent evidence audit). Review screenshots, raw evidence and genuine warnings. Fix failures and rerun. Verification uses synthetic fixtures; physical device and real Eagle checks stay explicitly open.
-- For v0.9.4 only, the real-host import check follows the public Beta. Require a reviewed integration commit, a complete Test Lab pass, signed Beta assets, checksum and availability checks, correct prerelease status and both updater checks. No Stable promotion without separate approval.
+- For v0.9.4 and v0.10.3, the real-host import check follows the public Beta. Require a reviewed integration commit, a complete Test Lab pass, signed Beta assets, checksum and availability checks, correct prerelease status and both updater checks. No Stable promotion without separate approval.
 - Adapt routine implementation and reversible UI details within the documented scope. Defer decisions that require unsupported interfaces, destructive changes, major new product design, new paid infrastructure or user data. Continue independent approved investigation where safe; report blocked items accurately.
 
-## Web Capture & Browser Integration — after the initial v0.9.x Beta sequence (proposed)
+## Web Capture & Browser Integration
 
-- Evaluate a Firefox for Android extension as the preferred first approach, reusing the import queue rather than adding a second importer.
-- Investigate individual and batch media capture, source URL retention, preview, and a secure handoff to WingShelf or the paired Connect service.
-- Compare Android WebExtension API coverage, distribution and permission requirements against an integrated browser or desktop-plugin approach. The browser integration mechanism and site/format coverage remain to be verified.
+[Android sharing and experimental extension source](WEB_CAPTURE.md) shipped in the cumulative v0.10.3 Beta. Test browser compatibility and review extension distribution before wider rollout.
+
 - Design a reusable capture core with single-item selection, batch gallery, format/resolution filters, screenshots, source metadata, and a Scroll & Collect session that discovers newly loaded media during manual scrolling. Evaluate optional bounded auto-scroll and per-site adapters only where supported; no universal site coverage is promised.
 - Keep Android share-menu import available for browsers without compatible extensions. Evaluate shared desktop/mobile WebExtension code only where useful; use original UI and verify licenses before reusing third-party code or assets.
 
@@ -112,11 +111,11 @@ The original gates below still apply to Stable. For the cumulative v0.9.4 Beta, 
 - Audit relevant Eagle Desktop features against current WingShelf coverage and supported APIs before agreeing release scope. Explore Smart Folders and saved-search interoperability, manual multi-name creation, additional tag management, configurable Quick Actions and bulk rename.
 - Explore deterministic metadata rules (filename parsing, folder-based tags and optional sidecar metadata) with previews, provenance, field-level selection and conflict handling. Consider explicit folder-based auto-tagging and similar-tag suggestions only with appropriate confirmation.
 - Explore related media based on existing tags and metadata first; semantic similarity belongs to the later AI phase. Investigate optional reverse image search, duplicate detection, OCR, color search and native sharing/export with explicit destinations.
-- Independently managed local WingShelf libraries and other sources are exploratory; no cloud account is required.
+- Additional sources remain exploratory. On-device libraries are available in the Beta without a cloud account.
 
 ## Media tools and mobile plugin ecosystem — later milestones (exploratory)
 
-- Explore non-destructive video markers, storyboard/contact-sheet previews, single or sampled multi-frame extraction, clip trimming and GIF creation from a selected video interval. Provide timeline preview, adjustable output resolution/frame rate/loop, file-size estimate and explicit save/export/import destination; preserve source media. Evaluate optional animated WebP and MP4 alternatives, using bounded Android or authorized desktop processing depending on feasibility.
+- After [frame extraction and GIF creation](VIDEO_TOOLS.md), explore non-destructive video markers, storyboard previews, multi-frame extraction and clip trimming. Provide timeline preview, adjustable output resolution/frame rate/loop, file-size estimate and explicit save/export/import destination; preserve source media. Evaluate optional animated WebP and MP4 alternatives, using bounded Android or authorized desktop processing depending on feasibility.
 - Evaluate configurable URL and search-based metadata providers after local extraction and import foundations. Prefer supported sources, explicit permissions, source attribution, per-field previews, batch controls and conflict handling. A declarative provider registry may precede an executable extension system.
 - Evaluate compatibility with Eagle's desktop plugin API and develop original mobile equivalents or supported integrations where direct compatibility is not feasible, respecting licenses.
 - Explore a mobile extension architecture with explicit permissions and documented interfaces. Do not promise universal desktop-plugin compatibility.

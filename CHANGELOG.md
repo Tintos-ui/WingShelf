@@ -2,7 +2,7 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.10.3 — Standalone libraries and media tools · cumulative Beta candidate
+## [v0.10.3](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) — Standalone libraries and media tools · cumulative Beta
 
 - v0.10.0 adds [independent Android libraries](docs/LOCAL_LIBRARIES.md), managed originals, ZIP backup and restore, immersive Media Feed, bulk metadata and organization shortcuts.
 - v0.10.1 adds [manual two-way links](docs/LIBRARY_LINKS.md) to one Eagle folder, exact file comparison, receipt reconciliation and per-field decisions without automatic deletions.

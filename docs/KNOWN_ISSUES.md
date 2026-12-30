@@ -4,7 +4,17 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 ## v0.10.3 Beta checks
 
+The [release run](https://github.com/Tintos-ui/WingShelf/actions/runs/52798588955) passed 292 automated checks. All eight API 35 renderer exits followed a logged WebView destruction. Two occurred during deliberate recreation or library switching and six during final teardown. No active renderer loss was observed. On API 34 the Trash detail capture caught the grid transition, so check that preview on a phone. The original, Back navigation and restoration passed their functional checks.
+
 Use disposable media for the first [manual link](LIBRARY_LINKS.md). Keeping the correct desktop library open throughout a transfer remains necessary pending [real-host verification](https://github.com/Tintos-ui/WingShelf/issues/15). Check storage availability for temporary comparisons, Android provider access, supported browser handoff, phone-specific video decoding and ZIP restore. The extension is supplied as source. Live login-only pages and script-generated sources may require sharing the original file.
+
+### On-phone acceptance for v0.10.3
+
+1. In airplane mode create two libraries. Import a photo, GIF and clip in the first. Reopen it and confirm the second is empty. Export and restore a ZIP into a separate library.
+2. In Media Feed let the controls fade, swipe to the next item and tap to reveal them. Pause a GIF, rotate, return to the gallery and try Resume.
+3. In Library Insights open **Without tags**, save a dynamic collection and select two items. Add a folder and tag both. Confirm the collection updates, the folder retains them and the other library stays unchanged. Check a Trash preview and restore one item.
+4. Share a public HTTPS page from the browser and verify the source, preview and destination before saving. Create a frame and a short GIF from a portrait video and play both in another viewer.
+5. For optional Eagle testing, compare a disposable folder, send one item each way and deliberately change a title on both sides. Resolve the conflict and compare again to check for duplicates. Leave the desktop library open throughout.
 
 ## v0.9.4 cumulative Beta
 
