@@ -151,7 +151,7 @@ upgrade() {
   app_uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')
   [[ "$app_uid" =~ ^[0-9]+$ ]] || { echo "Could not determine WingShelf UID"; exit 1; }
   old_version=$(version_code)
-  adb install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+  adb install -t "$build/seed-test.apk"
   node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android > "$tmp/server.json" &
   server=$!
   for _ in {1..120}; do
@@ -172,6 +172,9 @@ upgrade() {
   instrument seedPrevious "$seed_log"
   adb shell am force-stop "$pkg"
   adb install -r -t "$apk/debug/app-debug.apk"
+  # Only the seed runs with the prior runner. All assertions after the
+  # in-place upgrade must execute from the candidate instrumentation APK.
+  adb install -r -t "$apk/androidTest/debug/app-debug-androidTest.apk"
   new_version=$(version_code)
   [[ "$old_version" =~ ^[0-9]+$ && "$new_version" =~ ^[0-9]+$ ]] && (( new_version > old_version )) || {
     echo "Android version code did not increase"

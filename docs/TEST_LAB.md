@@ -106,6 +106,10 @@ The [0.9.1 plan](../test-lab/versions/0.9.1.json) requires both the direct v0.8.
 
 From 0.9.2 each plan pins the exact prior development commit as `developmentFrom`. The device job builds that ancestor and verifies an in-place update with a populated pairing, offline store, journal and confirmed private import. The lab separately tests the direct Stable upgrade and the published Beta named in `from`. When the development commit equals the published tag, the two distinct data fixtures reuse the same APK. The app and test packages are removed from the disposable emulator between fixtures. The independent audit verifies the ancestry, actual version codes, individual instrumentation results and app logs for every path. These APKs use the disposable lab signing identity.
 
+### Android upgrade fixtures
+
+The previous Beta's instrumentation package seeds the pre-Media3 app installations. The v0.10.3 seed method is identical to v0.10.4. The v0.10.4 instrumentation package expects the Kotlin runtime provided by the new app, which [older installs do not supply](https://github.com/Tintos-ui/WingShelf/actions/runs/52823925800). Both the app and instrumentation package update in place before the candidate upgrade checks. The disposable debug key is shared within the job.
+
 ### Android 17 startup
 
 The [Android 17 boot diagnostics](https://github.com/Tintos-ui/WingShelf/actions/runs/52822413522) detected repeated graphics service aborts with the runner's older Android SDK tools. The device job pins Command-line Tools 22.0 and checks `target=android-37.x` in the generated AVD descriptor before launch. The [runner image issue](https://github.com/actions/runner-images/issues/14484) describes the version parsing problem. See `avd-tools.log` for the actual SDK tool and target.
