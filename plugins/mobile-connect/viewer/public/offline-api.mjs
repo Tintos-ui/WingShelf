@@ -10,7 +10,7 @@ export function createOfflineApi(snapshot){
   const saved=standalone&&Array.isArray(snapshot.savedTags)?snapshot.savedTags:[];
   // Build once without flattening and copying every assignment in large libraries.
   const uniqueTags=new Set(saved);
-  for(const row of rows)for(const tag of row.tags)uniqueTags.add(tag);
+  for(const row of rows)if(Array.isArray(row.tags))for(const tag of row.tags)uniqueTags.add(tag);
   const tags=[...uniqueTags].sort((a,b)=>a.localeCompare(b));
   const cache=new Map();
   return function api(url,options){

@@ -193,15 +193,15 @@ final class LibraryLink {
         Files.deleteIfExists(queue.file(item).toPath());
         if(!resume&&row.optInt("rating")!=0){
             JSONObject patch=new JSONObject().put("rating",row.getInt("rating"));
-            patchRemote(item.itemId,baseline,patch);
+            patchRemote(item.itemId,baseline,patch,new JSONArray().put(folder));
             record(id,item.itemId,baseline.put("rating",row.getInt("rating")));
         }
     }
-    private void patchRemote(String id,JSONObject remote,JSONObject delta)throws Exception{
+    private void patchRemote(String id,JSONObject remote,JSONObject delta,JSONArray expectedFolders)throws Exception{
         JSONObject base=new JSONObject();
         for(Iterator<String> it=delta.keys();it.hasNext();){String field=it.next();base.put(field,remote.get(field));}
         JSONObject response=transport.post(MetadataSync.PREFIX+"edit",new JSONObject().put("id",id)
-            .put("base",base).put("patch",delta),1024*1024,cancel);
+            .put("base",base).put("patch",delta).put("expectedFolders",expectedFolders),1024*1024,cancel);
         if(!"saved".equals(response.optString("status")))throw new IOException("Eagle changed. Review the conflict again.");
         JSONObject saved=response.getJSONObject("current");
         if(saved.has("id")&&!id.equals(saved.getString("id")))throw new IOException("Unexpected edit receipt.");
@@ -251,7 +251,7 @@ final class LibraryLink {
                     }
                 }else{
                     String id=change.phone.getString("id");
-                    if(change.toEagle.length()>0)patchRemote(remoteId,fields(change.eagle),change.toEagle);
+                    if(change.toEagle.length()>0)patchRemote(remoteId,fields(change.eagle),change.toEagle,change.eagle.getJSONArray("folders"));
                     JSONObject row=change.toPhone.length()>0?LocalLibrary.edit(local,id,change.toPhone):change.phone;
                     record(id,remoteId,fields(row));
                 }

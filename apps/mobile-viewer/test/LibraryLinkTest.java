@@ -40,6 +40,7 @@ public final class LibraryLinkTest {
             if(url.endsWith("/metadata"))return new JSONObject().put("items",new JSONArray().put(EditJournal.copy(row)));
             assert url.endsWith("/edit")&&body.getString("id").equals("REMOTE");
             if(stale)return new JSONObject().put("status","conflict");
+            assert EditJournal.equal(body.getJSONArray("expectedFolders"),row.getJSONArray("folders"));
             JSONObject patch=body.getJSONObject("patch");
             for(String key:patch.keySet())assert EditJournal.equal(row.get(key),body.getJSONObject("base").get(key));
             assert !patch.has("folders");writes++;row=EditJournal.overlay(row,patch);

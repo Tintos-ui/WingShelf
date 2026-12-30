@@ -138,7 +138,9 @@ test('file property and uncategorized filters compose, persist and match offline
  const f=normalizeFilter({uncategorized:true,extension:'.PNG',orientation:'portrait',minWidth:1000,minHeight:1800});
  assert.deepEqual(readFilter(filterParams(f)),f);
  assert.deepEqual(rows.filter(makePredicate(f)).map(x=>x.id),['P']);
- assert.deepEqual(createOfflineApi({items:rows,folders:[]})('/api/item-ids?'+filterParams(f)).ids,['P']);
+ const offline=createOfflineApi({items:rows,folders:[]});
+ assert.deepEqual(offline('/api/item-ids?'+filterParams(f)).ids,['P']);
+ assert.deepEqual(offline('/api/catalog').tags,[],'missing tag arrays do not create phantom tags');
  assert.deepEqual(rows.filter(makePredicate({orientation:'square'})).map(x=>x.id),['S']);
  assert.deepEqual(rows.filter(makePredicate({uncategorized:true})).map(x=>x.id),['P','S','U']);
 });

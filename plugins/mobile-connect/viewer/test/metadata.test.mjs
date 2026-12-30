@@ -11,6 +11,10 @@ test('native item save only touches explicitly changed fields, merges independen
  let saves=0,authorized=true;
  const api={item:{getById:async()=>({...state,save:async function(){saves++;for(const k of ['name','annotation','tags','folders','url','star'])state[k]=this[k];return true}})}};
  const doEdit=request=>metadata.applyEdit({api,request,allowedFolders:['F','G'],libraryRoot:root,isAuthorized:()=>authorized});
+ const linked={id:'A',base:{rating:3},patch:{rating:4},expectedFolders:['G']};
+ assert.deepEqual((await doEdit(metadata.validate(linked))).fields,['folders']);
+ assert.equal(saves,0,'a move between two permitted folders must abort a reviewed linked edit');
+ await assert.rejects(doEdit({...linked,expectedFolders:'F'}),{status:400});
  const notes={id:'A',base:{annotation:'Before'},patch:{annotation:'Neue Notiz\n🦅 日本語'}};
  assert.equal((await doEdit(notes)).status,'saved');assert.equal(state.annotation,notes.patch.annotation);assert.deepEqual(state.tags,['original','desktop']);assert.equal(saves,1);
  assert.equal((await doEdit(notes)).status,'saved');assert.equal(saves,1,'lost acknowledgement replays idempotently');
