@@ -12,9 +12,13 @@ Records established choices and their rationale. Proposed features and unapprove
 | Compatible signed updates | Preserve application/plugin identity, original Android signer and data locations. Stable/Beta are separate eligibility channels; publish signed, verified artifacts only. |
 | Current source and versioned knowledge (2026-12-21) | The repository is the implementation and public documentation source of truth. Use a single status page, focused guides, a roadmap for proposals, issues for actionable work and a compact handover. Private discussion and data stay outside the public repository. Docs-only updates do not bump software versions. |
 
+## One local library model
+
+The plan for v0.10.4 uses the same local library and controls regardless of media origin. Migrate legacy paired downloads once during upgrade, without a permanent conversion command. Retain Eagle as an optional import source and manual sync destination. Keep the existing pairing and its outstanding operations bound to the correct library. PC-only items require an explicit download. See [the plan](ROADMAP.md#v0104-planning).
+
 ## 2026-12-30 · independent libraries
 
-Use managed copies for predictable offline access and portable backups. Keep existing paired downloads separate. Bidirectional sync uses explicit, folder-scoped reviews and a common metadata baseline. Desktop folder IDs never become local assignments. Upload uncertainty requires checking an existing receipt before retrying.
+Version 0.10.3 uses managed copies for predictable offline access and portable backups. Existing paired downloads remain separate. Bidirectional sync uses explicit, folder-scoped reviews and a common metadata baseline. Desktop folder IDs never become local assignments. Upload uncertainty requires checking an existing receipt before retrying.
 
 ## Tag organization for v0.8.6 planning (2026-12-21)
 

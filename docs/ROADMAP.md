@@ -4,6 +4,20 @@ WingShelf aims to extend Eagle's desktop library workflows to Android while pres
 
 Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
+## v0.10.4 planning
+
+The [single library model](DECISIONS.md#one-local-library-model) is the agreed direction. Implementation and release are pending.
+
+- Upgrade existing libraries once, offline and restartably. Preserve downloaded originals, folder paths, item dates, tags, ratings, notes, saved views, Trash, pairing identities, conflicts and pending edits or transfers. Verify the migrated catalog before switching. Reuse local bytes where safe. Never discard an existing original because the new picker or player rejects its format.
+- Create libraries on the device. Offer **Import from Eagle** for the authorized library, selected folders or selected items. Show what is already present and what needs downloading. Keep a manual sync link optional. Adding media locally never authorizes a desktop upload.
+- Use one **Add media** action in every library. Include the Android picker, files, sharing, reviewed web links, explicit paste and compatible keyboard media. Preserve an animated original when supplied. Distinguish files from link-only or still-image input before saving.
+
+### Playback proposals
+
+Prioritize [direct video playback](KNOWN_ISSUES.md#video-playback-investigation) before tuning previews. Compare a verified local copy with the same original served from Eagle. Test start, seek, resume, rotation and recovery after interruption. Evaluate Android Media3 as a fallback for intact videos that fail in the WebView. Keep original files unchanged.
+
+For GIFs, measure frame timing and memory on real devices. Limit off-screen animation, reuse buffers and schedule experimental playback against elapsed time. Retain the standard player, accurate pause, frame stepping and the immersive feed controls.
+
 ## v0.10.0 through v0.10.3 · [combined public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)
 
 [Local libraries](LOCAL_LIBRARIES.md), immersive browsing and organization, [two-way folder links](LIBRARY_LINKS.md), [Web capture](WEB_CAPTURE.md) and [video tools](VIDEO_TOOLS.md) shipped as one Beta update. Validate on hardware before expanding scope. AI integration remains future work.

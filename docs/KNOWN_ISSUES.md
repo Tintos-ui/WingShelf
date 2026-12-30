@@ -2,6 +2,18 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## Video playback investigation
+
+Direct playback can fail after opening an item and pressing Play. The cause on physical devices remains unconfirmed. The [detail viewer](../plugins/mobile-connect/viewer/public/app.js) suggests a codec problem for every video error and discards the player. A missing preview alone does not establish that the original is damaged.
+
+Local diagnostics used the synthetic two-second MP4 in [Virtual Eagle](../plugins/mobile-connect/viewer/test/virtual-eagle.mjs) and Chromium 131 with a simulated Android bridge.
+
+- In v0.9.4 and v0.10.3 a temporary HTTP 503 on the media request produced the codec hint. The intact video played with the request restored. A failed gallery preview stayed inactive across foreground and status refresh until the tile was recreated.
+- In v0.10.3 a 4,096-byte prefix of the 53,848-byte MP4 started and then failed to decode. An HEVC variant unsupported by the test browser failed before playback. Both displayed the same hint. H.264 samples with the index at either end and a fragmented MP4 started successfully.
+- A separate JVM exercise confirmed the on-device importer accepted the truncated file. Format recognition alone cannot verify playback. The paired Eagle download follows a different path. No corruption during Eagle transfer has been demonstrated.
+
+The [next test plan](ROADMAP.md#playback-proposals) should distinguish unavailable sources, incomplete transfers, unsupported tracks and decoder failures. Preserve the current file until any replacement is verified.
+
 ## v0.10.3 Beta checks
 
 The [release run](https://github.com/Tintos-ui/WingShelf/actions/runs/52798588955) passed 292 automated checks. All eight API 35 renderer exits followed a logged WebView destruction. Two occurred during deliberate recreation or library switching and six during final teardown. No active renderer loss was observed. On API 34 the Trash detail capture caught the grid transition, so check that preview on a phone. The original, Back navigation and restoration passed their functional checks.
