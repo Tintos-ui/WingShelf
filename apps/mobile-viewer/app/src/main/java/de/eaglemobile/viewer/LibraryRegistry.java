@@ -38,10 +38,12 @@ final class LibraryRegistry {
         for (int i = 0; i < records.length(); i++) {
             JSONObject item = records.getJSONObject(i);
             require(item.opt("legacy") instanceof Boolean && item.opt("disconnected") instanceof Boolean);
-            registry.append(new Connection(text(item,"base"), text(item,"token"),
+            Connection entry=new Connection(text(item,"base"), text(item,"token"),
                     text(item,"serverId"), text(item,"deviceId"), text(item,"libraryId"),
                     text(item,"libraryName"), text(item,"label"), item.getBoolean("legacy"),
-                    item.getBoolean("disconnected")));
+                    item.getBoolean("disconnected"));
+            if(item.has("attachedTo"))entry.attachedTo=text(item,"attachedTo");
+            registry.append(entry);
         }
         return registry;
     }
@@ -52,13 +54,15 @@ final class LibraryRegistry {
             records.put(new JSONObject().put("base",c.base).put("token",c.token)
                     .put("serverId",c.serverId).put("deviceId",c.deviceId)
                     .put("libraryId",c.libraryId).put("libraryName",c.libraryName)
-                    .put("label",c.label).put("legacy",c.legacy).put("disconnected",c.disconnected));
+                    .put("label",c.label).put("legacy",c.legacy).put("disconnected",c.disconnected)
+                    .put("attachedTo",c.attachedTo));
         }
         return new JSONObject().put("version",1).put("libraries",records);
     }
 
     private void append(Connection c) throws IOException {
         require(Connection.secret(c.deviceId));
+        require(c.attachedTo.isEmpty()||(!c.local()&&Connection.secret(c.attachedTo)&&!c.deviceId.equals(c.attachedTo)));
         if (c.local()) {
             require(!c.legacy && c.deviceId.equals(c.libraryId) && !c.libraryName.isEmpty());
         } else {
@@ -104,6 +108,12 @@ final class LibraryRegistry {
         select(connection.deviceId);
     }
 
+    void attach(Connection peer,Connection destination) throws IOException {
+        require(destination.local()&&active()!=null&&active().samePairing(destination)&&!peer.disconnected&&!peer.local());
+        peer.attachedTo=destination.deviceId;
+        append(peer);
+    }
+
     Connection select(String deviceId) throws IOException {
         Connection selected = entries.remove(index(deviceId));
         entries.add(0,selected);
@@ -122,6 +132,7 @@ final class LibraryRegistry {
         require(!c.local());
         Connection offline = new Connection(c.base,"",c.serverId,c.deviceId,c.libraryId,
                 c.libraryName,c.label,c.legacy,true);
+        offline.attachedTo=c.attachedTo;
         entries.set(position,offline);
         return offline;
     }

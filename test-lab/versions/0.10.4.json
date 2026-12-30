@@ -1,0 +1,298 @@
+{
+  "version": "0.10.4",
+  "from": "v0.10.3",
+  "developmentFrom": "9bcf81d7ea5981e7d623575c6ae96e767d9ae597",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Local-first upgrade and optional Eagle import",
+      "tests": [
+        "java:LibraryUpgradeTest",
+        "java:LocalLibraryTest",
+        "device:standalone-offline",
+        "device:retention"
+      ],
+      "device": "On a disposable Eagle library, review migrated folders, import one additional item and confirm that adding files locally never queues a desktop upload.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Upgrade paired downloads",
+            "expected": "Keep originals and metadata under an independent local identity",
+            "evidence": "java:LibraryUpgradeTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Upgrade a populated phone",
+            "expected": "Retain the connection and pending changes",
+            "evidence": "device:retention"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Restore a portable archive",
+            "expected": "Keep the restored library separate",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Repeat migration",
+            "expected": "Avoid duplicate copies",
+            "evidence": "java:LibraryUpgradeTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Resume an interrupted upgrade",
+            "expected": "Retain source data until a valid destination exists",
+            "evidence": "java:LibraryUpgradeTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Switch libraries after importing",
+            "expected": "Render only the selected library",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Add media, clipboard and original storage",
+      "tests": [
+        "java:MediaFormatsTest",
+        "java:LocalLibraryTest",
+        "device:standalone-offline"
+      ],
+      "device": "Paste an animated image using the Samsung keyboard, then paste an HTTPS URL. Confirm each destination and open an exported original.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Import a supported container",
+            "expected": "Identify the content from its bytes",
+            "evidence": "java:MediaFormatsTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Add files while offline",
+            "expected": "Keep originals on the device",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Choose an unrendered file",
+            "expected": "Store it as inert original data",
+            "evidence": "java:MediaFormatsTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Supply a mislabeled image",
+            "expected": "Reject incorrect declarations",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Lose access to the source after saving",
+            "expected": "Read the managed bytes",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Commit an image through an Android keyboard",
+            "expected": "Review and preserve the original offered by the keyboard",
+            "evidence": "physical"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Video playback and recovery",
+      "tests": [
+        "device:video-tools-offline",
+        "device:feed-connected",
+        "device:feed-offline",
+        "java:MediaFormatsTest",
+        "node:native-video.test.mjs",
+        "java:VideoRangeSourceTest",
+        "device:standalone-offline"
+      ],
+      "device": "Run Media diagnostics on the Galaxy A56, play a previously failing clip, rotate and check audio, seeking and recovery.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Tap Play in the detail viewer",
+            "expected": "Confirm rendered frames before entering tools",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open an online clip in the feed",
+            "expected": "Render the authorized video",
+            "evidence": "device:feed-connected"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Read a truncated MP4",
+            "expected": "Identify an incomplete container",
+            "evidence": "java:MediaFormatsTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Leave the feed",
+            "expected": "Release hidden playback",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Interrupt playback then resume",
+            "expected": "Retain the position with no competing sound",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open video tools after playing",
+            "expected": "Create an animated preview and preserve the original",
+            "evidence": "device:video-tools-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Animation engine and immersive browsing",
+      "tests": [
+        "node:gif.test.mjs",
+        "node:media-feed.test.mjs",
+        "device:feed-offline"
+      ],
+      "device": "Check a transparent GIF and animated WebP after sustained swiping at 120 Hz.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Play variable-delay frames",
+            "expected": "Compensate for rendering time",
+            "evidence": "node:gif.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open an offline feed",
+            "expected": "Render media with immersive controls",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Step backwards through partial frames",
+            "expected": "Match reference pixels",
+            "evidence": "node:gif.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Load oversized GIF data",
+            "expected": "Fail within memory bounds",
+            "evidence": "node:gif.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Pause and resume",
+            "expected": "Keep the remaining frame time",
+            "evidence": "node:gif.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Move away from an animation",
+            "expected": "Cancel pending work",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Media health and local diagnostics",
+      "tests": [
+        "java:MediaFormatsTest",
+        "device:standalone-offline"
+      ],
+      "device": "Inspect one original under Library Insights and review a synthetic self-test report without exporting private data.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Inspect MP4 boxes",
+            "expected": "Accept complete file structure",
+            "evidence": "java:MediaFormatsTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Browse a local library",
+            "expected": "Offer local tools only in the selected scope",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Compare hardware decode samples",
+            "expected": "Display per-sample results",
+            "evidence": "physical"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Review the diagnostic export",
+            "expected": "Exclude private paths and media",
+            "evidence": "physical"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close a test while running",
+            "expected": "Release decoding resources",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open Media health from Insights",
+            "expected": "Review selected local media",
+            "evidence": "physical"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -5,9 +5,9 @@ import {createDom} from './dom-fixture.mjs';
 import {makeFixture} from './mock.mjs';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,label){for(let i=0;i<240;i++){if(fn())return;await delay(15)}throw Error('timeout: '+label)}
-test('0.4.1 actual handlers: native GIF default, focus Shuffle stays fullscreen, full random paging, independent temp search/type/sort/removal and main order restoration',async()=>{
+test('0.4.1 actual handlers: precise GIF default and frame controls, focus Shuffle stays fullscreen, full random paging, independent temp search/type/sort/removal and main order restoration',async()=>{
   const mock=await makeFixture({extra:65,testMode:true});
-  // Existing custom rank from 0.4 with no gifEngine field: migrate to native.
+  // Existing custom rank from 0.4 with no gifEngine field: migrate to precise timing.
   const rank=['MOTION','FOREST','MOUNTAIN','COAST','CLIP'];
   const orderKey='eagle-mobile-viewer.custom-order.v1',prefsKey='eagle-mobile-viewer.preferences.v1';
   const document=createDom(await readFile(new URL('../public/index.html',import.meta.url),'utf8')),store=new Map([[prefsKey,JSON.stringify({sort:'custom',gifLoop:false,gifRate:.5})],[orderKey,JSON.stringify(rank)]]);
@@ -27,13 +27,17 @@ test('0.4.1 actual handlers: native GIF default, focus Shuffle stays fullscreen,
     await import('../public/app.js?v041-dom');
     await until(()=>ids().length===60,'first custom page');
     assert.deepEqual(ids().slice(0,5),rank);
-    assert.equal($('pref-gif-engine').value,'native');assert($('gif-loop-setting').hidden);assert($('gif-rate-setting').hidden);
+    assert.equal($('pref-gif-engine').value,'precise');assert(!$('gif-loop-setting').hidden);assert(!$('gif-rate-setting').hidden);
     card('MOTION').querySelector('.tile-hit').click();
     assert($('detail').open);
-    assert.equal($('media').querySelector('img').src,'/api/media/MOTION');
-    assert(!$('media').querySelector('canvas'));assert($('gif-controls').hidden,'native GIF has no misleading standstill controls');
-    click('gif-toggle');assert.equal($('media').querySelector('img').src,'/api/media/MOTION','hidden native control cannot reset the original GIF');
-    assert(!requests.some(r=>r==='/api/media/MOTION'),'native playback never downloads through the custom JS decoder');
+    await until(()=>$('media').querySelector('canvas')?.pixels?.length>0,'first GIF frame');
+    assert(!$('gif-controls').hidden && !$('gif-prev').hidden);
+    assert(requests.includes('/api/media/MOTION'));
+    click('gif-toggle');assert.equal($('gif-toggle').textContent,'Play');
+    const before=$('gif-frame').textContent;
+    click('gif-next');assert.notEqual($('gif-frame').textContent,before);
+    click('gif-prev');assert.equal($('gif-frame').textContent,before);
+    click('gif-toggle');assert.equal($('gif-toggle').textContent,'Pause');
     click('fullscreen');await until(()=>document.fullscreenElement===$('viewer'),'fullscreen');
     click('focus-shuffle');
     await until(()=>$('shuffle-gallery').getAttribute('aria-pressed')==='true'&&$('media').dataset.itemId!=='MOTION'&&!$('focus-shuffle').disabled,'focus random');

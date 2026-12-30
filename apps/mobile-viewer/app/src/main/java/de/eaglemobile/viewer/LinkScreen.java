@@ -42,13 +42,29 @@ final class LinkScreen {
             choose(entries);
         }catch(Exception e){ui.notice("Could not read paired libraries.");}
     }
+    private boolean importing;
+    void importFromEagle(){
+        importing=true;
+        try{
+            List<Connection> entries=new Connection.Store(a).list();
+            entries.removeIf(c->c.disconnected||!Connection.secret(c.libraryId));
+            if(entries.size()==1){peer=entries.get(0);catalog(false);}
+            else choose(entries);
+        }catch(Exception e){ui.notice("Could not read paired libraries.");}
+    }
+
+    void continueWith(Connection paired,boolean readOnly){
+        peer=paired;
+        importing=readOnly;
+        catalog(false);
+    }
     private void choose(List<Connection> entries){
         List<String> options=new ArrayList<>();
         for(Connection entry:entries)options.add(entry.displayName()+" · "+entry.deviceId.substring(0,6));
         options.add("Connect Eagle…");
         new AlertDialog.Builder(a).setTitle("Choose an Eagle library")
             .setItems(options.toArray(new String[0]),(d,n)->{
-                if(n==entries.size()){a.addLibrary();return;}
+                if(n==entries.size()){a.connectSource(importing);return;}
                 peer=entries.get(n);catalog(false);
             }).setNegativeButton("Cancel",null).show();
     }
@@ -59,6 +75,7 @@ final class LinkScreen {
         for(Connection c:new Connection.Store(a).list())if(!c.disconnected&&c.samePairing(peer)&&peer.libraryId.equals(c.libraryId))paired=true;
         if(!paired||owner!=a.activeLibrary())throw new IOException("Library changed. Review again.");
         JSONObject caps=peer.check();
+        if(importing)return; // A read-only authorization suffices, even if uploads are disabled.
         if(!caps.optBoolean("metadataEditing")||!caps.optBoolean("importSupported")||!caps.optBoolean("metadataSync"))
             throw new IOException("Enable mobile editing in the paired WingShelf Connect library.");
     }
@@ -74,12 +91,68 @@ final class LinkScreen {
                 int depth=Math.max(0,Math.min(8,row.optInt("depth")));
                 labels.add("                ".substring(0,depth*2)+row.getString("name")+" · "+row.optInt("count")+" items");
             }
+            if(importing){
+                labels.add(0,"All authorized items");
+                new AlertDialog.Builder(a).setTitle("Import from "+peer.displayName())
+                    .setItems(labels.toArray(new String[0]),(d,i)->previewImport(i==0?Collections.emptySet():
+                        Collections.singleton(rows.optJSONObject(i-1).optString("id"))))
+                    .setNegativeButton("Cancel",null).show();
+                return;
+            }
             if(previous&&prior>=0){select(rows.getJSONObject(prior));return;}
             if(labels.isEmpty()){ui.notice("Create a destination folder in Eagle first.");return;}
             new AlertDialog.Builder(a).setTitle("Choose a folder in "+peer.displayName())
                 .setItems(labels.toArray(new String[0]),(d,i)->select(rows.optJSONObject(i))).setNegativeButton("Cancel",null).show();
         });
     }
+    private void previewImport(Set<String> selectedFolders){
+        TextView progress=ui.progress();
+        ui.task("Checking Eagle items",()->{
+            validate();
+            EagleImport read=new EagleImport(local,peer,new SyncClient.WebTransport(peer),cancel);
+            read.preview(selectedFolders,text->a.runOnUiThread(()->progress.setText(text)));
+            return read;
+        },this::reviewImport,cancel::cancel,progress);
+    }
+
+    private void reviewImport(EagleImport read){
+        int count=read.choices.size();
+        String summary=read.present+" already here · "+read.skipped+" unavailable";
+        if(count==0){ui.notice("No new items. "+summary);return;}
+        String[] names=new String[count];boolean[] checked=new boolean[count];
+        for(int i=0;i<count;i++){
+            EagleImport.Choice c=read.choices.get(i);
+            names[i]=c.item.optString("name")+" · "+OfflineStore.human(c.file.size);
+        }
+        TextView heading=ui.progress();
+        heading.setText("Import into "+owner.displayName()+"?\n"+summary+"\nOnly selected originals are downloaded. Eagle stays unchanged.");
+        AlertDialog dialog=new AlertDialog.Builder(a).setCustomTitle(heading)
+            .setMultiChoiceItems(names,checked,(d,i,on)->checked[i]=on)
+            .setNeutralButton("Select all",null).setNegativeButton("Cancel",null).setPositiveButton("Import",null).show();
+        Button all=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        all.setOnClickListener(v->{
+            boolean select=false;for(boolean value:checked)if(!value)select=true;
+            for(int i=0;i<count;i++){checked[i]=select;dialog.getListView().setItemChecked(i,select);}
+            all.setText(select?"Clear all":"Select all");
+        });
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            List<EagleImport.Choice> selected=new ArrayList<>();
+            for(int i=0;i<count;i++)if(checked[i])selected.add(read.choices.get(i));
+            if(selected.isEmpty()){ui.notice("Select items to import.");return;}
+            dialog.dismiss();
+            TextView progress=ui.progress();
+            ui.task("Importing from Eagle",()->{
+                validate();
+                try{
+                    int added=read.apply(selected,text->a.runOnUiThread(()->progress.setText(text)));
+                    return added+" added · "+read.duplicates+" exact duplicates skipped";
+                }catch(Exception stopped){
+                    return "Import stopped. Completed originals kept. "+(stopped instanceof IOException?stopped.getMessage():"Verify the selection.");
+                }
+            },result->{a.refreshDeviceGallery();ui.notice(result);},cancel::cancel,progress);
+        });
+    }
+
     private void select(JSONObject row){
         folder=row.optString("id");folderName=row.optString("name");
         new AlertDialog.Builder(a).setTitle("Compare libraries?")

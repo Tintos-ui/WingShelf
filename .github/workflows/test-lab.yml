@@ -228,9 +228,10 @@ jobs:
       - name: Exercise the installed APK on a clean emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          # Both the platform and system image packages use android-37.0.
+          # Use Android 17 QPR2 after a boot-time input service failure on 37.0.
           api-level: '37.0'
-          target: google_apis
+          system-image-api-level: '37.2'
+          target: google_apis_ps16k
           arch: x86_64
           avd-name: WingShelf_A56
           profile: pixel_6

@@ -126,16 +126,22 @@ final class LocalLibrary {
 
     static JSONObject add(OfflineStore off, InputStream in, String filename, String mime,
                           JSONObject metadata) throws Exception {
+        return add(off,in,filename,mime,metadata,-1);
+    }
+
+    static JSONObject add(OfflineStore off, InputStream in, String filename, String mime,
+                          JSONObject metadata, long expectedSize) throws Exception {
         require(off != null && off.current != null && off.current.localLibrary, "Choose an on-device library.");
         File incoming = new File(off.root,"incoming");
         Files.createDirectories(incoming.toPath());
         File part = File.createTempFile("local-", ".part", incoming);
         try {
-            String digest = copy(in, part, MAX_MEDIA), ext = ImportQueue.format(part, mime), id = id();
+            String digest = copy(in, part, MAX_MEDIA), ext = MediaFormats.local(part,filename,mime), id = id();
+            require(expectedSize<0 || part.length()==expectedSize, "The provider returned an incomplete file. Try again.");
             JSONObject values = EmbeddedMetadata.inspect(part, "." + ext).getJSONObject("values");
             long now = System.currentTimeMillis();
             JSONObject ref = new JSONObject().put("revision",digest).put("size",part.length())
-                    .put("type",ImportQueue.mimeFor(ext));
+                    .put("type",MediaFormats.mime(ext));
             JSONObject row = new JSONObject().put("id",id).put("name",title(filename))
                     .put("ext",ext).put("sha256",digest).put("size",part.length())
                     .put("width",values.optInt("width")).put("height",values.optInt("height"))

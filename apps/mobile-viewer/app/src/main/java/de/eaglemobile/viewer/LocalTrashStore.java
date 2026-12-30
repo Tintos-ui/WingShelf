@@ -144,7 +144,7 @@ final class LocalTrashStore {
         JSONObject d=doc();Map<String,JSONObject> entries=rows(d);List<JSONObject> all=new ArrayList<>();
         String q=query.trim().toLowerCase(Locale.ROOT);
         for(JSONObject row:entries.values()){
-            String ext=row.optString("ext").toLowerCase(Locale.ROOT);String kind="gif".equals(ext)?"gif":Arrays.asList("mp4","webm","m4v","mov","ogv").contains(ext)?"video":"image";
+            String ext=row.optString("ext").toLowerCase(Locale.ROOT);String kind="gif".equals(ext)?"gif":Arrays.asList("mp4","webm","m4v","mov","ogv","mkv","avi","flv","3gp","3g2").contains(ext)?"video":"image";
             if(!"all".equals(type)&&!type.equals(kind))continue;
             String text=(row.optString("name")+" "+row.optString("annotation")+" "+row.optString("tags")+" "+row.optString("url")).toLowerCase(Locale.ROOT);
             if(!text.contains(q))continue;all.add(row);

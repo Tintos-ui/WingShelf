@@ -19,9 +19,9 @@ Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY
 
 ## Media and resources
 
-The feed uses the same media access rules as the viewer. On-device libraries use their private originals. An offline Eagle library uses downloaded originals. You can move past a missing or unsupported file. Only the active card plays. Video uses the configured autoplay, mute, loop and speed settings, subject to WebView playback policies. GIF handling follows the viewer preferences and decoder limits.
+The feed uses the same media access rules as the viewer. On-device libraries use their private originals. An offline Eagle library uses downloaded originals. You can move past a missing or unsupported file. Only the active card plays. Video uses the configured autoplay, mute, loop and speed settings. The v0.10.4 development build uses the same [Android video player](VIDEO_TOOLS.md#playback-in-v0104) in the feed and detail viewer. GIF handling follows the viewer preferences and decoder limits.
 
-The feed keeps at most five cards and two neighboring posters. It reuses neighboring image elements while loading the selected original. Adjacent previews do not start extra video players. Leaving the view releases playback resources. The feed does not create a second download cache or save changes to Eagle.
+The feed keeps at most five cards and two neighboring posters. It reuses neighboring image elements while loading the selected original. Adjacent previews do not start extra video players. After a short idle period, the Android viewer can pre-read up to 192 KiB of the next offline video. A swipe cancels the read. This optimization does not contact Eagle. Leaving the view releases playback resources. The feed does not create a second download cache or save changes to Eagle.
 
 ## Acceptance
 

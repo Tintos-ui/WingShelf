@@ -47,7 +47,7 @@ function resolveRequest(libraryRoot, request) {
   const fingerprint = digest(JSON.stringify(data));
   requireState(!attempt.retired && attempt.fingerprint === fingerprint && data.confirmed === true &&
     hex(data.id) && hex(data.sha256) && Number.isSafeInteger(data.bytes) && data.bytes > 0 &&
-    data.bytes <= 256 * 1024 * 1024 && ['jpg','png','gif','webp','mp4','webm'].includes(data.ext) &&
+    data.bytes <= 256 * 1024 * 1024 && ['jpg','png','gif','webp','mp4','webm','mkv','mov','avi','flv','ogv','3gp','3g2','bmp','ico','avif'].includes(data.ext) &&
     digest(JSON.stringify([data.serverId, data.libraryId, deviceId, data.id])) === key);
   const fields = {name:data.name, annotation:data.annotation, url:data.website, folders:[data.folderId], tags:data.tags};
   metadata.validate({id:data.id, base:fields, patch:fields});
@@ -61,7 +61,7 @@ function resolveRequest(libraryRoot, request) {
 }
 
 async function verifyCopy(dir, name, data) {
-  requireState(typeof name === 'string' && /^[a-f0-9]{48}\.(jpg|png|gif|webp|mp4|webm)$/.test(name) &&
+  requireState(typeof name === 'string' && /^[a-f0-9]{48}\.(jpg|png|gif|webp|mp4|webm|mkv|mov|avi|flv|ogv|3gp|3g2|bmp|ico|avif)$/.test(name) &&
     path.extname(name) === '.' + data.ext);
   const file = path.join(dir, name);
   const {ino, mtimeMs} = regular(file, data.bytes);

@@ -17,8 +17,9 @@ import static de.eaglemobile.viewer.MainActivity.*;
 
 /** Local media and archives enter only through an explicit picker or a reviewed share. */
 final class DeviceLibraries {
-    static final int EXPORT=3920, RESTORE=3921, MEDIA=3922;
-    static boolean handles(int code){return code>=EXPORT&&code<=MEDIA;}
+    static final int EXPORT=3920, RESTORE=3921, MEDIA=3922, ORIGINAL=3923;
+    private String pendingOriginal;
+    static boolean handles(int code){return code>=EXPORT&&code<=ORIGINAL;}
     final MainActivity a;
     DeviceLibraries(MainActivity activity){a=activity;}
     void notice(String text){Toast.makeText(a,text,Toast.LENGTH_LONG).show();}
@@ -77,7 +78,10 @@ final class DeviceLibraries {
         a.add(p,a.title(owner.displayName(),28),8);
         if(!warning.isEmpty())a.add(p,a.label(warning,14,BLUE),10);
         if(!ready)a.add(p,a.label("Opening library…",15,MUTED),12);
-        else if(available){
+        else if(off!=null&&off.missingOriginals()>0){
+            a.add(p,a.label("Incomplete Eagle originals: "+off.missingOriginals()+". This library is read-only until the missing files are repaired. Use Media health to check the affected items.",15,TEXT),12);
+            a.add(p,a.button("Media health",true,()->new MediaHealth(a,null)),12);
+        }else if(available){
             LinearLayout panel=a.homeCard();
             ImageView image=new ImageView(a);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             image.setVisibility(android.view.View.GONE);
@@ -99,14 +103,23 @@ final class DeviceLibraries {
                 }catch(Exception ignored){}
             });
             a.add(p,a.button("Open library",count>0,open),14);
-            a.add(p,a.button("Import media",count==0,this::importMenu),8);
-            a.add(p,a.button("Web capture",false,()->capture(null)),8);
+            a.add(p,a.button("Add media",count==0,this::importMenu),8);
+            a.add(p,a.button("Import from Eagle",false,this::importEagle),8);
+            Connection peer=counterpart();
+            if(peer!=null)a.add(p,a.button("Eagle connection",false,()->a.switchLibrary(peer)),8);
             a.add(p,a.button("Sync with Eagle",false,this::link),8);
             a.add(p,a.button("Description & cover",false,this::profile),8);
             a.add(p,a.button("Export backup",false,this::export),8);
         }else a.add(p,a.label("Library unavailable. Your files have been kept.",15,MUTED),12);
         a.add(p,a.button("Manage libraries",false,libraries),16);
         a.add(p,a.button("Software updates",false,updates),8);
+    }
+    Connection counterpart(){
+        try{return LibraryUpgrade.counterpart(new Connection.Store(a).list(),a.activeLibrary());}
+        catch(Exception unavailable){return null;}
+    }
+    void importEagle(){
+        if(a.libraryReady()&&a.activeStorage()!=null&&a.activeStorage().current!=null)new LinkScreen(this).importFromEagle();
     }
     private Bitmap thumbnail(File file){
         BitmapFactory.Options opts=new BitmapFactory.Options();opts.inJustDecodeBounds=true;
@@ -155,10 +168,35 @@ final class DeviceLibraries {
                 new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WingShelf-"+System.currentTimeMillis()+".zip"),EXPORT)).show();
     }
+    void exportOriginal(String id,String name,String type){
+        if(!a.libraryReady() || !a.activeLibrary().local())return;
+        pendingOriginal=id;
+        a.pickDeviceFile(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(type).putExtra(Intent.EXTRA_TITLE,name),ORIGINAL);
+    }
     void result(int code,Intent data){
         if(code==MEDIA){receive(data,false);return;}
         Uri uri=data.getData();
         if(!allowed(uri)){notice("Choose an external file provider.");return;}
+        if(code==ORIGINAL){
+            String id=pendingOriginal;pendingOriginal=null;
+            OfflineStore store=a.activeStorage();
+            if(id==null||store==null||!a.activeLibrary().local()){notice("Select the original again.");return;}
+            task("Exporting original",()->{
+                OfflineStore.Ref ref=store.current.ref(id,"media");
+                if(ref==null||!store.complete(ref))throw new IOException("Original unavailable.");
+                try(InputStream in=new FileInputStream(store.target(ref));
+                    OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){
+                    if(out==null)throw new IOException("Choose a writable location.");
+                    byte[] buffer=new byte[65536];long count=0;
+                    for(int n;(n=in.read(buffer))!=-1;){out.write(buffer,0,n);count+=n;}
+                    if(count!=ref.size)throw new IOException("Export incomplete.");
+                    out.flush();
+                }
+                return true;
+            },unused->notice("Original exported."));
+            return;
+        }
         if(code==RESTORE){
             new AlertDialog.Builder(a).setTitle("Restore as a new library?").setMessage("Existing libraries and Eagle links will be kept separate.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->task("Restoring backup",()->{
@@ -187,24 +225,27 @@ final class DeviceLibraries {
     void importMenu(){
         if(!a.libraryReady())return;
         new AlertDialog.Builder(a).setTitle("Import into "+a.activeLibrary().displayName())
-            .setItems(new String[]{"Photos and videos","Choose files","Web capture"},(d,i)->{
-                if(i==2){capture(null);return;}
+            .setItems(new String[]{"Photos and videos","Choose files","Paste media","Web capture","Import from Eagle"},(d,i)->{
+                if(i==2){new PasteMedia(this).open();return;}
+                if(i==3){capture(null);return;}
+                if(i==4){importEagle();return;}
                 Intent request;
                 if(i==0&&Build.VERSION.SDK_INT>=33){
                     request=new Intent(MediaStore.ACTION_PICK_IMAGES)
                         .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX,MediaStore.getPickImagesMaxLimit());
                 }else request=new Intent(i==0?Intent.ACTION_GET_CONTENT:Intent.ACTION_OPEN_DOCUMENT)
                     .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
-                    .putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"})
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+                if(i==0 && Build.VERSION.SDK_INT<33)request.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});
                 a.pickDeviceFile(request.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),MEDIA);
             }).setNegativeButton("Cancel",null).show();
     }
     void capture(Intent intent){
         if(a.libraryReady()&&a.activeStorage()!=null)WebCapture.show(a,a.activeStorage(),intent,a.deviceExecutor(),a::refreshDeviceGallery);
     }
+    void receive(Intent data,boolean share){receive(data,share,null);}
     @SuppressWarnings("deprecation")
-    void receive(Intent data,boolean share){
+    void receive(Intent data,boolean share,Object grant){
         OfflineStore off=a.activeStorage();
         if(off==null||off.current==null||!off.current.localLibrary||!a.libraryReady())return;
         Set<Uri> uris=new LinkedHashSet<>();JSONObject fields=new JSONObject();
@@ -222,10 +263,16 @@ final class DeviceLibraries {
             }
             if(uris.isEmpty()||uris.size()>500)throw new IOException();
             for(Uri uri:uris)if(!allowed(uri))throw new IOException();
-        }catch(Exception invalid){notice("Choose between 1 and 500 images or videos from a media provider.");return;}
+        }catch(Exception invalid){notice("Choose between 1 and 500 files from a file provider.");return;}
         String dest=a.activeLibrary().displayName();
+        String kind="files";
+        if(uris.size()==1)try{
+            String type=a.getContentResolver().getType(uris.iterator().next());
+            kind="image/gif".equals(type)?"GIF":type!=null&&type.startsWith("image/")?"image":
+                type!=null&&type.startsWith("video/")?"video":"file";
+        }catch(Exception ignored){kind="file";}
         new AlertDialog.Builder(a).setTitle("Import into "+dest+"?")
-            .setMessage(uris.size()+" selected · WingShelf keeps its own copies and skips exact duplicates. Nothing is sent to Eagle.")
+            .setMessage(uris.size()+" "+kind+" selected · WingShelf keeps its own copies and skips exact duplicates. Nothing is sent to Eagle.")
             .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{
                 if(a.activeStorage()!=off)return;
                 AtomicBoolean stop=new AtomicBoolean();TextView progress=progress();
@@ -237,16 +284,23 @@ final class DeviceLibraries {
                         a.runOnUiThread(()->progress.setText("File "+index+" of "+uris.size()));
                         try(InputStream input=a.getContentResolver().openInputStream(uri)){
                             if(input==null)throw new IOException("File unavailable.");
-                            String name="Shared media";
-                            try(Cursor cursor=a.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
-                                if(cursor!=null&&cursor.moveToFirst()&&!cursor.isNull(0))name=cursor.getString(0);
+                            String name="Shared media";long expected=-1;
+                            try(Cursor cursor=a.getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
+                                if(cursor!=null&&cursor.moveToFirst()){
+                                    if(!cursor.isNull(0))name=cursor.getString(0);
+                                    if(cursor.getColumnCount()>1&&!cursor.isNull(1))expected=cursor.getLong(1);
+                                }
                             }catch(Exception ignored){}
-                            LocalLibrary.add(off,input,name,a.getContentResolver().getType(uri),fields);done++;
+                            LocalLibrary.add(off,input,name,a.getContentResolver().getType(uri),fields,expected);done++;
                         }catch(LocalLibrary.Duplicate duplicate){duplicates++;}
                         catch(Exception invalid){failed++;last=invalid instanceof IOException?invalid.getMessage():"Check file access.";}
                     }
                     return done+" added · "+duplicates+" duplicates · "+failed+" failed"+(failed>0?"\n"+last:"")+(stop.get()?" · Stopped":"");
-                },summary->{a.refreshDeviceGallery();notice(summary);},()->stop.set(true),progress);
+                },summary->{
+                    // Keep the keyboard's temporary URI permission alive until the copy completes.
+                    java.lang.ref.Reference.reachabilityFence(grant);
+                    a.refreshDeviceGallery();notice(summary);
+                },()->stop.set(true),progress);
             }).show();
     }
     TextView progress(){

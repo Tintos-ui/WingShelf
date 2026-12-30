@@ -2,6 +2,12 @@
 
 Open a video in an on-device library or use **Browse offline library** for a downloaded Eagle video. In its details, select **Video tools**. The editor reads the stored original on the phone and leaves it unchanged.
 
+## Playback in v0.10.4
+
+The development build uses Media3 ExoPlayer for videos in the detail viewer and [Media Feed](MEDIA_FEED.md). Tap **Play**, drag the timeline to seek or use the speaker button to mute. The playback settings control autoplay, looping, initial volume state and speed. Opening the tools pauses playback.
+
+Downloaded and on-device videos use local files. A live video uses authenticated ranges from the active Eagle connection. A failed transfer can be retried without modifying the original. For unsupported tracks or decoder errors the viewer can try WebView once. Trash previews and restored items visible only on the phone in a live gallery still use WebView. Available tracks depend on the container, codec profile and device. An unsupported sound track can leave a clip silent.
+
 ## Save a still
 
 Move the timeline or enter a time in seconds and choose **Go to time**. The preview shows the closest frame the device can decode. **Save frame to library** adds a JPEG to the same on-device library. **Export frame** opens the Android document picker for a downloaded Eagle video. JPEG copies use a maximum long edge of 2,560 pixels.

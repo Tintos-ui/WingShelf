@@ -75,12 +75,9 @@ final class ImportQueue {
         return new ArrayList<>(normalized);
     }
     static String mimeFor(String ext)throws IOException {
-        switch(ext){
-            case "jpg":return "image/jpeg";
-            case "png":case "gif":case "webp":return "image/"+ext;
-            case "mp4":case "webm":return "video/"+ext;
-            default:throw new IOException("Unsupported media format.");
-        }
+        String type=MediaFormats.mime(ext);
+        if(MediaFormats.BINARY.equals(type))throw new IOException("Unsupported media format.");
+        return type;
     }
 
     static final class Entry {
@@ -379,12 +376,10 @@ final class ImportQueue {
                 .matches("isom|iso[2-9]|mp4[12]|avc1|M4V |MSNV|dash"))ext="mp4";
         else if(size>=16 && bytes(head,0,"\032\105\337\243")
                 && new String(head,StandardCharsets.ISO_8859_1).contains("webm"))ext="webm";
-        else throw new IOException("Unsupported or incomplete media. Choose JPEG, PNG, GIF, WebP, MP4 or WebM.");
+        else ext=MediaFormats.other(head,size);
+        if(Arrays.asList("mp4","mov","3gp","3g2").contains(ext))MediaFormats.verifyMovie(f);
         String mime=declared==null?"":declared.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
-        String actual=mimeFor(ext);
-        require(mime.isEmpty()||mime.equals("*/*")||mime.equals("application/octet-stream")||mime.equals(actual)
-                ||mime.equals(actual.substring(0,actual.indexOf('/'))+"/*")||ext.equals("jpg")&&mime.equals("image/jpg"),
-                "Media content does not match the declared format.");
+        require(MediaFormats.compatible(ext,mime),"Media content does not match the declared format.");
         return ext;
     }
 

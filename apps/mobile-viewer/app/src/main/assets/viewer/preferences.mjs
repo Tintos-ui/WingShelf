@@ -20,7 +20,7 @@ export const defaults=Object.freeze({
  columns:'auto',landscapeColumns:'same',startup:'all',autoToolbar:false,keepAwake:false,haptics:false,rememberHistory:true,wallTitles:true,sidebarHidden:[],sidebarOrder:['all','offline','untagged','uncategorized','trash'],spacing:'standard',focusControls:'4',wallControls:'2',fit:'contain',sort:'import-desc',
  showFormat:true,showSync:true,showTitle:true,showTags:true,
  galleryVideo:'visible',galleryVideoLimit:'4',galleryVideoLoop:true,galleryVideoMuted:true,
- gifGallery:true,gifDetail:true,gifEngine:'native',gifLoop:true,gifRate:1,videoAutoplay:false,videoLoop:false,videoMuted:false,videoRate:1
+ gifGallery:true,gifDetail:true,gifEngine:'precise',gifLoop:true,gifRate:1,videoAutoplay:false,videoLoop:false,videoMuted:false,videoRate:1
 });
 const oneOf=(x,values,fallback)=>values.includes(x)?x:fallback;
 export function normalizePreferences(raw={}){
@@ -51,7 +51,7 @@ export function normalizePreferences(raw={}){
     galleryVideoMuted:typeof raw.galleryVideoMuted==='boolean'?raw.galleryVideoMuted:defaults.galleryVideoMuted,
     gifGallery:typeof raw.gifGallery==='boolean'?raw.gifGallery:defaults.gifGallery,
     gifDetail:typeof raw.gifDetail==='boolean'?raw.gifDetail:defaults.gifDetail,
-    gifEngine:oneOf(raw.gifEngine,['native','experimental'],defaults.gifEngine),
+    gifEngine:raw.gifEngine==='basic'?'basic':defaults.gifEngine,
     gifLoop:typeof raw.gifLoop==='boolean'?raw.gifLoop:defaults.gifLoop,
     gifRate:oneOf(Number(raw.gifRate),[.25,.5,.75,1,1.25,1.5,1.75,2],defaults.gifRate),
     videoAutoplay:typeof raw.videoAutoplay==='boolean'?raw.videoAutoplay:defaults.videoAutoplay,

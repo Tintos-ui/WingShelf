@@ -26,7 +26,7 @@ export function feedSettings(raw){
 
 // A feed only owns a snapshot of the ordered IDs. Keep two rows of metadata
 // either side, one neighboring poster per direction, and one active original.
-export function createMediaFeed({document,storage,fetchRows,getPreferences,onState=()=>{},onBookmark=()=>{},
+export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPreferences,onState=()=>{},onBookmark=()=>{},
   random=Math.random,schedule=setTimeout,cancel=clearTimeout,idleSchedule=setTimeout,idleCancel=clearTimeout}){
   const $=name=>document.getElementById('feed-'+name);
   const dialog=$('dialog'),stream=$('stream');
@@ -147,21 +147,30 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     card.stop=()=>{img.onerror=null;img.removeAttribute('src')};
   }
   function video(card){
+    const player=nativeVideo?.mount(card.node,card.row,getPreferences(),resume=>browserVideo(card,resume));
+    card.stop=player?player.dispose:browserVideo(card);
+  }
+  function browserVideo(card,resume){
     const clip=make('video'),preferences=getPreferences();
-    applyVideoPreferences(clip,preferences);
+    const play=resume?.play??preferences.videoAutoplay;
+    applyVideoPreferences(clip,{...preferences,videoAutoplay:play,videoMuted:resume?.muted??preferences.videoMuted});
+    if(resume?.position)clip.addEventListener('loadedmetadata',()=>{
+      if(clip.parentNode===card.node&&Number.isFinite(clip.duration))clip.currentTime=Math.min(clip.duration,resume.position/1000);
+    },{once:true});
     clip.controls=dialog.dataset.controls!=='hidden';
     clip.setAttribute('aria-label',card.row.name||'Video');
     if(!preferences.videoAutoplay)clip.preload='metadata';
     clip.poster=mediaAsset(card.row,'poster');
     clip.onplaying=()=>clip.removeAttribute('poster');
     clip.onerror=()=>{if(clip.parentNode===card.node)unavailable(card)};
-    card.stop=()=>{
+    const stop=()=>{
       clip.onerror=clip.onplaying=null;
       clip.pause();clip.removeAttribute('poster');clip.removeAttribute('src');clip.load();
     };
-    card.node.append(clip);
+    card.node.replaceChildren(clip);
     clip.src=mediaAsset(card.row,'media');
-    if(preferences.videoAutoplay)clip.play()?.catch(()=>{/* Native controls remain available. */});
+    if(play)clip.play()?.catch(()=>{/* Native controls remain available. */});
+    return stop;
   }
   function gif(card){
     const preferences=getPreferences(),button=make('button','feed-gif-toggle');
@@ -177,7 +186,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
       button.onclick=()=>native(!playing);
       card.node.append(button);
     }
-    if(preferences.gifEngine!=='experimental'){native(preferences.gifDetail);return}
+    if(!['precise','experimental'].includes(preferences.gifEngine)||typeof ImageData==='undefined'){native(preferences.gifDetail);return}
     const abort=new AbortController();
     let player;
     card.stop=()=>{abort.abort();player?.dispose()};
@@ -190,10 +199,11 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
       canvas.setAttribute('role','img');
       canvas.setAttribute('aria-label',card.row.name||'GIF');
       const ctx=canvas.getContext('2d');
+      let bitmap;
       player=makeGifClock({
         delays:gif.frames.map(frame=>frame.delay),rate:preferences.gifRate,
         loop:preferences.gifLoop,autoplay:preferences.gifDetail,
-        draw:i=>ctx.putImageData(new ImageData(compositor.render(i),gif.width,gif.height),0,0),
+        draw:i=>{const pixels=compositor.render(i);ctx.putImageData(bitmap??=new ImageData(pixels,gif.width,gif.height),0,0)},
         onChange:state=>{button.textContent=state.playing?'Pause GIF':'Play GIF'},
         onError:fallback
       });
@@ -223,7 +233,13 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     if(card.row===undefined)return;
     card.mode=mode;
     if(!card.row){if(selected)unavailable(card);return}
-    if(mode==='poster')image(card,false,()=>card.node.replaceChildren());
+    if(mode==='poster'){
+      image(card,false,()=>card.node.replaceChildren());
+      if(i===index+1&&videoExts.has(card.row.ext)){
+        const cancelWarm=nativeVideo?.warm(card.row),stopPoster=card.stop;
+        if(cancelWarm)card.stop=()=>{cancelWarm();stopPoster()};
+      }
+    }
     if(!selected)return;
     const {ext}=card.row;
     if(videoExts.has(ext))video(card);
@@ -349,7 +365,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
   // WebView dispatches a click after a tap, but not after kinetic scrolling.
   // Ignore synthetic clicks after a drag and leave native playback buttons alone.
   stream.addEventListener('click',event=>{
-    if(!active()||dragged||event.target.closest('button,select')||event.defaultPrevented)return;
+    if(!active()||dragged||event.target.closest('button,select,input')||event.defaultPrevented)return;
     const clip=event.target.closest('video');
     if(clip?.controls&&event.clientY>=clip.getBoundingClientRect().bottom-72)return;
     event.preventDefault();
@@ -358,7 +374,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
   dialog.addEventListener('keydown',event=>{
     keyboard=true;
     showControls(true);
-    if(event.target.closest('button,select,video')||event.defaultPrevented)return;
+    if(event.target.closest('button,select,input,video')||event.defaultPrevented)return;
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();move(index+(event.key==='ArrowDown'?1:-1));
     }

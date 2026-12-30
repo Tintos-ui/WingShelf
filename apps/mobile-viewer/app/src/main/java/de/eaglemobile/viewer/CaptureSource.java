@@ -131,8 +131,8 @@ final class CaptureSource {
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled)throws IOException{
         boolean html="text/html".equals(mime)||"application/xhtml+xml".equals(mime);
-        if(!html&&!mime.matches("image/(jpeg|jpg|gif|webp|png)|video/(mp4|webm)|application/octet-stream"))
-            throw new Problem("Share a JPEG, PNG, GIF, WebP, MP4 or WebM, or a page linking to one.");
+        if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime))
+            throw new Problem("Share a supported image or video, or a page linking to one.");
         if(!html&&knownSize>MAX_BYTES)throw new Problem("For files over 128 MB, download in the browser and import from Files.");
         int total=0;
         byte[] buffer=new byte[32768];

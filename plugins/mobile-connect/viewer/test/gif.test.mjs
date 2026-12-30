@@ -66,3 +66,29 @@ test('interlaced GIF with dictionary growth matches independent raster hash',()=
   assert(gif.frames[0].interlaced);
   assert.equal(hash(makeGifCompositor(gif).render(0)),file('interlaced-hash.txt').toString());
 });
+
+test('drawing time is paid from the current frame budget, even with irregular delays',()=>{
+  let t=0,next;
+  const seen=[];
+  const clock=makeGifClock({delays:[30,70,20],draw:i=>{seen.push([i,t]);t+=8},now:()=>t,
+    schedule:(fn,delay)=>{next={fn,at:t+delay};return 1},cancel:()=>{next=null}});
+  for(let i=0;i<60;i++){t=next.at;next.fn()}
+  assert.deepEqual(seen.at(-1),[0,2408]);
+  t+=120*5000+36;next.fn();
+  assert.equal(seen.at(-1)[0],1);
+  assert(next.at>t);
+  clock.dispose();
+});
+test('GIF previews limit concurrent animations and release hidden or detached tiles',async()=>{
+  const {animationPreviews}=await import('../public/gif.mjs');
+  let updates,blocked=false,removed=0;
+  class Observer {constructor(callback){updates=callback} observe(){} unobserve(){removed++}}
+  const api=animationPreviews({document:{addEventListener(){}},Observer,Mutation:null,limit:2,blocked:()=>blocked});
+  const tiles=[1,.5,.9].map(ratio=>({target:{isConnected:true},isIntersecting:true,intersectionRatio:ratio}));
+  for(const {target} of tiles)api.watch(target,'animate','still');
+  updates(tiles);
+  assert.deepEqual(tiles.map(x=>x.target.src),['animate','still','animate']);
+  tiles[0].target.isConnected=false;api.refresh();assert.equal(removed,1);
+  assert.equal(tiles[1].target.src,'animate');
+  blocked=true;api.refresh();assert.equal(tiles[2].target.src,'still');
+});

@@ -15,6 +15,10 @@ final class OfflineStore {
     final String deviceId;
     volatile Snapshot current;
     String loadWarning="";
+    // Only an already committed, otherwise valid local catalog may enter recovery.
+    // The catalog remains read-only until reopened after verified file replacement.
+    private volatile int missingOriginals;
+    int missingOriginals(){return missingOriginals;}
     OfflineStore(File base,String deviceId)throws Exception{
         if(!Connection.secret(deviceId))throw new IOException("Invalid device.");
         this.deviceId=deviceId;root=new File(base,deviceId);media=new File(root,"media");
@@ -23,11 +27,11 @@ final class OfflineStore {
         if(pointer.isFile())try{
             String name=new String(Files.readAllBytes(pointer.toPath()),StandardCharsets.UTF_8).trim();
             if(!name.matches("snapshot-[a-f0-9]{32}\\.json"))throw new IOException("Corrupt offline file.");
-            current=readSnapshot(new File(root,name));
+            current=readSnapshot(new File(root,name),true);
         }catch(Exception e){loadWarning="Offline copy is corrupt or incomplete. Please sync again.";current=null;}
     }
     static boolean id(String s){return s!=null&&s.matches("[a-zA-Z0-9_-]{1,100}");}
-    static boolean type(String s){return Arrays.asList("image/jpeg","image/png","image/gif","image/webp","image/avif","image/bmp","image/x-icon","video/mp4","video/webm","video/quicktime","video/ogg").contains(s);}
+    static boolean type(String s){return MediaFormats.accepts(s);}
     static final class Ref {
         final String name,revision,type;final long size;
         Ref(String id,JSONObject json)throws Exception{
@@ -48,11 +52,13 @@ final class OfflineStore {
     }
     File target(Ref ref){return new File(media,ref.name);}
     boolean complete(Ref ref){File f=target(ref);return f.isFile()&&f.length()==ref.size;}
-    private Snapshot readSnapshot(File file)throws Exception{
+    private Snapshot readSnapshot(File file,boolean reopening)throws Exception{
         if(!file.isFile()||file.length()<=0||file.length()>MAX_JSON)throw new IOException("Offline index is missing or too large.");
         JSONObject doc=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
         if(doc.getInt("schema")!=1||!deviceId.equals(doc.getString("deviceId")))throw new IOException("Offline index does not match this device.");
         JSONArray rows=doc.getJSONArray("items");if(rows.length()>MAX_ITEMS)throw new IOException("Offline index is too large.");
+        boolean recoverable=reopening&&Boolean.TRUE.equals(doc.opt("localLibrary"))&&!doc.optBoolean("localTrash");
+        int incomplete=0;
         Map<String,String> parents=parents(doc);Map<String,Integer> counts=new HashMap<>();
         Map<String,Map<String,Ref>> index=new HashMap<>();Set<String> names=new HashSet<>(),restored=new HashSet<>();long bytes=0;
         for(int i=0;i<rows.length();i++){
@@ -60,15 +66,30 @@ final class OfflineStore {
             if(!OfflineStore.id(id)||index.containsKey(id))throw new IOException("Offline index contains invalid media.");
             Map<String,Ref> refs=new HashMap<>();
             for(String variant:Arrays.asList("media","thumb","poster"))if(files.has(variant)){
-                Ref ref=new Ref(id,files.getJSONObject(variant));if(!complete(ref))throw new IOException("Offline file is missing. Please sync again.");
+                Ref ref=new Ref(id,files.getJSONObject(variant));
+                if(!complete(ref)){
+                    Ref original=refs.get("media");
+                    boolean sameAsOriginal=original!=null&&original.name.equals(ref.name)&&original.size==ref.size;
+                    if(!recoverable||(!"media".equals(variant)&&!sameAsOriginal)||row.getLong("size")!=ref.size
+                            ||!Connection.secret(row.optString("sha256"))||!Connection.secret(row.optString("eagleSource"))
+                            ||!Connection.secret(row.optString("eagleRevision"))||!OfflineStore.id(row.optString("eagleId"))
+                            ||!MediaFormats.compatible(row.getString("ext"),ref.type))
+                        throw new IOException("Offline file is missing. Please sync again.");
+                    if("media".equals(variant))incomplete++;
+                }
                 refs.put(variant,ref);if(names.add(ref.name))bytes=Math.addExact(bytes,ref.size);
             }
             if(!refs.containsKey("media"))throw new IOException("Original file is missing.");
             index.put(id,Collections.unmodifiableMap(refs));if(row.optBoolean("localRestored"))restored.add(id);
             for(String folder:ancestors(row,parents))counts.put(folder,counts.getOrDefault(folder,0)+1);
         }
-        return new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,restored,counts,
+        Snapshot snapshot=new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,restored,counts,
                 doc.optBoolean("localLibrary"),doc.optBoolean("localTrash"));
+        if(incomplete>0){
+            LocalLibraryOrganization.validate(doc);
+            missingOriginals=incomplete;
+        }
+        return snapshot;
     }
     static Map<String,String> parents(JSONObject doc)throws JSONException{
         Map<String,String> result=new HashMap<>();JSONArray folders=doc.getJSONArray("folders");
@@ -177,6 +198,7 @@ final class OfflineStore {
             new String(Files.readAllBytes(pointer.toPath()),StandardCharsets.UTF_8).trim());
     }
     synchronized Snapshot commit(JSONObject doc)throws Exception{
+        if(missingOriginals>0)throw new IOException("Repair incomplete originals before editing this library.");
         if(current!=null&&current.localLibrary&&!doc.optBoolean("localLibrary"))
             throw new IOException("An Eagle download cannot replace a local library.");
         if(doc.optBoolean("localLibrary")||doc.optBoolean("localTrash")){
@@ -194,11 +216,18 @@ final class OfflineStore {
         String name="snapshot-"+UUID.randomUUID().toString().replace("-","")+".json";File file=new File(root,name);
         writeAtomic(file,content);
         try{
-            Snapshot next=readSnapshot(file);
+            Snapshot next=readSnapshot(file,false);
             writeAtomic(new File(root,"current"),name.getBytes(StandardCharsets.UTF_8));
             current=next;
             return next;
         }catch(Exception e){file.delete();throw e;}
+    }
+    synchronized void replaceVerified(Snapshot expected,String id,File partial)throws IOException{
+        synchronized(LOCAL_PUBLICATION){
+            if(current!=expected||current==null||!current.localLibrary||current.ref(id,"media")==null||!latest())
+                throw new IOException("Library changed. Check this item again.");
+            finalizeFile(partial,current.ref(id,"media"));
+        }
     }
     void finalizeFile(File partial,Ref ref)throws IOException{
         if(partial.length()!=ref.size)throw new IOException("Incomplete file.");
@@ -208,6 +237,7 @@ final class OfflineStore {
     long freeBytes(){return root.getUsableSpace();}
     static String human(long size){if(size>=1024L*1024*1024)return String.format(Locale.GERMAN,"%.2f GB",size/(1024.0*1024*1024));if(size>=1024L*1024)return String.format(Locale.GERMAN,"%.1f MB",size/(1024.0*1024));if(size>=1024)return String.format(Locale.GERMAN,"%.0f KB",size/1024.0);return size+" B";}
     synchronized void prune(Snapshot retained){
+        if(missingOriginals>0)return;
         if(current==null&&(!loadWarning.isEmpty()||new File(root,"current").exists()))return;
         if(current!=null&&(current.localLibrary||current.localTrash)){
             synchronized(LOCAL_PUBLICATION){

@@ -42,6 +42,13 @@ def verify_zip(path, sources, prefix=""):
             require(archive.read(name) == source.read_bytes(), f"{path.name} differs at {name}")
 
 
+def diagnostics(version):
+    if version != "0.10.4":
+        return {}
+    return {"assets/diagnostics/" + name: ROOT / "apps/mobile-viewer/app/src/main/assets/diagnostics" / name
+            for name in ("avc.mp4", "hevc.mp4", "vp9.webm", "av1.mkv", "pulse.gif")}
+
+
 def audit(folder, sha, version):
     try:
         require(json.loads((PLUGIN / "manifest.json").read_text()).get("version") == version and
@@ -58,8 +65,10 @@ def audit(folder, sha, version):
         viewer = {"assets/viewer/" + name.removeprefix("viewer/public/"): p for name, p in files.items()
                   if name.startswith("viewer/public/")}
         require("assets/viewer/index.html" in viewer, "missing viewer")
+        fixtures = diagnostics(version)
         for apk in APKS:
-            verify_zip(android.parent / apk, viewer, "assets/viewer/")
+            verify_zip(android.parent / apk, {**viewer, **fixtures},
+                       ("assets/viewer/", "assets/diagnostics/") if fixtures else "assets/viewer/")
 
         attrs = ET.parse(ROOT / "apps/mobile-viewer/app/src/main/AndroidManifest.xml").getroot().attrib
         ns = "{http://schemas.android.com/apk/res/android}"

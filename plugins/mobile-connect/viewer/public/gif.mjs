@@ -51,10 +51,13 @@ export function parseGif(input,limits=gifLimits){
   return {width,height,frames,background,backgroundIndex:bg,loops};
 }
 // GIF LZW: clear/end codes, 12-bit dictionary, least-significant-bit first.
-export function decodeIndices(frame){
+export function decodeIndices(frame,scratch={}){
   const {minCodeSize,data,w,h,interlaced}=frame,expected=w*h;
   const clear=1<<minCodeSize,end=clear+1;
-  const prefix=new Uint16Array(4096),suffix=new Uint8Array(4096),stack=new Uint8Array(4097),out=new Uint8Array(expected);
+  const prefix=scratch.prefix??=new Uint16Array(4096),suffix=scratch.suffix??=new Uint8Array(4096);
+  const stack=scratch.stack??=new Uint8Array(4097);
+  if(!scratch.out||scratch.out.length<expected)scratch.out=new Uint8Array(expected);
+  const out=scratch.out.subarray(0,expected);
   for(let i=0;i<clear;i++)suffix[i]=i;
   let block=0,byte=0,bits=0,acc=0,size=minCodeSize+1,next=end+1,old=-1,first=0,pos=0;
   function readCode(){
@@ -85,7 +88,8 @@ export function decodeIndices(frame){
   }
   if(pos!==expected)bad();
   if(!interlaced)return out;
-  const ordered=new Uint8Array(expected);let row=0;
+  if(!scratch.ordered||scratch.ordered.length<expected)scratch.ordered=new Uint8Array(expected);
+  const ordered=scratch.ordered.subarray(0,expected);let row=0;
   for(const [start,step] of [[0,8],[4,8],[2,4],[1,2]])for(let y=start;y<h;y+=step)ordered.set(out.subarray(row*w,++row*w),y*w);
   return ordered;
 }
@@ -93,7 +97,7 @@ export function decodeIndices(frame){
 // Retain the logical screen plus a disposal patch and a small bounded seek cache.
 export function makeGifCompositor(gif){
   const {width,height,frames,background}=gif;
-  const rgba=new Uint8ClampedArray(width*height*4);
+  const rgba=new Uint8ClampedArray(width*height*4),scratch={};
   let current=-1,restore=null,checkpointBytes=0;
   const checkpoints=new Map(),checkpointLimit=20*1024*1024;
   const fill=(f,color)=>{
@@ -103,7 +107,9 @@ export function makeGifCompositor(gif){
   };
   const backdrop=f=>f.transparent!==null?[0,0,0,0]:background;
   function patch(f){
-    const copy=new Uint8ClampedArray(f.w*f.h*4);
+    const n=f.w*f.h*4;
+    if(!scratch.patch||scratch.patch.length<n)scratch.patch=new Uint8ClampedArray(n);
+    const copy=scratch.patch.subarray(0,n);
     for(let y=0;y<f.h;y++){const start=((f.y+y)*width+f.x)*4;copy.set(rgba.subarray(start,start+f.w*4),y*f.w*4)}
     return copy;
   }
@@ -130,7 +136,7 @@ export function makeGifCompositor(gif){
       else if(prev.disposal===3&&restore)restorePatch(prev,restore);
     }
     const f=frames[++current];restore=f.disposal===3?patch(f):null;
-    const indices=decodeIndices(f);
+    const indices=decodeIndices(f,scratch);
     for(let y=0;y<f.h;y++)for(let x=0;x<f.w;x++){
       const ci=indices[y*f.w+x];if(ci===f.transparent)continue;
       const i=((f.y+y)*width+f.x+x)*4,c=ci*3;if(c+2>=f.colors.length)bad();
@@ -155,13 +161,29 @@ export function makeGifClock({delays,draw,onChange=()=>{},onError=()=>{},now=()=
   let index=0,playing=false,disposed=false,timer=null,remaining=delays[0],deadline=0;
   const notify=()=>onChange({index,total:delays.length,playing,rate,loop});
   function clear(){if(timer!==null)cancel(timer);timer=null}
-  function arm(){clear();if(!playing||disposed)return;deadline=now()+remaining/rate;timer=schedule(tick,Math.max(1,remaining/rate))}
+  // Absolute deadlines avoid adding decode and UI work to every frame.
+  const cycle=delays.reduce((sum,n)=>sum+n,0);
+  function arm(reset=true){
+    clear();if(!playing||disposed)return;
+    const time=now();
+    if(reset)deadline=time+remaining/rate;
+    timer=schedule(tick,Math.max(1,deadline-time));
+  }
   function tick(){
     timer=null;if(!playing||disposed)return;
-    if(index===delays.length-1&&!loop){playing=false;remaining=0;notify();return}
-    index=(index+1)%delays.length;
-    try{draw(index)}catch(e){playing=false;notify();onError(e);return}
-    remaining=delays[index];notify();arm();
+    const time=now(),before=index;
+    if(time<deadline){arm(false);return}
+    // Avoid a burst of callbacks after sleep. The compositor applies intermediate
+    // disposal patches before drawing the one frame that is due.
+    if(loop&&cycle>0)deadline+=Math.floor((time-deadline)*rate/cycle)*cycle/rate;
+    for(let n=0;n<delays.length&&time>=deadline;n++){
+      if(index===delays.length-1&&!loop){playing=false;remaining=0;break}
+      index=(index+1)%delays.length;
+      deadline+=delays[index]/rate;
+    }
+    try{if(playing||index!==before)draw(index)}catch(e){playing=false;notify();onError(e);return}
+    if(playing)remaining=Math.max(0,(deadline-now())*rate);
+    notify();arm(false);
   }
   function pause(){if(!playing)return;remaining=Math.max(0,(deadline-now())*rate);playing=false;clear();notify()}
   function play(){
@@ -188,4 +210,40 @@ export async function fetchGif(url,{signal,fetcher=fetch,max=gifLimits.bytes}={}
     while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();limit()}chunks.push(value)}
   }finally{reader.releaseLock()}
   const data=new Uint8Array(size);let offset=0;for(const c of chunks){data.set(c,offset);offset+=c.length}return data;
+}
+
+
+// Use stills for off-screen gallery tiles, keeping only the most visible animations.
+export function animationPreviews({document,blocked,limit=4,Observer=globalThis.IntersectionObserver,Mutation=globalThis.MutationObserver}){
+  const entries=new Map();
+  function refresh(){
+    if(!entries.size)return;
+    const visible=[];
+    for(const [image,item] of entries){
+      if(!image.isConnected){observer?.unobserve(image);entries.delete(image);continue}
+      if(item.ratio>0)visible.push([image,item]);
+    }
+    const playing=new Set(document.hidden||blocked()?[]:
+      visible.sort((a,b)=>b[1].ratio-a[1].ratio).slice(0,limit).map(pair=>pair[0]));
+    for(const [image,item] of entries){
+      const url=playing.has(image)?item.animation:item.still;
+      if(item.current!==url){item.current=url;image.src=url}
+    }
+  }
+  const observer=Observer?new Observer(changes=>{
+    for(const update of changes){
+      const item=entries.get(update.target);
+      if(item)item.ratio=update.isIntersecting?update.intersectionRatio:0;
+    }
+    refresh();
+  },{threshold:[0,.01,.25,.5,.75,1]}):null;
+  if(observer){
+    document.addEventListener('visibilitychange',refresh);
+    if(Mutation)new Mutation(refresh).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+  }
+  return {watch(image,animation,still){
+    if(!observer){image.src=animation;return}
+    entries.set(image,{animation,still,current:still,ratio:0});
+    image.src=still;observer.observe(image);
+  },refresh};
 }

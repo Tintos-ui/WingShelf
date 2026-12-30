@@ -7,7 +7,7 @@ import path from 'node:path';
 import metadata from '../js/metadata.cjs';
 
 const MAX_BYTES = 256 * 1024 * 1024;
-const formats = new Set(['jpg', 'png', 'gif', 'webp', 'mp4', 'webm']);
+const formats = new Set(['jpg', 'png', 'gif', 'webp', 'mp4', 'webm', 'mkv', 'mov', 'avi', 'flv', 'ogv', '3gp', '3g2', 'bmp', 'ico', 'avif']);
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const itemId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value);
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -45,8 +45,18 @@ function matchesFormat(ext, size, head, tail) {
       head.readUInt32BE(16) > 0 && head.readUInt32BE(20) > 0 && tail.toString('latin1', 4, 8) === 'IEND';
     case 'webp': return size >= 24 && ascii(0, 4) === 'RIFF' && head.readUInt32LE(4) === size - 8 &&
       ascii(8, 4) === 'WEBP' && /^VP8[ LX]$/.test(ascii(12, 4));
+    case 'avi': return size>=24 && ascii(0,4)==='RIFF' && ascii(8,4)==='AVI ';
+    case 'flv': return ascii(0,4)==='FLV\x01';
+    case 'ogv': return ascii(0,5)==='OggS\x00' && head.includes('theora');
+    case 'mkv': return head.readUInt32BE(0)===0x1a45dfa3 && head.includes('matroska');
+    case 'bmp': return size>=26 && ascii(0,2)==='BM';
+    case 'ico': return size>=22 && head.readUInt32BE(0)===0x00000100;
+    case 'mov': return ascii(4,8)==='ftypqt  ';
+    case 'avif': return /^ftypavi[fs]$/.test(ascii(4,8));
+    case '3gp': return /^ftyp3g[pr]/.test(ascii(4,7));
+    case '3g2': return ascii(4,7)==='ftyp3g2';
     case 'mp4': return ascii(4, 4) === 'ftyp' && head.readUInt32BE(0) >= 16 &&
-      head.readUInt32BE(0) < size && /^(?:isom|iso[2-9]|mp4[12]|avc1|M4V |dash|MSNV)$/.test(ascii(8, 4));
+      head.readUInt32BE(0) < size && /^(?:isom|iso[0-9]|mp4[12]|avc1|M4V[ HP]|dash|MSNV|av01|hvc1|hev1|XAVC)$/.test(ascii(8, 4));
     case 'webm': return head.readUInt32BE(0) === 0x1a45dfa3 && head.includes('webm');
     default: return false;
   }

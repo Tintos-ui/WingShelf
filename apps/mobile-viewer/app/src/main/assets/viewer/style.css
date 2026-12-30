@@ -931,3 +931,18 @@ footer.feed-bar{bottom:0;justify-content:center;gap:clamp(7px,3vw,24px);padding-
 #insights-review details summary{padding:12px;border-radius:10px;background:var(--panel2);cursor:pointer}
 #insights-review .review-name{padding:11px 12px;border-top:1px solid var(--border)}
 #insights-review details[open] summary{margin-bottom:6px;color:var(--accent)}
+
+/* A transparent aperture lets the Android texture follow the same viewport
+   as HTML media. Controls, gestures and metadata stay in the shared viewer. */
+body.native-playing,body.native-playing :is(#detail,#viewer,#media,#feed-dialog,#feed-stream),
+body.native-playing :is(#detail,#feed-dialog)::backdrop{background:transparent!important}
+body.native-playing #app{visibility:hidden}
+body.native-playing #detail .details{background:var(--bg)}
+.native-video{position:absolute;inset:0;display:grid;place-items:center;touch-action:pan-y pinch-zoom}
+.native-video-controls{position:absolute;z-index:1;bottom:max(8px,env(safe-area-inset-bottom));inset-inline:10px;display:flex;align-items:center;gap:6px;border-radius:20px;background:#0a0d14d9;padding:2px 6px;transition:opacity .2s,visibility 0s}
+.native-video-controls button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;background:transparent;border:0;color:#fff}
+.native-video-mute{font-size:.8rem}
+.native-video-controls input{height:44px;min-width:0;flex:1;padding:0;background:transparent;border:0;accent-color:var(--accent);touch-action:none}
+.native-video-time{font-size:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.native-video-message{display:grid;place-items:center;gap:10px;border-radius:12px;padding:10px 16px;max-width:85%;color:#fff;background:#0a0d14dc;font-size:.88rem;text-align:center}
+#feed-dialog[data-controls=hidden] .native-video-controls,#detail.immersive:not(.focus-ui) .native-video-controls{opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,.2s}

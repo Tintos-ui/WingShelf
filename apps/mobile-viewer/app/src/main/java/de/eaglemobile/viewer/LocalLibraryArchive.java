@@ -143,20 +143,20 @@ final class LocalLibraryArchive {
             JSONObject row = rows.getJSONObject(i);
             String id = row.getString("id"), digest = row.getString("sha256"), ext = row.getString("ext");
             long size = row.getLong("size");
-            require(id.matches("[a-f0-9]{32}") && ids.add(id) && Connection.secret(digest)
+            require(OfflineStore.id(id) && ids.add(id) && Connection.secret(digest)
                     && size>0 && size<=LocalLibrary.MAX_MEDIA, "Invalid backup media record.");
             for (String key : EditJournal.FIELDS) InlineEdit.validateType(key,row.get(key),true);
             LocalLibraryOrganization.names(row.getJSONArray("tags"),500);
             require(folders.containsAll(TagLibrary.values(row.getJSONArray("folders"))), "Unknown folder in backup.");
             for (String key : Arrays.asList("width","height","mtime","importedAt","modifiedAt"))
                 require(row.get(key) instanceof Number && row.getLong(key)>=0, "Invalid media metadata.");
-            String mime = ImportQueue.mimeFor(ext);
+            String mime = MediaFormats.mime(ext);
             JSONObject ref = new JSONObject().put("size",size).put("revision",digest).put("type",mime);
             expect(zip,entryName(row));
             File part = File.createTempFile("restore-", ".part", destination.media);
             try {
                 String actual = LocalLibrary.copy(zip,part,size);
-                require(size==part.length() && digest.equals(actual) && ext.equals(ImportQueue.format(part,mime)),
+                require(size==part.length() && digest.equals(actual) && MediaFormats.matches(part,ext),
                         "Original does not match the backup catalog.");
                 destination.finalizeFile(part,new OfflineStore.Ref(id,ref));
             } finally { part.delete(); }

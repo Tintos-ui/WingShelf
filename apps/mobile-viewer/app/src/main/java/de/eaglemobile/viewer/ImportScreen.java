@@ -244,7 +244,7 @@ final class ImportScreen {
             a.add(p,card,10);
         }
         if(entries.size()>visible)button(p,"Show more",false,()->{visible+=PAGE;render("",true);});
-        a.add(p,a.label("JPEG, PNG, GIF, WebP, MP4 and WebM · Up to 256 MB each. Duplicate checks cover this queue and known downloads.",12,MUTED),16);
+        a.add(p,a.label("Supported images and videos · Up to 256 MB each. Duplicate checks cover this queue and known downloads.",12,MUTED),16);
         button(p,"Back",false,this::back);
     }
     private void summary(LinearLayout card,ImportQueue.Entry e){

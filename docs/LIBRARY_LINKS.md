@@ -1,5 +1,16 @@
 # Manual sync with Eagle
 
+These instructions cover the v0.10.4 development branch.
+
+## Import without a sync link
+
+1. Open a collection on the phone and choose **Import from Eagle**. If prompted, select a connection or choose **Connect Eagle…** and pair using WingShelf Connect. Pairing from this menu keeps the current destination.
+2. Select **All authorized items** or a folder including its subfolders. WingShelf first retrieves a list of items and their file revisions. Previously imported revisions already in the collection are counted separately.
+3. Select individual originals or use **Select all**. Review the destination and choose **Import**. The app downloads selected originals, checks size and format, and skips byte-identical duplicates. The import preserves folder paths and media metadata. A changed desktop original can be imported separately.
+4. Completed items remain on the device if interrupted. Repeat the import to continue. Read-only access is sufficient. This operation creates no sync link and sends no local files or edits to Eagle.
+
+## Two-way sync
+
 An **On this device** library works by itself. To exchange media, pair the desktop library once using **Manage libraries → Connect Eagle**. Open the on-device library again, choose **Sync with Eagle**, then choose the paired library and one authorized destination folder. Connect must support imports and editing. A disconnected record cannot be used for writes.
 
 **Experimental.** Keep the intended library open in Eagle Desktop until the transfer has completed. A desktop switch during a native import may leave the destination uncertain. Use a disposable library for the first test. [Physical acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) is pending.

@@ -19,7 +19,7 @@ export function swipeDirection({dx,dy,elapsed,width,canPrev,canNext}){
   return dx>0?(canPrev?-1:0):(canNext?1:0);
 }
 export const imageExts=new Set(['jpg','jpeg','png','gif','webp','avif','bmp','ico']);
-export const videoExts=new Set(['mp4','webm','mov','m4v','ogv']);
+export const videoExts=new Set(['mp4','webm','mov','m4v','ogv','mkv','avi','flv','3gp','3g2']);
 export function preloadOriginal(item){
   return imageExts.has(item.ext)&&item.ext!=='gif'&&item.ext!=='webp'&&item.size>0&&item.size<=8*1024*1024&&item.width>0&&item.height>0&&item.width*item.height<=12_000_000;
 }

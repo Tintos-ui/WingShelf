@@ -63,7 +63,7 @@ test('native status and Android back: actual UI handlers, hold selects, short ta
   hit('VIDEO').click();$('download-selection').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'add-items',ids:['GIF','VIDEO']});
   assert(window.eagleMobileBack());assert($('selection-bar').hidden);
   hit('GIF').click();await until(()=>$('detail').open,'detail');$('fullscreen').click();await delay(20);
-  assert(document.fullscreenElement);assert(!$('detail').classList.contains('focus-ui'),'immediate hiding preference');assert($('gif-controls').hidden,'native GIF controls hidden');assert.match($('detail-offline-status').textContent,/Saved offline/);assert($('detail-offline-status').querySelector('svg'));assert(window.eagleMobileBack());assert(!document.fullscreenElement);assert($('detail').open);
+  assert(document.fullscreenElement);assert(!$('detail').classList.contains('focus-ui'),'immediate hiding preference');assert(!$('gif-controls').hidden&&$('gif-prev').hidden,'basic GIF offers a poster without frame controls');assert.match($('detail-offline-status').textContent,/Saved offline/);assert($('detail-offline-status').querySelector('svg'));assert(window.eagleMobileBack());assert(!document.fullscreenElement);assert($('detail').open);
   assert(window.eagleMobileBack());assert(!$('detail').open);
   hit('VIDEO').click();await until(()=>$('detail').open,'detail 2');assert.equal($('media').querySelector('video').poster,'/__eagle_mobile/frame/VIDEO');$('detail-offline-action').click();assert.deepEqual(window.eagleMobileTakeAction(),{kind:'add-items',ids:['VIDEO']});
   assert(window.eagleMobileBack());

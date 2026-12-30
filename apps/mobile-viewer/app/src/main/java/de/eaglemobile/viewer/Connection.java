@@ -20,6 +20,8 @@ final class Connection {
     final String base, token, serverId, deviceId;
     final boolean legacy, disconnected;
     volatile String libraryId, libraryName, label;
+    // Explicit inbound pairing from an existing collection. Never grants write access.
+    String attachedTo="";
     Connection(String base,String token,String serverId,String deviceId) {
         this(base,token,serverId,deviceId,"","","",false,false);
     }
@@ -159,6 +161,33 @@ final class Connection {
                 LibraryRegistry registry=read();
                 registry.add(c);
                 write(registry);
+            }
+        }
+        void attachSource(Connection peer,Connection destination)throws Exception{
+            synchronized(LOCK){
+                LibraryRegistry registry=read();
+                registry.attach(peer,destination);
+                write(registry);
+            }
+        }
+        // A crash before this write leaves the original selection intact. Reusing an
+        // already registered destination must not switch away from a later user choice.
+        Connection registerCopy(Connection peer,Connection local)throws Exception{
+            synchronized(LOCK){
+                LibraryRegistry registry=read();
+                Connection current=registry.active();
+                if(current==null||!local.local()||!LibraryUpgrade.copyId(peer).equals(local.deviceId))
+                    throw new IOException("Library changed.");
+                boolean found=false;
+                for(Connection entry:registry.list()){
+                    if(entry.deviceId.equals(local.deviceId))return current;
+                    if(entry.samePairing(peer))found=true;
+                }
+                if(!found)throw new IOException("Source library changed.");
+                registry.add(local);
+                if(!current.samePairing(peer))registry.select(current.deviceId);
+                write(registry);
+                return registry.active();
             }
         }
         Connection select(String deviceId)throws Exception{

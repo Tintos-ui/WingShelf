@@ -207,11 +207,34 @@ public final class DeviceLabTest {
         queue.save(draft, "Retained", "NATURE", "Nature", "", "Lab", "Do not send on upgrade", true);
     }
 
+    // Upgrades land in the writable local copy. Explicitly open the retained source
+    // for the original online/offline and pending-queue regression scenarios.
+    private void verifyUpgradedCopy(ActivityScenario<MainActivity> scenario,Connection peer)throws Exception{
+        assertTrue("Local migration did not complete",device.wait(Until.hasObject(By.text("Add media")),45000));
+        Connection.Store registry=new Connection.Store(app);
+        Connection local=registry.load();
+        assertTrue(local.local());
+        assertEquals(LibraryUpgrade.copyId(peer),local.deviceId);
+        assertTrue(LibraryUpgrade.counterpart(registry.list(),local).samePairing(peer));
+        waitForLibrary(scenario,local,false);
+        OfflineStore old=new OfflineStore(directory("offline"),peer.deviceId);
+        OfflineStore copy=new OfflineStore(directory("offline"),local.deviceId);
+        assertTrue(copy.current.localLibrary);
+        assertEquals(old.current.index.keySet(),copy.current.index.keySet());
+        assertEquals(5,copy.row("MOUNTAIN").getInt("rating"));
+        assertArrayEquals(Files.readAllBytes(old.target(old.current.ref("MOUNTAIN","media")).toPath()),
+            Files.readAllBytes(copy.target(copy.current.ref("MOUNTAIN","media")).toPath()));
+        assertEquals(1,new EditJournal(directory("edits"),peer.deviceId).count());
+        assertEquals(0,new EditJournal(directory("edits"),local.deviceId).count());
+        tapNativeText("Eagle connection");
+    }
+
     @Test public void directDevelopmentUpgrade() throws Exception {
         assertTrue(directory("lab-development-seed").exists());
         Connection owner = retained();
         owner.check();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            verifyUpgradedCopy(scenario,owner);
             waitForConnection(true);
             waitForLibrary(scenario, owner, true);
             android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
@@ -386,6 +409,12 @@ public final class DeviceLabTest {
     private void browse(boolean online) throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             try {
+                if(online){
+                    Connection peer=null;
+                    for(Connection entry:new Connection.Store(app).list())if(!entry.local())peer=entry;
+                    assertNotNull(peer);
+                    verifyUpgradedCopy(scenario,peer);
+                }
                 waitForConnection(online, online);
                 exerciseUi(scenario, online);
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
@@ -474,6 +503,13 @@ public final class DeviceLabTest {
         assertEquals("Forest Study", trash.item("FOREST").getString("name"));
         assertFalse(offline.current.index.containsKey("FOREST"));
         assertTrue(new ImportQueue(directory("imports"), migrated).list().isEmpty());
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            verifyUpgradedCopy(scenario,migrated);
+            waitForLibrary(scenario,migrated,true);
+            String replica=LibraryUpgrade.copyId(migrated);
+            assertEquals("Forest Study",new LocalTrashStore(directory("trash"),replica).item("FOREST").getString("name"));
+            assertEquals("Alpine picks",new OrganizationStore(directory("organization"),replica).searches().getJSONObject(0).getString("name"));
+        }
     }
 
     @Test public void disconnectedOffline() throws Exception {
@@ -630,9 +666,9 @@ public final class DeviceLabTest {
     private void manage(String selected, String other, String image) throws Exception {
         tapNativeText("Manage libraries  ›");
         assertTrue("Missing selected library",
-            device.wait(Until.hasObject(By.desc("Selected library: " + selected)), 12000));
+            device.wait(Until.hasObject(By.desc("Selected library: Eagle connection: " + selected)), 12000));
         assertTrue("Missing second library",
-            device.wait(Until.hasObject(By.desc("Switch to " + other).enabled(true)), 12000));
+            device.wait(Until.hasObject(By.desc("Switch to Eagle connection: " + other).enabled(true)), 12000));
         capture(image);
     }
 
@@ -673,8 +709,10 @@ public final class DeviceLabTest {
                 // Submit the same synthetic one-time URL the QR decoder passes
                 // to the activity without placing it on the clipboard or screen.
                 scenario.onActivity(a -> invoke(a, "pair", new Class<?>[]{String.class, String.class}, url, "Lab Android"));
+                assertTrue(device.wait(Until.hasObject(By.text("Add media")),20000));
+                tapNativeText("Eagle connection");
                 waitForConnection(true);
-                assertEquals(2, registry.list().size());
+                assertEquals(4, registry.list().size());
                 Connection second = registry.load();
                 assertFalse("Pairing was replaced", first.deviceId.equals(second.deviceId));
                 assertFalse("The new endpoint must be read only", second.check().getBoolean("metadataEditing"));
@@ -706,7 +744,7 @@ public final class DeviceLabTest {
                 assertEquals("Second Library", downloads.row("MOUNTAIN").getString("name"));
                 assertTrue(downloads.complete(downloads.current.ref("MOUNTAIN", "media")));
                 manage(second.displayName(), "Alpine", "libraries-live");
-                device.findObject(By.desc("Switch to Alpine")).click();
+                device.findObject(By.desc("Switch to Eagle connection: Alpine")).click();
                 waitForLibrary(scenario, first, true);
                 waitForConnection(true);
                 scenario.onActivity(a -> {
@@ -732,7 +770,7 @@ public final class DeviceLabTest {
                 capture("library-navigation");
                 tapWebAction(scenario, "#library-switcher");
                 assertTrue("Drawer did not open the manager",
-                    device.wait(Until.hasObject(By.desc("Selected library: Alpine")), 15000));
+                    device.wait(Until.hasObject(By.desc("Selected library: Eagle connection: Alpine")), 15000));
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {
                 try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
@@ -743,8 +781,8 @@ public final class DeviceLabTest {
 
     @Test public void multiLibraryOffline() throws Exception {
         Connection.Store registry = new Connection.Store(app);
-        assertEquals(2, registry.list().size());
-        Connection first = registry.load(), second = registry.list().get(1);
+        assertEquals(4, registry.list().size());
+        Connection first = registry.load(), second = registry.list().stream().filter(c->!c.local()&&!c.deviceId.equals(first.deviceId)).findFirst().get();
         assertEquals("Alpine", first.displayName());
         assertEquals("Archive", second.displayName());
         assertPrimaryOrganization(first);
@@ -755,7 +793,7 @@ public final class DeviceLabTest {
                 waitForConnection(false);
                 waitForLibrary(scenario, first, false);
                 manage("Alpine", "Archive", "libraries-offline");
-                device.findObject(By.desc("Switch to Archive")).click();
+                device.findObject(By.desc("Switch to Eagle connection: Archive")).click();
                 waitForLibrary(scenario, second, false);
                 waitForConnection(false);
                 assertEquals("Archive", registry.load().displayName());
@@ -799,7 +837,7 @@ public final class DeviceLabTest {
             "if(!d.open||d.dataset.active!=='" + id + "'||active.length!==1||card.dataset.itemId!==d.dataset.active)return false;" +
             "const r=card.getBoundingClientRect(),s=stream.getBoundingClientRect(),mid=s.top+s.height/2;" +
             "return r.top<mid&&r.bottom>mid&&stream.querySelectorAll('.feed-item').length<=5" +
-            "&&!stream.querySelector('.feed-item:not([data-active=true]) video')" +
+            "&&!stream.querySelector('.feed-item:not([data-active=true]) :is(video,[data-native-video])')" +
             "&&!document.querySelector('#gallery video')&&(" + check + ")})()");
     }
 
@@ -840,6 +878,9 @@ public final class DeviceLabTest {
                 waitForPage(scenario, "default gallery before feed", origin +
                     " && document.querySelectorAll('#gallery .tile-hit').length===5 && !document.querySelector('#feed-dialog').open");
                 if (live) {
+                    directVideo(scenario,"CLIP","Eagle live");
+                    device.pressBack();
+                    waitForPage(scenario,"leave live video","!document.querySelector('#detail').open");
                     UiObject2 settings = device.wait(Until.findObject(By.desc("Settings")), 10000);
                     assertNotNull("Native settings missing", settings);
                     settings.click();
@@ -938,23 +979,22 @@ public final class DeviceLabTest {
         tapWebAction(scenario, "#feed-next");
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
         tapWebAction(scenario, "#feed-next");
-        waitForFeed(scenario, "MOTION", "card.querySelector('img[data-original=true]')?.naturalWidth===320");
+        waitForFeed(scenario, "MOTION", "card.querySelector('canvas')?.width===320 && card.querySelector('.feed-gif-toggle')?.textContent==='Pause GIF'");
         waitForWebFrame(scenario, "moving GIF");
         captureAnimatedFeed();
         android.util.Log.i("WingShelfLab", "feed gif");
         tapWebAction(scenario, "#feed-next");
         android.util.Log.i("WingShelfLab", "feed selected");
-        waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('video');" +
-            "return stream.querySelectorAll('video').length===1 && v && v.controls && v.muted && v.loop && !v.paused" +
-            " && v.readyState>=2 && v.videoWidth===320 && v.videoHeight===240 && v.currentTime>0.05" +
-            " && (window.__labFeedVideo=v,true)})()");
+        waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('[data-native-video]');" +
+            "return stream.querySelectorAll('[data-native-video]').length===1 && v && v.dataset.muted==='true'" +
+            " && v.dataset.loop==='true' && v.dataset.playing==='true' && v.dataset.frame==='true'" +
+            " && +v.dataset.width===320 && +v.dataset.height===240 && +v.dataset.position>50" +
+            " && (window.__labFeedVideo=v,window.__labFirstFrame=+v.dataset.frames,true)})()");
         android.util.Log.i("WingShelfLab", "feed playing");
-        // Confirm a new decoded frame has reached the compositor after playback started.
-        waitForFeed(scenario, "CLIP", "(()=>{const v=window.__labFeedVideo;" +
-            "if(!v.isConnected||v.paused)return false;" +
-            "if(!window.__labVideoFrame){window.__labVideoFrame='pending';" +
-            "v.requestVideoFrameCallback((t,m)=>{window.__labVideoFrame=m.presentedFrames>0?'ready':'missing'})}" +
-            "return window.__labVideoFrame==='ready'})()");
+        waitForFeed(scenario, "CLIP", "window.__labFeedVideo.isConnected && " +
+            "+window.__labFeedVideo.dataset.frames>window.__labFirstFrame");
+        scenario.onActivity(a->assertTrue("Feed decoder did not advance",a.videoPlayer.renderedFrames()>1));
+        verifyVideoBars();
         android.util.Log.i("WingShelfLab", "feed presented");
         waitForWebFrame(scenario, "playing video");
         android.util.Log.i("WingShelfLab", "feed capture");
@@ -962,7 +1002,7 @@ public final class DeviceLabTest {
         android.util.Log.i("WingShelfLab", "feed video");
         tapWebAction(scenario, "#feed-auto");
         waitForFeed(scenario, "FOREST", "card.querySelector('img')?.naturalWidth===420 && d.dataset.auto==='false'" +
-            " && document.querySelector('#feed-next').disabled && window.__labFeedVideo.paused && !window.__labFeedVideo.isConnected");
+            " && document.querySelector('#feed-next').disabled && window.__labFeedVideo.dataset.playing==='false' && !window.__labFeedVideo.isConnected");
         android.util.Log.i("WingShelfLab", "feed advance");
     }
 
@@ -1050,7 +1090,7 @@ public final class DeviceLabTest {
                 field.setText("Field notes");
                 assertTrue(device.wait(Until.hasObject(By.text("Field notes")),5000));
                 confirmNativeDialog("Create library");
-                assertTrue("Local library not ready",device.wait(Until.hasObject(By.text("Import media")),20000));
+                assertTrue("Local library not ready",device.wait(Until.hasObject(By.text("Add media")),20000));
                 Connection local = registry.load();
                 assertTrue(local.local() && local.token.isEmpty() && local.base.isEmpty());
                 assertEquals("Field notes",local.displayName());
@@ -1070,6 +1110,9 @@ public final class DeviceLabTest {
                     request.setPackage(app.getPackageName());
                     assertEquals(MainActivity.class.getName(),request.resolveActivity(app.getPackageManager()).getClassName());
                     scenario.onActivity(a->a.startActivity(request));
+                    assertTrue(device.wait(Until.hasObject(By.text("Collect in library")),15000));
+                    UiObject2 destination=device.wait(Until.findObject(By.textStartsWith("Field notes  ·  ")),5000);
+                    assertNotNull(destination);destination.click();
                     assertTrue("Shared address not reviewed",device.wait(Until.hasObject(By.text(address)),15000));
                     assertTrue(device.wait(Until.hasObject(By.text("Request to gallery.example")),10000));
                     assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
@@ -1100,7 +1143,7 @@ public final class DeviceLabTest {
                             return new Instrumentation.ActivityResult(Activity.RESULT_OK,selected);
                         }
                     };
-                    tapNativeText("Import media");
+                    tapNativeText("Add media");
                     instrumentation.addMonitor(monitor);
                     try {
                         tapNativeText("Choose files");
@@ -1138,10 +1181,27 @@ public final class DeviceLabTest {
                 }while(SystemClock.elapsedRealtime()<deadline);
                 assertTrue("Local image was not rendered",colored>=100);
 
+                // Re-import the same bytes via the standalone library writer.
+                // Recreate before opening to avoid a stale WebView or snapshot.
+                OfflineStore.Ref clip=old.current.ref("CLIP","media");
+                assertTrue(old.complete(clip));
+                String clipId;
+                try(InputStream video=Files.newInputStream(old.target(clip).toPath())){
+                    clipId=LocalLibrary.add(localStore,video,"Synthetic clip.mp4","video/mp4",null,clip.size).getString("id");
+                }
+                scenario.recreate();
+                waitForLibrary(scenario,local,false);
+                tapNativeText("Open library");
+                directVideo(scenario,clipId,"local import");
+                device.pressBack();
+                waitForPage(scenario,"leave local video","!document.querySelector('#detail').open");
+                assertArrayEquals(Files.readAllBytes(old.target(clip).toPath()),
+                    Files.readAllBytes(localStore.target(localStore.current.ref(clipId,"media")).toPath()));
+
                 UiObject2 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
                 assertNotNull(switcher);
                 switcher.click();
-                String description="Switch to "+previous.displayName();
+                String description="Switch to Eagle connection: "+previous.displayName();
                 if (!device.wait(Until.hasObject(By.desc(description)),3000))
                     new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true))
                         .scrollIntoView(new androidx.test.uiautomator.UiSelector().description(description));
@@ -1762,7 +1822,7 @@ public final class DeviceLabTest {
             assertFalse(offline.current.index.containsKey(id));
             backKey();
             waitForConnection(true);
-            tapNativeText("Import");
+            tapNativeText("Eagle upload queue");
             queueReady(6);
         }
 
@@ -1837,7 +1897,7 @@ public final class DeviceLabTest {
             retained();
             device.pressBack();
             waitForConnection(true);
-            tapNativeText("Import");
+            tapNativeText("Eagle upload queue");
             queueReady(1);
             review(draft, null);
             tapNativeText("Send to Eagle");
@@ -1857,7 +1917,7 @@ public final class DeviceLabTest {
                 + JSONObject.quote(importedId) + ")");
             backKey();
             waitForConnection(true);
-            tapNativeText("Import");
+            tapNativeText("Eagle upload queue");
             queueReady(1);
             share(fixture(2, "jpg"), fixture(3, "gif"));
             pick(false, fixture(4, "png"), fixture(5, "jpg"));
@@ -1902,7 +1962,7 @@ public final class DeviceLabTest {
             waitForPage(scenario, "return from offline sync options", gallery);
             backKey();
             waitForConnection(false);
-            tapNativeText("Import");
+            tapNativeText("Eagle upload queue");
             queueReady(7);
             tapNativeText("Undo confirmation");
             assertTrue(device.wait(Until.gone(By.text("Undo confirmation")), 10000));
@@ -1964,6 +2024,53 @@ public final class DeviceLabTest {
     }
 
     /** Decode an offline original, encode a bounded GIF and discard the preview without exporting it. */
+    // The test clip contains saturated RGB bars. Counting decoded buffers alone
+    // would miss a rendered texture hidden behind an opaque WebView.
+    private void verifyVideoBars() {
+        long end=SystemClock.elapsedRealtime()+8000;
+        while(SystemClock.elapsedRealtime()<end){
+            Bitmap image=InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
+            if(image!=null&&image.getConfig()==Bitmap.Config.HARDWARE){
+                Bitmap cpu=image.copy(Bitmap.Config.ARGB_8888,false);
+                image.recycle();image=cpu;
+            }
+            if(image!=null){
+                int red=0,green=0,blue=0;
+                for(int y=0;y<image.getHeight();y+=12)for(int x=0;x<image.getWidth();x+=12){
+                    int pixel=image.getPixel(x,y),r=Color.red(pixel),g=Color.green(pixel),b=Color.blue(pixel);
+                    if(r>185&&g<65&&b<65)red++;
+                    if(g>185&&r<65&&b<65)green++;
+                    if(b>185&&r<65&&g<65)blue++;
+                }
+                image.recycle();
+                if(Math.min(red,Math.min(green,blue))>=45)return;
+            }
+            SystemClock.sleep(150);
+        }
+        fail("Decoded video bars did not reach the display");
+    }
+
+    private void directVideo(ActivityScenario<MainActivity> scenario,String id,String source)throws Exception{
+        String tile="#gallery [data-item-id='"+id+"'] .tile-hit";
+        waitForPage(scenario,source+" video tile","document.querySelector("+JSONObject.quote(tile)+")?.offsetWidth>0");
+        tapWebAction(scenario,tile);
+        String video="document.querySelector('#media [data-native-video]')";
+        waitForPage(scenario,source+" prepared frame",video+"?.dataset.frame==='true' && "+
+            video+".dataset.playing==='false' && !document.querySelector('.native-video-seek').disabled");
+        tapWebAction(scenario,"#media .native-video-play");
+        waitForPage(scenario,source+" moving frames",video+".dataset.playing==='true' && +"+
+            video+".dataset.frames>2 && +"+video+".dataset.position>50");
+        scenario.onActivity(a->assertTrue("No native frames",a.videoPlayer.renderedFrames()>2));
+        verifyVideoBars();
+        // Pause only if the two-second clip has not already finished.
+        waitForPage(scenario,source+" manual seek","(()=>{const v="+video+";if(!v)return false;"+
+            "if(!v.dataset.testSeek){v.dataset.testSeek='true';const b=v.querySelector('.native-video-play');"+
+            "if(b.getAttribute('aria-label')==='Pause')b.click();const s=v.querySelector('input');"+
+            "s.value='1000';s.dispatchEvent(new Event('change'));return false}"+
+            "return v.dataset.playing==='false'&&Math.abs(+v.dataset.position-1000)<150})()");
+        android.util.Log.i("WingShelfLab","Verified Play, rendered bars and seek for "+source);
+    }
+
     @Test public void videoToolsOffline() throws Exception {
         Connection c = new Connection.Store(app).load();
         assertNotNull(c);
@@ -1979,11 +2086,9 @@ public final class DeviceLabTest {
                 waitForConnection(false);
                 waitForLibrary(scenario, c, false);
                 tapNativeText("Open library");
-                String tile = "#gallery [data-item-id=CLIP] .tile-hit";
-                waitForPage(scenario, "downloaded video tile", "document.querySelector('" + tile + "')?.offsetWidth>0");
-                tapWebAction(scenario, tile);
+                directVideo(scenario,"CLIP","Eagle download");
                 waitForPage(scenario, "video tools action", "document.querySelector('#detail').open" +
-                    " && document.querySelector('#media[data-item-id=CLIP] video')" +
+                    " && document.querySelector('#media[data-item-id=CLIP] [data-native-video]')" +
                     " && document.querySelector('#media-tools')?.offsetWidth>0");
                 tapWebAction(scenario, "#media-tools");
                 assertTrue("No video frame decoded", device.wait(Until.hasObject(By.desc("Selected video frame")), 30000));
@@ -2003,7 +2108,7 @@ public final class DeviceLabTest {
                 while (files[0].exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100);
                 assertFalse("Cancelled preview persisted", files[0].exists());
                 waitForPage(scenario, "return to clip", "document.querySelector('#detail').open" +
-                    " && document.querySelector('#media[data-item-id=CLIP] video')");
+                    " && document.querySelector('#media[data-item-id=CLIP] [data-native-video]')");
                 device.pressBack();
                 waitForPage(scenario, "return from clip to gallery", "!document.querySelector('#detail').open" +
                     " && document.querySelectorAll('#gallery .tile-hit').length===5");

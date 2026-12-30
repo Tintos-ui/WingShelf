@@ -7,7 +7,7 @@ import {lstat,realpath,readdir,open} from 'node:fs/promises';
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
 const error=(status,message)=>Object.assign(Error(message),{status});
 const stillTypes={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',avif:'image/avif',bmp:'image/bmp',ico:'image/x-icon'};
-const types={...stillTypes,gif:'image/gif',mp4:'video/mp4',webm:'video/webm',m4v:'video/mp4',mov:'video/quicktime',ogv:'video/ogg'};
+const types={...stillTypes,gif:'image/gif',mp4:'video/mp4',webm:'video/webm',m4v:'video/mp4',mov:'video/quicktime',ogv:'video/ogg',mkv:'video/x-matroska',avi:'video/x-msvideo',flv:'video/x-flv','3gp':'video/3gpp','3g2':'video/3gpp2'};
 const extOf=name=>path.extname(name).slice(1).toLowerCase();
 const stem=name=>path.parse(name).name.toLowerCase();
 const isThumbnail=name=>/(?:^|_)(?:thumbnail|thumb)$/i.test(stem(name));

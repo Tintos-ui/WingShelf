@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService network=Executors.newSingleThreadExecutor(), decoder=Executors.newSingleThreadExecutor(), syncExecutor=Executors.newSingleThreadExecutor();
     private final AtomicBoolean decoding=new AtomicBoolean();
     private final VideoFrames videoFrames=new VideoFrames();
+    NativeVideo videoPlayer;
     private final ExecutorService managementExecutor=Executors.newSingleThreadExecutor();
     private volatile int managementEpoch=0;
     private final Runnable inlineSync=()->runMetadataSync(false);
@@ -245,6 +246,7 @@ public final class MainActivity extends Activity {
 
     private ImportScreen imports;
     private final DeviceLibraries deviceLibraries=new DeviceLibraries(this);
+    DeviceLibraries deviceLibrariesForExport(){return deviceLibraries;}
     private boolean standalone(){return connection!=null&&connection.local();}
     Connection activeLibrary(){return connection;}
     OfflineStore activeStorage(){return offlineStore;}
@@ -260,6 +262,7 @@ public final class MainActivity extends Activity {
     }
     void refreshDeviceGallery(){
         if(destroyed||!standalone())return;
+        if(offlineStore!=null&&offlineStore.missingOriginals()>0){activateLibrary(connection);return;}
         if(!offlineAvailable()){showConnection("");return;}
         previousNativeState="";
         showOfflineViewer();
@@ -354,7 +357,7 @@ public final class MainActivity extends Activity {
         }
         try{
             List<Connection> libraries=new ArrayList<>(store.list());
-            if(capture){
+            if(capture||libraries.stream().anyMatch(Connection::local)){
                 libraries.removeIf(entry->!entry.local());
                 if(libraries.isEmpty()){deviceLibraries.create(intent);return;}
             }
@@ -395,6 +398,10 @@ public final class MainActivity extends Activity {
             return;
         }
         if(standalone()){
+            if(offlineStore!=null&&offlineStore.missingOriginals()>0){
+                Toast.makeText(this,"Check Media health before importing.",Toast.LENGTH_LONG).show();
+                return;
+            }
             if(WebCapture.accepts(intent))deviceLibraries.capture(intent);
             else deviceLibraries.receive(intent,share);
             return;
@@ -412,13 +419,57 @@ public final class MainActivity extends Activity {
             add(error,button("Try again",true,this::recreate),18);
             return;
         }
-        if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
         if(state!=null)pickerScope=state.getString("pickerScope");
-        else if((getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0)acceptSharedMedia(getIntent());
+        boolean receive=state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0;
+        if(!upgradeLibraries(receive)){
+            if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
+            if(receive)acceptSharedMedia(getIntent());
+        }
+    }
+
+    private boolean upgradeLibraries(boolean receive){
+        List<Connection> sources;
+        try{sources=LibraryUpgrade.pending(store.list());}
+        catch(Exception unavailable){libraryError();return false;}
+        if(sources.isEmpty())return false;
+        // Hold transport, editor and share actions until the new selection is ready.
+        pairing=true;
+        LinearLayout p=page("upgrading");
+        add(p,title("Preparing local libraries",22),16);
+        add(p,label("Checking downloaded files on this device. Your Eagle connections and pending changes are kept.",15,MUTED),12);
+        add(p,new ProgressBar(this),20);
+        syncExecutor.execute(()->{
+            boolean failed=false;
+            for(Connection peer:sources){
+                if(destroyed)return;
+                try{
+                    Connection local=LibraryUpgrade.build(getFilesDir(),peer);
+                    if(destroyed)return;
+                    store.registerCopy(peer,local);
+                }catch(Exception e){failed=true;}
+            }
+            boolean incomplete=failed;
+            ui.post(()->{
+                if(destroyed)return;
+                pairing=false;
+                try{
+                    Connection selected=store.load();
+                    if(selected==null)throw new IOException();
+                    activateLibrary(selected);
+                    if(incomplete)Toast.makeText(this,"Some libraries could not be upgraded. Their original data is safe. WingShelf will retry next launch.",Toast.LENGTH_LONG).show();
+                    if(receive)acceptSharedMedia(getIntent());
+                }catch(Exception e){
+                    LinearLayout locked=page("locked");
+                    add(locked,label("Could not reopen the saved libraries. Your data has been kept.",15,TEXT),12);
+                    add(locked,button("Try again",true,this::recreate),18);
+                }
+            });
+        });
+        return true;
     }
     @Override protected void onStart(){super.onStart();schedule.opened();}
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
-    @Override protected void onPause(){foreground=false;ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
+    @Override protected void onPause(){foreground=false;if(videoPlayer!=null)videoPlayer.stop();ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
     @Override protected void onDestroy(){destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -430,7 +481,7 @@ public final class MainActivity extends Activity {
     }
     void add(LinearLayout dest,View view,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);dest.addView(view,p);}
     LinearLayout page(String kind){
-        managementEpoch++;releaseCamera();if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
+        managementEpoch++;releaseCamera();if(videoPlayer!=null)videoPlayer.stop();if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
@@ -459,7 +510,7 @@ public final class MainActivity extends Activity {
         add(p,label("Local network · No cloud",12,MUTED),28);
     }
     private String deviceName(){String n=nameInput==null?Build.MODEL:nameInput.getText().toString().trim();return n==null||n.isEmpty()?"Android":n.substring(0,Math.min(80,n.length()));}
-    private boolean offlineAvailable(){return offlineStore!=null&&offlineStore.current!=null;}
+    private boolean offlineAvailable(){return offlineStore!=null&&offlineStore.current!=null&&offlineStore.missingOriginals()==0;}
     private String prefsKey(String field){return "sync."+connection.deviceId+"."+field;}
     private SharedPreferences syncPrefs(){return getSharedPreferences("offline-settings",MODE_PRIVATE);}
     private Set<String> saved(String key){return new LinkedHashSet<>(syncPrefs().getStringSet(prefsKey(key),Collections.emptySet()));}
@@ -481,7 +532,7 @@ public final class MainActivity extends Activity {
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
             status.put("metadataInspector",true).put("libraryInsights",true).put("standalone",bound.local())
-                  .put("mediaTools",local&&snapshot!=null).put("bulkMetadata",bound.local());
+                  .put("mediaHealth",bound.local()).put("mediaDiagnostics",true).put("mediaTools",local&&snapshot!=null).put("bulkMetadata",bound.local());
             EditJournal j=editJournal;
             status.put("libraryKey",bound.deviceId).put("libraryName",bound.displayName()).put("legacyLibrary",bound.legacy).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
             if(connection!=bound)return OfflineResources.error(403,"Blocked");
@@ -556,7 +607,18 @@ public final class MainActivity extends Activity {
             String action=request.optString("kind");
             if("local-import".equals(action)&&standalone()){showImports();return;}
             if("local-actions".equals(action)&&standalone()){showConnection("");return;}
+            if("media-diagnostics".equals(action)&&readyForChange()){
+                if(videoPlayer!=null)videoPlayer.pause();
+                MediaDiagnostics.show(this);return;
+            }
+            if(("media-health".equals(action)||"original-file".equals(action))&&standalone()&&offlineView&&offlineAvailable()&&readyForChange()){
+                String id="original-file".equals(action)?request.getJSONArray("ids").getString(0):null;
+                if(id!=null&&(!OfflineStore.id(id)||offlineStore.current.ref(id,"media")==null))return;
+                if(videoPlayer!=null)videoPlayer.pause();
+                new MediaHealth(this,id);return;
+            }
             if("media-tools".equals(action)&&offlineView&&offlineAvailable()&&readyForChange()){
+                if(videoPlayer!=null)videoPlayer.pause();
                 String id=request.getJSONArray("ids").getString(0);
                 if(offlineStore.current.ref(id,"media")!=null)
                     VideoTools.show(this,offlineStore,standalone(),id,syncExecutor,this::refreshDeviceGallery);
@@ -974,7 +1036,9 @@ public final class MainActivity extends Activity {
         if(online&&offlineAvailable())add(library,button("Browse offline library  ›",false,this::showOfflineViewer),6);
         if(!connection.disconnected&&!online&&!offlineAvailable())add(library,button(checking?"Checking …":"Reconnect",false,()->check(true)),6);
         add(library,button("Manage libraries  ›",false,this::showLibraries),6);
-        Button collect=button("Import",false,this::showImports);
+        Connection companion=deviceLibraries.counterpart();
+        if(companion!=null)add(library,button("Open on-device library",false,()->switchLibrary(companion)),6);
+        Button collect=button("Eagle upload queue",false,this::showImports);
         collect.setEnabled(offlineReady&&!metadataBusy&&!syncing);
         add(library,collect,6);
         add(p,library,16);
@@ -992,6 +1056,7 @@ public final class MainActivity extends Activity {
         add(software,button(update!=null?"View update  ›":"Software updates  ›",false,this::openUpdates),8);add(p,software,12);
     }
     private void releaseWebView(){
+        if(videoPlayer!=null){videoPlayer.detach();videoPlayer=null;}
         WebView old=web;
         if(old==null)return;
         web=null;
@@ -1023,10 +1088,17 @@ public final class MainActivity extends Activity {
     private void libraryError(){
         Toast.makeText(this,"Could not update saved libraries. Your local files have been kept.",Toast.LENGTH_LONG).show();
     }
+    private Boolean pairingForImport;
+    void connectSource(boolean readOnly){
+        if(!standalone()||!readyForChange())return;
+        pairingForImport=readOnly;
+        showPair("");
+    }
     void addLibrary(){
+        pairingForImport=null;
         if(readyForChange())showPair("");
     }
-    private void switchLibrary(Connection target){
+    void switchLibrary(Connection target){
         if(!readyForChange())return;
         if(connection!=null&&target.deviceId.equals(connection.deviceId)){leaveLibraries();return;}
         try{activateLibrary(store.select(target.deviceId));}
@@ -1074,6 +1146,7 @@ public final class MainActivity extends Activity {
         else showConnection("");
     }
     void showLibraries(){
+        pairingForImport=null;
         if(connection==null){showPair("");return;}
         if("viewer".equals(screen)||"connection".equals(screen))returnToGallery="viewer".equals(screen);
         List<Connection> entries;
@@ -1084,7 +1157,14 @@ public final class MainActivity extends Activity {
         add(p,button("Create library",true,()->deviceLibraries.create(null)),14);
         add(p,button("Connect Eagle",false,this::addLibrary),8);
         add(p,button("Restore backup",false,deviceLibraries::restore),8);
+        entries.sort(Comparator.comparing(c->!c.local()));
+        boolean heading=false;
         for(Connection entry:entries){
+            if(!entry.local()&&!heading){
+                heading=true;
+                add(p,title("Eagle connections",19),20);
+                add(p,label("Live browsing, previous downloads and pending Eagle changes.",14,MUTED),4);
+            }
             boolean selected=connection.deviceId.equals(entry.deviceId);
             String name=entry.displayName();
             LinearLayout card=homeCard();
@@ -1095,7 +1175,7 @@ public final class MainActivity extends Activity {
             choose.setTextSize(18);
             choose.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
             choose.setPadding(0,0,dp(6),0);
-            choose.setContentDescription((selected?"Selected library: ":"Switch to ")+name);
+            choose.setContentDescription((selected?"Selected library: ":"Switch to ")+(entry.local()?"":"Eagle connection: ")+name);
             choose.setSelected(selected);
             row.addView(choose,new LinearLayout.LayoutParams(0,-2,1));
             ImageButton more=toolbarButton(R.drawable.ic_more,"Manage "+name);
@@ -1184,7 +1264,19 @@ public final class MainActivity extends Activity {
         network.execute(()->{
             try{
                 Connection c=Connection.pair(code,name);
-                ui.post(()->{if(id!=pairAttempt||destroyed)return;try{store.save(c);activateLibrary(c);}catch(Exception e){pairing=false;showPair("Could not save pairing. Generate a new QR code.");}});
+                ui.post(()->{if(id!=pairAttempt||destroyed)return;try{
+                    if(pairingForImport!=null&&standalone()){
+                        boolean readOnly=pairingForImport;
+                        store.attachSource(c,connection);
+                        pairingForImport=null;
+                        pairing=false;
+                        showConnection("");
+                        new LinkScreen(deviceLibraries).continueWith(c,readOnly);
+                        return;
+                    }
+                    store.save(c);
+                    if(!upgradeLibraries(false))activateLibrary(c);
+                }catch(Exception e){pairing=false;showPair("Could not save pairing. Generate a new QR code.");}});
             }catch(Exception e){ui.post(()->{if(id==pairAttempt&&!destroyed){pairing=false;showPair(e instanceof Connection.HttpError?e.getMessage():"PC is unreachable. Check Wi-Fi and the service, and generate a new QR code if needed.");}});}
         });
     }
@@ -1302,11 +1394,15 @@ public final class MainActivity extends Activity {
         ImageButton settings=toolbarButton(R.drawable.ic_settings,"Settings");settings.setOnClickListener(v->viewerCommand("window.eagleMobileOpenSettings&&window.eagleMobileOpenSettings()"));bar.addView(settings,new LinearLayout.LayoutParams(dp(46),dp(48)));
         ImageButton menu=toolbarButton(R.drawable.ic_more,"App menu");menu.setOnClickListener(this::showViewerMenu);bar.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(48)));
         viewer.addView(bar,new LinearLayout.LayoutParams(-1,dp(56)));
-        webSlot=new FrameLayout(this);viewer.addView(webSlot,new LinearLayout.LayoutParams(-1,0,1));
+        webSlot=new FrameLayout(this);webSlot.setBackgroundColor(Color.BLACK);viewer.addView(webSlot,new LinearLayout.LayoutParams(-1,0,1));
         if(BuildConfig.DEBUG)android.util.Log.i("WingShelfViewer","Creating WebView");
         web=new WebView(this);web.setBackgroundColor(BG);webSlot.addView(web,new FrameLayout.LayoutParams(-1,-1));
         WebSettings w=web.getSettings();w.setJavaScriptEnabled(true);w.setDomStorageEnabled(true);w.setAllowFileAccess(false);w.setAllowContentAccess(false);w.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);w.setMediaPlaybackRequiresUserGesture(false);w.setSupportZoom(false);w.setBuiltInZoomControls(false);w.setDisplayZoomControls(false);w.setCacheMode(WebSettings.LOAD_NO_CACHE);
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+        final WebView hosted=web;
+        final NativeVideo playback=videoPlayer=new NativeVideo(webSlot,hosted,bound,localStore,localSnapshot,
+                ()->hosted==web&&bound==connection&&foreground&&!destroyed&&"viewer".equals(screen)
+                        &&(local||!authInvalid));
         web.setWebViewClient(new WebViewClient(){
             private volatile boolean trustedViewer;
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
@@ -1365,12 +1461,13 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain","utf-8",403,"Blocked",Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap favicon){
+                playback.detach();
                 Uri page=Uri.parse(url);
                 trustedViewer=v==web&&bound==connection&&"/".equals(page.getPath())
                         &&(local?OfflineResources.matches(page,origin):liveOrigin(page,bound));
                 if(v==web){v.setKeepScreenOn(false);if(nativeFocus)setNativeFocus(false);}
             }
-            @Override public void onPageFinished(WebView v,String url){if(v==web&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')};window.eagleMobileNativeWake=function(on){location.href='eaglemobile://viewer/wake/'+(on?'on':'off')};window.eagleMobileNativeHaptic=function(){location.href='eaglemobile://viewer/haptic'}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
+            @Override public void onPageFinished(WebView v,String url){if(v==web&&trustedViewer&&bound==connection&&"/".equals(Uri.parse(url).getPath())&&(local?OfflineResources.matches(Uri.parse(url),origin):liveOrigin(Uri.parse(url),bound))){playback.attach(local?origin:bound.base);v.evaluateJavascript("window.eagleMobileNativeFocus=function(on){location.href='eaglemobile://viewer/focus/'+(on?'on':'off')};window.eagleMobileNativeWake=function(on){location.href='eaglemobile://viewer/wake/'+(on?'on':'off')};window.eagleMobileNativeHaptic=function(){location.href='eaglemobile://viewer/haptic'}",null);publishOrientation(getResources().getConfiguration());previousNativeState="";pushStatus();}}
             @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(!local&&v==web&&r.isForMainFrame()){retryPage=true;online=false;updateViewerBar();if(offlineAvailable())ui.post(()->{if(v==web&&!offlineView&&!online)showOfflineViewer();});}}
             @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(!local&&v==web&&e.getStatusCode()==401){ui.post(()->{if(v==web&&bound==connection)check(false);});}}
         });

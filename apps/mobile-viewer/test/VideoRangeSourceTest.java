@@ -57,6 +57,17 @@ public final class VideoRangeSourceTest {
                 r.readAt(0,new byte[2],0,2);throw new AssertionError("accepted "+failure);
             }catch(IOException expected){}
         }
+        active.set(true);
+        try(VideoRangeSource r=new VideoRangeSource(c,"CLIP",active::get,url->new Fake(url,""),true)){
+            assert r.readAt(SIZE-2,new byte[2],0,2)==2;
+            active.set(false);
+            try{r.readAt(SIZE-2,new byte[2],0,2);throw new AssertionError("playing stale data");}catch(IOException expected){}
+        }
+        for(String failure:new String[]{"revoked","range","changed","redirect","short"}){
+            try(VideoRangeSource r=new VideoRangeSource(c,"CLIP",()->true,url->new Fake(url,failure),true)){
+                r.readAt(0,new byte[2],0,2);throw new AssertionError("played "+failure);
+            }catch(IOException expected){}
+        }
         System.out.println("Video range transport: authenticated bounded reads, cache, seek, revocation and invalid response rejection: PASS");
     }
 }

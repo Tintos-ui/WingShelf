@@ -13,6 +13,7 @@ final class VideoRangeSource implements Closeable {
         private static final int BLOCK=1024*1024,MAX_READ=24*1024*1024;
         interface Opener {HttpURLConnection open(URL url)throws IOException;}
         private final Opener opener;
+        private final boolean playback;
         private final Connection bound;private final String id;private final BooleanSupplier active;
         private final long deadline=System.nanoTime()+15_000_000_000L;
         final long length;final String etag;
@@ -22,7 +23,12 @@ final class VideoRangeSource implements Closeable {
             this(bound,id,active,url->(HttpURLConnection)url.openConnection(Proxy.NO_PROXY));
         }
         VideoRangeSource(Connection bound,String id,BooleanSupplier active,Opener opener)throws IOException{
-            this.opener=opener;
+            this(bound,id,active,opener,false);
+        }
+        // Playback keeps the same request, origin, revision and memory bounds. Only
+        // still extraction has a cumulative time/byte budget for the entire job.
+        VideoRangeSource(Connection bound,String id,BooleanSupplier active,Opener opener,boolean playback)throws IOException{
+            this.opener=opener;this.playback=playback;
             if(!Connection.validBase(bound.base)||!OfflineStore.id(id)||!Connection.secret(bound.token))throw new IOException("Invalid video source");
             this.bound=bound;this.id=id;this.active=active;
             HttpURLConnection c=open("HEAD");
@@ -32,7 +38,7 @@ final class VideoRangeSource implements Closeable {
                 String e=c.getHeaderField("ETag");etag=e!=null&&e.matches("\"[a-f0-9-]{1,100}\"")?e:null;
             }finally{c.disconnect();}
         }
-        private void check()throws IOException{if(closed||!active.getAsBoolean()||System.nanoTime()>deadline)throw new IOException("Preview cancelled");}
+        private void check()throws IOException{if(closed||!active.getAsBoolean()||(!playback&&System.nanoTime()>deadline))throw new IOException("Video request cancelled");}
         private HttpURLConnection open(String method)throws IOException{
             check();
             HttpURLConnection c=opener.open(new URL(bound.base+"/api/media/"+id));
@@ -43,8 +49,8 @@ final class VideoRangeSource implements Closeable {
         private byte[] block(long start)throws IOException{
             byte[] prior=blocks.get(start);if(prior!=null)return prior;
             int n=(int)Math.min(BLOCK,length-start);
-            if(n<=0||++requests>32||readBytes>MAX_READ-n)throw new IOException("Preview read limit");
-            readBytes+=n;
+            if(n<=0||(!playback&&(++requests>32||readBytes>MAX_READ-n)))throw new IOException("Preview read limit");
+            if(!playback)readBytes+=n;
             HttpURLConnection c=open("GET");
             try{
                 long end=start+n-1;

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from PIL import Image
@@ -314,6 +315,36 @@ class AuditTests(unittest.TestCase):
             environment=dict(node="24", cpu="cpu", platform="linux", arch="x64"), metrics={})))
         with self.assertRaisesRegex(ValueError, "metric set"):
             audit_performance.audit(self.root, self.sha)
+
+    def test_media_diagnostics_fixtures(self):
+        self.assertEqual(audit_packages.diagnostics("0.10.3"), {})
+        files = audit_packages.diagnostics("0.10.4")
+        self.assertEqual(len(files), 5)
+        self.assertLess(sum(p.stat().st_size for p in files.values()), 120 * 1024)
+        for file, markers in (("avc.mp4", (b"avc1", b"mp4a")), ("hevc.mp4", (b"hvc1", b"mp4a")),
+                              ("vp9.webm", (b"V_VP9", b"A_OPUS")), ("av1.mkv", (b"V_AV1", b"A_OPUS"))):
+            clip = files["assets/diagnostics/" + file].read_bytes()
+            for marker in markers:
+                self.assertIn(marker, clip)
+        with Image.open(files["assets/diagnostics/pulse.gif"]) as gif:
+            delays = []
+            for frame in range(gif.n_frames):
+                gif.seek(frame)
+                delays.append(gif.info["duration"])
+            self.assertEqual(delays, [80, 120] * 7 + [100])
+        apk = self.root / "fixture.apk"
+        for truncate in (False, True):
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+                archive.writestr("classes.dex", b"dex")
+                for name, file in files.items():
+                    data = file.read_bytes()
+                    archive.writestr(name, data[:-1] if truncate and name.endswith(".gif") else data)
+            if truncate:
+                with self.assertRaisesRegex(ValueError, "differs at"):
+                    audit_packages.verify_zip(apk, files, ("assets/viewer/", "assets/diagnostics/"))
+            else:
+                audit_packages.verify_zip(apk, files, ("assets/viewer/", "assets/diagnostics/"))
 
     def test_wrong_package_hash(self):
         core = self.root / "core-verification/test-lab-results"
