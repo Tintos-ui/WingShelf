@@ -4,6 +4,17 @@ WingShelf aims to extend Eagle's desktop library workflows to Android while pres
 
 Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
+## Current priorities
+
+Follow the [maintainer policy](DECISIONS.md#maintainer-policy). The historical version sections below preserve design context. Check the active Beta and open issues before selecting work. Group related changes for testing and report completed milestones, material risks and blockers.
+
+1. **Reliability.** Prioritize data loss, pairing, offline recovery and playback regressions. Retest [real Eagle imports](https://github.com/Tintos-ui/WingShelf/issues/15) independently. Review security boundaries and compare catalog latency, peak memory and media responsiveness against the recorded baseline.
+2. **Compare and organize.** Extend Media Wall with a two-image wipe. Evaluate a local histogram on a bounded preview. Reuse the inspector for metadata and saved searches for [shape and tag filters](https://en.eagle.cool/blog/post/how-to-search-for-files-in-eagle). Check live and offline query compatibility before adding ratio presets.
+3. **Mobile workflows.** Revisit capture handoff, precise GIF selection, storyboard exports, annotations and playlist recovery using device feedback. Consolidate duplicate actions and preserve accessible alternatives. Measure resize quality, time and memory before offering larger exports.
+4. **Optional local AI, last.** Keep model discovery, reviewed suggestions and chat isolated behind the existing paired library boundary. Use synthetic fixtures for authorization, cancellation and offline tests. Require a separate review before changing privacy or network boundaries.
+
+Use the [Eagle comparison and analysis guide](https://en.eagle.cool/support/article/how-to-compare-photos-and-view-detailed-information-in-eagle) to research Image Comparison Tool, Histogram and Exif Metadata. Check current plugin popularity, licensing, permissions and mobile relevance before adoption. Compare each user task with shipped features first. Implement original mobile workflows through supported interfaces. Do not copy third-party code, artwork or branding without rights.
+
 ## Feedback after v0.10.4
 
 [v0.10.5 Beta](PROJECT_STATUS.md#v0105-beta) includes direct library switching, revised Back navigation, feed controls, detail video zoom, combined playback settings and [GIF export up to 12 seconds](VIDEO_TOOLS.md). Compare these changes with the [original phone observations](KNOWN_ISSUES.md#interaction-follow-up) in one [device session](KNOWN_ISSUES.md#v0105-checks). Check export time, haptics and discoverability before further redesign.
@@ -122,7 +133,7 @@ The original gates below still apply to Stable. For the cumulative v0.9.4 and v0
 ### Beta release and autonomy gates
 
 - Work sequentially from v0.8.11 and each preceding verified candidate; use dedicated development branches and a reviewed Beta release integration branch/tag rather than shipping an unfinished development branch. Preserve the Stable baseline and channel. Use the existing compatible signing identity, unique ascending numeric versions/version codes and the documented [release process](RELEASES.md). No tag/assets are overwritten, no stable promotion or downgrade is assumed.
-- For each milestone, record the six required feature scenario perspectives and version plan before implementation; run the complete [Test Lab](TEST_LAB.md) on the exact candidate (both emulators, browser, visual/performance, version-specific coverage and independent evidence audit). Review screenshots, raw evidence and genuine warnings. Fix failures and rerun. Verification uses synthetic fixtures; physical device and real Eagle checks stay explicitly open.
+- For each milestone, record the six required feature scenario perspectives and version plan before implementation; run the complete [Test Lab](TEST_LAB.md) on the exact candidate (current Android reference profile, browser, visual/performance, version-specific coverage and independent evidence audit). Review screenshots, raw evidence and genuine warnings. Fix failures and rerun. Verification uses synthetic fixtures; physical device and real Eagle checks stay explicitly open.
 - For v0.9.4 and v0.10.3, the real-host import check follows the public Beta. Require a reviewed integration commit, a complete Test Lab pass, signed Beta assets, checksum and availability checks, correct prerelease status and both updater checks. No Stable promotion without separate approval.
 - Adapt routine implementation and reversible UI details within the documented scope. Defer decisions that require unsupported interfaces, destructive changes, major new product design, new paid infrastructure or user data. Continue independent approved investigation where safe; report blocked items accurately.
 
