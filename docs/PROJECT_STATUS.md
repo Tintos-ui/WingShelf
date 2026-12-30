@@ -10,7 +10,7 @@ Published on 2026-12-30 from [`bc95912`](https://github.com/Tintos-ui/WingShelf/
 
 All five published files matched the verified assets byte for byte. The downloaded APK, Connect plugin, update package, manifest and checksum list passed `verify_release.py --channel beta`, including the original APK signer, signed manifest, alignment and deterministic plugin rebuild. The Connect updater downloaded and verified v0.10.4 on Beta and v0.8.11 on Stable.
 
-[Galaxy A56 5G checks](KNOWN_ISSUES.md#v0104-device-acceptance) and [real Eagle import acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remain open.
+The [first Galaxy A56 session](KNOWN_ISSUES.md#observed-on-the-phone) showed improved previews and playback. All four synthetic video clips played. [Remaining device checks](KNOWN_ISSUES.md#v0104-device-acceptance) and [real Eagle import acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remain open.
 
 Local preflight on 2026-12-30 passed 199 Node tests (`npm test` in the plugin), 22 JVM suites (`bash scripts/ci/android-host-tests.sh`), 28 test-system checks (`python3 -m unittest discover -s scripts/ci -p 'test_*.py'`), seven browser checks (Chromium 131, [browser instructions](../plugins/mobile-connect/viewer/test/browser/README.md)) and the viewer copy check (`python3 scripts/sync_viewer_assets.py --check`). These checks are independent of the installed-APK run on the [development branch](https://github.com/Tintos-ui/WingShelf/actions/workflows/test-lab.yml?query=branch%3Adevelop%2Fv0.10.4). Check its exact commit and audit before handover.
 
