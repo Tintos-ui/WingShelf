@@ -6,17 +6,24 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## v0.10.4 planning
 
-The [single library model](DECISIONS.md#one-local-library-model) is the agreed direction. Implementation and release are pending.
+The [single library model](DECISIONS.md#one-local-library-model), video and GIF player replacements and the [Android reference device](DECISIONS.md#android-reference-device) share this milestone. Implementation and release are pending.
 
 - Upgrade existing libraries once, offline and restartably. Preserve downloaded originals, folder paths, item dates, tags, ratings, notes, saved views, Trash, pairing identities, conflicts and pending edits or transfers. Verify the migrated catalog before switching. Reuse local bytes where safe. Never discard an existing original because the new picker or player rejects its format.
 - Create libraries on the device. Offer **Import from Eagle** for the authorized library, selected folders or selected items. Show what is already present and what needs downloading. Keep a manual sync link optional. Adding media locally never authorizes a desktop upload.
 - Use one **Add media** action in every library. Include the Android picker, files, sharing, reviewed web links, explicit paste and compatible keyboard media. Preserve an animated original when supplied. Distinguish files from link-only or still-image input before saving.
+- Separate original storage, previews, playback and editing. Keep files that lack a renderer available for organization and export. Use the same format rules for local and Eagle media. Do not execute imported content or change originals to make a preview work.
 
 ### Playback proposals
 
-Prioritize [direct video playback](KNOWN_ISSUES.md#video-playback-investigation) before tuning previews. Compare a verified local copy with the same original served from Eagle. Test start, seek, resume, rotation and recovery after interruption. Evaluate Android Media3 as a fallback for intact videos that fail in the WebView. Keep original files unchanged.
+**Video.** Prioritize [opening a video and pressing Play](KNOWN_ISSUES.md#video-playback-investigation). Use a common Android playback path for the detail viewer and [Media Feed](MEDIA_FEED.md). The preferred engine is [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer/supported-formats) with hardware decoding where available. Evaluate a bounded fallback for unsupported tracks. Retain seeking, audio focus, Fit/Fill, immersive controls, rotation, resume and [video tools](VIDEO_TOOLS.md). Stop hidden playback immediately.
 
-For GIFs, measure frame timing and memory on real devices. Limit off-screen animation, reuse buffers and schedule experimental playback against elapsed time. Retain the standard player, accurate pause, frame stepping and the immersive feed controls.
+**Format coverage.** Start with MP4, M4V, MOV, WebM and MKV. Include existing OGV originals and evaluate AVI, FLV, 3GP and 3G2. Check H.264, HEVC, VP9 and AV1 with representative audio tracks. Record results for each actual combination, including seeking and audio. These are test targets, not verified support claims.
+
+**Integrity and recovery.** Distinguish unreachable media, incomplete transfers, unsupported tracks and playback failures. Report uncertainty when the cause is unknown. Offer a retry or a targeted new download from the authorized source. Verify the replacement before switching and preserve the original on failure.
+
+**Animated images.** Rebuild GIF playback around the original frame durations and elapsed time. Separate pausing on the current frame from showing a poster. Retain frame stepping, accurate resume, loops, transparency and immersive controls. Reuse buffers, bound active gallery previews and stop off-screen decoding. Include animated WebP as a compatibility target.
+
+Use the [reference device test plan](TEST_LAB.md#planned-android-reference-profile) for this milestone. Dedicated audio, document and HTML viewers remain future work.
 
 ## v0.10.0 through v0.10.3 · [combined public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)
 

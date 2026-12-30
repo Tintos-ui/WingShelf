@@ -6,6 +6,15 @@ The lab uses standard GitHub-hosted Ubuntu runners, with read-only repository pe
 
 For a new verification after a failure, start a fresh run on the exact commit. An individual job retry is useful for diagnosis, but multiple attempts can produce identically named artifacts and the download step may select the earlier one. Never combine checklists or evidence from different attempts.
 
+## Planned Android reference profile
+
+For [v0.10.4](ROADMAP.md#v0104-planning), target the [Galaxy A56 5G](https://www.samsung.com/de/smartphones/galaxy-a/galaxy-a56-5g-awesome-lightgray-128gb-sm-a566bzaaeub/) on [Android 17 with One UI 9](https://doc.samsungmobile.com/SM-A566B/033308250424/deu.html). The existing workflow below still runs API 34 and 35 with hardware video decoding and audio output disabled.
+
+- Replace the recurring older Android profiles with two complementary [API 37](https://developer.android.com/about/versions/17/setup-sdk) runs at 1080 × 2340 in both orientations. Cover a clean offline library and an upgrade with populated libraries, pairing, offline originals and pending edits. Retain shared smoke checks. Update job identifiers, artifact names, scenario mapping, reporting and audit tests together so a missing run fails review.
+- Open the same synthetic clip directly, tap **Play** and assert distinct rendered frames before opening any tools. Repeat with a local import, an offline Eagle download and the live source. Check seek, pause, return from background, rotation, rapid feed swipes and a library switch. Exercise truncated media, unsupported tracks and a temporary source failure. Verify recovery and byte preservation.
+- Use a GIF with variable frame delays, transparency and partial updates. Check pause on a known frame, resume, stepping, loop timing, poster mode and resource use after repeated scrolling.
+- Keep the disposable emulator driver separate from physical tests. On the A56, record the OS build and actual decoder, first-frame delay, dropped frames, audio sync and sustained GIF timing at supported refresh rates. Include Samsung keyboard paste and memory and thermal behavior. Prefer a local self-check with synthetic fixtures and no access to personal libraries. Only physical results count as Samsung hardware evidence.
+
 ## What to read before handover
 
 1. Require success of every job and the final **Release checklist and independent evidence audit**. Expand **Full audited checklist** in the run summary or download the **release-review** artifact. Very large lists are available only in the artifact.

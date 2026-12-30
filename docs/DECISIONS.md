@@ -16,6 +16,10 @@ Records established choices and their rationale. Proposed features and unapprove
 
 The plan for v0.10.4 uses the same local library and controls regardless of media origin. Migrate legacy paired downloads once during upgrade, without a permanent conversion command. Retain Eagle as an optional import source and manual sync destination. Keep the existing pairing and its outstanding operations bound to the correct library. PC-only items require an explicit download. See [the plan](ROADMAP.md#v0104-planning).
 
+## Android reference device
+
+Use the Samsung Galaxy A56 5G on its current Android release as the primary development and acceptance target, starting with the [video and GIF player overhaul](ROADMAP.md#playback-proposals) in v0.10.4. Focus routine device testing on that OS generation. Preserve upgrades from earlier WingShelf releases on the current OS. This changes test priorities and leaves installation requirements unchanged. Select decoders by the capabilities available at runtime. Keep [emulator results and hardware evidence](TEST_LAB.md#planned-android-reference-profile) separate.
+
 ## 2026-12-30 · independent libraries
 
 Version 0.10.3 uses managed copies for predictable offline access and portable backups. Existing paired downloads remain separate. Bidirectional sync uses explicit, folder-scoped reviews and a common metadata baseline. Desktop folder IDs never become local assignments. Upload uncertainty requires checking an existing receipt before retrying.
