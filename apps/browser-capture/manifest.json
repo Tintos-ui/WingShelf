@@ -9,7 +9,12 @@
     "default_popup": "popup.html"
   },
   "browser_specific_settings": {
-    "gecko": { "id": "capture@wingshelf.invalid" },
+    "gecko": {
+      "id": "capture@wingshelf.invalid",
+      "data_collection_permissions": {
+        "required": ["browsingActivity", "websiteContent"]
+      }
+    },
     "gecko_android": {}
   }
 }

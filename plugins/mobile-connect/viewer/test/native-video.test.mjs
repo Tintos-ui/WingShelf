@@ -209,6 +209,30 @@ test('feed lets music span swipes, silences the next clip and releases music on 
   assert.equal(messages.at(-1).command,'loop');
   receive({ended:true,muted:true});
   assert.equal(doc.getElementById('feed-dialog').dataset.active,'THREE');
+  receive({music:false}); // A paused playlist still owns a native player.
   feed.close();
   assert(messages.some(m=>m.command==='music-stop'));
+});
+
+test('detail zoom coalesces pan into layout without scaling controls or persisting to another item',()=>{
+  const {bridge,attach,mount,panel,messages,frames}=fixture();
+  attach();mount();
+  panel.querySelector(".native-video").isConnected=true;
+  const flush=()=>{for(const fn of frames){frames.delete(fn);fn()}};
+  flush();
+  const before=messages.length;
+  bridge.zoom(panel,{scale:1.5,x:5,y:0});
+  bridge.zoom(panel,{scale:2,x:40,y:-45});
+  flush();
+  assert.equal(messages.length,before+1);
+  const box=messages.at(-1);
+  assert.equal(box.command,'layout');
+  assert.equal(box.scale,2);
+  assert.equal(box.panX,.25);assert.equal(box.panY,-.25);
+  assert.equal(box.w,160/390);assert.equal(box.h,180/840);
+  panel.querySelector('.native-video-play').click();
+  assert.equal(messages.at(-1).command,'play');
+  mount('NEXT');
+  assert.equal(messages.at(-1).scale,1);
+  assert.equal(messages.at(-1).panX,0);
 });

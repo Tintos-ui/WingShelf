@@ -1303,6 +1303,12 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
                 directVideo(scenario,clipId,"local import");
+                tapWebAction(scenario,"#zoom");
+                awaitVideoScale(scenario,2.2f);
+                waitForPage(scenario,"video transport remains available while zoomed",
+                    "document.querySelector('#viewer.zoom-active #media .native-video-seek')?.disabled===false");
+                tapWebAction(scenario,"#zoom");
+                awaitVideoScale(scenario,1f);
                 tapWebAction(scenario,"#original-file");
                 tapNativeText("Verify original bytes");
                 assertTrue("The managed clip did not match its saved digest",
@@ -1316,6 +1322,15 @@ public final class DeviceLabTest {
                 assertArrayEquals(Files.readAllBytes(old.target(clip).toPath()),
                     Files.readAllBytes(localStore.target(localStore.current.ref(clipId,"media")).toPath()));
 
+                UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
+                assertNotNull(appMenu);
+                appMenu.click();
+                assertTrue(device.wait(Until.hasObject(By.text("Library & backup")),5000));
+                tapNativeText("Library & backup");
+                assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));
+                device.pressBack();
+                waitForPage(scenario,"Back from Library & backup restores local gallery",
+                    "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length>0");
                 UiObject2 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
                 assertNotNull(switcher);
                 switcher.click();
@@ -2173,6 +2188,33 @@ public final class DeviceLabTest {
             SystemClock.sleep(150);
         }
         fail("Decoded video bars did not reach the display");
+    }
+
+    private static android.view.TextureView videoSurface(View view){
+        if(view instanceof android.view.TextureView)return (android.view.TextureView)view;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                android.view.TextureView surface=videoSurface(group.getChildAt(i));
+                if(surface!=null)return surface;
+            }
+        }
+        return null;
+    }
+
+    private void awaitVideoScale(ActivityScenario<MainActivity> scenario,float expected){
+        long deadline=SystemClock.elapsedRealtime()+5000;
+        AtomicBoolean matched=new AtomicBoolean();
+        while(SystemClock.elapsedRealtime()<deadline){
+            scenario.onActivity(a->{
+                android.view.TextureView view=videoSurface(a.getWindow().getDecorView());
+                matched.set(view!=null&&Math.abs(view.getScaleX()-expected)<.01f
+                        &&Math.abs(view.getScaleY()-expected)<.01f);
+            });
+            if(matched.get())return;
+            SystemClock.sleep(50);
+        }
+        fail("Video surface did not reach scale "+expected);
     }
 
     private void directVideo(ActivityScenario<MainActivity> scenario,String id,String source)throws Exception{

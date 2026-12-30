@@ -2,6 +2,14 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.5 · Unreleased
+
+- Review filtered selections and public metadata in [Web capture](docs/WEB_CAPTURE.md). Share individual links without installing an extension.
+- Zoom video and create [markers, storyboards and derivatives](docs/VIDEO_TOOLS.md). Edit a [still image](docs/IMAGE_TOOLS.md) with crop, rotation, scaling and markup.
+- Listen to selected local tracks and control automatic advance in [Media Feed](docs/MEDIA_FEED.md).
+- Find related items, [review new imports and apply presets](docs/ORGANIZATION_TOOLS.md). Compare [local previews](docs/LIBRARY_INSIGHTS.md) or explicitly share a [search poster](docs/IMAGE_SEARCH.md).
+- Switch on-device libraries from the picker. Return to the gallery from Library & backup. Find media fit and playback in **Viewer & playback**, separate from Appearance. **Quick controls** contains navigation and shortcut preferences.
+
 ## [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) · Local libraries and playback · 2026-12-30
 
 - Prepare an independent [local library](docs/LOCAL_LIBRARIES.md) for existing Eagle downloads, retaining the original connection and its pending changes. Add selected Eagle originals without enabling uploads.

@@ -15,7 +15,7 @@ A fully readable local catalog with a missing original can open in recovery mode
 
 ## Check the player
 
-Open **Settings → Playback → Media diagnostics** and select **Run test**. [The self-test](TEST_LAB.md#on-device-media-diagnostics) plays four bundled clips and an animation. It uses no library files and sends no report. A muted sample cannot verify speaker output. The GIF sample exercises the Android decoder. Check precise pause and stepping separately with a GIF in the viewer.
+Open **Settings → Viewer & playback → Media diagnostics** and select **Run test**. [The self-test](TEST_LAB.md#on-device-media-diagnostics) plays four bundled clips and an animation. It uses no library files and sends no report. A muted sample cannot verify speaker output. The GIF sample exercises the Android decoder. Check precise pause and stepping separately with a GIF in the viewer.
 
 ## Formats
 

@@ -39,7 +39,7 @@ export function warmLocalVideo(win,row){
 }
 
 export function nativeVideoBridge(win){
-  let music=false,port=null,current=null,sequence=0,foreground=true;
+  let musicSession=false,music=false,port=null,current=null,sequence=0,foreground=true;
   win?.addEventListener?.('message',event=>{
     if(port||event.data!=='wingshelf-video-v1'||event.ports?.length!==1)return;
     port=event.ports[0];
@@ -47,6 +47,7 @@ export function nativeVideoBridge(win){
       let value;
       try{value=JSON.parse(data)}catch{return}
       if(typeof value?.music==='boolean'){
+        musicSession=true;
         music=value.music;
         const browserClip=music&&win.document?.querySelector('#feed-stream video');
         if(browserClip)browserClip.muted=true;
@@ -93,7 +94,13 @@ export function nativeVideoBridge(win){
     const owner=feed||document.getElementById('viewer');
     let looping=!!preferences.videoLoop;
     function setLoop(loop){if(!!loop!==looping){looping=!!loop;post('loop',{loop:looping})}}
-    const state={setLoop,session:0,receive,dispose,pause,activate,panel,snapshot:()=>({position,play:desired,muted})};
+    let zoom={scale:1,x:0,y:0};
+    function setZoom(value){
+      if(feed||failed||disposed)return;
+      zoom=value;
+      reposition();
+    }
+    const state={setZoom,setLoop,session:0,receive,dispose,pause,activate,panel,snapshot:()=>({position,play:desired,muted})};
     current=state;
     function post(command,data={}){
       if(disposed||current!==state)return;
@@ -102,7 +109,9 @@ export function nativeVideoBridge(win){
     function geometry(){
       const r=surface.getBoundingClientRect(),width=Math.max(1,win.innerWidth),height=Math.max(1,win.innerHeight);
       const cover=feed?feed.dataset.fit==='cover':owner.classList.contains('fit-cover');
-      return {x:r.left/width,y:r.top/height,w:r.width/width,h:r.height/height,cover};
+      const box={x:r.left/width,y:r.top/height,w:r.width/width,h:r.height/height,cover};
+      if(!feed)Object.assign(box,{scale:zoom.scale,panX:zoom.x/Math.max(1,r.width),panY:zoom.y/Math.max(1,r.height)});
+      return box;
     }
     function reposition(){
       if(raf||disposed||failed||pausedByHost)return;
@@ -238,8 +247,9 @@ export function nativeVideoBridge(win){
     mount,
     get connected(){return !!port},
     get music(){return music},
-    stopMusic(){if(!music)return;music=false;port?.postMessage(JSON.stringify({command:'music-stop',session:1}))},
+    stopMusic(){if(!musicSession)return;musicSession=music=false;port?.postMessage(JSON.stringify({command:'music-stop',session:1}))},
     warm(row){return port?warmLocalVideo(win,row):null},
+    zoom(panel,value){if(current?.panel===panel)current.setZoom(value)},
     clear(panel){if(current?.panel===panel)current.dispose()},
     pause(){current?.pause()},
     setActive(active){foreground=!!active;current?.activate(foreground)}

@@ -6,6 +6,7 @@ import { collectLinks, intentFor } from '../../../../apps/browser-capture/captur
 test('Web capture requests only active-tab access and preserves an explicit target', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../../../apps/browser-capture/manifest.json', import.meta.url)))
   assert.deepEqual(manifest.permissions, ['activeTab', 'scripting'])
+  assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required,['browsingActivity','websiteContent'])
   assert.equal(manifest.host_permissions, undefined)
   assert.equal(manifest.content_scripts, undefined)
   const link = {url:'https://assets.example/media.jpg?width=1&quality=2', source:'https://a.example/path', title:'#Intent;package=test;end'}
@@ -72,4 +73,22 @@ test('Only a small reviewed selection from one page can enter a batch intent', a
   assert.throws(()=>batchIntent(links))
   assert.throws(()=>batchIntent([links[0],{...links[1],source:'https://b.example/'}]))
   assert.throws(()=>batchIntent(links.slice(0,10).map(link=>({...link,url:link.url+'x'.repeat(3800)}))))
+})
+
+test('decoded items enrich earlier metadata even at capacity and survive lazy eviction',async()=>{
+  const {matches,merge}=await import('../../../../apps/browser-capture/capture.mjs')
+  const href='https://gallery.example/album'
+  const nodes=[{tagName:'META',content:'/hero.jpg'},
+    {tagName:'META',content:'/clip.mp4',getAttribute:()=>'og:video'},
+    ...Array.from({length:78},(_,i)=>({tagName:'IMG',src:'/'+i+'.jpg'}))]
+  const doc={baseURI:href,title:'Album',querySelectorAll:()=>nodes}
+  const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+  const first=scan(doc,{href})
+  nodes.push({tagName:'IMG',src:'/hero.jpg',naturalWidth:4096,naturalHeight:2160},
+    {tagName:'VIDEO',src:'/clip.mp4',videoWidth:1280,videoHeight:720})
+  const decoded=scan(doc,{href})
+  assert.equal(decoded.length,81)
+  assert.ok(matches(decoded[1],'Image',4096))
+  assert.ok(matches(decoded[2],'Video',720))
+  assert.deepEqual(merge(decoded,first),decoded)
 })

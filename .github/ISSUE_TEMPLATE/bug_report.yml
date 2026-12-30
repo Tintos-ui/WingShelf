@@ -28,7 +28,7 @@ body:
     id: diagnostics
     attributes:
       label: Optional playback diagnostics
-      description: On supported versions, run Settings → Playback → Media diagnostics. Share only relevant results from bundled clips. Do not attach private files or raw logs.
+      description: On supported versions, run Settings → Viewer & playback → Media diagnostics (Playback in 0.10.4). Share only relevant results from bundled clips. Do not attach private files or raw logs.
       placeholder: Model, Android, Hz, local/offline/live, sample, result, decoder, first frame ms, rendered/dropped/skipped, GIF loop ms
   - type: checkboxes
     id: privacy

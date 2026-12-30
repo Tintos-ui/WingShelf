@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.5 in development
+
+Build 907 is a cumulative [development candidate](../test-lab/versions/0.10.5.json). See the [change list](../CHANGELOG.md), [organization guide](ORGANIZATION_TOOLS.md) and [remaining checks](KNOWN_ISSUES.md#v0105-checks). The separately packaged browser extension is unsigned. Publication requires independent review of the exact tested commit and the existing signing and verification process.
+
 ## [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4)
 
 Published on 2026-12-30 from [`bc95912`](https://github.com/Tintos-ui/WingShelf/commit/bc95912af7eff4f2dbf1f9713612527ff232fee5) with Android build 906 and Connect 0.10.4. Stable remains v0.8.11. See the [change list](../CHANGELOG.md) and [verification plan](../test-lab/versions/0.10.4.json).

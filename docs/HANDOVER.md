@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.5 development handover
+
+Review the [cumulative plan](superpowers/plans/2026-12-30-cumulative-beta.md), [version evidence map](../test-lab/versions/0.10.5.json) and [current checks](KNOWN_ISSUES.md#v0105-checks). Keep the draft separate from the last published Beta. The developer XPI is outside the five signed release assets.
+
 ## v0.10.4 Beta handover
 
 [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) shipped on 2026-12-30 from [`bc95912`](https://github.com/Tintos-ui/WingShelf/commit/bc95912af7eff4f2dbf1f9713612527ff232fee5). See [project status](PROJECT_STATUS.md) for the exact run, signed asset verification and host memory advisory. Continue with the [Galaxy A56 and Eagle checklist](KNOWN_ISSUES.md#v0104-device-acceptance) using disposable media. Preserve the separation between local edits and pending Eagle transfers.

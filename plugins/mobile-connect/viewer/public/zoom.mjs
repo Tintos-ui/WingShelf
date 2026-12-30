@@ -30,7 +30,11 @@ export function attachZoomGestures(viewer,{eligible,getZoom,setZoom,getGeometry,
   }
   viewer.addEventListener('touchstart',e=>{
     if(mode?.kind==='drain'){eat(e);return}
-    if(!eligible(e.target)&&!mode)return;
+    // A second finger must not turn a seek or a button press into a pinch.
+    if(!Array.from(e.touches).every(t=>eligible(t.target||e.target,t.clientY))){
+      if(mode)mode={kind:'drain'};
+      return;
+    }
     if(e.touches.length>=2){beginPinch(e);return}
     if(e.touches.length===1&&getZoom().scale>1){
       mode={kind:'pan',start:getZoom(),point:point(e.touches[0]),moved:false,target:e.target};
@@ -62,7 +66,7 @@ export function attachZoomGestures(viewer,{eligible,getZoom,setZoom,getGeometry,
   viewer.addEventListener('touchcancel',e=>{if(mode){mode=null;eat(e);suppress()}},{capture:true,passive:false});
   // Mouse/pen only; touchscreen is handled above to avoid duplicate events.
   viewer.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='touch'||e.button!==0||getZoom().scale<=1||!eligible(e.target))return;
+    if(e.pointerType==='touch'||e.button!==0||getZoom().scale<=1||!eligible(e.target,e.clientY))return;
     mouse={id:e.pointerId,start:getZoom(),point:point(e),moved:false,target:e.target};
     onTakeover('pan');try{viewer.setPointerCapture(e.pointerId)}catch{}eat(e);
   },{capture:true});
@@ -80,6 +84,18 @@ export function attachZoomGestures(viewer,{eligible,getZoom,setZoom,getGeometry,
   },{capture:true});
   viewer.addEventListener('pointercancel',()=>{mouse=null});
   viewer.addEventListener('lostpointercapture',()=>{mouse=null});
-  viewer.addEventListener('click',e=>{if(now()<suppressUntil&&eligible(e.target))eat(e)},{capture:true});
+  viewer.addEventListener('click',e=>{if(now()<suppressUntil&&eligible(e.target,e.clientY))eat(e)},{capture:true});
   return {reset(){mode=null;mouse=null;suppressUntil=0},get active(){return !!mode||!!mouse}};
+}
+
+// Crop the source rectangle instead of transforming the HTML player. Its
+// native controls and accessibility hit targets stay in viewport coordinates.
+export function videoInset(zoom,view){
+  const {width,height,media,fit}=view;
+  const factor=(fit==='cover'?Math.max:Math.min)(width/media.width,height/media.height)*zoom.scale;
+  const w=media.width*factor,h=media.height*factor;
+  if(!w||!h||zoom.scale<=1)return '';
+  const x=(w-width)/2,y=(h-height)/2;
+  const sides=[(y-zoom.y)/h,(x+zoom.x)/w,(y+zoom.y)/h,(x-zoom.x)/w];
+  return 'inset('+sides.map(v=>Math.max(0,v*100)+'%').join(' ')+')';
 }

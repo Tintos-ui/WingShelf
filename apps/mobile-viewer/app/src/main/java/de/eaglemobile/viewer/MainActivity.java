@@ -613,7 +613,7 @@ public final class MainActivity extends Activity {
             if("inline-edit".equals(request.optString("kind"))){handleInlineEdit(request);return;}
             String action=request.optString("kind");
             if("local-import".equals(action)&&standalone()){showImports();return;}
-            if("local-actions".equals(action)&&standalone()){returnFromLocalActions="viewer".equals(screen);showConnection("");return;}
+            if("local-actions".equals(action)&&standalone()){openLocalActions();return;}
             if("media-diagnostics".equals(action)&&readyForChange()){
                 if(videoPlayer!=null)videoPlayer.pause();
                 MediaDiagnostics.show(this);return;
@@ -1393,6 +1393,10 @@ public final class MainActivity extends Activity {
         if(web==null||connection==null||!"viewer".equals(screen)||web.getUrl()==null)return;
         Uri u=Uri.parse(web.getUrl());if(offlineView?OfflineResources.matches(u,OfflineResources.origin(connection.deviceId)):liveOrigin(u,connection))web.evaluateJavascript(js,null);
     }
+    private void openLocalActions(){
+        returnFromLocalActions="viewer".equals(screen);
+        showConnection("");
+    }
     private void showViewerMenu(View anchor){
         PopupMenu popup=new PopupMenu(this,anchor);
         popup.getMenu().add(0,1,0,"Refresh library");
@@ -1407,7 +1411,10 @@ public final class MainActivity extends Activity {
             case 3:if(offlineView)showLiveViewer();else showOfflineViewer();return true;
             case 5:openUpdates();return true;
             case 6:showImports();return true;
-            case 4:showConnection(online?"Paired device":"PC is unreachable.");return true;
+            case 4:
+                if(standalone())openLocalActions();
+                else showConnection(online?"Paired device":"PC is unreachable.");
+                return true;
             default:return false;
         }});popup.show();
     }

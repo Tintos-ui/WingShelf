@@ -4,7 +4,7 @@ import {attachGestures} from './gestures.mjs';
 import {defaults,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderColors,folderSymbols,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from './preferences.mjs';
 import {makeFullscreen} from './fullscreen.mjs';
 import {animationPreviews,parseGif,makeGifCompositor,makeGifClock,fetchGif} from './gif.mjs';
-import {baseZoom,clampZoom,zoomBetween,attachZoomGestures} from './zoom.mjs';
+import {baseZoom,clampZoom,zoomBetween,attachZoomGestures,videoInset} from './zoom.mjs';
 import {readOrder,saveOrder,orderedIds,mergeKnown,moveGroup,replaceFiltered,shuffleIds,restrictIds} from './gallery-order.mjs';
 import {attachGalleryDrag} from './gallery-drag.mjs';
 import {createMediaFeed,feedBookmark} from './media-feed.mjs';
@@ -1507,6 +1507,9 @@ function insertActive(x,preview=[]){
 }
 function browserVideo(panel,x,resume){
     const video=el('video');
+    video.addEventListener('loadedmetadata',()=>{
+      if(video.parentNode===panel){applyZoom(zoomValue);updateButtons()}
+    });
     const play=resume?.play??preferences.videoAutoplay;
     applyVideoPreferences(video,{...preferences,videoAutoplay:play,videoMuted:resume?.muted??preferences.videoMuted});
     if(resume?.position)video.addEventListener('loadedmetadata',()=>{
@@ -1535,13 +1538,25 @@ function browserVideo(panel,x,resume){
       retry.onclick=()=>{if(problem.parentNode===panel)insertActive(x)};
       problem.append(retry);panel.replaceChildren(problem);
     };
-    panel.replaceChildren(video);video.src=detailAsset('media',x.id);
+    panel.replaceChildren(video);
+    if(!videoZoomAvailable())setZoom(false);
+    updateButtons();
+    video.src=detailAsset('media',x.id);
     if(play)video.play().catch(()=>{});
+}
+function videoZoomAvailable(){
+  return Boolean($('media').querySelector('[data-native-video]')||
+    ($('media').querySelector('video')&&window.CSS?.supports?.('object-view-box','inset(10%)')));
+}
+function canZoom(){
+  const ext=viewerRows()[index]?.ext;
+  return imageExts.has(ext)||(videoExts.has(ext)&&videoZoomAvailable());
 }
 function mediaGeometry(){
   const rect=$('viewer').getBoundingClientRect(),x=viewerRows()[index],media=$('media').querySelector('canvas,img[data-original="true"]');
+  const clip=$('media').querySelector('video,[data-native-video]');
   return {left:rect.left,top:rect.top,width:rect.width,height:rect.height,
-    media:{width:media?.naturalWidth||(media?.tagName==='CANVAS'?media.width:0)||x?.width||rect.width,height:media?.naturalHeight||(media?.tagName==='CANVAS'?media.height:0)||x?.height||rect.height},fit:preferences.fit};
+    media:{width:clip?.videoWidth||Number(clip?.dataset.width)||media?.naturalWidth||(media?.tagName==='CANVAS'?media.width:0)||x?.width||rect.width,height:clip?.videoHeight||Number(clip?.dataset.height)||media?.naturalHeight||(media?.tagName==='CANVAS'?media.height:0)||x?.height||rect.height},fit:preferences.fit};
 }
 function applyZoom(value){
   const g=mediaGeometry();
@@ -1550,13 +1565,16 @@ function applyZoom(value){
   $('viewer').style.setProperty('--media-scale',zoomValue.scale);
   $('viewer').style.setProperty('--pan-x',zoomValue.x+'px');
   $('viewer').style.setProperty('--pan-y',zoomValue.y+'px');
+  const panel=$('media'),clip=panel.querySelector('video');
+  if(clip)clip.style.setProperty('object-view-box',videoInset(zoomValue,g));
+  else nativeVideo.zoom(panel,zoomValue);
   for(const b of [$('zoom'),$('focus-zoom')]){
     iconButton(b,zoomed?'zoomOut':'zoomIn');const label=zoomed?'Zoom out':'Zoom in';b.setAttribute('aria-label',label);b.title=label;
   }
 }
 function setZoom(value,point){
   if(!value){applyZoom(baseZoom());return}
-  if(!imageExts.has(viewerRows()[index]?.ext))return;
+  if(!canZoom())return;
   const g=mediaGeometry(),p=point?{x:point.x-g.left-g.width/2,y:point.y-g.top-g.height/2}:{x:0,y:0};
   applyZoom(zoomBetween(zoomValue,2.2,p,p,g,g.media,g.fit));
 }
@@ -1564,8 +1582,8 @@ function updateButtons(){
   $('position').textContent=(viewingTrash()?'Trash · ':'')+(index+1)+' / '+viewerTotal();
   $('prev').disabled=animating||index<=0;
   $('next').disabled=animating||index>=viewerTotal()-1;
-  const image=imageExts.has(viewerRows()[index]?.ext),video=videoExts.has(viewerRows()[index]?.ext);
-  $('zoom').hidden=$('focus-zoom').hidden=!image;
+  const video=videoExts.has(viewerRows()[index]?.ext);
+  $('zoom').hidden=$('focus-zoom').hidden=!canZoom();
   $('fit-toggle').disabled=$('focus-fit').disabled=animating;
   $('detail-shuffle').hidden=$('focus-shuffle').hidden=viewingTrash();
   $('detail-shuffle').disabled=$('focus-shuffle').disabled=viewingTrash()||animating||galleryBusy||total<2;
@@ -1754,7 +1772,7 @@ function atBrowserZoom(){
   return (window.visualViewport?.scale??1)>initialViewportScale*1.05;
 }
 function eligibleGestureTarget(target,y){
-  if(!target?.closest||target.closest('button,a,input,select,textarea')||!target.closest('#slide-viewport'))return false;
+  if(!target?.closest||target.closest('button,a,input,select,textarea,.native-video-controls,.native-video-message')||!target.closest('#slide-viewport'))return false;
   const video=target.closest('video');
   // Do not steal touches on the video player's lower control strip.
   if(video&&Number.isFinite(y)&&y>=video.getBoundingClientRect().bottom-86)return false;
@@ -1770,7 +1788,8 @@ const gestureInput=attachGestures(viewer,{
   onTap:mediaTap
 });
 const zoomInput=attachZoomGestures(viewer,{
-  eligible:target=>!animating&&$('detail').open&&imageExts.has(viewerRows()[index]?.ext)&&eligibleGestureTarget(target),
+  eligible:(target,y)=>!animating&&$('detail').open&&canZoom()&&eligibleGestureTarget(target,y)
+    &&(!videoExts.has(viewerRows()[index]?.ext)||target.closest('#media')),
   getZoom:()=>zoomValue,setZoom:applyZoom,getGeometry:mediaGeometry,
   onTakeover:kind=>{gestureInput.reset();offset('0px');if(kind!=='pan')cancelTap()},
   onTap:mediaTap

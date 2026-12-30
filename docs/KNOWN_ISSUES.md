@@ -2,6 +2,14 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.10.5 checks
+
+Use one cumulative device session after publication. Prior results below apply only to their original version.
+
+- Compare audio focus and interruptions, headphone disconnects, track availability and swipe continuity. Review video zoom, seeking, trimmed audio timing, animated exports and image orientation with disposable originals.
+- Check switching, Back from both library entry points, keyboard paste, Android touch feedback settings and the explicit app chooser for visual search. Inspect import and batch previews in a disposable library before applying changes.
+- Firefox Android requires separate signed-extension installation and a real handoff. Direct files, page metadata, signed-in pages and split streams have different limitations. No service-specific compatibility claim is made. [Real Eagle checks](https://github.com/Tintos-ui/WingShelf/issues/15) remain separate.
+
 ## v0.10.4 device acceptance
 
 ### Observed on the phone

@@ -29,6 +29,8 @@ The page can suggest untrusted metadata. After loading a public HTML page and ch
 
 A direct HTTPS video must be a complete supported file. A video-only track can be silent. There is no separate audio retrieval, stream assembly, protected playback capture, browser cookie export or login bypass. The extension skips blob URLs and common streaming manifest suffixes. Reddit and Instagram compatibility is unverified. Screenshots are outside this build.
 
+The [Firefox consent declaration](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) covers the selected website addresses and content sent outside the browser by the user. It does not grant background host access. Only share sources you have permission to use. No telemetry is included.
+
 ## Developer checks
 
 Run from the repository root with Node, Python 3.12 and Playwright with Chromium installed. Set CHROMIUM to a browser executable if needed. Use a new output path outside the checkout.

@@ -83,7 +83,10 @@
       "tests": [
         "java:VideoSelectionTest",
         "java:VideoGifTest",
-        "device:video-tools-offline"
+        "device:video-tools-offline",
+        "java:VideoZoomTest",
+        "node:native-video.test.mjs",
+        "device:standalone-offline"
       ],
       "device": "Compare a short synthetic video and trimmed copy with audio. Reopen markers and inspect the exported frames and timestamps.",
       "coverage": {
@@ -127,6 +130,11 @@
             "scenario": "Play the exported clip",
             "expected": "Check seek and audio timing against the selected range",
             "evidence": "physical"
+          },
+          {
+            "scenario": "Zoom a playing video and reset",
+            "expected": "Keep seek controls available and restore the native scale",
+            "evidence": "device:standalone-offline"
           }
         ]
       }

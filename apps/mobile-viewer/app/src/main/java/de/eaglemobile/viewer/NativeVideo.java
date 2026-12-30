@@ -53,6 +53,8 @@ final class NativeVideo {
     private volatile int generation;
     private boolean frame, cover, unsupportedAudio;
     private int left,top,width,height;
+    private float zoom=1;
+    private double panX,panY;
 
     NativeVideo(FrameLayout slot,WebView web,Connection owner,OfflineStore storage,
                 OfflineStore.Snapshot displayed,BooleanSupplier active){
@@ -217,7 +219,13 @@ final class NativeVideo {
         int x=coordinate(request,"x",w),y=coordinate(request,"y",h);
         int a=Math.max(1,coordinate(request,"w",w)),b=Math.max(1,coordinate(request,"h",h));
         boolean fill=request.optBoolean("cover");
-        if(x==left&&y==top&&a==width&&b==height&&fill==cover)return;
+        zoom=VideoZoom.scale(request.optDouble("scale",1));
+        panX=request.optDouble("panX",0);
+        panY=request.optDouble("panY",0);
+        if(x==left&&y==top&&a==width&&b==height&&fill==cover){
+            transform();
+            return;
+        }
         left=x;top=y;width=a;height=b;cover=fill;
         FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(a,b,Gravity.TOP|Gravity.LEFT);
         params.leftMargin=x;params.topMargin=y;crop.setLayoutParams(params);
@@ -235,6 +243,17 @@ final class NativeVideo {
         int w=Math.max(1,Math.min(width*4,Math.round(actual*scale)));
         int h=Math.max(1,Math.min(height*4,Math.round(video.height*scale)));
         texture.setLayoutParams(new FrameLayout.LayoutParams(w,h,Gravity.CENTER));
+        transform();
+    }
+    private void transform(){
+        // Keep the same decoder and buffer size. Only the texture moves inside
+        // its clipping frame. WebView controls remain fixed above the video.
+        android.view.ViewGroup.LayoutParams fitted=texture.getLayoutParams();
+        if(fitted.width<=0||fitted.height<=0)return;
+        texture.setScaleX(zoom);
+        texture.setScaleY(zoom);
+        texture.setTranslationX(VideoZoom.pan(zoom,width,fitted.width,panX));
+        texture.setTranslationY(VideoZoom.pan(zoom,height,fitted.height,panY));
     }
     int renderedFrames(){
         DecoderCounters counters=player==null?null:player.getVideoDecoderCounters();

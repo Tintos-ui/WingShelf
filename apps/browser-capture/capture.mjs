@@ -18,10 +18,13 @@ export function collectLinks() {
   const source = page.origin + page.pathname
   function add(raw, kind, title, node) {
     const url = publicUrl(raw)
-    if (!url || links.has(url.href)) return
+    if (!url) return
+    const prior = links.get(url.href)
+    if (prior?.kind === 'Page' || (!prior && links.size >= 81)) return
     const name = Array.from((title || document.title || page.hostname).trim()).slice(0, 180).join('')
     const width = node?.naturalWidth || node?.videoWidth || 0
     const height = node?.naturalHeight || node?.videoHeight || 0
+    if (prior && (!width || !height || prior.thumbnail)) return
     let thumbnail = ''
     // Draw only a decoded image already present in this document. Tainted canvases stay private.
     if (kind === 'Image' && node?.complete && width && height) {
@@ -40,7 +43,7 @@ export function collectLinks() {
   const meta = document.querySelector?.('meta[property="og:description"], meta[name="description"]')
   links.get(page.href).description = (meta?.content || '').trim().slice(0, 500)
   const candidates = document.querySelectorAll('img, video, video source, meta[property="og:image"], meta[property="og:video"]')
-  for (let i = 0; i < Math.min(candidates.length, 1000) && links.size < 81; i++) {
+  for (let i = 0; i < Math.min(candidates.length, 1000); i++) {
     const node = candidates[i]
     if (node.tagName === 'IMG') add(node.currentSrc || node.src, 'Image', node.alt, node)
     else if (node.tagName === 'META') add(node.content, node.getAttribute?.('property') === 'og:video' ? 'Video' : 'Image')
@@ -59,7 +62,9 @@ export function merge(previous, incoming) {
   }
   const links = new Map(previous.map(item => [item.url, item]))
   for (const item of incoming) {
-    if (links.size < 81 || links.has(item.url)) links.set(item.url, item)
+    const prior = links.get(item.url)
+    if (prior?.width && (!item.width || !item.height)) continue
+    if (links.size < 81 || prior) links.set(item.url, {...item, thumbnail:item.thumbnail || prior?.thumbnail || ''})
   }
   return [...links.values()]
 }

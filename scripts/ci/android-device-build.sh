@@ -37,6 +37,17 @@ if (( current >= 901 )); then
   git archive v0.8.11 "$project" | tar -x -C "$tmp/stable"
   "$wrapper" --no-daemon --init-script "$PWD/scripts/ci/previous-central.gradle" -p "$tmp/stable/$project" :app:assembleDebug
   cp "$tmp/stable/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/stable.apk"
+  # Stable has no Kotlin runtime. Use the last pre-Media3 fixture runner
+  # verified against Stable, including its saved searches and trash seed.
+  # Only this instrumentation APK changes. The target is still v0.8.11.
+  if (( current >= 907 )); then
+    stable_runner=9bcf81d7ea5981e7d623575c6ae96e767d9ae597
+    [[ "$(git rev-parse 'refs/tags/v0.10.3^{commit}')" == "$stable_runner" ]]
+    mkdir "$tmp/stable-runner"
+    git archive "$stable_runner" "$project" | tar -x -C "$tmp/stable-runner"
+    "$wrapper" --no-daemon -p "$tmp/stable-runner/$project" :app:assembleDebugAndroidTest
+    cp "$tmp/stable-runner/$project/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" "$out/stable-seed-test.apk"
+  fi
 fi
 if (( current >= 902 )); then
   # The immediately preceding development build may have no release tag.
@@ -44,7 +55,7 @@ if (( current >= 902 )); then
   [[ "$origin" =~ ^[0-9a-f]{40}$ ]]
   git merge-base --is-ancestor "$origin" HEAD
   if [[ "$origin" == "$(git rev-parse "$previous^{commit}")" ]]; then
-    # The published Beta and prior development build share a commit in 0.10.4.
+    # The published Beta and prior development build share a commit for this upgrade.
     # Reuse the APK while exercising the two distinct data fixtures separately.
     cp "$out/previous.apk" "$out/development.apk"
   else

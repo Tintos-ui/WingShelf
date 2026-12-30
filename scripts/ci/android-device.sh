@@ -151,7 +151,11 @@ upgrade() {
   app_uid=$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')
   [[ "$app_uid" =~ ^[0-9]+$ ]] || { echo "Could not determine WingShelf UID"; exit 1; }
   old_version=$(version_code)
-  adb install -t "$build/seed-test.apk"
+  if [[ "$seed_log" == stable-seed ]] && (( current >= 907 )); then
+    adb install -t "$build/stable-seed-test.apk"
+  else
+    adb install -t "$build/seed-test.apk"
+  fi
   node plugins/mobile-connect/viewer/test/virtual-eagle.mjs --android > "$tmp/server.json" &
   server=$!
   for _ in {1..120}; do

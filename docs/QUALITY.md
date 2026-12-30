@@ -27,7 +27,7 @@ Record the review in the PR or handover before [release verification](RELEASES.m
 
 ## Galaxy A56 5G feedback
 
-On the current Android release, open **Settings → Playback → Media diagnostics → Run test**. Use the [bundled synthetic samples](../apps/mobile-viewer/app/src/main/assets/diagnostics/) and a disposable library. Repeat the failing action from its original screen. Compare the viewer and feed, then rotate or resume once. The muted self-test cannot verify audio. Test sound and GIF stepping separately. See [Media health](MEDIA_HEALTH.md) and the [hardware checklist](KNOWN_ISSUES.md#v0104-device-acceptance).
+On the current Android release, open **Settings → Viewer & playback → Media diagnostics → Run test**. Use the [bundled synthetic samples](../apps/mobile-viewer/app/src/main/assets/diagnostics/) and a disposable library. Repeat the failing action from its original screen. Compare the viewer and feed, then rotate or resume once. The muted self-test cannot verify audio. Test sound and GIF stepping separately. See [Media health](MEDIA_HEALTH.md) and the [hardware checklist](KNOWN_ISSUES.md#v0104-device-acceptance).
 
 Copy only relevant lines into the [bug form](https://github.com/Tintos-ui/WingShelf/issues/new?template=bug_report.yml) after checking for private content. No automatic uploads. Omit real media, file paths, addresses, identifiers and pairing data.
 

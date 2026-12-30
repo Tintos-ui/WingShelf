@@ -950,6 +950,8 @@ body.native-playing :is(#detail,#feed-dialog)::backdrop{background:transparent!i
 body.native-playing #app{visibility:hidden}
 body.native-playing #detail .details{background:var(--bg)}
 .native-video{position:absolute;inset:0;display:grid;place-items:center;touch-action:pan-y pinch-zoom}
+#viewer #media .native-video{touch-action:pan-y}
+@supports (object-view-box:inset(10%)){#viewer #media video{touch-action:pan-y}}
 .native-video-controls{position:absolute;z-index:1;bottom:max(8px,env(safe-area-inset-bottom));inset-inline:10px;display:flex;align-items:center;gap:6px;border-radius:20px;background:#0a0d14d9;padding:2px 6px;transition:opacity .2s,visibility 0s}
 .native-video-controls button{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;background:transparent;border:0;color:#fff}
 .native-video-mute{font-size:.8rem}

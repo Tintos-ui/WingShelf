@@ -8,6 +8,15 @@ The development build uses Media3 ExoPlayer for videos in the detail viewer and 
 
 Downloaded and on-device videos use local files. A live video uses authenticated ranges from the active Eagle connection. A failed transfer can be retried without modifying the original. For unsupported tracks or decoder errors the viewer can try WebView once. Trash previews and restored items visible only on the phone in a live gallery still use WebView. Available tracks depend on the container, codec profile and device. An unsupported sound track can leave a clip silent.
 
+## Video zoom (unreleased)
+
+In video details, spread two fingers over the picture or tap **Zoom in**.
+Drag to pan up to 5× magnification. Controls stay in place. Pinch back to
+normal size or tap **Zoom out** before swiping to another item. Switching
+items resets the view. This leaves the original and exports unchanged.
+Media Feed retains vertical scrolling. The HTML player fallback offers
+zoom only when the browser supports source cropping with `object-view-box`.
+
 ## Development editor (unreleased)
 
 Tap one of five thumbnails to jump across the video. Drag the seek bar,
