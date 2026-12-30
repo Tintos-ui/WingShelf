@@ -4,6 +4,17 @@ WingShelf aims to extend Eagle's desktop library workflows to Android while pres
 
 Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
+## Current priorities
+
+Follow the [maintainer policy](DECISIONS.md#maintainer-policy). The historical version sections below preserve design context. Check the active Beta and open issues before selecting work. Group related changes for testing and report completed milestones, material risks and blockers.
+
+1. **Reliability.** Prioritize data loss, pairing, offline recovery and playback regressions. Retest [real Eagle imports](https://github.com/Tintos-ui/WingShelf/issues/15) independently. Review security boundaries and compare catalog latency, peak memory and media responsiveness against the recorded baseline.
+2. **Compare and organize.** Extend Media Wall with a two-image wipe. Evaluate a local histogram on a bounded preview. Reuse the inspector for metadata and saved searches for [shape and tag filters](https://en.eagle.cool/blog/post/how-to-search-for-files-in-eagle). Check live and offline query compatibility before adding ratio presets.
+3. **Mobile workflows.** Revisit capture handoff, precise GIF selection, storyboard exports, annotations and playlist recovery using device feedback. Consolidate duplicate actions and preserve accessible alternatives. Measure resize quality, time and memory before offering larger exports.
+4. **Optional local AI, last.** Keep model discovery, reviewed suggestions and chat isolated behind the existing paired library boundary. Use synthetic fixtures for authorization, cancellation and offline tests. Require a separate review before changing privacy or network boundaries.
+
+Use the [Eagle comparison and analysis guide](https://en.eagle.cool/support/article/how-to-compare-photos-and-view-detailed-information-in-eagle) to research Image Comparison Tool, Histogram and Exif Metadata. Check current plugin popularity, licensing, permissions and mobile relevance before adoption. Compare each user task with shipped features first. Implement original mobile workflows through supported interfaces. Do not copy third-party code, artwork or branding without rights.
+
 ## Near-term priorities
 
 - Complete physical-device acceptance of v0.8.11, especially connected Restore, local Trash controls and playback, reconnect exclusions, storage accounting and safe preview clearing.

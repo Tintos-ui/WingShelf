@@ -23,7 +23,7 @@ Use the current repository, not a copied conversation or historical handover arc
 
 ## Working rules
 
-- Follow the [maintainer policy](docs/DECISIONS.md#maintainer-policy). The development lead has standing approval for routine work within the approved roadmap and for fully verified [Beta prereleases](docs/RELEASES.md). Obtain separate explicit approval for reserved decisions and Stable publication.
+- Follow the [maintainer policy](docs/DECISIONS.md#maintainer-policy). The development lead has standing approval for bounded, reversible improvements within the product concept, including new features beyond the current backlog, and for fully verified [Beta prereleases](docs/RELEASES.md). Obtain separate explicit approval for reserved decisions and Stable publication.
 - Branch documentation work from current `main`. Use the reviewed channel baseline for each dedicated development branch. Review the diff before integration. Never publish or install an unfinished development branch.
 - Android is the primary UX surface. Preserve existing behavior, pairing, offline data, pending edits, preferences and signing identities. The canonical shared viewer is `plugins/mobile-connect/viewer/public/`; synchronize its Android copy using `scripts/sync_viewer_assets.py`.
 - Use supported Eagle APIs for writes, preserve explicit per-library authorization and conflict handling, and use synthetic/disposable data for testing.

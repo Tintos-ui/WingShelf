@@ -59,11 +59,11 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 
 ## Maintainer policy
 
-On 2026-12-30 the maintainer delegated ongoing operational responsibility to the development lead. Standing approval replaces per-task approval for routine work while preserving maintainer control over consequential decisions.
+The development lead has ongoing responsibility for WingShelf. Follow the [roadmap](ROADMAP.md) and maintain a small prioritized backlog.
 
-- Within the approved [roadmap](ROADMAP.md), the lead may implement routine changes, fix bugs, make small reversible UI, UX and technical improvements, run and maintain tests, and maintain the repository.
-- Obtain separate explicit maintainer approval for major product, architecture or design decisions, destructive changes, new paid services, signing key changes and fundamental security changes. Discuss significant designs with alternatives and mockups where useful. A proposal or design agreement alone does not authorize implementation outside the approved scope.
-- The lead may publish an in-scope Beta only after all [release checks](RELEASES.md) pass. Stable publication always requires separate explicit maintainer approval. Hands-on acceptance remains separate.
+- Independently select, implement and review useful, bounded, reversible features within the existing product concept, including ideas beyond the current backlog. Fix defects, consolidate overlapping controls, measure performance, audit security, maintain tests and keep project records current.
+- Obtain separate explicit approval for major product, architecture, design, security or privacy changes, signing changes, destructive actions, costs and public store listings. Park blocked work and continue independent tasks.
+- Group tested work into cumulative Beta prereleases. Require all [release checks](RELEASES.md), independent review, exact-commit evidence, original signatures and verified assets. Stable publication always requires separate explicit approval. Record hands-on acceptance separately.
 
 ## WingShelf Test Lab (2026-12-21)
 
