@@ -1,5 +1,7 @@
 # Media health and diagnostics
 
+Use the [A56 feedback checklist](QUALITY.md#galaxy-a56-5g-feedback) to interpret synthetic results.
+
 These controls are part of the v0.10.4 Beta.
 
 ## Check a file or a library

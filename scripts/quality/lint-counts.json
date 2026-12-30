@@ -1,0 +1,17 @@
+{
+  "Error/NewApi": 2,
+  "Error/UnsafeOptInUsageError": 47,
+  "Warning/ApplySharedPref": 1,
+  "Warning/ClickableViewAccessibility": 2,
+  "Warning/DataExtractionRules": 1,
+  "Warning/GradleDependency": 4,
+  "Warning/GradleOverrides": 2,
+  "Warning/IconLauncherShape": 1,
+  "Warning/IconLocation": 1,
+  "Warning/OldTargetApi": 2,
+  "Warning/RtlHardcoded": 1,
+  "Warning/SetJavaScriptEnabled": 1,
+  "Warning/SetTextI18n": 75,
+  "Warning/UnusedAttribute": 1,
+  "Warning/UsableSpace": 4
+}
