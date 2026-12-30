@@ -8,6 +8,14 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 On a Galaxy A56 5G (SM-A566B, Android 17, API 37, 120 Hz), the unified library workflows worked and a previously Eagle-synced library remained usable. Previews and ordinary video and GIF playback improved substantially in the reported session. Earlier file-specific preview and playback failures did not recur on the items tried. This observation does not establish compatibility with all files or validate a new Eagle import.
 
+GIF creation and saving worked in the tested case. Import worked for images and GIFs copied from a browser and for URL capture. Focus mode, GIF pinch zoom, double tap and hiding controls worked in the exercised paths. These observations leave offline operation and real Eagle import and synchronization unverified.
+
+### Interaction follow-up
+
+- Reproduced on the reference phone by the tester: open the library selection screen and press Android Back. The app exits instead of returning to the previous screen. Recheck the entry route and active library with disposable data and distinguish an exit from a crash.
+- Haptic feedback was not perceptible. Check device vibration preferences, app settings and a known system interaction before attributing this to the app or platform.
+- See [design follow-up](ROADMAP.md#feedback-after-v0104) for editing friction and navigation requests.
+
 ### Built-in diagnostics
 
 **Settings → Playback → Media diagnostics** played all four muted 320 × 180 clips at 24 fps. Each rendered 36 frames with zero dropped or skipped. Thermal status stayed at none. Java heap increased by 6 MiB and native heap by 1 MiB during this run.
@@ -25,7 +33,7 @@ For a reproducible timing check, repeat cold and warm runs at fixed refresh rate
 
 ### Remaining checks
 
-- Video editing and GIF creation still need focused testing. Compare an affected clip in the detail viewer and feed. Check sound, seeking, app switching and rotation. An emulator cannot establish Samsung hardware performance or audio sync.
+- Extend coverage of video editing, GIF boundaries and export beyond the single successful case. Compare an affected clip in the detail viewer and feed. Check sound, seeking, app switching and rotation. An emulator cannot establish Samsung hardware performance or audio sync.
 - Pause and step through a GIF, scroll through a mixed library, and use **Add media → Paste media** with an image, a GIF and a link from the Samsung keyboard. Some sources provide a still or link only.
 - Check **Library Insights → Media health** on the migrated library. For a disposable Eagle source verify the authorized download, a fresh comparison and the old pending queue. Keep [real-host acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) separate.
 - A digest calculated at migration identifies the bytes already on the phone. A previously corrupted original might have a valid saved digest. Use **Add media** to keep a different clean original as a separate item. See [recovery limits](MEDIA_HEALTH.md).

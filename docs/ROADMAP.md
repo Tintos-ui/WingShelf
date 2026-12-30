@@ -4,6 +4,16 @@ WingShelf aims to extend Eagle's desktop library workflows to Android while pres
 
 Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
+## Feedback after v0.10.4
+
+These requests await scope and design review. See the [device observations](KNOWN_ISSUES.md#interaction-follow-up) for behavior to reproduce.
+
+- **Libraries.** Switch directly when a library is selected. Separate management options from switching and retain a clear way back.
+- **Playback.** Remove redundant Media Feed arrows alongside swipes while preserving accessible navigation. Explore video pinch zoom and simplify the GIF controls.
+- **GIF export.** The small slider made frame selection imprecise and numerical entry was hard to discover. Make the [six-second limit](VIDEO_TOOLS.md) and save action clear. Evaluate longer clips against memory and output size. Measure creation time and review progress feedback before drawing performance conclusions.
+- **Settings.** Combine Media Viewer and Playback, keep Appearance separate and consider Quick Controls or Shortcuts for the side menu. Map duplicate actions before restructuring.
+- **Longer-term research.** Assess user-initiated video imports from services such as Instagram and Reddit through supported browser sharing or extension APIs. Distinguish permitted media access from a shared page URL. Check rights, site rules and technical feasibility separately.
+
 ## v0.10.4 planning
 
 The [single library model](DECISIONS.md#one-local-library-model), video and GIF player replacements and the [Android reference device](DECISIONS.md#android-reference-device) share this milestone. Published as [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) on 2026-12-30. [Physical acceptance](KNOWN_ISSUES.md#v0104-device-acceptance) remains open.
