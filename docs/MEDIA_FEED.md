@@ -1,6 +1,6 @@
-# Media Feed · development branch
+# Media Feed · v0.10.5 Beta
 
-The options, playlist and direct saved-search shortcut below are in development. They are absent from the published v0.10.4 Beta.
+The options, playlist and saved-search shortcut below require v0.10.5 Beta or later.
 
 Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY_INSIGHTS.md) preview also has a direct **Media feed** shortcut. The gallery stays the default. Focus and Media Wall remain available separately.
 
@@ -49,4 +49,4 @@ The feed keeps at most five cards and two neighboring posters. It reuses neighbo
 
 ## Published Beta acceptance
 
-The [test plan](../test-lab/versions/0.10.4.json) maps the current release checks. During physical acceptance, pause a local GIF, wait for the controls to fade and swipe to a video. Check that the first tap reveals the controls, the pin keeps them visible and Back restores the gallery. Verify playback and scrolling comfort with typical phone media. See [project status](PROJECT_STATUS.md) for released versions.
+The [test plan](../test-lab/versions/0.10.5.json) maps the current release checks. During physical acceptance, pause a local GIF, wait for the controls to fade and swipe to a video. Check that the first tap reveals the controls, the pin keeps them visible and Back restores the gallery. Verify playback and scrolling comfort with typical phone media. See [project status](PROJECT_STATUS.md) for released versions.

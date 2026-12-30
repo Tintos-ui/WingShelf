@@ -4,11 +4,11 @@ Open a video in an on-device library or use **Browse offline library** for a dow
 
 ## Playback in v0.10.4
 
-The development build uses Media3 ExoPlayer for videos in the detail viewer and [Media Feed](MEDIA_FEED.md). Tap **Play**, drag the timeline to seek or use the speaker button to mute. The playback settings control autoplay, looping, initial volume state and speed. Opening the tools pauses playback.
+WingShelf uses Media3 ExoPlayer for videos in the detail viewer and [Media Feed](MEDIA_FEED.md). Tap **Play**, drag the timeline to seek or use the speaker button to mute. The playback settings control autoplay, looping, initial volume state and speed. Opening the tools pauses playback.
 
 Downloaded and on-device videos use local files. A live video uses authenticated ranges from the active Eagle connection. A failed transfer can be retried without modifying the original. For unsupported tracks or decoder errors the viewer can try WebView once. Trash previews and restored items visible only on the phone in a live gallery still use WebView. Available tracks depend on the container, codec profile and device. An unsupported sound track can leave a clip silent.
 
-## Video zoom (unreleased)
+## Video zoom in v0.10.5 Beta
 
 In video details, spread two fingers over the picture or tap **Zoom in**.
 Drag to pan up to 5× magnification. Controls stay in place. Pinch back to
@@ -17,7 +17,7 @@ items resets the view. This leaves the original and exports unchanged.
 Media Feed retains vertical scrolling. The HTML player fallback offers
 zoom only when the browser supports source cropping with `object-view-box`.
 
-## Development editor (unreleased)
+## Editor in v0.10.5 Beta
 
 Tap one of five thumbnails to jump across the video. Drag the seek bar,
 step by 100 ms or choose **Exact…** for a time in seconds with up to three

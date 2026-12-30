@@ -1,4 +1,4 @@
-# Image tools (development)
+# Image tools · v0.10.5 Beta
 
 Open a saved JPEG or PNG in an on-device library or in **Browse offline
 library**. Select **Image tools** in the detail view. Only a still frame

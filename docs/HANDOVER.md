@@ -2,9 +2,9 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
-## v0.10.5 development handover
+## v0.10.5 Beta handover
 
-Review the [cumulative plan](superpowers/plans/2026-12-30-cumulative-beta.md), [version evidence map](../test-lab/versions/0.10.5.json) and [current checks](KNOWN_ISSUES.md#v0105-checks). Keep the draft separate from the last published Beta. The developer XPI is outside the five signed release assets.
+Review the [cumulative plan](superpowers/plans/2026-12-30-cumulative-beta.md), [version evidence map](../test-lab/versions/0.10.5.json) and [current checks](KNOWN_ISSUES.md#v0105-checks). See [release evidence](PROJECT_STATUS.md#v0105-beta) for the published build. Record physical results separately from the emulator run. The developer XPI is outside the five signed release assets.
 
 ## v0.10.4 Beta handover
 

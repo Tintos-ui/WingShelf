@@ -6,12 +6,8 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## Feedback after v0.10.4
 
-These requests await scope and design review. See the [device observations](KNOWN_ISSUES.md#interaction-follow-up) for behavior to reproduce.
+[v0.10.5 Beta](PROJECT_STATUS.md#v0105-beta) includes direct library switching, revised Back navigation, feed controls, detail video zoom, combined playback settings and [GIF export up to 12 seconds](VIDEO_TOOLS.md). Compare these changes with the [original phone observations](KNOWN_ISSUES.md#interaction-follow-up) in one [device session](KNOWN_ISSUES.md#v0105-checks). Check export time, haptics and discoverability before further redesign.
 
-- **Libraries.** Switch directly when a library is selected. Separate management options from switching and retain a clear way back.
-- **Playback.** Remove redundant Media Feed arrows alongside swipes while preserving accessible navigation. Explore video pinch zoom and simplify the GIF controls.
-- **GIF export.** The small slider made frame selection imprecise and numerical entry was hard to discover. Make the [six-second limit](VIDEO_TOOLS.md) and save action clear. Evaluate longer clips against memory and output size. Measure creation time and review progress feedback before drawing performance conclusions.
-- **Settings.** Combine Media Viewer and Playback, keep Appearance separate and consider Quick Controls or Shortcuts for the side menu. Map duplicate actions before restructuring.
 - **Longer-term research.** Assess user-initiated video imports from services such as Instagram and Reddit through supported browser sharing or extension APIs. Distinguish permitted media access from a shared page URL. Check rights, site rules and technical feasibility separately.
 
 ## v0.10.4 planning
