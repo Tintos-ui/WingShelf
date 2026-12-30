@@ -1,6 +1,6 @@
 # Media health and diagnostics
 
-These controls are part of the v0.10.4 development build.
+These controls are part of the v0.10.4 Beta.
 
 ## Check a file or a library
 

@@ -1,6 +1,6 @@
 # On-device libraries on Android
 
-These instructions cover the v0.10.4 development branch. WingShelf can own a collection entirely on the phone. No Eagle installation, account, network or pairing code is needed.
+These instructions cover the v0.10.4 Beta. WingShelf can own a collection entirely on the phone. No Eagle installation, account, network or pairing code is needed.
 
 ## Upgrading from a paired library
 

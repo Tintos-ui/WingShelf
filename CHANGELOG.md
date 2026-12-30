@@ -2,7 +2,7 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.10.4 · Local libraries and playback · Unreleased
+## [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4) · Local libraries and playback · 2026-12-30
 
 - Prepare an independent [local library](docs/LOCAL_LIBRARIES.md) for existing Eagle downloads, retaining the original connection and its pending changes. Add selected Eagle originals without enabling uploads.
 - Use **Add media** for Files, photos, web links, paste and compatible keyboard media. Keep unrendered files in the local library and use **Original file** for inspection, export and opening in another app.

@@ -26,4 +26,4 @@ Collections store filters and sort settings in the existing library-scoped searc
 
 ## Acceptance
 
-The [test plan](../test-lab/versions/0.10.3.json) maps the current checks. On a device, try a multi-item folder change in a disposable on-device library and reopen the saved collection after editing a tag. See [project status](PROJECT_STATUS.md) for release and verification details.
+The [test plan](../test-lab/versions/0.10.3.json) maps the v0.10.3 checks. On a device, try a multi-item folder change in a disposable on-device library and reopen the saved collection after editing a tag. See [project status](PROJECT_STATUS.md) for release and verification details.
