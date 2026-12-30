@@ -8,6 +8,8 @@ Android code 905 and Connect 0.10.3 combine all four v0.10.x milestones in one p
 
 The [Test Lab run](https://github.com/Tintos-ui/WingShelf/actions/runs/52798588955) on [9bcf81d7e](https://github.com/Tintos-ui/WingShelf/commit/9bcf81d7ea5981e7d623575c6ae96e767d9ae597) passed all [292 checklist entries](https://github.com/Tintos-ui/WingShelf/actions/runs/52798588955/artifacts/18262181014). The independent audit matched the raw evidence. Coverage includes 190 Node tests, 20 Java suites, 26 test-system checks, eight browser flows, six visual comparisons, a 20,000-item performance fixture and Android API 34 and 35 upgrades from Stable, the preceding Beta and the prior development baseline. The Android stages exercise standalone import, both Web capture entry points, the immersive feed and local video decoding.
 
+A separate JVM exercise imported 250 generated JPEG, PNG and GIF originals, detected ten renamed duplicates and verified every original byte for byte in the source and ZIP-restored libraries. A local HTTP test against Virtual Eagle covered uploads, downloads, metadata edits and repeat comparisons. See the [on-phone checklist](KNOWN_ISSUES.md#on-phone-acceptance-for-v0103).
+
 The production signing identity, update manifest, deterministic plugin package and checksums were verified. All five public assets matched the signed release files. Android and Connect select v0.10.3 on Beta and exclude it on Stable. [Real Eagle acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) remains open.
 
 ## Previous Beta releases

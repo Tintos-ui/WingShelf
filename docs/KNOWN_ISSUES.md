@@ -11,7 +11,7 @@ Use disposable media for the first [manual link](LIBRARY_LINKS.md). Keeping the 
 ### On-phone acceptance for v0.10.3
 
 1. In airplane mode create two libraries. Import a photo, GIF and clip in the first. Reopen it and confirm the second is empty. Export and restore a ZIP into a separate library.
-2. In Media Feed let the controls fade, swipe to the next item and tap to reveal them. Pause a GIF, rotate, return to the gallery and try Resume.
+2. In Media Feed let the controls fade, swipe to the next item and tap to reveal them. Pause a GIF, rotate, return to the gallery and choose **Continue feed**.
 3. In Library Insights open **Without tags**, save a dynamic collection and select two items. Add a folder and tag both. Confirm the collection updates, the folder retains them and the other library stays unchanged. Check a Trash preview and restore one item.
 4. Share a public HTTPS page from the browser and verify the source, preview and destination before saving. Create a frame and a short GIF from a portrait video and play both in another viewer.
 5. For optional Eagle testing, compare a disposable folder, send one item each way and deliberately change a title on both sides. Resolve the conflict and compare again to check for duplicates. Leave the desktop library open throughout.
