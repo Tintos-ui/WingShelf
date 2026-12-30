@@ -4,13 +4,15 @@
 
 The lab uses standard GitHub-hosted Ubuntu runners, with read-only repository permissions, pinned Actions and no paid test service or model API. It needs no maintainer workstation, personal phone, desktop library, production pairing or signing key. Debug APKs use ephemeral test signing. The release build in CI is unsigned. Artifacts expire after 14 days. Record the run, SHA, reviewed findings and remaining checks in the handover before expiry.
 
+Focus automated Android testing on the Galaxy A56 5G running its current Android release. This branch still requires both API 34 and 35 jobs. Before replacing a profile, document the old and new OS images, device settings, rationale, affected checks and equivalent coverage in the version plan. Update the workflow and audit together and review a complete run. Never silently drop a gate. Emulator results cannot establish physical device acceptance.
+
 ## What to read before handover
 
 1. Require success of every job and the final **Release checklist and independent evidence audit**. Expand **Full audited checklist** in the run summary or download the **release-review** artifact. Very large lists are available only in the artifact.
 2. Read `full-checklist.md` and `audit.json`. Check the tested SHA, the previous release, `changed-files.txt`, the approved scope and the feature mappings. A checklist entry may be a test case, a suite, a measurement, a build or a coverage check. The total is not an individual test count.
 3. Inspect the browser reference/candidate/difference images and both Android profiles, especially changed UI. Investigate performance warnings. Check that release-specific features have meaningful assertions. A passing run cannot determine whether the specification itself is complete.
 4. Link the reviewed run and long checklist in Development and Testing. Summarize the passed automation, unresolved engineering work and compact hands-on list in `acceptance.md` separately. Report a blocked candidate with the failed evidence. Never ask the maintainer to repeat automated tests as a substitute for fixing CI.
-5. Verify the actual signed files in the [controlled release process](RELEASES.md). Obtain explicit approval before publication. Physical acceptance follows the established release procedure.
+5. Verify the actual signed files in the [controlled release process](RELEASES.md). Apply standing Beta authorization only after all gates pass. Obtain separate explicit approval for Stable. Physical acceptance follows the established release procedure.
 
 ### Version plan
 

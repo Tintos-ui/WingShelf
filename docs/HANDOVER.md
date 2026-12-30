@@ -5,7 +5,7 @@ Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_
 ## Starting a task
 
 1. Read the current main branch commit and latest release, then check relevant issues, PRs and existing decisions.
-2. Confirm the approved scope and target branch. For exploratory/design work, discuss and finalize the design (including visual mockups where helpful) and obtain explicit development approval before changing implementation. Obtain explicit release approval before publishing.
+2. Confirm the target branch and match the task to the [maintainer policy](DECISIONS.md#maintainer-policy). Identify any reserved decisions before implementation. For publication, record the channel and the [evidence and authorization](RELEASES.md) that apply.
 3. Read the area-specific documentation and source needed for the task. Avoid treating archived summaries as current code evidence.
 
 ## Completing a task
