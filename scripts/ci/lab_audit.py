@@ -371,7 +371,7 @@ def acceptance(result, scope):
                   f"upgrades on Android API {', '.join(PROFILES)}. See full-checklist.md for each result."]
     lines += ["", "## Open engineering review", "",
               "- [ ] Review the approved feature list, changed files, screenshots and any performance findings.",
-              "- [ ] Separately verify the final signed assets and obtain explicit publication approval."]
+              "- [ ] Separately verify the final signed assets and confirm channel authorization under the maintainer policy."]
     lines += ["- [ ] " + line(w) for w in result["warnings"]]
     lines += ["", "## Physical acceptance pending", ""]
     if scope and not result["errors"]:

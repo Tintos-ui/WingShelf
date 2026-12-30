@@ -4,7 +4,7 @@ Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_
 
 ## v0.10.4 development
 
-Use `develop/v0.10.4`, based on the v0.10.3 Beta and subsequent planning updates. See the [version plan](../test-lab/versions/0.10.4.json) and [reference profile](TEST_LAB.md#android-reference-profile). Review the latest exact-commit workflow including the single Android 17 job, the independent audit and the [hardware checklist](KNOWN_ISSUES.md#v0104-device-acceptance). Preserve the separation between paired history and local edits. No release is authorized.
+Use `develop/v0.10.4`, based on the v0.10.3 Beta and subsequent planning updates. See the [version plan](../test-lab/versions/0.10.4.json) and [reference profile](TEST_LAB.md#android-reference-profile). Review the latest exact-commit workflow including the single Android 17 job, the independent audit and the [hardware checklist](KNOWN_ISSUES.md#v0104-device-acceptance). Preserve the separation between paired history and local edits. This development handover leaves signing and publication to the [release process](RELEASES.md).
 
 ## v0.10.3 Beta handover
 
@@ -13,7 +13,7 @@ The [public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) s
 ## Starting a task
 
 1. Read the current main branch commit and latest release, then check relevant issues, PRs and existing decisions.
-2. Confirm the approved scope and target branch. For exploratory/design work, discuss and finalize the design (including visual mockups where helpful) and obtain explicit development approval before changing implementation. Obtain explicit release approval before publishing.
+2. Confirm the target branch and match the task to the [maintainer policy](DECISIONS.md#maintainer-policy). Identify any reserved decisions before implementation. For publication, record the channel and the [evidence and authorization](RELEASES.md) that apply.
 3. Read the area-specific documentation and source needed for the task. Avoid treating archived summaries as current code evidence.
 
 ## Completing a task

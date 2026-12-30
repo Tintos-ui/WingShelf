@@ -169,7 +169,7 @@ def render(report):
     result += ["", "## Separate release and device steps", "",
                "- [ ] Review the approved feature scope, UI changes and performance warnings.",
                "- [ ] Verify the five signed assets in the controlled release environment.",
-               "- [ ] Obtain explicit publication approval. Record physical acceptance separately."]
+               "- [ ] Confirm channel authorization under the maintainer policy. Record physical acceptance separately."]
     return "\n".join(result) + "\n"
 
 

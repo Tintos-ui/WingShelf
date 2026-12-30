@@ -69,9 +69,13 @@ Add a short dated entry only when a consequential choice has been approved. Stat
 - Recent search history records completed interactions (Enter, leaving the search field or deliberately reopening a recent query), not debounce requests. Preserve saved search profiles independently; expose history clearing and opt-out.
 - Unassigned-folder and file-property filters use the same normalized model in online and offline gallery queries, saved searches and temporary galleries.
 
-## Design and development approval
+## Maintainer policy
 
-- Finalize design with the maintainer before implementation; propose visuals for significant UI changes. Design agreement alone is not development approval. Obtain explicit authorization to develop and to publish a release.
+On 2026-12-30 the maintainer delegated ongoing operational responsibility to the development lead. Standing approval replaces per-task approval for routine work while preserving maintainer control over consequential decisions.
+
+- Within the approved [roadmap](ROADMAP.md), the lead may implement routine changes, fix bugs, make small reversible UI, UX and technical improvements, run and maintain tests, and maintain the repository.
+- Obtain separate explicit maintainer approval for major product, architecture or design decisions, destructive changes, new paid services, signing key changes and fundamental security changes. Discuss significant designs with alternatives and mockups where useful. A proposal or design agreement alone does not authorize implementation outside the approved scope.
+- The lead may publish an in-scope Beta only after all [release checks](RELEASES.md) pass. Stable publication always requires separate explicit maintainer approval. Hands-on acceptance remains separate.
 
 ## WingShelf Test Lab (2026-12-21)
 

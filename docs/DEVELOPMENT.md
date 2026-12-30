@@ -45,10 +45,10 @@ Debug builds cannot update the already installed signed development/release APK.
 
 ## Release workflow
 
-1. Approve scope and develop on a dedicated branch.
+1. Confirm scope under the [maintainer policy](DECISIONS.md#maintainer-policy) and develop on a dedicated branch.
 2. Add the version plan and new tests. Require the complete [Test Lab](TEST_LAB.md) workflow and reviewed evidence on the candidate commit before handover. Build the final plugin package and signed APK separately.
-3. Verify the five signed assets using the [release procedure](RELEASES.md) and obtain explicit publication approval.
-4. Integrate into main, tag the version, create a GitHub release and attach signed artifacts. A release is not merely a commit: the update manager needs finished binaries and a verified manifest/signature mechanism.
+3. Review the integration commit on `release/beta` for Beta or `main` for Stable. If integration changes the SHA, rerun and review the complete workflow and rebuild the assets from that commit.
+4. Follow the [release procedure](RELEASES.md) to verify all five assets and confirm channel authorization. Tag only the verified commit and attach those assets to a GitHub prerelease for Beta or a regular release for Stable.
 5. Test actual updates, recovery, pairing, offline data, editing, swipe/zoom, rotation, media, focus and LAN loss on real devices. Ship fixes as patch releases.
 
 Signed update packages are created by `scripts/package_update.py` from the plugin and the verified APK. See [UPDATES](UPDATES.md).

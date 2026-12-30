@@ -2,6 +2,36 @@
   "version": "0.10.4",
   "from": "v0.10.3",
   "developmentFrom": "9bcf81d7ea5981e7d623575c6ae96e767d9ae597",
+  "referenceDeviceChange": {
+    "reason": "Concentrate playback, import and migration testing on the Galaxy A56 5G running Android 17. Preserve installation requirements. Cross-version Android compatibility is outside this test cycle.",
+    "previous": {
+      "systemImages": [
+        "android-34/google_apis/x86_64 (Pixel 2)",
+        "android-35/google_apis/x86_64 (Pixel 6)"
+      ],
+      "emulator": "36.3.10, 3072 MiB RAM, ANGLE on SwiftShader, software video, Vulkan and sound disabled",
+      "browserViewports": [
+        "390x840",
+        "360x640",
+        "800x390"
+      ]
+    },
+    "current": {
+      "systemImage": "android-37.2/google_apis_ps16k/x86_64 (Android 17, API 37)",
+      "emulator": "37.1.11, 4096 MiB RAM, Lavapipe, software video and muted sound",
+      "display": "Pixel 6 AVD with a 1080x2340 panel and estimated 420 dpi, checked at runtime",
+      "browserViewports": [
+        "411x891",
+        "891x411"
+      ]
+    },
+    "coverage": [
+      "Run existing Stable, previous Beta and prior development data upgrades on one OS. Assert pairing, pending metadata and imports, downloads, local library migration, organization and Trash.",
+      "Exercise live, offline and local browsing, native Play and seek, visible frames, GIF motion, feed rotation, video tools, rich input review and digest verification. The device stages below run once each.",
+      "Compare gallery and Tag Manager in both reference orientations against the same pinned source and tolerance. Keep the deliberate visual failure control. Retire the compact third viewport and the second OS job.",
+      "Audit booted API, ABI, screen geometry and captures alongside check results. Samsung hardware decoding, One UI, keyboard behavior, sound and sustained playback at 120 Hz require physical checks."
+    ]
+  },
   "deviceStages": [
     {
       "stage": "feedConnected",
