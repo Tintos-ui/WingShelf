@@ -22,43 +22,40 @@ previous=$(cat "$build/previous-tag")
 installed=$(adb shell pm list packages "$pkg")
 [[ -z "$installed" ]] || { echo "WingShelf is already installed. Use a clean AVD."; exit 1; }
 profile=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+[[ "$profile" == 37 ]] || { echo "Android 17 emulator required"; exit 1; }
+# Record only public runtime properties. The audit checks the booted device
+# independently of the AVD configuration and the name of the artifact.
+{
+  echo "API: $profile"
+  echo "Release: $(adb shell getprop ro.build.version.release)"
+  echo "ABI: $(adb shell getprop ro.product.cpu.abi)"
+  adb shell wm size
+  adb shell wm density
+} | tr -d '\r' | tee "$out/display.log"
+grep -Fxq 'Physical size: 1080x2340' "$out/display.log"
+grep -Fxq 'Physical density: 420' "$out/display.log"
+grep '^Pkg.Revision' "$ANDROID_HOME/emulator/source.properties" > "$out/emulator-version.log"
 # A fresh emulator otherwise shows a system tutorial over the first immersive gesture.
 adb shell settings put secure immersive_mode_confirmations confirmed
-# On a fresh API 34 Google APIs image the persistent services process can
-# restart during first-boot setup. Android kills clients of its font provider
-# along with it. Start with a settled emulator, before installing either APK.
-# Never disable the provider, retry an instrumented stage or discard a failure.
-if [[ "$profile" == 34 || "$profile" == 35 ]]; then
-  echo "Waiting for API $profile first-boot services"
-  timeout 220s adb shell 'set -e
-    sdk=$(getprop ro.build.version.sdk)
-    initial=$(pidof com.google.android.gms.persistent || true)
-    previous=$initial
-    stable=0
-    while true; do
-      current=$(pidof com.google.android.gms.persistent || true)
-      if [ -n "$current" ] && [ "$current" = "$previous" ]; then
-        stable=$((stable+1))
-      else
-        stable=0
-      fi
-      previous=$current
-      read -r uptime rest < /proc/uptime
-      # The API 35 launcher can become unresponsive well after boot completion.
-      # Let startup work settle before installing or replacing any package.
-      if [ "${uptime%%.*}" -ge 180 ]; then
-        break
-      fi
-      if [ "$sdk" = 35 ] && [ "${uptime%%.*}" -lt 120 ]; then
-        sleep 3
-        continue
-      fi
-      if [ "$current" != "$initial" ] && [ "$stable" -ge 4 ]; then
-        break
-      fi
-      sleep 3
-    done'
-fi
+# Wait for first-boot services before installing the app. A restarted font
+# provider can kill clients. Do not retry failed instrumentation stages.
+timeout 150s adb shell 'set -e
+  previous=""
+  stable=0
+  while true; do
+    current=$(pidof com.google.android.gms.persistent || true)
+    if [ -n "$current" ] && [ "$current" = "$previous" ]; then
+      stable=$((stable+1))
+    else
+      stable=0
+    fi
+    previous=$current
+    read -r uptime rest < /proc/uptime
+    if [ "${uptime%%.*}" -ge 120 ] || { [ "${uptime%%.*}" -ge 60 ] && [ "$stable" -ge 4 ]; }; then
+      break
+    fi
+    sleep 3
+  done'
 tmp=$(mktemp -d)
 server=
 secondary=

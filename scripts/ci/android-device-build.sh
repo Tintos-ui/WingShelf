@@ -40,10 +40,16 @@ if (( current >= 902 )); then
   origin=$(PYTHONPATH=scripts/ci python -c 'from lab_report import plan; print(plan()["developmentFrom"])')
   [[ "$origin" =~ ^[0-9a-f]{40}$ ]]
   git merge-base --is-ancestor "$origin" HEAD
-  mkdir "$tmp/development"
-  git archive "$origin" "$project" | tar -x -C "$tmp/development"
-  "$wrapper" --no-daemon -p "$tmp/development/$project" :app:assembleDebug
-  cp "$tmp/development/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/development.apk"
+  if [[ "$origin" == "$(git rev-parse "$previous^{commit}")" ]]; then
+    # The published Beta and prior development build share a commit in 0.10.4.
+    # Reuse the APK while exercising the two distinct data fixtures separately.
+    cp "$out/previous.apk" "$out/development.apk"
+  else
+    mkdir "$tmp/development"
+    git archive "$origin" "$project" | tar -x -C "$tmp/development"
+    "$wrapper" --no-daemon -p "$tmp/development/$project" :app:assembleDebug
+    cp "$tmp/development/$project/app/build/outputs/apk/debug/app-debug.apk" "$out/development.apk"
+  fi
   printf '%s\n' "$origin" > "$out/development-sha"
 fi
 "$wrapper" --no-daemon -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest

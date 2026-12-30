@@ -130,8 +130,20 @@ def feed_evidence(path, api, stages):
             verify_media(pic, True, coast_feed=True)
 
 
+def reference_display(path, api):
+    lines = (path / "display.log").read_text().splitlines()
+    require(api == "37" and lines == [
+        "API: 37", "Release: 17", "ABI: x86_64",
+        "Physical size: 1080x2340", "Physical density: 420",
+    ], "Expected Android 17 with the Galaxy A56 display profile")
+    revision = (path / "emulator-version.log").read_text().strip()
+    require(re.fullmatch(r"Pkg.Revision\s*=\s*[0-9.]+", revision),
+            "Missing Android Emulator revision")
+
+
 def emulator(folder, api, sha, previous, current, extra=()):
     path = folder / f"device-{api}"
+    reference_display(path, api)
     data = read(path / "device.json")
     require(data["sha"] == sha and data["profile"] == api and data["upgradeFrom"] == previous and
             data["newVersion"] == current and int(data["oldVersion"]) < int(current),
@@ -150,7 +162,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
             f"Incomplete device diagnostics on API {api}")
     for name in ("live", "live-detail", "offline", "offline-detail", "local-trash-detail", "landscape"):
         pic = screenshot(path / f"{name}.png")
-        require((pic.width > pic.height) == (name == "landscape"), f"Wrong orientation {api} {name}")
+        expected = (2340, 1080) if name == "landscape" else (1080, 2340)
+        require(pic.size == expected, f"Wrong dimensions {api} {name}")
         if name != "landscape":
             verify_media(pic, name.endswith("-detail"))
     if "localTrashConnected" in stages:
@@ -192,7 +205,11 @@ def emulator(folder, api, sha, previous, current, extra=()):
             require(pic.height > pic.width, f"Wrong inspector orientation API {api} {name}")
     log = (path / "logcat.log").read_text()
     if int(current) >= 901:
-        prior_beta = ("v0.9.4", "904") if int(current) >= 905 else ("v0.9.0", "900")
+        prior_beta = ("v0.9.0", "900")
+        if int(current) >= 905:
+            prior_beta = ("v0.9.4", "904")
+        if int(current) >= 906:
+            prior_beta = ("v0.10.3", "905")
         require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
         if current == "901":
@@ -201,9 +218,9 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
-        if current in ("904", "905"):
+        if current in ("904", "905", "906"):
             feed_evidence(path, api, stages)
-        if current == "905":
+        if current in ("905", "906"):
             for stage, label in (("standaloneOffline", "standalone-gallery"), ("videoToolsOffline", "video-tools")):
                 require(stage in stages, f"Missing {stage} on API {api}")
                 pic = screenshot(path / f"{label}.png")

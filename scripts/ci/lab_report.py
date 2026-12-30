@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/mobile-connect"
-PROFILES = ("34", "35")
+PROFILES = ("37",)
 BROWSER = ("portrait", "compact", "landscape", "search-history", "inline-edit",
            "media", "trash", "visual-negative-control")
 DEVICE = ("pairing", "live", "offline", "upgrade", "retention", "local-trash")

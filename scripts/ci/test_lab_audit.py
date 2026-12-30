@@ -80,23 +80,45 @@ class AuditTests(unittest.TestCase):
         f["automatedOnlyReason"] = "Pure parser with explicit input and output examples."
         audit.check_scope(scope, {"features": [dict(f, missing=[])]}, f["tests"])
 
-    def test_bad_upgrade(self):
-        device = self.root / "device-34"
+    def device_fixture(self):
+        device = self.root / "device-37"
         device.mkdir()
-        (device / "device.json").write_text(json.dumps(dict(profile="34", sha=self.sha,
+        (device / "display.log").write_text("API: 37\nRelease: 17\nABI: x86_64\n"
+                                           "Physical size: 1080x2340\nPhysical density: 420\n")
+        (device / "emulator-version.log").write_text("Pkg.Revision = 37.3.10\n")
+        return device
+
+    def test_reference_display_rejects_mismatched_runtime(self):
+        self.assertEqual(audit.PROFILES, ("37",))
+        device = self.device_fixture()
+        audit.reference_display(device, "37")
+        log = device / "display.log"
+        actual = log.read_text()
+        for change in (actual.replace("2340", "2400"), actual.replace("420", "440"),
+                       actual.replace("API: 37", "API: 36"), actual + "Override size: 360x640\n"):
+            log.write_text(change)
+            with self.assertRaisesRegex(ValueError, "Galaxy A56"):
+                audit.reference_display(device, "37")
+        log.write_text(actual)
+        (device / "emulator-version.log").unlink()
+        with self.assertRaises(FileNotFoundError):
+            audit.reference_display(device, "37")
+
+    def test_bad_upgrade(self):
+        device = self.device_fixture()
+        (device / "device.json").write_text(json.dumps(dict(profile="37", sha=self.sha,
             upgradeFrom="v0.8.8", newVersion="809", oldVersion="809")))
         with self.assertRaisesRegex(ValueError, "upgrade"):
-            audit.emulator(self.root, "34", self.sha, "v0.8.8", "809")
+            audit.emulator(self.root, "37", self.sha, "v0.8.8", "809")
 
     def test_import_upgrade_evidence(self):
-        device = self.root / "device-35"
-        device.mkdir()
+        device = self.device_fixture()
         extra = (dict(stage="importConnected", check="import-connected"),
                  dict(stage="importOffline", check="import-offline"))
         checks = dict.fromkeys((*audit.DEVICE, "import-connected", "import-offline"), True)
-        (device / "device.json").write_text(json.dumps(dict(profile="35", sha=self.sha, checks=checks,
+        (device / "device.json").write_text(json.dumps(dict(profile="37", sha=self.sha, checks=checks,
             upgradeFrom="v0.9.0", newVersion="901", oldVersion="900")))
-        (device / "stable-upgrade.json").write_text(json.dumps(dict(profile="35", sha=self.sha,
+        (device / "stable-upgrade.json").write_text(json.dumps(dict(profile="37", sha=self.sha,
             upgradeFrom="v0.8.11", newVersion="901", oldVersion="811")))
         stages = (*audit.BASE_STAGES, "importConnected", "importOffline")
         for stage in (*stages, "stable-seed", "directStableUpgrade"):
@@ -107,10 +129,10 @@ class AuditTests(unittest.TestCase):
                            "run finished: 1 tests, 0 failed, 0 ignored\n" for name in names)
 
         def check():
-            return audit.emulator(self.root, "35", self.sha, "v0.9.0", "901", extra)
+            return audit.emulator(self.root, "37", self.sha, "v0.9.0", "901", extra)
 
         def shot(path):
-            return Image.new("RGB", (844, 390) if path.name == "landscape.png" else (390, 844))
+            return Image.new("RGB", (2340, 1080) if path.name == "landscape.png" else (1080, 2340))
 
         stable = log("seedPrevious", "directStableUpgrade")
         (device / "stable-logcat.log").write_text(stable)
@@ -126,7 +148,7 @@ class AuditTests(unittest.TestCase):
             for name in ("sync-toolbar.png", "sync-options.png", "sync-offline.png"):
                 with self.subTest(screenshot=name):
                     captures.side_effect = lambda path: Image.new("RGB", (844, 390)) if path.name == name else shot(path)
-                    with self.assertRaisesRegex(ValueError, "orientation API 35 " + name[:-4]):
+                    with self.assertRaisesRegex(ValueError, "orientation API 37 " + name[:-4]):
                         check()
             captures.side_effect = shot
             (device / "stable-logcat.log").write_text(stable + "FATAL EXCEPTION: main")
@@ -140,14 +162,13 @@ class AuditTests(unittest.TestCase):
                 check()
 
     def test_development_upgrade_evidence(self):
-        device = self.root / "device-34"
-        device.mkdir()
+        device = self.device_fixture()
         extra = (dict(stage="inspectorConnected", check="inspector-connected"),
                  dict(stage="inspectorOffline", check="inspector-offline"))
         origin = "b" * 40
         checks = dict.fromkeys((*audit.DEVICE, *(e["check"] for e in extra)), True)
         def record(source, code):
-            return dict(profile="34", sha=self.sha, upgradeFrom=source,
+            return dict(profile="37", sha=self.sha, upgradeFrom=source,
                         oldVersion=code, newVersion="902")
         (device / "device.json").write_text(json.dumps(dict(record("v0.9.0", "900"), checks=checks)))
         (device / "stable-upgrade.json").write_text(json.dumps(record("v0.8.11", "811")))
@@ -161,13 +182,13 @@ class AuditTests(unittest.TestCase):
             return "".join(f"finished: {name}(de.eaglemobile.viewer.DeviceLabTest)\n"
                            "run finished: 1 tests, 0 failed, 0 ignored\n" for name in names)
         def check():
-            return audit.emulator(self.root, "34", self.sha, "v0.9.0", "902", extra)
+            return audit.emulator(self.root, "37", self.sha, "v0.9.0", "902", extra)
         def git(command, path, *args):
             if command == "merge-base":
                 return origin
             return "versionCode 901" if path.startswith(origin) else "versionCode 900"
         def shot(path):
-            return Image.new("RGB", (844, 390) if path.name == "landscape.png" else (390, 844))
+            return Image.new("RGB", (2340, 1080) if path.name == "landscape.png" else (1080, 2340))
         stable = trace("seedPrevious", "directStableUpgrade")
         development = trace("seedPrevious", "directDevelopmentUpgrade")
         (device / "stable-logcat.log").write_text(stable)
@@ -189,7 +210,7 @@ class AuditTests(unittest.TestCase):
     def test_feed_requires_both_stages_and_rendered_orientation(self):
         stages = ("feedConnected", "feedOffline")
         with self.assertRaisesRegex(ValueError, "Missing feed scenarios"):
-            audit.feed_evidence(self.root, "35", stages[:1])
+            audit.feed_evidence(self.root, "37", stages[:1])
         def frame(path):
             wide = path.stem == "feed-landscape"
             image = Image.new("RGB", (844, 390) if wide else (390, 844))
@@ -200,12 +221,12 @@ class AuditTests(unittest.TestCase):
                 image.paste((232, 206, 169), (200, 220, 260, 280))
             return image
         with patch.object(audit, "screenshot", side_effect=frame) as shots:
-            audit.feed_evidence(self.root, "35", stages)
+            audit.feed_evidence(self.root, "37", stages)
             self.assertEqual({call.args[0].stem for call in shots.call_args_list},
                              {"feed-image", "feed-gif", "feed-video", "feed-landscape", "feed-offline"})
         with patch.object(audit, "screenshot", return_value=Image.new("RGB", (390, 844))):
             with self.assertRaisesRegex(ValueError, "wrong media view"):
-                audit.feed_evidence(self.root, "35", stages)
+                audit.feed_evidence(self.root, "37", stages)
         def missing_coast(path):
             pic = frame(path)
             if path.stem == "feed-offline":
@@ -213,11 +234,11 @@ class AuditTests(unittest.TestCase):
             return pic
         with patch.object(audit, "screenshot", side_effect=missing_coast):
             with self.assertRaisesRegex(ValueError, "Missing rendered Coast"):
-                audit.feed_evidence(self.root, "35", stages)
+                audit.feed_evidence(self.root, "37", stages)
         portrait = frame(self.root / "feed-image.png")
         with patch.object(audit, "screenshot", return_value=portrait):
             with self.assertRaisesRegex(ValueError, "Wrong feed orientation"):
-                audit.feed_evidence(self.root, "35", stages)
+                audit.feed_evidence(self.root, "37", stages)
 
     def test_blank_screenshot(self):
         shot = self.root / "offline.png"
@@ -245,20 +266,20 @@ class AuditTests(unittest.TestCase):
         launcher = "W/TestRunner( 123): Cold boot: dismissing Pixel Launcher ANR"
         setup = "W/TestRunner( 123): Cold boot: dismissing Google SDK Setup ANR"
         valid = log("upgradedLive", launcher + "\n" + setup)
-        warnings = audit.check_logcat(valid, "35", ("upgradedLive",))
+        warnings = audit.check_logcat(valid, "37", ("upgradedLive",))
         self.assertEqual(len(warnings), 2)
         self.assertIn("system launcher", warnings[0])
         self.assertIn("Google SDK Setup", warnings[1])
         for note in ("ANR in de.eaglemobile.viewer", "ANR in another.process",
                      "WingShelf isn’t responding", "Other app isn't responding", "FATAL EXCEPTION: main"):
             with self.subTest(note=note), self.assertRaisesRegex(ValueError, "Android app error"):
-                audit.check_logcat(valid + note, "35", ("upgradedLive",))
+                audit.check_logcat(valid + note, "37", ("upgradedLive",))
         for note in ("Cold boot: dismissing WingShelf ANR", "Cold boot: dismissing Other ANR",
                      setup + "\n" + setup, "Closing completed WingShelf scenario\n" + launcher):
             with self.subTest(note=note), self.assertRaisesRegex(ValueError, "Unexpected ANR dismissal"):
-                audit.check_logcat(log("upgradedLive", note), "35", ("upgradedLive",))
+                audit.check_logcat(log("upgradedLive", note), "37", ("upgradedLive",))
         with self.assertRaisesRegex(ValueError, "Unexpected ANR dismissal"):
-            audit.check_logcat(log("multiLibraryConnected", setup), "35", ("multiLibraryConnected",))
+            audit.check_logcat(log("multiLibraryConnected", setup), "37", ("multiLibraryConnected",))
 
     def test_renderer_loss(self):
         log = "".join(f"run started: 1 tests\nfinished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"
@@ -266,16 +287,16 @@ class AuditTests(unittest.TestCase):
                       for stage in ("seedPrevious", "upgradedLive", "disconnectedOffline", "localTrashOffline"))
         crash = "Renderer process (123) crash detected (code -1)."
         with self.assertRaisesRegex(ValueError, "failed during interaction"):
-            audit.check_logcat(log + crash, "35")
-        warnings = audit.check_logcat(log + "Closing completed WingShelf scenario\n" + crash, "35")
+            audit.check_logcat(log + crash, "37")
+        warnings = audit.check_logcat(log + "Closing completed WingShelf scenario\n" + crash, "37")
         self.assertIn("teardown", warnings[0])
-        self.assertEqual(audit.check_logcat(log, "35"), [])
+        self.assertEqual(audit.check_logcat(log, "37"), [])
 
     def test_standalone_renderer_lifetime(self):
         def review(events):
             start = "run started: 1 tests\nI/TestRunner( 123): started: standaloneOffline(de.eaglemobile.viewer.DeviceLabTest)\n"
             end = "\nfinished: standaloneOffline(de.eaglemobile.viewer.DeviceLabTest)\nrun finished: 1 tests, 0 failed, 0 ignored\n"
-            return audit.check_logcat(start + "\n".join(events) + end, "35", ("standaloneOffline",))
+            return audit.check_logcat(start + "\n".join(events) + end, "37", ("standaloneOffline",))
 
         create = "I/WingShelfViewer( 123): Creating WebView"
         destroy = "I/WingShelfViewer( 123): WebView destroyed"

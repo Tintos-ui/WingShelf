@@ -195,17 +195,9 @@ jobs:
           path: test-lab-results/performance/
 
   device:
-    name: Android API ${{ matrix.api }} · ${{ matrix.profile }}
+    name: Android 17 · Galaxy A56 display profile
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - api: 34
-            profile: pixel_2
-          - api: 35
-            profile: pixel_6
     defaults:
       run:
         shell: bash
@@ -236,23 +228,25 @@ jobs:
       - name: Exercise the installed APK on a clean emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: ${{ matrix.api }}
+          # Both the platform and system image packages use android-37.0.
+          api-level: '37.0'
           target: google_apis
           arch: x86_64
-          ram-size: 3072M
-          profile: ${{ matrix.profile }}
+          avd-name: WingShelf_A56
+          profile: pixel_6
+          pre-emulator-launch-script: bash scripts/ci/a56-display.sh
+          ram-size: 4096M
           disable-animations: true
-          # Android Emulator 36.3.10. Keep the playback environment reproducible.
-          emulator-build: 14472402
-          # Exercise actual H.264 playback via Android's software decoder on hosted runners.
-          emulator-options: -no-window -gpu swangle_indirect -feature -HardwareDecoder -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -camera-back none
+          # Let the stable SDK supply an API 37 compatible emulator and Vulkan.
+          # The hosted runner checks software playback, not Samsung hardware.
+          emulator-options: -no-window -gpu swangle_indirect -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: bash scripts/ci/android-device.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           retention-days: 14
           if-no-files-found: error
-          name: device-${{ matrix.api }}
+          name: device-37
           path: test-lab-results/device/
 
   browser:
