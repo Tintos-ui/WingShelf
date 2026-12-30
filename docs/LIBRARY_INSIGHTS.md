@@ -1,15 +1,29 @@
-# Library Insights · Android v0.9.4 Beta
+# Library Insights · Android v0.10.3 Beta
 
-Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. A connected view analyzes the authorized live catalog. Offline, the analysis covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
+Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. An on-device library includes its local originals. A connected Eagle view analyzes the authorized live catalog. An offline Eagle view covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 
 ## Reading the numbers
 
 - An item has one media type and one file format. It can belong to multiple folders and have several tags. Folder counts show direct membership. Nested folder paths identify the parent. Tag and folder counts therefore need not add up to the media total.
 - The organization section identifies items without tags, folder assignments, descriptions or source links. These groups can overlap. Select a count to preview the matching media in a temporary gallery. Back returns to the previous gallery.
+- **Duplicate review** groups identical files by SHA-256 when the on-device library has a content digest. Import already rejects identical local originals. For other files, **Possible match** means the file size, format, width and height agree. Compare the originals before removing anything. Items missing the necessary information are excluded from the comparison total. Download revision identifiers never stand in for file hashes.
+- **Empty folders** lists folders with no direct assignments and no child folders in this view. **Unused tags** compares declared tags with current assignments using case-insensitive matching. It is unavailable when the tag catalog is incomplete, including downloaded subsets.
 - Insights performs no automatic assignments, merges, edits, transfers or external lookups. A label describes what is missing. It does not imply that every media item needs every field.
 - Downloaded bytes refer to the current local snapshot of the selected library. **Storage overview** uses the existing app-wide accounting, including caches and Trash. Its total can be larger.
-- Import history counts completed receipts from the current pairing on this device. The most recent 20 entries display a title, format and completion time. Drafts, unconfirmed transfers and desktop-only imports are outside this history. A receipt records an import even if the corresponding item was later removed from Eagle.
+- Eagle import history counts completed receipts from the current pairing on this device. The most recent 20 entries display a title, format and completion time. Drafts, unconfirmed transfers and desktop-only imports are outside this history. A receipt records an import even if the corresponding item was later removed from Eagle.
+
+## Work from a preview
+
+1. Choose **Select & manage** or open the [Media feed](MEDIA_FEED.md) directly. Choose individual items or **Select all**.
+2. Use **Edit tags** where editing is enabled. In an on-device library, **Edit metadata** also accepts 1–100 selected items. Add or remove one folder assignment while preserving other folders, or replace a rating, description or source link. Review the count and change before applying. If the library or selection changes, reopen the panel.
+3. The next selection can reuse the last confirmed folder addition or rating. Its shortcut reopens the review screen. Each change needs its own confirmation.
+
+## Dynamic collections
+
+Choose **Save collection** from a supported preview or **Gallery actions → Save as dynamic collection** after filtering. For example, open **Without tags**, select the GIF filter and save the collection. Open it again from **Saved searches** to see all currently untagged GIFs. A pinned search appears in **Quick access**.
+
+Collections store filters and sort settings in the existing library-scoped search profiles. The original items stay in place. Type, format, folder, tag, untagged and uncategorized previews support this operation. Duplicate groups and missing text fields are snapshots and cannot be saved as live rules.
 
 ## Acceptance
 
-The [test plan](../test-lab/versions/0.9.3.json) covers a simulated import available live and in history after restart, a smaller offline collection, preview navigation, protection and large catalogs. Real-world comparisons remain part of physical acceptance. See [project status](PROJECT_STATUS.md) for the published versions.
+The [test plan](../test-lab/versions/0.10.3.json) maps the current checks. On a device, try a multi-item folder change in a disposable on-device library and reopen the saved collection after editing a tag. See [project status](PROJECT_STATUS.md) for release and verification details.

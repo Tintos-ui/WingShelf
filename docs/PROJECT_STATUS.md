@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-29** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.3 cumulative Beta candidate
+
+Android code 905 and Connect 0.10.3 combine the four v0.10.x milestones. The integration target is the Beta channel only. See [change history](../CHANGELOG.md) for user guides and [open checks](KNOWN_ISSUES.md) for verification limits.
+
 ## Beta line
 
 [v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4) (Android 904 and Connect 0.9.4) is the current public Beta. Stable remains v0.8.11.

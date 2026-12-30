@@ -18,9 +18,11 @@
 
 Love organizing your visual collection in Eagle, but wish you could take it with you on your phone? WingShelf brings your existing Eagle library to Android without requiring a cloud account or uploading your collection to a third-party service.
 
-Browse your favorite images, GIFs and videos, explore folders and tags, save media for offline viewing, and even edit supported metadata from your phone. Your desktop library remains the center of your collection.
+Browse your favorite images, GIFs and videos, explore folders and tags, save media for offline viewing, and even edit supported metadata from your phone. You can also start a collection entirely on the phone.
 
 WingShelf is an independent, unofficial companion for [Eagle](https://eagle.cool/), built around two connected components: a Windows Eagle plugin and an Android app.
+
+**v0.10.3 Beta candidate** · [Create an on-device library](docs/LOCAL_LIBRARIES.md), [compare an Eagle folder](docs/LIBRARY_LINKS.md), [capture media from the browser](docs/WEB_CAPTURE.md) or [export frames and GIFs](docs/VIDEO_TOOLS.md). [Media Feed](docs/MEDIA_FEED.md) can hide every overlay while you browse.
 
 The **[v0.9.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.9.4)** release combines manual sync, reviewed mobile imports, Metadata Inspector, Library Insights and an optional Media Feed. Update both the Android app and WingShelf Connect directly from v0.9.0. Stable stays on v0.8.11.
 

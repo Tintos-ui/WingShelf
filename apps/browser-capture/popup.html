@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WingShelf Web Capture</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.mjs"></script>
+</head>
+<body>
+  <header>WingShelf</header>
+  <h1>Web capture</h1>
+  <p id="status" role="status">Reading the active page…</p>
+  <section id="review" hidden>
+    <label for="choices">Choose a link</label>
+    <select id="choices"></select>
+    <label for="url">Address to share</label>
+    <textarea id="url" rows="3" readonly></textarea>
+    <a id="open">Open in WingShelf</a>
+    <button id="share" type="button" hidden>Share link…</button>
+    <p>Review the full link before sending. On Android, you can also copy the link and paste it into Web capture.</p>
+  </section>
+</body>
+</html>

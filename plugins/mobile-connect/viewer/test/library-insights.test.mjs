@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {MobilePairing} from '../mobile-pairing.mjs';
 import {loadInsights} from '../public/library-insights.mjs';
+import {collectionFilter} from '../public/insights-ui.mjs';
+import {makePredicate} from '../public/search.mjs';
+import {mediaAsset} from '../public/navigation.mjs';
 import {createOfflineApi} from '../public/offline-api.mjs';
 import {makeFixture} from './mock.mjs';
 import {virtualEagle} from './virtual-eagle.mjs';
@@ -10,6 +13,57 @@ import {virtualEagle} from './virtual-eagle.mjs';
 const counts = stats => Object.fromEntries(stats.map(s => [s.key,s.count]));
 const find = (stats,key) => stats.find(s => s.key === key);
 const pair = fx => fx.mobile.pair(fx.mobile.issue().value, 'Synthetic phone');
+test('duplicate review differentiates equal originals from lookalikes and reports only empty leaf folders and unused tags',async()=>{
+  const image={name:'Photo',ext:'jpg',width:900,height:600,size:2048,tags:['Sun'],folders:[],annotation:'',url:''};
+  const catalog={
+    localLibrary:true,
+    savedTags:['SUN','Water','water'],
+    folders:[{id:'P',name:'Parent'},{id:'F',parentId:'P',name:'Assigned'},{id:'E',parentId:'P',name:'Empty'}],
+    items:[
+      {...image,id:'A',sha256:'a'.repeat(64),folders:['F']},
+      {...image,id:'B',sha256:'a'.repeat(64)},
+      {...image,id:'C',sha256:'b'.repeat(64)},
+      {...image,id:'V',ext:'mp4',sha256:'c'.repeat(64)},
+      {...image,id:'X',size:0}
+    ]
+  };
+  const api=createOfflineApi(catalog);
+  assert.equal(mediaAsset(api('/api/item/V'),'poster'),'/__eagle_mobile/frame/V');
+  assert.equal(mediaAsset(api('/api/item/V'),'media'),'/api/media/V');
+  const local=await loadInsights({api});
+  assert.deepEqual(local.duplicates.map(d=>d.ids),[['A','B']]);
+  assert.match(local.duplicates[0].label,/Identical/);
+  assert.equal(local.compared,4);
+  assert.deepEqual(local.empty.map(d=>d.label),['Parent / Empty']);
+  assert.deepEqual(local.unused.map(d=>d.key),['water']);
+  assert(!JSON.stringify(local).includes('a'.repeat(64)));
+  const masked=await loadInsights({api,hidden:new Set(['A','X'])});
+  assert.deepEqual(masked.duplicates,[]);
+  assert.equal(masked.compared,3);
+  assert.equal(masked.empty.length,2);
+  const paired=createOfflineApi({...catalog,localLibrary:false});
+  const other=await loadInsights({api:paired});
+  assert.deepEqual(other.duplicates.map(d=>d.ids),[['A','B','C']]);
+  assert.match(other.duplicates[0].label,/Possible/);
+  assert.equal(other.unused,null);
+  assert.equal(mediaAsset(paired('/api/item/V'),'poster'),'/api/poster/V');
+  const mixed=api('/api/insights');
+  mixed.duplicates[0].ids.push('OUTSIDE');
+  await assert.rejects(loadInsights({api:()=>mixed}),/unavailable/);
+});
+
+test('dynamic collection rules merge filters without silently dropping a conflicting predicate',()=>{
+  const testGif=makePredicate(collectionFilter({type:'gif',minRating:'4'},{untagged:true}));
+  assert(testGif({ext:'gif',rating:5,tags:[]}));
+  assert(!testGif({ext:'jpg',rating:5,tags:[]}));
+  assert(!testGif({ext:'gif',rating:5,tags:['New']}));
+  assert(!testGif({ext:'gif',rating:3,tags:[]}));
+  assert.deepEqual(collectionFilter({include:['Leaf']},{include:['Sky']}).include,['Leaf','Sky']);
+  assert.throws(()=>collectionFilter({exclude:['sky']},{include:['Sky']}),/conflicting/);
+  assert.throws(()=>collectionFilter({include:['sky']},{untagged:true}),/conflicting/);
+  assert.throws(()=>collectionFilter({folder:'A'},{folder:'B'}),/conflicting/);
+  assert.throws(()=>collectionFilter({type:'image'},{type:'gif'}),/conflicting/);
+});
 const request = (fx, phone) => (route,options) => fetch(fx.url + route, {
   ...options, headers:{authorization:'Bearer ' + phone.token}
 });

@@ -2,6 +2,10 @@
 
 Durable requirements. For released coverage, see [project status](PROJECT_STATUS.md); for proposed future features, see [roadmap](ROADMAP.md).
 
+## Standalone access and transfer boundaries
+
+Users can create and populate an on-device library offline. Original bytes must survive loss of access to the provider. Restore to a new identity. A linked folder comparison requires explicit selection and confirmation before transmission. Never infer a deletion from a missing peer item. Web links require review before a network request. Derived media must leave originals intact.
+
 ## Product and experience
 
 - WingShelf is a standalone Android application and an unofficial Eagle Desktop companion. Preserve a reliable Eagle integration while expanding independent mobile workflows.

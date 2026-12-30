@@ -21,7 +21,7 @@ final class ImportClient {
     }
     private static final Set<String> ACTIVE=new HashSet<>();
 
-    private static final class Web implements Transport {
+    static final class Web implements Transport {
         final Connection connection;
         final SyncClient.Cancel cancel;
         Web(Connection connection,SyncClient.Cancel cancel){this.connection=connection;this.cancel=cancel;}

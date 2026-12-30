@@ -12,6 +12,10 @@ Records established choices and their rationale. Proposed features and unapprove
 | Compatible signed updates | Preserve application/plugin identity, original Android signer and data locations. Stable/Beta are separate eligibility channels; publish signed, verified artifacts only. |
 | Current source and versioned knowledge (2026-12-21) | The repository is the implementation and public documentation source of truth. Use a single status page, focused guides, a roadmap for proposals, issues for actionable work and a compact handover. Private discussion and data stay outside the public repository. Docs-only updates do not bump software versions. |
 
+## 2026-12-30 · independent libraries
+
+Use managed copies for predictable offline access and portable backups. Keep existing paired downloads separate. Bidirectional sync uses explicit, folder-scoped reviews and a common metadata baseline. Desktop folder IDs never become local assignments. Upload uncertainty requires checking an existing receipt before retrying.
+
 ## Tag organization for v0.8.6 planning (2026-12-21)
 
 Keep tag groups for browsing related terms and merges for consolidating names. A separate synonym system is outside this scope.

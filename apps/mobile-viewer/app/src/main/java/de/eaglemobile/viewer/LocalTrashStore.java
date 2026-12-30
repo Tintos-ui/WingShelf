@@ -74,6 +74,7 @@ final class LocalTrashStore {
                 row.put("trashedAt",System.currentTimeMillis()).put("desktopTrash",sendDesktop?"unconfirmed":"local-only");
                 old.put(id,row);
             }
+            if(src.optBoolean("localLibrary"))d.put("localTrash",true);
             d.put("folders",mergedFolders(d.getJSONArray("folders"),src.getJSONArray("folders")));
             save(d,old,h);
         }catch(Exception e){storage.prune(null);throw e;}
@@ -84,12 +85,35 @@ final class LocalTrashStore {
     synchronized void restore(OfflineStore target,Set<String> ids)throws Exception{
         if(!storage.deviceId.equals(target.deviceId))throw new IOException("Library changed.");
         JSONObject d=doc();Map<String,JSONObject> local=rows(d);validateSelection(local,ids);
-        JSONObject dest=target.document();if(dest==null)dest=emptyOffline(target,d.getJSONArray("folders"));
+        JSONObject dest=target.document();
+        if(d.optBoolean("localTrash")&&(dest==null||!dest.optBoolean("localLibrary")))
+            throw new IOException("Local library unavailable. Existing files retained.");
+        if(dest==null)dest=emptyOffline(target,d.getJSONArray("folders"));
         Map<String,JSONObject> active=rows(dest);
         // Commit restored files before removing the protected copy. A crash before
         // the second commit leaves the item safely in Trash, not lost.
-        for(String id:ids){JSONObject row=copyRow(storage,target,local.get(id));row.remove("trashedAt");row.remove("desktopTrash");row.put("localRestored",true);active.put(id,row);}
-        dest.put("items",new JSONArray(active.values())).put("folders",mergedFolders(dest.getJSONArray("folders"),d.getJSONArray("folders")));
+        boolean standalone=dest.optBoolean("localLibrary");
+        Map<String,String> savedTags=new LinkedHashMap<>();
+        if(standalone)for(String tag:TagLibrary.values(dest.getJSONArray("savedTags")))savedTags.put(TagLibrary.key(tag),tag);
+        for(String id:ids){
+            JSONObject row=copyRow(storage,target,local.get(id));
+            row.remove("trashedAt");row.remove("desktopTrash");
+            if(!standalone)row.put("localRestored",true);
+            else {
+                JSONArray original=row.getJSONArray("tags"),restored=new JSONArray();
+                for(int i=0;i<original.length();i++){
+                    String tag=original.getString(i),key=TagLibrary.key(tag);
+                    savedTags.putIfAbsent(key,tag);
+                    restored.put(savedTags.get(key));
+                }
+                row.put("tags",restored);
+            }
+            active.put(id,row);
+        }
+        dest.put("items",new JSONArray(active.values()));
+        // Folder names and descriptions may have been edited since the item was trashed.
+        if(!standalone)dest.put("folders",mergedFolders(dest.getJSONArray("folders"),d.getJSONArray("folders")));
+        else dest.put("savedTags",new JSONArray(savedTags.values()));
         target.commit(dest);
         Set<String> h=hidden();for(String id:ids){local.remove(id);h.remove(id);}save(d,local,h);
     }
@@ -97,6 +121,7 @@ final class LocalTrashStore {
         JSONObject d=doc();Map<String,JSONObject> local=rows(d);Set<String> h=hidden();
         if(all){local.clear();}else{validateSelection(local,ids);for(String id:ids)local.remove(id);}
         // Retain exclusion tombstones after deleting the local files: sync must not redownload them.
+        if(d.optBoolean("localTrash"))h.retainAll(local.keySet());
         save(d,local,h);
     }
     synchronized void reinclude(Set<String> ids)throws Exception{
@@ -138,6 +163,7 @@ final class LocalTrashStore {
     synchronized JSONObject item(String id)throws Exception{JSONObject row=storage.row(id);if(row==null)throw new IOException("Trash item unavailable.");return publicRow(row);}
     synchronized void reconcile(OfflineStore active)throws Exception{
         Set<String> h=hidden();if(h.isEmpty())return;
+        if(active.current==null&&doc().optBoolean("localTrash"))throw new IOException("Local library unavailable. Existing files retained.");
         if(active.current==null)active.commit(emptyOffline(active,doc().getJSONArray("folders")));
         else if(!Collections.disjoint(active.current.index.keySet(),h))active.remove(h,null,false,Collections.emptySet(),Collections.emptySet(),Collections.emptySet(),Collections.emptySet());
     }

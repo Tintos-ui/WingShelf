@@ -1,0 +1,13 @@
+* { box-sizing: border-box }
+body { margin: 0; width: min(335px, 100%); min-width: 260px; background: #111318; color: #e8ebf3; font: 15px/1.45 system-ui, sans-serif; padding: 18px }
+header { font-weight: 600; color: #a7c7ff }
+h1 { margin: 3px 0 0; font-size: 23px }
+p { color: #bcc7d7; font-size: 13px; margin: 6px 0 12px }
+select, textarea, a, button {
+  display: block; width: 100%; margin: 4px 0 12px; min-height: 46px; padding: 11px;
+  color: inherit; background: #202734; border: 1px solid #3c4656; border-radius: 12px; font: inherit
+}
+textarea { resize: vertical; font-size: 13px }
+a, button { text-align: center; cursor: pointer; font-weight: 600 }
+a { background: #a7c7ff; color: #0e2b51; text-decoration: none }
+[hidden] { display: none }

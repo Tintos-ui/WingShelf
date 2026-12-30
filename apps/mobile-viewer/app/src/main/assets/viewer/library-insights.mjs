@@ -8,8 +8,10 @@ function unavailable() { throw Error('Catalog unavailable. Refresh the library a
 
 // One compact response keeps all comparisons within the same catalog. Neither
 // descriptions nor links, titles, local paths or media are sent for analysis.
-export function insightsProjection(items, folders) {
+export function insightsProjection(items, folders, {local=false}={}) {
   const data = {folders:[], rows:[]};
+  const exact = new Map(), possible = new Map();
+  data.uncompared=[];
   // Reject the whole analysis instead of reporting totals for a truncated set.
   let remaining = 16 * 1024 * 1024;
   function add(target, value) {
@@ -22,6 +24,25 @@ export function insightsProjection(items, folders) {
     if (row.isDeleted) continue;
     add(data.rows, {id:row.id, ext:row.ext, tags:list(row.tags), folders:list(row.folders),
       hasSource:present(row.url), hasDescription:present(row.annotation)});
+    // Original revisions on an Eagle download are not content hashes.
+    // A real local SHA-256 can establish equality. Other views may only
+    // suggest files with the same nonzero size, extension and dimensions.
+    const digest = local && typeof row.sha256==='string' && /^[a-f0-9]{64}$/.test(row.sha256);
+    if (!digest && !(typeof row.ext==='string' && row.ext &&
+      [row.size,row.width,row.height].every(n=>Number.isSafeInteger(n)&&n>0))) {
+      add(data.uncompared,row.id);
+      continue;
+    }
+    const index = digest ? exact : possible;
+    const key = digest ? row.sha256 : [row.ext.toLowerCase(),row.size,row.width,row.height].join(':');
+    let ids = index.get(key);
+    if (!ids) index.set(key,ids=[]);
+    ids.push(row.id);
+  }
+  data.duplicates=[];
+  // Return the reviewed IDs only. Do not expose hashes or media details.
+  for (const index of [exact,possible]) for (const ids of index.values()) {
+    if (ids.length>1) add(data.duplicates,{exact:index===exact,ids});
   }
   return data;
 }
@@ -73,9 +94,9 @@ function check(signal) {
   if (signal?.aborted) throw signal.reason || new DOMException('Analysis cancelled.', 'AbortError');
 }
 
-// Live data is the authorized desktop catalog. Offline data is exclusively the
-// current download snapshot. Caller-provided journal overlays never add rows.
-export async function loadInsights({api, hidden = new Set(), edits = {}, signal}) {
+// The active source is the authorized desktop catalog, a downloaded snapshot
+// or one on-device library. Caller-provided journal overlays never add rows.
+export async function loadInsights({api, hidden = new Set(), edits = {}, signal, knownTags}) {
   check(signal);
   const data = await api('/api/insights', {signal});
   check(signal);
@@ -123,6 +144,38 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal}
   }
   if (untagged.count === null) for (const item of tags.values()) unknown(item);
   if (uncategorized.count === null) for (const item of folders.values()) unknown(item);
+  const duplicates=[], reported=new Set();
+  if (Array.isArray(data.duplicates)) for (const match of data.duplicates) {
+    if (!Array.isArray(match?.ids)) unavailable();
+    const ids=[];
+    for (const id of match.ids) {
+      if (!seen.has(id)||reported.has(id)) unavailable();
+      reported.add(id);
+      if (!hidden.has(id)) ids.push(id);
+    }
+    if (ids.length<2) continue;
+    const key='duplicates-'+(duplicates.length+1);
+    const label=(match.exact===true?'Identical files':'Possible match')+' · '+(duplicates.length+1);
+    duplicates.push({key,label,ids,count:ids.length});
+  }
+  const parents=new Set(data.folders.map(f=>f.parentId).filter(Boolean));
+  const empty=uncategorized.count===null?null:sorted(folders).filter(f=>!f.count&&!parents.has(f.key));
+  const declared=list(data.knownTags)||list(knownTags);
+  const unused=declared&&untagged.count!==null?new Map():null;
+  if (unused) for (const name of declared) {
+    const key=tagKey(name);
+    if(name.trim()&&!tags.has(key)) unused.set(key,stat(key,name));
+  }
+  let compared=null;
+  if(Array.isArray(data.uncompared)){
+    compared=total;
+    for(const id of data.uncompared){
+      if(!seen.has(id)||reported.has(id))unavailable();
+      reported.add(id);
+      if(!hidden.has(id))compared--;
+    }
+  }
   return {total, types, formats:sorted(formats), tags:sorted(tags), folders:sorted(folders),
+    duplicates,compared,empty,unused:unused?sorted(unused):null,
     suggestions:[untagged,uncategorized,description,source]};
 }

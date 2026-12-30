@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * An ordered list of independent pairings. The first entry is the selection, so
+ * An ordered list of independent pairings and local stores. The first entry is the selection, so
  * the selection can never refer to a missing entry. Only deviceId owns local data.
  * Reading the original single-pairing format does not modify it.
  */
@@ -58,7 +58,12 @@ final class LibraryRegistry {
     }
 
     private void append(Connection c) throws IOException {
-        require(Connection.validBase(c.base) && Connection.secret(c.serverId) && Connection.secret(c.deviceId));
+        require(Connection.secret(c.deviceId));
+        if (c.local()) {
+            require(!c.legacy && c.deviceId.equals(c.libraryId) && !c.libraryName.isEmpty());
+        } else {
+            require(Connection.validBase(c.base) && Connection.secret(c.serverId));
+        }
         require(c.disconnected ? c.token.isEmpty() : Connection.secret(c.token));
         require(c.libraryId.isEmpty() || Connection.secret(c.libraryId));
         require(c.label.equals(label(c.label)) && c.libraryName.equals(label(c.libraryName)));
@@ -86,7 +91,7 @@ final class LibraryRegistry {
     }
 
     void add(Connection connection) throws IOException {
-        require(!connection.disconnected);
+        require(connection.local() || !connection.disconnected);
         for (Connection existing : entries) {
             if (existing.deviceId.equals(connection.deviceId)) {
                 // An idempotent save must never rebind an existing storage directory.
@@ -114,6 +119,7 @@ final class LibraryRegistry {
     Connection disconnect(String deviceId) throws IOException {
         int position = index(deviceId);
         Connection c = entries.get(position);
+        require(!c.local());
         Connection offline = new Connection(c.base,"",c.serverId,c.deviceId,c.libraryId,
                 c.libraryName,c.label,c.legacy,true);
         entries.set(position,offline);

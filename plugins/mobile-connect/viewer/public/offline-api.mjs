@@ -1,16 +1,24 @@
 // Same viewer queries over an immutable, local snapshot. No network fallback.
 import {insightsProjection} from './library-insights.mjs';
+import {videoExts} from './navigation.mjs';
 import {sortCatalog} from './offline-sort.mjs';
 import {readFilter,makePredicate} from './search.mjs';
 export function createOfflineApi(snapshot){
-  const rows=snapshot.items,folders=snapshot.folders,byId=new Map(rows.map(x=>[x.id,x]));
-  const tags=[...new Set(rows.flatMap(r=>r.tags))].sort((a,b)=>a.localeCompare(b));
+  const standalone=snapshot.localLibrary===true;
+  const rows=standalone?snapshot.items.map(x=>videoExts.has(x.ext)?{...x,localVideo:true}:x):snapshot.items;
+  const folders=snapshot.folders,byId=new Map(rows.map(x=>[x.id,x]));
+  const saved=standalone&&Array.isArray(snapshot.savedTags)?snapshot.savedTags:[];
+  const tags=[...new Set([...saved,...rows.flatMap(r=>r.tags)])].sort((a,b)=>a.localeCompare(b));
   const cache=new Map();
   return function api(url,options){
     if(options?.method&&options.method!=='GET')throw Error('Offline library is read-only.');
     const u=new URL(url,'https://offline.eagle.invalid'),p=u.searchParams;
-    if(u.pathname==='/api/session')return {authenticated:true,testMode:false,paired:true,offline:true};
-    if(u.pathname==='/api/insights')return insightsProjection(rows,folders);
+    if(u.pathname==='/api/session')return {authenticated:true,testMode:false,paired:true,offline:true,...(standalone?{standalone}:null)};
+    if(u.pathname==='/api/insights'){
+      const projection=insightsProjection(rows,folders,{local:standalone});
+      if(standalone)projection.knownTags=saved;
+      return projection;
+    }
     if(u.pathname==='/api/catalog')return {folders,tags,total:rows.length};
     if(u.pathname==='/api/connection')return {options:[],localOnly:true};
     if(u.pathname==='/api/items-by-id')return {items:[...new Set((p.get('ids')||'').split(','))].map(id=>byId.get(id)).filter(Boolean)};

@@ -2,6 +2,10 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.10.3 Beta checks
+
+Use disposable media for the first [manual link](LIBRARY_LINKS.md). Keeping the correct desktop library open throughout a transfer remains necessary pending [real-host verification](https://github.com/Tintos-ui/WingShelf/issues/15). Check storage availability for temporary comparisons, Android provider access, supported browser handoff, phone-specific video decoding and ZIP restore. The extension is supplied as source. Live login-only pages and script-generated sources may require sharing the original file.
+
 ## v0.9.4 cumulative Beta
 
 - The [release run](https://github.com/Tintos-ui/WingShelf/actions/runs/52628518702) passed 267 automated checks on [`aaecb994c`](https://github.com/Tintos-ui/WingShelf/commit/aaecb994cca9b6ced3bf60123e61d52cfcc4412d). API 35 logged 4 WebView renderer exits during teardown after the tested interactions finished. Real Windows import and physical phone checks remain open.

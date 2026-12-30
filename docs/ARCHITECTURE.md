@@ -1,5 +1,9 @@
 # Architecture
 
+## Standalone Android libraries
+
+A standalone record has a random identity and no transport credentials. Immutable local snapshots own original bytes, metadata, folders and groups. Their storage refuses download clearing. DeviceLibraries controls picker, backup and restore actions. LibraryLink compares independently scoped originals in temporary storage and keeps a separate per-destination ledger of paired item IDs, field baselines and pending receipts. No link is included in an archive. Browser and video workflows enter through native review dialogs.
+
 ## Components and data flow
 
 ```text

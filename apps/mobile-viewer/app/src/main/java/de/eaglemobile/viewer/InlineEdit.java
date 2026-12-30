@@ -22,7 +22,7 @@ final class InlineEdit {
         JSONObject observed=new JSONObject().put("name",label).put(field,base);
         return new InlineEdit(id,field,requestId,observed,new JSONObject().put(field,value));
     }
-    private static void validateType(String field,Object value,boolean desired)throws Exception{
+    static void validateType(String field,Object value,boolean desired)throws Exception{
         if("rating".equals(field)){
             if(!(value instanceof Number)||((Number)value).doubleValue()!=((Number)value).intValue()||((Number)value).intValue()<0||((Number)value).intValue()>5)throw new Exception("Rating must be 0–5.");return;
         }

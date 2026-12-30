@@ -29,6 +29,9 @@ final class Connection {
         this.libraryId=libraryId;this.libraryName=libraryName;this.label=label;
         this.legacy=legacy;this.disconnected=disconnected;
     }
+    // A standalone store has no transport credentials, including after a rename.
+    // Revoked Eagle libraries keep their original address and remain distinct.
+    boolean local() { return disconnected && base.isEmpty() && serverId.isEmpty() && token.isEmpty(); }
     String displayName() {
         if (!label.isEmpty()) return label;
         if (!libraryName.isEmpty()) return libraryName;

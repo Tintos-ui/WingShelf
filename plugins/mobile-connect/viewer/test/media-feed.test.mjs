@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createMediaFeed,feedSettings} from '../public/media-feed.mjs';
+import {createMediaFeed,feedSettings,feedBookmark} from '../public/media-feed.mjs';
 import {defaults} from '../public/preferences.mjs';
 import {createDom} from './dom-fixture.mjs';
 
@@ -9,7 +9,7 @@ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8'
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture({fetchRows,prefs={},storage}={}){
   const document=createDom(html),$=id=>document.getElementById('feed-'+id);
-  const timers=new Map(),log=[],events=[],saved=new Map();
+  const timers=new Map(),idle=new Map(),log=[],events=[],saved=new Map();
   let tick=0;
   storage??={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)};
   const feed=createMediaFeed({
@@ -23,7 +23,9 @@ function fixture({fetchRows,prefs={},storage}={}){
     random:()=>.5,
     onState:()=>events.push($('dialog').open),
     schedule:(fn,delay)=>{timers.set(++tick,{fn,delay});return tick},
-    cancel:token=>timers.delete(token)
+    cancel:token=>timers.delete(token),
+    idleSchedule:(fn,delay)=>{idle.set(++tick,{fn,delay});return tick},
+    idleCancel:token=>idle.delete(token)
   });
   const cards=()=>$('stream').querySelectorAll('.feed-item');
   const current=()=>cards().find(card=>card.dataset.active==='true');
@@ -38,8 +40,95 @@ function fixture({fetchRows,prefs={},storage}={}){
     $('stream').dispatch('scroll');
     await settle();
   }
-  return {document,$,feed,storage,log,cards,current,timers,advance,scroll,events};
+  function fade(){
+    assert.equal(idle.size,1);
+    const [key,task]=[...idle][0];
+    assert.equal(task.delay,2500);
+    idle.delete(key);task.fn();
+  }
+  return {document,$,feed,storage,log,cards,current,timers,idle,fade,advance,scroll,events};
 }
+
+test('idle hides GIF controls even while paused, swiping or auto-advancing never reveals controls or unpauses clips',async()=>{
+  const {feed,$,current,idle,fade,scroll,advance}=fixture({prefs:{videoAutoplay:false}});
+  const dialog=$('dialog'),stream=$('stream');
+  await feed.open(['G','V','A','B']);
+  const toggle=current().querySelector('.feed-gif-toggle');
+  assert.equal(toggle.textContent,'Still image');
+  toggle.click();
+  stream.dispatch('click',{target:toggle});
+  assert.equal(dialog.dataset.controls,'visible');
+  assert.equal(toggle.textContent,'Play GIF');
+  const still=current().querySelector('img');
+  fade();
+  assert.equal(dialog.dataset.controls,'hidden');
+  assert.equal(current().querySelector('img'),still);
+  assert.equal(still.src,'/api/poster/G');
+  dialog.dispatch('pointerdown',{clientX:35,clientY:200,pointerId:1});
+  dialog.dispatch('pointermove',{clientX:35,clientY:18,pointerId:1});
+  dialog.dispatch('pointerup',{pointerId:1});
+  await scroll(369);
+  stream.dispatch('click');
+  const video=current().querySelector('video');
+  assert.equal(dialog.dataset.controls,'hidden');
+  assert(!video.controls&&!video.autoplay);
+  dialog.dispatch('pointerdown',{pointerId:2});
+  dialog.dispatch('pointerup',{pointerId:2});
+  stream.dispatch('click');
+  assert.equal(dialog.dataset.controls,'visible');
+  assert(video.controls);
+  video.pause();
+  stream.dispatch('click',{target:video,clientY:242});
+  assert(video.controls,'native transport controls stay usable');
+  $('auto').click();
+  fade();
+  assert(!video.controls&&video.paused);
+  const poster=stream.querySelector('[data-item-id="A"]').querySelector('img');
+  advance(5000);
+  assert.equal(dialog.dataset.controls,'hidden');
+  assert.equal(current().querySelector('img'),poster,'reuse the neighboring image');
+  assert.equal(poster.src,'/api/media/A');
+  assert(!idle.size);
+  feed.close();
+});
+
+test('interactive controls suspend the fade, pin survives reopen, and Back clears pending idle work',async()=>{
+  const {feed,$,storage,idle,fade}=fixture();
+  await feed.open(['A']);
+  $('dialog').dispatch('pointerdown',{pointerId:1});
+  assert.equal(idle.size,0);
+  $('dialog').dispatch('pointercancel',{pointerId:1});
+  assert.equal(idle.size,1);
+  $('pin').click();
+  assert.equal($('pin').getAttribute('aria-pressed'),'true');
+  assert.equal(idle.size,0);
+  feed.close();
+  const next=fixture({storage});
+  await next.feed.open(['A']);
+  assert.equal(next.idle.size,0);
+  next.$('stream').dispatch('click');
+  assert.equal(next.$('dialog').dataset.controls,'visible');
+  next.$('pin').click();
+  next.fade();
+  assert.equal(next.$('dialog').dataset.controls,'hidden');
+  next.$('dialog').dispatch('keydown',{key:'Tab'});
+  assert.equal(next.$('dialog').dataset.controls,'visible');
+  assert.equal(next.idle.size,0);
+  next.$('dialog').dispatch('pointerdown',{pointerId:5});
+  next.$('dialog').dispatch('pointerup',{pointerId:5});
+  assert.equal(next.idle.size,1);
+  next.feed.back();
+  assert.equal(next.idle.size,0);
+});
+
+test('feed bookmark is one scoped ID, remains optional and ignores invalid data',()=>{
+  const {storage}=fixture();
+  assert.equal(feedBookmark(storage,'A','ID_123'),'ID_123');
+  assert.equal(feedBookmark(storage,'B'),null);
+  assert.equal(feedBookmark(storage,'A','bad/id'),'ID_123');
+  assert.equal(feedBookmark(storage,null,'ID_123'),null);
+  assert.equal(feedBookmark({getItem(){throw Error('Storage unavailable')}},'A'),null);
+});
 
 test('feed sanitizes its private order and settings, stays closed if empty and preserves the current ID on rotation',async()=>{
   assert.deepEqual(feedSettings(null),{fit:null,seconds:5,snap:false});

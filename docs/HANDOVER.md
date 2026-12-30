@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.3 Beta work
+
+The cumulative branch starts at the published v0.9.4 line. Keep main and Stable independent. Check the [release plan](../test-lab/versions/0.10.3.json), [project status](PROJECT_STATUS.md) and [physical acceptance](KNOWN_ISSUES.md) before further release work.
+
 ## Starting a task
 
 1. Read the current main branch commit and latest release, then check relevant issues, PRs and existing decisions.

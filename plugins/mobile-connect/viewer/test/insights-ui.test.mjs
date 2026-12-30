@@ -15,29 +15,33 @@ async function until(check) {
   }
   assert.fail('Timed out waiting for gallery');
 }
-async function setup(t,offline=false) {
+async function setup(t,offline=false,standalone=false) {
   const local = {id:'LOCAL',name:'Pines',annotation:'Green',url:'https://example.test/forest',
     tags:['Forest'],folders:['B'],ext:'jpg',width:320,height:240,size:1000,rating:3,importedAt:2};
   const other = {...local,id:'OTHER',name:'Dunes',tags:[],folders:[],annotation:'',url:'',ext:'gif',importedAt:1};
   const snapshot = {folders:[{id:'A',name:'Nature'},{id:'B',name:'Alpine',parentId:'A'}],
-    items:offline?[local]:[local,other]};
+    items:standalone?[local,other,{...other,id:'V',ext:'mp4'}]:offline?[local]:[local,other],
+    localLibrary:standalone,savedTags:['Forest','Water']};
   const api = createOfflineApi(snapshot), document = createDom(html);
   const state = {ready:true,online:!offline,ids:['LOCAL'],libraryKey:'demo',libraryName:'Sketchbook',
     folders:{},libraryInsights:true,edits:{},editRevision:1};
+  if(standalone)Object.assign(state,{ids:['LOCAL','OTHER','V'],standalone,editing:true,
+    mediaTools:true,bulkMetadata:true,metadataVersion:'snapshot-01.json'});
   const responses = {device:{localBytes:2048,totalImports:1,
     history:[{name:'<img src=untrusted>',ext:'png',importedAt:1760000000000}]}};
-  const calls = [], original = {};
+  const calls = [], original = {}, storage=new Map();
   const globals = {
     document, location:new URL(offline ? 'https://offline-'+'a'.repeat(24)+'.eagle.invalid/?native=1' :
       'http://192.0.2.1:41732/?native=1'),
-    window:{localStorage:{getItem(){},setItem(){}},innerWidth:390,innerHeight:850,visualViewport:{scale:1},
+    window:{localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v)},innerWidth:390,innerHeight:850,visualViewport:{scale:1},
       scrollY:0,scrollTo(x,y){this.scrollY=y;},scrollBy(){},
       requestAnimationFrame:cb=>setTimeout(cb,5),cancelAnimationFrame:clearTimeout},
     matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:cb=>setTimeout(cb,0),
     async fetch(url,options) {
       calls.push({url,options});
       if (url === '/__eagle_mobile/status') return Response.json(state);
-      if (url === '/__eagle_mobile/organization') return Response.json({});
+      if (url.startsWith('/__eagle_mobile/organization')) return Response.json(standalone?
+        {organization:{canManage:true,folderManage:true,globalAllowed:true}}:{});
       if (url === deviceRoute) return Response.json(await responses.device);
       if (url === '/api/offline/snapshot') return Response.json(snapshot);
       if (url === '/api/insights' && responses.catalog) return Response.json(await responses.catalog);
@@ -57,6 +61,87 @@ async function setup(t,offline=false) {
   const open = ()=>{$('open-sidebar').click();return $('open-insights').click();};
   return {$,ids,calls,responses,update,open,dialog:$('insights-dialog')};
 }
+
+test('standalone actions, offline editors, dynamic review collection and a version-bound local bulk action',async t=>{
+  const {$,ids,open,update}=await setup(t,true,true);
+  assert.equal($('library-switcher').dataset.state,'On this device');
+  assert(!$('local-import').hidden);
+  for(const [id,kind] of [['local-import','local-import'],['local-add','local-actions'],['local-sync','sync-settings']]){
+    $(id).click();
+    assert.deepEqual(window.eagleMobileTakeAction(),{kind,ids:[]});
+  }
+  assert.equal($('folders').querySelector('.folder-remove'),null);
+  assert(!$('folder-create-root').disabled);
+  $('tag-manager-open').click();
+  assert(!$('manager-create').disabled);
+  $('manager-close').click();
+  await open();
+  assert.equal($('insights-scope').textContent,'On-device library');
+  assert.match($('insights-unused-list').textContent,/Water/);
+  $('insights-suggestions').querySelector('[data-key="untagged"]').click();
+  await until(()=>ids().join()==='OTHER,V'&&!$('review-feed').disabled);
+  assert(!$('review-actions').hidden);
+  await $('review-feed').click();
+  assert.equal($('feed-position').textContent,'1 / 2');
+  assert(window.eagleMobileBack());
+  $('review-collect').click();
+  $('saved-add').click();
+  const save=window.eagleMobileTakeAction();
+  assert.equal(save.kind,'searches-save');
+  assert.equal(save.searches[0].name,'Without tags');
+  assert(save.searches[0].filter.untagged);
+  window.eagleMobileOrganizationResult({kind:save.kind,ok:true});
+  $('saved-close').click();
+  $('review-organize').click();
+  await $('select-all').click();
+  assert(!$('bulk-metadata-open').hidden);
+  assert($('remove-offline-selection').hidden);
+  $('bulk-metadata-open').click();
+  $('bulk-field').value='rating';$('bulk-field').onchange();
+  $('bulk-rating').value='4';
+  $('bulk-metadata-apply').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'bulk-metadata',libraryKey:'demo',
+    ids:['OTHER','V'],field:'rating',value:4,mode:'replace',version:'snapshot-01.json'});
+  window.eagleMobileOrganizationResult({kind:'bulk-metadata',ok:false,error:'Try again.'});
+  assert.equal($('bulk-metadata-feedback').textContent,'Try again.');
+  await update({metadataVersion:'snapshot-02.json'});
+  $('bulk-metadata-apply').click();
+  assert.equal(window.eagleMobileTakeAction(),null);
+  assert.match($('bulk-metadata-feedback').textContent,/changed/);
+  assert(window.eagleMobileBack());
+});
+
+test('only a locally accessible video exposes the explicit video tools action',async t=>{
+  const {$}=await setup(t,true,true);
+  $('gallery').children.find(tile=>tile.dataset.itemId==='V').querySelector('.tile-hit').click();
+  await until(()=>$('detail').open&&!$('media-tools').hidden);
+  assert($('detail-offline-action').hidden);
+  $('media-tools').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'media-tools',ids:['V']});
+  assert(window.eagleMobileBack());
+  $('gallery').children.find(tile=>tile.dataset.itemId==='LOCAL').querySelector('.tile-hit').click();
+  await until(()=>$('detail').open&&$('media-tools').hidden);
+  assert(window.eagleMobileBack());
+});
+
+test('confirmed folder shortcuts reopen a scoped review without sending an edit automatically',async t=>{
+  const {$}=await setup(t,true,true);
+  $('edit-gallery').click();
+  await $('select-all').click();
+  assert($('bulk-repeat').hidden);
+  $('bulk-metadata-open').click();
+  $('bulk-folder').value='B';
+  $('bulk-metadata-apply').click();
+  assert.equal(window.eagleMobileTakeAction().value,'B');
+  window.eagleMobileOrganizationResult({kind:'bulk-metadata',ok:true});
+  await until(()=>!$('bulk-repeat').hidden&&!$('select-all').disabled);
+  assert.match($('bulk-repeat').textContent,/Alpine/);
+  $('bulk-repeat').click();
+  assert.equal($('bulk-folder').value,'B');
+  assert($('bulk-metadata-dialog').open);
+  assert.equal(window.eagleMobileTakeAction(),null);
+  assert(window.eagleMobileBack());
+});
 
 test('Scoped counts, nested folders and confirmed receipts lead to read-only previews and restore the offline-only gallery',async t=>{
   const {$,ids,calls,open,dialog} = await setup(t);

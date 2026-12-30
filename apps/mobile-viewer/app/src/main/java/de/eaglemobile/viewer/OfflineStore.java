@@ -7,6 +7,8 @@ import java.nio.file.*;
 import java.util.*;
 
 final class OfflineStore {
+    // Two Activity instances can briefly share a store during configuration changes.
+    private static final Object LOCAL_PUBLICATION=new Object();
     static final int MAX_ITEMS=50_000, MAX_JSON=32*1024*1024;
     static final long RESERVE=64L*1024*1024;
     final File root,media;
@@ -36,9 +38,11 @@ final class OfflineStore {
     }
     static final class Snapshot {
         final File file;final int count,skipped;final long time,bytes;
+        final boolean localLibrary,localTrash;
         final Map<String,Map<String,Ref>> index;final Set<String> names,restored;final Map<String,Integer> folderCounts;
-        Snapshot(File file,int count,int skipped,long time,long bytes,Map<String,Map<String,Ref>> index,Set<String> names,Set<String> restored,Map<String,Integer> counts){
+        Snapshot(File file,int count,int skipped,long time,long bytes,Map<String,Map<String,Ref>> index,Set<String> names,Set<String> restored,Map<String,Integer> counts,boolean localLibrary,boolean localTrash){
             this.file=file;this.count=count;this.skipped=skipped;this.time=time;this.bytes=bytes;this.index=Collections.unmodifiableMap(index);this.names=Collections.unmodifiableSet(names);this.restored=Collections.unmodifiableSet(restored);this.folderCounts=Collections.unmodifiableMap(counts);
+            this.localLibrary=localLibrary;this.localTrash=localTrash;
         }
         Ref ref(String id,String variant){Map<String,Ref> refs=index.get(id);return refs==null?null:refs.get(variant);}
     }
@@ -63,7 +67,8 @@ final class OfflineStore {
             index.put(id,Collections.unmodifiableMap(refs));if(row.optBoolean("localRestored"))restored.add(id);
             for(String folder:ancestors(row,parents))counts.put(folder,counts.getOrDefault(folder,0)+1);
         }
-        return new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,restored,counts);
+        return new Snapshot(file,rows.length(),doc.optInt("skipped"),doc.getLong("time"),bytes,index,names,restored,counts,
+                doc.optBoolean("localLibrary"),doc.optBoolean("localTrash"));
     }
     static Map<String,String> parents(JSONObject doc)throws JSONException{
         Map<String,String> result=new HashMap<>();JSONArray folders=doc.getJSONArray("folders");
@@ -88,6 +93,7 @@ final class OfflineStore {
     }
     synchronized Snapshot remove(Set<String> ids,String folder,boolean all,Set<String> folders,Set<String> items,Set<String> excludeFolders,Set<String> excludeItems)throws Exception{
         if(current==null)return null;
+        if(current.localLibrary&&folder!=null)throw new IOException("Local originals are not removable downloads.");
         JSONObject doc=new JSONObject(new String(Files.readAllBytes(current.file.toPath()),StandardCharsets.UTF_8));
         JSONArray rows=doc.getJSONArray("items"),keep=new JSONArray();Map<String,String> parents=parents(doc);
         for(int i=0;i<rows.length();i++){
@@ -96,6 +102,7 @@ final class OfflineStore {
             if(folder!=null&&ancestors(row,parents).contains(folder)&&!selected(row,parents,all,folders,items,excludeFolders,excludeItems))continue;
             keep.put(row);
         }
+        if(current.localLibrary&&ids.contains(doc.optString("coverId")))doc.put("coverId","");
         doc.put("items",keep);return commit(doc);
     }
     synchronized JSONObject document()throws Exception{
@@ -153,6 +160,7 @@ final class OfflineStore {
     private File tagFile(){return new File(root,"tag-library.json");}
     synchronized List<String> tags(){
         try{
+            if(current!=null&&current.localLibrary)return TagLibrary.values(document().getJSONArray("savedTags"));
             File f=tagFile();if(!f.isFile()||f.length()>TagLibrary.MAX_BYTES)return Collections.emptyList();
             return TagLibrary.values(new JSONArray(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8)));
         }catch(Exception e){return Collections.emptyList();}
@@ -163,16 +171,34 @@ final class OfflineStore {
         writeAtomic(tagFile(),content);
     }
     synchronized void clearTags()throws IOException{File f=tagFile();if(f.exists()&&!f.delete())throw new IOException("Could not remove cached tags.");}
+    private boolean latest()throws IOException{
+        File pointer=new File(root,"current");
+        return current==null?!pointer.exists():pointer.isFile()&&pointer.length()<=80&&current.file.getName().equals(
+            new String(Files.readAllBytes(pointer.toPath()),StandardCharsets.UTF_8).trim());
+    }
     synchronized Snapshot commit(JSONObject doc)throws Exception{
+        if(current!=null&&current.localLibrary&&!doc.optBoolean("localLibrary"))
+            throw new IOException("An Eagle download cannot replace a local library.");
+        if(doc.optBoolean("localLibrary")||doc.optBoolean("localTrash")){
+            synchronized(LOCAL_PUBLICATION){
+                if(!latest())throw new IOException("Library changed. Reopen it before retrying.");
+                return publish(doc);
+            }
+        }
+        return publish(doc);
+    }
+    private Snapshot publish(JSONObject doc)throws Exception{
         byte[] content=doc.toString().getBytes(StandardCharsets.UTF_8);
         if(content.length>MAX_JSON)throw new IOException("Offline catalog exceeds 32 MiB. Use a smaller selection.");
         // Unique immutable index. Atomic pointer swap is the only commit point.
         String name="snapshot-"+UUID.randomUUID().toString().replace("-","")+".json";File file=new File(root,name);
         writeAtomic(file,content);
-        Snapshot next=readSnapshot(file);
-        writeAtomic(new File(root,"current"),name.getBytes(StandardCharsets.UTF_8));
-        current=next;
-        return next;
+        try{
+            Snapshot next=readSnapshot(file);
+            writeAtomic(new File(root,"current"),name.getBytes(StandardCharsets.UTF_8));
+            current=next;
+            return next;
+        }catch(Exception e){file.delete();throw e;}
     }
     void finalizeFile(File partial,Ref ref)throws IOException{
         if(partial.length()!=ref.size)throw new IOException("Incomplete file.");
@@ -182,11 +208,20 @@ final class OfflineStore {
     long freeBytes(){return root.getUsableSpace();}
     static String human(long size){if(size>=1024L*1024*1024)return String.format(Locale.GERMAN,"%.2f GB",size/(1024.0*1024*1024));if(size>=1024L*1024)return String.format(Locale.GERMAN,"%.1f MB",size/(1024.0*1024));if(size>=1024)return String.format(Locale.GERMAN,"%.0f KB",size/1024.0);return size+" B";}
     synchronized void prune(Snapshot retained){
+        if(current==null&&(!loadWarning.isEmpty()||new File(root,"current").exists()))return;
+        if(current!=null&&(current.localLibrary||current.localTrash)){
+            synchronized(LOCAL_PUBLICATION){
+                try{if(latest())removeUnused(retained);}catch(IOException ignored){}
+            }
+        }else removeUnused(retained);
+    }
+    private void removeUnused(Snapshot retained){
         Snapshot active=current;Set<String> keep=new HashSet<>();if(active!=null)keep.addAll(active.names);if(retained!=null)keep.addAll(retained.names);
         File[] files=media.listFiles();if(files!=null)for(File f:files)if(f.isFile()&&!keep.contains(f.getName()))f.delete();
         File[] index=root.listFiles();if(index!=null)for(File f:index)if(f.isFile()&&!f.getName().equals("current")&&!f.getName().equals("tag-library.json")&&(active==null||!f.equals(active.file))&&(retained==null||!f.equals(retained.file)))f.delete();
     }
     synchronized void clear()throws IOException{
+        if(current!=null&&current.localLibrary)throw new IOException("Local originals are not removable downloads.");
         File pointer=new File(root,"current");
         if(pointer.exists()&&!pointer.delete())throw new IOException("Could not remove the offline copy.");
         current=null;prune(null);

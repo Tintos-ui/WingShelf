@@ -1,0 +1,349 @@
+{
+  "version": "0.10.3",
+  "from": "v0.9.4",
+  "developmentFrom": "7558d77edcc677676415f36c928828e1b8f1cc70",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    }
+  ],
+  "features": [
+    {
+      "name": "Standalone libraries and portable archives",
+      "tests": [
+        "java:LocalLibraryTest",
+        "device:standalone-offline",
+        "java:LibraryRegistryTest",
+        "device:retention"
+      ],
+      "device": "In airplane mode import a photo and a clip, export a ZIP, then restore it into a separate library.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Create from Manage libraries and import a picker selection",
+            "expected": "Render the selected original on the local origin",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Return from an on-device library to the prior offline pairing",
+            "expected": "Keep the original gallery and pending edits separate",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Import GIF and PNG data, compare duplicates and round-trip a ZIP",
+            "expected": "Keep validated originals and organization in an independent copy",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Submit broken or mislabelled media and invalid archives",
+            "expected": "Reject unsafe data without replacing the existing library",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Delete the picker source and recreate the activity",
+            "expected": "Load the managed copy and verify its original bytes",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Select and disconnect individual Eagle records",
+            "expected": "Keep other identities and scope unchanged",
+            "evidence": "java:LibraryRegistryTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Immersive Media Feed and resume",
+      "tests": [
+        "node:media-feed.test.mjs",
+        "node:feed-ui.test.mjs",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Swipe through GIFs and videos. Check one-handed reveal, rotation and return at your preferred density.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open Media Feed, let controls hide, tap once and pin",
+            "expected": "Restore controls and retain usable playback actions",
+            "evidence": "device:feed-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open from an offline filtered gallery",
+            "expected": "Respect selected images and their order",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Switch fit, snap and orientation across still, animated and video items",
+            "expected": "Only the active card plays",
+            "evidence": "device:feed-connected"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Scroll or drag with controls hidden",
+            "expected": "Do not toggle playback on a swipe",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close and resume a browsed feed",
+            "expected": "Keep a valid item available for the next session",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Press Back after moving through downloaded media",
+            "expected": "Release the feed and preserve the original gallery",
+            "evidence": "device:feed-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Organization actions and smart collections",
+      "tests": [
+        "java:BulkMetadataTest",
+        "node:library-insights.test.mjs",
+        "node:insights-ui.test.mjs",
+        "java:LocalLibraryTest"
+      ],
+      "device": "From an untagged preview select several local items, assign a folder and verify that a saved collection updates.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Apply a reviewed field to multiple local rows",
+            "expected": "Commit the selection together",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Inspect organization counts in a downloaded subset",
+            "expected": "Limit results to the selected scope",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Compare files with and without matching digests",
+            "expected": "Separate exact duplicate information from other organization suggestions",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Submit a stale selection",
+            "expected": "Leave the remaining rows unchanged",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Reopen the local store after a batch",
+            "expected": "Retain the accepted metadata",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Enter a temporary organization gallery and go back",
+            "expected": "Restore the prior gallery state",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Manual two-way Eagle folder link and conflict review",
+      "tests": [
+        "java:LibraryLinkTest",
+        "java:ImportClientTest",
+        "java:MetadataSyncTest"
+      ],
+      "device": "Use a disposable Eagle library. Compare one folder, test one file in each direction and resolve conflicting titles. Keep Eagle on that library until completion.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Preview selected originals before sending",
+            "expected": "Send nothing before approval, then verify the destination receipt",
+            "evidence": "java:LibraryLinkTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Download into another standalone collection",
+            "expected": "Keep local folder identifiers separate from Eagle",
+            "evidence": "java:LibraryLinkTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Change rating on device and description on desktop, then edit the same title twice",
+            "expected": "Merge independent fields and require a decision for a conflict",
+            "evidence": "java:LibraryLinkTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Change remote metadata after preview or remove a linked original",
+            "expected": "Reject stale changes and never propagate deletion",
+            "evidence": "java:LibraryLinkTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Lose the upload response and reopen the same link",
+            "expected": "Reconcile the receipt without sending twice",
+            "evidence": "java:LibraryLinkTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Check a mismatched receipt or a stale approval",
+            "expected": "Refuse the wrong destination",
+            "evidence": "java:ImportClientTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Browser sharing and reviewed web capture",
+      "tests": [
+        "java:CaptureSourceTest",
+        "node:browser-capture.test.mjs",
+        "device:standalone-offline"
+      ],
+      "device": "Share a public image or a page from your Android browser. Review the source and preview before saving.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Share a browser selection",
+            "expected": "Build an explicit Android capture request",
+            "evidence": "node:browser-capture.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open and cancel web capture in a standalone library",
+            "expected": "Leave the collection intact",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Read page metadata and relative media candidates",
+            "expected": "Resolve supported resources against the selected page",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Supply unsafe targets or oversized streams",
+            "expected": "Reject invalid input before import",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Interrupt a preview download then retry",
+            "expected": "Require a fresh preview without a partial import",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Use the browser handoff",
+            "expected": "Pass the selected URL for review without background capture",
+            "evidence": "node:browser-capture.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Frame extraction and animated GIF creation",
+      "tests": [
+        "java:VideoGifTest",
+        "device:video-tools-offline"
+      ],
+      "device": "Export a frame and a short GIF from a phone video. Check timing, colors and rotation in another viewer.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open Video tools on a downloaded clip",
+            "expected": "Decode the selected source frame",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Generate an animated preview while offline",
+            "expected": "Show animation without online access",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Encode multiple frames and decode the file independently",
+            "expected": "Match the expected frame contents and format",
+            "evidence": "java:VideoGifTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Cancel export",
+            "expected": "Leave the original video bytes intact",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close the tool after preview",
+            "expected": "Discard temporary output",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Go back to video detail",
+            "expected": "Retain the active library and detail view",
+            "evidence": "device:video-tools-offline"
+          }
+        ]
+      }
+    }
+  ]
+}

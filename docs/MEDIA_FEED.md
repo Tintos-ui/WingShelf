@@ -1,6 +1,13 @@
-# Media Feed · Android v0.9.4 Beta
+# Media Feed · Android v0.10.3 Beta
 
-Open **Gallery actions** in the gallery and choose **Media feed**. The gallery stays the default. Focus and Media Wall remain available separately. No library setting needs to change.
+Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY_INSIGHTS.md) preview also has a direct **Media feed** shortcut. The gallery stays the default. Focus and Media Wall remain available separately.
+
+## View without controls
+
+- Tap the image to show or hide controls. They fade after 2.5 seconds of inactivity. This includes the caption, navigation, GIF switch and video player controls, even when playback is paused. The media keeps the same layout as the overlays fade.
+- Swipe or use automatic advance to move through the feed with the controls still hidden. A tap reveals the controls again. Use the pin button to keep them visible across sessions. Unpin to restore automatic hiding.
+- **Still image** switches a GIF to its poster. Choose **Play GIF** to animate it again. The experimental GIF player can also pause at the current frame. The first still is generated on the device for a local GIF.
+- When using a keyboard, pressing a key reveals the controls and keeps them visible during keyboard navigation. Touching the feed again restores touch behavior.
 
 ## Browse the current selection
 
@@ -8,13 +15,14 @@ Open **Gallery actions** in the gallery and choose **Media feed**. The gallery s
 - Swipe vertically or use Previous and Next. Turn on snapping to align one item with the viewport. Fit shows the whole frame. Fill covers the available area and can crop edges.
 - Automatic advance starts off. Choose an interval of 3, 5, 10, 15 or 30 seconds, then start it explicitly. It stops at the last item. A paused or closed feed does not continue a hidden slideshow.
 - Close the feed or press Android Back to return to the gallery. The underlying order and selection are preserved.
+- Choose **Continue feed** in **Gallery actions** to return to the last item in this library. This uses the current gallery order. If the ID is filtered out or unavailable, the gallery stays open. Use **Media feed** to start from the first item instead. WingShelf remembers one item ID per library in the current viewer's local storage when leaving the feed or moving the app into the background. Live and offline viewer origins have separate storage.
 
 ## Media and resources
 
-The feed uses the same media access rules as the viewer. Offline it uses downloaded originals. You can move past a missing or unsupported file. Only the active card plays. Video uses the configured autoplay, mute, loop and speed settings, subject to WebView playback policies. GIF handling follows the viewer preferences and decoder limits.
+The feed uses the same media access rules as the viewer. On-device libraries use their private originals. An offline Eagle library uses downloaded originals. You can move past a missing or unsupported file. Only the active card plays. Video uses the configured autoplay, mute, loop and speed settings, subject to WebView playback policies. GIF handling follows the viewer preferences and decoder limits.
 
-A bounded set of cards surrounds the active item. Adjacent previews do not start extra video players. Leaving the view releases playback resources. The feed does not create a second download cache or save changes to Eagle.
+The feed keeps at most five cards and two neighboring posters. It reuses neighboring image elements while loading the selected original. Adjacent previews do not start extra video players. Leaving the view releases playback resources. The feed does not create a second download cache or save changes to Eagle.
 
 ## Acceptance
 
-The [test plan](../test-lab/versions/0.9.4.json) covers gallery order, playback, resource bounds, rotation, disconnected use, timer behavior and navigation. Check scrolling comfort, audio focus and sustained playback with typical phone media during physical acceptance. See [project status](PROJECT_STATUS.md) for released versions.
+The [test plan](../test-lab/versions/0.10.3.json) maps the current release checks. During physical acceptance, pause a local GIF, wait for the controls to fade and swipe to a video. Check that the first tap reveals the controls, the pin keeps them visible and Back restores the gallery. Verify playback and scrolling comfort with typical phone media. See [project status](PROJECT_STATUS.md) for released versions.

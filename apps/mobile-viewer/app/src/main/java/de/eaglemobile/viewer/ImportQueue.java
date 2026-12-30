@@ -74,7 +74,7 @@ final class ImportQueue {
         require(normalized.size()<=500,"Choose up to 500 tags.");
         return new ArrayList<>(normalized);
     }
-    private static String mimeFor(String ext)throws IOException {
+    static String mimeFor(String ext)throws IOException {
         switch(ext){
             case "jpg":return "image/jpeg";
             case "png":case "gif":case "webp":return "image/"+ext;
@@ -325,7 +325,7 @@ final class ImportQueue {
         }
     }
 
-    private static String digest(MessageDigest digest){
+    static String digest(MessageDigest digest){
         StringBuilder text=new StringBuilder(64);
         for(byte b:digest.digest()) text.append(Integer.toHexString((b&255)|256).substring(1));
         return text.toString();
@@ -359,7 +359,7 @@ final class ImportQueue {
         return true;
     }
     // A provider's filename and declared MIME type alone are not evidence of media.
-    private static String format(File f,String declared)throws Exception {
+    static String format(File f,String declared)throws Exception {
         long size=f.length();
         byte[] head=new byte[(int)Math.min(4096,size)],tail=new byte[(int)Math.min(12,size)];
         try(RandomAccessFile r=new RandomAccessFile(f,"r")){

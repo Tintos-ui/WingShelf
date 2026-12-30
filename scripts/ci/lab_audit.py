@@ -172,7 +172,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
             require(pic.height > pic.width, f"Wrong inspector orientation API {api} {name}")
     log = (path / "logcat.log").read_text()
     if int(current) >= 901:
-        require(previous == "v0.9.0" and data["oldVersion"] == "900",
+        prior_beta = ("v0.9.4", "904") if int(current) >= 905 else ("v0.9.0", "900")
+        require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
         if current == "901":
             require("importConnected" in stages and "importOffline" in stages,
@@ -180,8 +181,13 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
-        if current == "904":
+        if current in ("904", "905"):
             feed_evidence(path, api, stages)
+        if current == "905":
+            for stage, label in (("standaloneOffline", "standalone-gallery"), ("videoToolsOffline", "video-tools")):
+                require(stage in stages, f"Missing {stage} on API {api}")
+                pic = screenshot(path / f"{label}.png")
+                require(pic.height > pic.width, f"Wrong {label} orientation on API {api}")
         if current == "903":
             require("insightsConnected" in stages and "insightsOffline" in stages,
                     f"Missing insights scenarios on API {api}")

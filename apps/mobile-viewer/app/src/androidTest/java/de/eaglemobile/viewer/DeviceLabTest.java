@@ -668,7 +668,7 @@ public final class DeviceLabTest {
                     assertTrue("First library should allow edits", (boolean)state(a, "editingAllowed"));
                 });
                 tapNativeText("Manage libraries  ›");
-                tapNativeText("Add library");
+                tapNativeText("Connect Eagle");
                 assertTrue(device.wait(Until.hasObject(By.text("Scan QR code")), 10000));
                 // Submit the same synthetic one-time URL the QR decoder passes
                 // to the activity without placing it on the clipboard or screen.
@@ -861,6 +861,13 @@ public final class DeviceLabTest {
                 tapWebAction(scenario, "#feed-open");
                 waitForPage(scenario, "feed defaults", "document.querySelector('#feed-dialog[open][data-snap=false]" +
                     "[data-fit=contain][data-auto=false] #feed-close')?.offsetWidth>0");
+                waitForPage(scenario, "idle feed hides its controls", "document.querySelector('#feed-dialog').dataset.controls==='hidden'" +
+                    " && getComputedStyle(document.querySelector('#feed-close').parentElement).visibility==='hidden'");
+                waitForWebFrame(scenario, "immersive feed");
+                tapWebAction(scenario, "#feed-stream");
+                waitForPage(scenario, "single tap reveals controls", "document.querySelector('#feed-dialog').dataset.controls==='visible'");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#feed-pin")).perform(webClick());
+                waitForPage(scenario, "pin visible controls", "document.querySelector('#feed-pin').getAttribute('aria-pressed')==='true'");
                 if (live) reviewLiveFeed(scenario);
                 else reviewOfflineFeed(scenario, owner);
                 waitForWebFrame(scenario, "before leaving feed");
@@ -994,6 +1001,149 @@ public final class DeviceLabTest {
         waitForFeed(scenario, "FOREST", "d.dataset.auto==='true'");
         tapWebAction(scenario, "#feed-prev");
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
+    }
+
+    /** A disposable MediaStore source and a real picker request, after the paired offline checks. */
+    @Test public void standaloneOffline() throws Exception {
+        Connection.Store registry = new Connection.Store(app);
+        Connection previous = registry.load();
+        assertNotNull(previous);
+        assertFalse(previous.local());
+        int libraries = registry.list().size();
+        int edits = new EditJournal(directory("edits"), previous.deviceId).count();
+        OfflineStore old = new OfflineStore(directory("offline"), previous.deviceId);
+        String mountain = old.current.ref("MOUNTAIN","media").revision;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(false);
+                waitForLibrary(scenario, previous, false);
+                tapNativeText("Manage libraries  ›");
+                tapNativeText("Create library");
+                UiObject2 field = device.wait(Until.findObject(By.clazz("android.widget.EditText")),15000);
+                assertNotNull("No library name field",field);
+                field.setText("Field notes");
+                assertTrue(device.wait(Until.hasObject(By.text("Field notes")),5000));
+                confirmNativeDialog("Create library");
+                assertTrue("Local library not ready",device.wait(Until.hasObject(By.text("Import media")),20000));
+                Connection local = registry.load();
+                assertTrue(local.local() && local.token.isEmpty() && local.base.isEmpty());
+                assertEquals("Field notes",local.displayName());
+                assertEquals(libraries+1,registry.list().size());
+                waitForLibrary(scenario,local,false);
+                assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
+
+                // Both public browser entry points must stop at a local review, even on a cold library.
+                String address="https://gallery.example/sunset.jpg";
+                Uri extension=new Uri.Builder().scheme("wingshelf").authority("capture")
+                    .appendQueryParameter("url",address).appendQueryParameter("source","https://gallery.example/album")
+                    .appendQueryParameter("title","Sunset").build();
+                for(Intent request:new Intent[]{
+                    new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,address),
+                    new Intent(Intent.ACTION_VIEW,extension).addCategory(Intent.CATEGORY_BROWSABLE)
+                }){
+                    request.setPackage(app.getPackageName());
+                    assertEquals(MainActivity.class.getName(),request.resolveActivity(app.getPackageManager()).getClassName());
+                    scenario.onActivity(a->a.startActivity(request));
+                    assertTrue("Shared address not reviewed",device.wait(Until.hasObject(By.text(address)),15000));
+                    assertTrue(device.wait(Until.hasObject(By.text("Request to gallery.example")),10000));
+                    assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
+                    UiObject2 close=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
+                    assertNotNull(close);close.click();
+                    assertTrue(device.wait(Until.gone(By.text("Load preview")),10000));
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                    assertEquals(local.deviceId,registry.load().deviceId);
+                    assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
+                }
+
+                byte[] original;
+                String gallery = "location.origin===" + JSONObject.quote(OfflineResources.origin(local.deviceId)) +
+                    " && document.querySelectorAll('#gallery .tile-hit').length===1" +
+                    " && document.querySelector('#gallery .tile-hit img')?.naturalWidth===240" +
+                    " && document.querySelector('#library-switcher')?.dataset.state==='On this device'" +
+                    " && document.querySelector('#library-switcher')?.textContent.includes('Field notes')";
+                try (ImportLab fixture = new ImportLab(scenario,previous,false)) {
+                    Uri item=fixture.fixture(6,"png");
+                    original=fixture.bytes(app.getContentResolver().openInputStream(item));
+                    Intent selected=fixture.selection(item).setData(item);
+                    Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+                    CountDownLatch request=new CountDownLatch(1);
+                    Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor() {
+                        @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                            if (!Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) return null;
+                            request.countDown();
+                            return new Instrumentation.ActivityResult(Activity.RESULT_OK,selected);
+                        }
+                    };
+                    tapNativeText("Import media");
+                    instrumentation.addMonitor(monitor);
+                    try {
+                        tapNativeText("Choose files");
+                        assertTrue("File picker not requested",request.await(5,TimeUnit.SECONDS));
+                        instrumentation.waitForIdleSync();
+                    } finally { instrumentation.removeMonitor(monitor); }
+                    confirmNativeDialog("Import into Field notes?");
+                    waitForPage(scenario,"standalone gallery after import",gallery);
+                }
+                // The picker source is now gone. Reopen to exclude a surviving in-memory image.
+                scenario.recreate();
+                waitForLibrary(scenario,local,false);
+                OfflineStore localStore = new OfflineStore(directory("offline"),local.deviceId);
+                assertTrue(localStore.current.localLibrary);
+                assertEquals(1,localStore.current.count);
+                String id=localStore.current.index.keySet().iterator().next();
+                assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
+                tapNativeText("Open library");
+                waitForPage(scenario,"standalone gallery after recreation",gallery);
+                waitForWebFrame(scenario,"standalone gallery");
+                BitmapFactory.Options options=new BitmapFactory.Options();
+                options.inSampleSize=8;
+                int colored=0;
+                long deadline=SystemClock.elapsedRealtime()+15000;
+                do {
+                    capture("standalone-gallery");
+                    Bitmap image=BitmapFactory.decodeFile(directory("standalone-gallery.png").getPath(),options);
+                    assertNotNull(image);
+                    colored=0;
+                    for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++)
+                        if(near(image.getPixel(x,y),168,100,145))colored++;
+                    image.recycle();
+                    if(colored>=100)break;
+                    SystemClock.sleep(250);
+                }while(SystemClock.elapsedRealtime()<deadline);
+                assertTrue("Local image was not rendered",colored>=100);
+
+                UiObject2 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
+                assertNotNull(switcher);
+                switcher.click();
+                String description="Switch to "+previous.displayName();
+                if (!device.wait(Until.hasObject(By.desc(description)),3000))
+                    new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true))
+                        .scrollIntoView(new androidx.test.uiautomator.UiSelector().description(description));
+                UiObject2 target=device.wait(Until.findObject(By.desc(description).enabled(true)),10000);
+                assertNotNull(target);
+                target.click();
+                waitForLibrary(scenario,previous,false);
+                waitForConnection(false);
+                assertTrue(previous.samePairing(registry.load()));
+                assertEquals(edits,new EditJournal(directory("edits"),previous.deviceId).count());
+                OfflineStore restored=new OfflineStore(directory("offline"),previous.deviceId);
+                assertEquals(mountain,restored.current.ref("MOUNTAIN","media").revision);
+                assertFalse(restored.current.index.containsKey(id));
+                tapNativeText("Open library");
+                waitForPage(scenario,"paired viewer ready","typeof window.eagleMobileHome==='function'" +
+                    " && document.querySelector('#gallery .tile-hit img')?.naturalWidth>0");
+                UiObject2 home=device.wait(Until.findObject(By.desc("All media")),10000);
+                assertNotNull(home);
+                home.click();
+                waitForPage(scenario,"paired gallery after switching back",
+                    "document.querySelector('#gallery [data-item-id=MOUNTAIN] .tile-hit img')?.naturalWidth>0" +
+                    " && document.querySelectorAll('#gallery .tile-hit').length===" + old.current.count);
+                android.util.Log.i("TestRunner","Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
     }
 
     @Test public void insightsConnected() throws Exception { reviewInsights(true); }
@@ -1779,6 +1929,60 @@ public final class DeviceLabTest {
                 assertFalse(trash.hidden().contains("MOUNTAIN"));
                 OfflineStore store = new OfflineStore(directory("offline"), connection.deviceId);
                 assertTrue(store.complete(store.current.ref("MOUNTAIN", "media")));
+                android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
+    /** Decode an offline original, encode a bounded GIF and discard the preview without exporting it. */
+    @Test public void videoToolsOffline() throws Exception {
+        Connection c = new Connection.Store(app).load();
+        assertNotNull(c);
+        assertFalse(c.local());
+        OfflineStore store = new OfflineStore(directory("offline"), c.deviceId);
+        OfflineStore.Ref original = store.current.ref("CLIP", "media");
+        assertNotNull("Missing downloaded video fixture", original);
+        assertTrue(store.complete(original));
+        byte[] before = Files.readAllBytes(store.target(original).toPath());
+        File scratch = new File(app.getCacheDir(), "media-tools");
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            try {
+                waitForConnection(false);
+                waitForLibrary(scenario, c, false);
+                tapNativeText("Open library");
+                String tile = "#gallery [data-item-id=CLIP] .tile-hit";
+                waitForPage(scenario, "downloaded video tile", "document.querySelector('" + tile + "')?.offsetWidth>0");
+                tapWebAction(scenario, tile);
+                waitForPage(scenario, "video tools action", "document.querySelector('#detail').open" +
+                    " && document.querySelector('#media[data-item-id=CLIP] video')" +
+                    " && document.querySelector('#media-tools')?.offsetWidth>0");
+                tapWebAction(scenario, "#media-tools");
+                assertTrue("No video frame decoded", device.wait(Until.hasObject(By.desc("Selected video frame")), 30000));
+                tapNativeText("Create GIF preview");
+                assertTrue("No animated preview rendered", device.wait(Until.hasObject(By.desc("GIF preview. Tap to replay.")), 60000));
+                File[] files = scratch.listFiles((dir, name) -> name.endsWith(".gif"));
+                assertNotNull(files);
+                assertEquals(1, files.length);
+                android.graphics.drawable.Drawable decoded = android.graphics.ImageDecoder.decodeDrawable(
+                    android.graphics.ImageDecoder.createSource(files[0]));
+                assertTrue("Export is not animated", decoded instanceof android.graphics.drawable.AnimatedImageDrawable);
+                assertEquals(320, decoded.getIntrinsicWidth());
+                assertEquals(240, decoded.getIntrinsicHeight());
+                capture("video-tools");
+                device.pressBack();
+                long deadline = SystemClock.elapsedRealtime() + 5000;
+                while (files[0].exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100);
+                assertFalse("Cancelled preview persisted", files[0].exists());
+                waitForPage(scenario, "return to clip", "document.querySelector('#detail').open" +
+                    " && document.querySelector('#media[data-item-id=CLIP] video')");
+                device.pressBack();
+                waitForPage(scenario, "return from clip to gallery", "!document.querySelector('#detail').open" +
+                    " && document.querySelectorAll('#gallery .tile-hit').length===5");
+                assertArrayEquals(before, Files.readAllBytes(store.target(original).toPath()));
+                assertEquals(c.deviceId, new Connection.Store(app).load().deviceId);
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {
                 try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }

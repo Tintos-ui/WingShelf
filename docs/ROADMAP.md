@@ -4,6 +4,10 @@ WingShelf aims to extend Eagle's desktop library workflows to Android while pres
 
 Version ranges indicate planning targets. Release dates and final scope remain open. For completed work, see [project status](PROJECT_STATUS.md) and the [changelog](../CHANGELOG.md). For pending verification, see [known issues](KNOWN_ISSUES.md). Track approved, actionable work through [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues).
 
+## v0.10.0 through v0.10.3 · combined Beta track
+
+[Local libraries](LOCAL_LIBRARIES.md), immersive browsing and organization, [two-way folder links](LIBRARY_LINKS.md), [Web capture](WEB_CAPTURE.md) and [video tools](VIDEO_TOOLS.md) are implemented together for one update. Validate on hardware before expanding scope. AI integration remains future work.
+
 ## Near-term priorities
 
 - Complete physical-device acceptance of v0.8.11, especially connected Restore, local Trash controls and playback, reconnect exclusions, storage accounting and safe preview clearing.

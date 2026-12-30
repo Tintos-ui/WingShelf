@@ -1,4 +1,36 @@
 import {loadInsights} from './library-insights.mjs';
+import {normalizeFilter,hasTag} from './search.mjs';
+
+// Only offer dynamic collections when the saved-search schema can faithfully
+// represent the preview. A duplicate group is a snapshot, not a filter.
+function ruleFor(section,stat){
+  if(section==='types')return {type:stat.key};
+  if(section==='formats'&&/^[a-z0-9]{1,16}$/i.test(stat.key))return {extension:stat.key};
+  if(section==='tags')return {include:[stat.label]};
+  if(section==='folders')return {folder:stat.key};
+  if(section==='suggestions'&&['untagged','uncategorized'].includes(stat.key))return {[stat.key]:true};
+  return null;
+}
+export function collectionFilter(current,rule){
+  const filter=normalizeFilter(current);
+  if(!rule)return filter;
+  for(const field of ['folder','extension','type']){
+    if(rule[field]&&filter[field]&&filter[field]!=='all'&&filter[field]!==rule[field])
+      throw Error('Remove the conflicting filter before saving.');
+  }
+  if(rule.include){
+    const [tag]=rule.include;
+    if(filter.untagged||hasTag(filter.exclude,tag)||filter.include.length&&filter.match==='any')
+      throw Error('Remove conflicting tags or select Match all before saving.');
+    if(!hasTag(filter.include,tag))filter.include.push(tag);
+    if(filter.include.length>40||!hasTag(normalizeFilter(filter).include,tag))
+      throw Error('This filter cannot be saved. Check the selected tags.');
+    return filter;
+  }
+  if(rule.untagged&&filter.include.length||rule.uncategorized&&filter.folder)
+    throw Error('Remove the conflicting filter before saving.');
+  return normalizeFilter({...filter,...rule});
+}
 
 const known = value => Number.isSafeInteger(value) && value >= 0;
 const number = value => known(value) ? value.toLocaleString('en-US') : 'Unavailable';
@@ -21,7 +53,7 @@ async function deviceInfo(signal) {
 export function createInsights({$, el, icon, api, offline, current, openMenu, nativeLink, preview}) {
   const dialog = $('insights-dialog'), opener = $('open-insights'), status = $('insights-status');
   const sections = ['overview','review','breakdown','device'].map(key => $('insights-' + key));
-  const lists = ['types','suggestions','formats','folders','tags','history'].map(key => $('insights-' + key));
+  const lists = ['types','suggestions','formats','folders','tags','history','duplicates','empty-list','unused-list'].map(key => $('insights-' + key));
   let request = null, scope = null;
   opener.replaceChildren(icon('insights'), el('span','folder-name','Library Insights'));
   $('insights-close').replaceChildren(icon('close'));
@@ -49,7 +81,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   $('insights-close').onclick = close;
 
-  function statRow(stat, token) {
+  function statRow(stat, token, section) {
     const button = el('button','insights-row');
     button.type = 'button';
     button.dataset.key = stat.key;
@@ -61,7 +93,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       button.setAttribute('aria-label','View '+stat.label+', '+count.textContent+' items');
       button.onclick = () => {
         if (!dialog.open || request !== token || current().status?.libraryKey !== scope) return;
-        if (preview(stat.ids.slice(), stat.label)) close();
+        if (preview(stat.ids.slice(), stat.label, ruleFor(section,stat))) close();
         else status.textContent = 'The gallery is loading. Try again in a moment.';
       };
     }
@@ -138,17 +170,26 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     if (!known(data?.total)) return false;
     $('insights-total').textContent = number(data.total);
     $('insights-overview').hidden = false;
-    const render = stat => statRow(stat, token);
+    const render = section => stat => statRow(stat, token, section);
     for (const key of ['types','suggestions']) {
       const root = $('insights-' + key);
-      for (const stat of data[key]) root.append(render(stat));
+      for (const stat of data[key]) root.append(render(key)(stat));
     }
-    if (!data.total) {
-      status.textContent = 'No media in this catalog.';
-      return true;
+    if (!data.total) status.textContent = 'No media in this catalog.';
+    $('insights-review').hidden = false;
+    $('insights-breakdown').hidden = !data.total;
+    $('insights-duplicate-summary').textContent = data.compared===null?'Comparison unavailable. Update WingShelf Connect.':
+      'Compared '+number(data.compared)+' of '+number(data.total)+' items. Possible matches share file size, format and dimensions. Review the originals before removing anything.';
+    if(data.compared!==null)paged($('insights-duplicates'),data.duplicates,'duplicate groups',render('duplicates'));
+    for(const [key,label] of [['empty','Empty folders'],['unused','Unused tags']]){
+      const details=$('insights-'+key),entries=data[key];
+      details.open=false;
+      details.querySelector('summary').textContent=label+' · '+number(entries?.length);
+      const list=$('insights-'+key+'-list');
+      if(entries)paged(list,entries,label.toLowerCase(),item=>el('div','review-name',item.label));
+      else list.append(el('p','muted','This catalog does not include a complete list.'));
     }
-    $('insights-review').hidden = $('insights-breakdown').hidden = false;
-    for (const key of ['formats','folders','tags']) paged($('insights-' + key),data[key],key,render);
+    for (const key of ['formats','folders','tags']) paged($('insights-' + key),data[key],key,render(key));
     return true;
   }
 
@@ -160,13 +201,13 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     const signal = token.signal;
     $('insights-body').scrollTop = 0;
     $('insights-library').textContent = state.libraryName;
-    $('insights-scope').textContent = offline ? 'Downloaded offline subset' : 'Authorized live catalog';
+    $('insights-scope').textContent = state.standalone ? 'On-device library' : offline ? 'Downloaded offline subset' : 'Authorized live catalog';
     $('insights-refresh').disabled = true;
     status.textContent = 'Reading library…';
     dialog.dataset.state = 'loading';
     dialog.setAttribute('aria-busy','true');
     const [catalog,device] = await Promise.allSettled([
-      loadInsights({api,hidden:new Set(hidden),edits:state.edits,signal}), deviceInfo(signal)
+      loadInsights({api,hidden:new Set(hidden),edits:state.edits,knownTags:current().knownTags,signal}), deviceInfo(signal)
     ]);
     if (!dialog.open || request !== token || current().status?.libraryKey !== scope) return;
     status.textContent = '';

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "WingShelf Web Capture",
+  "description": "Review image and video links on the active page and share a selection with WingShelf for Android.",
+  "version": "0.10.3",
+  "permissions": ["activeTab", "scripting"],
+  "action": {
+    "default_title": "Capture with WingShelf",
+    "default_popup": "popup.html"
+  },
+  "browser_specific_settings": {
+    "gecko": { "id": "capture@wingshelf.invalid" },
+    "gecko_android": {}
+  }
+}

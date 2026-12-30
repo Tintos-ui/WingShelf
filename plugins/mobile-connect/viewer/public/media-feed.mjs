@@ -4,6 +4,18 @@ import {applyVideoPreferences} from './preferences.mjs';
 import {fetchGif,parseGif,makeGifCompositor,makeGifClock} from './gif.mjs';
 
 const settingsKey='eagle-mobile-viewer.feed.v1';
+const pinKey=settingsKey+':pin';
+
+// Keep only an ID, never a search query, title, raw URL or a gallery snapshot.
+// The caller must intersect it with the freshly authorized gallery on resume.
+export function feedBookmark(storage,library,id){
+  if(!library)return null;
+  const key=settingsKey+':last:'+library;
+  try{
+    if(id!==undefined&&uniqueIds([id]).length)storage.setItem(key,id);
+    return uniqueIds([storage.getItem(key)])[0]||null;
+  }catch{return null}
+}
 export function feedSettings(raw){
   return {
     fit:['cover','contain'].includes(raw?.fit)?raw.fit:null,
@@ -14,8 +26,8 @@ export function feedSettings(raw){
 
 // A feed only owns a snapshot of the ordered IDs. Keep two rows of metadata
 // either side, one neighboring poster per direction, and one active original.
-export function createMediaFeed({document,storage,fetchRows,getPreferences,onState=()=>{},
-  random=Math.random,schedule=setTimeout,cancel=clearTimeout}){
+export function createMediaFeed({document,storage,fetchRows,getPreferences,onState=()=>{},onBookmark=()=>{},
+  random=Math.random,schedule=setTimeout,cancel=clearTimeout,idleSchedule=setTimeout,idleCancel=clearTimeout}){
   const $=name=>document.getElementById('feed-'+name);
   const dialog=$('dialog'),stream=$('stream');
   if(!dialog?.showModal||!stream)return {opened:false,open(){},close(){},back:()=>false,setActive(){}};
@@ -35,6 +47,35 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
   let foreground=true,pageVisible=true,auto=false,timer=null;
   const pointers=new Set();
   const active=()=>dialog.open&&ids.length&&foreground&&pageVisible&&!document.hidden;
+  let idle=null,pinned=false,keyboard=false,dragged=false,press=null;
+  try{pinned=storage.getItem(pinKey)==='true'}catch{}
+  function cancelIdle(){
+    if(idle!==null)idleCancel(idle);
+    idle=null;
+  }
+  function restartIdle(){
+    cancelIdle();
+    if(pinned||!active()||keyboard||pointers.size||dialog.dataset.controls==='hidden')return;
+    idle=idleSchedule(()=>{
+      idle=null;
+      // Do not fade the interval selector under an open system picker.
+      if(win?.CSS?.supports?.('selector(select:open)')&&$('interval').matches(':open'))restartIdle();
+      else showControls(false);
+    },2500);
+    idle?.unref?.();
+  }
+  function showControls(show){
+    if(!active())return;
+    show=show||pinned;
+    dialog.dataset.controls=show?'visible':'hidden';
+    const video=stream.querySelector('video');
+    if(video)video.controls=show;
+    pressed('pin',pinned,'Keep controls visible');
+    restartIdle();
+  }
+  function remember(){
+    if(ids[index]&&cards.get(index)?.row)onBookmark(ids[index]);
+  }
   function pressed(key,value,label){
     const button=$(key);
     button.setAttribute('aria-pressed',String(value));
@@ -48,6 +89,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     dialog.dataset.fit=fit;
     dialog.dataset.snap=String(prefs.snap);
     dialog.dataset.auto=String(auto);
+    dialog.dataset.video=String(videoExts.has(row?.ext));
     $('title').textContent=row===undefined?'Loading…':row===null?'Unavailable':row.name||'Untitled';
     $('position').textContent=(index+1).toLocaleString('en-US')+' / '+ids.length.toLocaleString('en-US');
     $('prev').disabled=index===0;
@@ -96,6 +138,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     const img=make('img');
     img.alt=card.row.name||'';
     img.decoding='async';
+    img.fetchPriority=original?'high':'low';
     img.draggable=false;
     img.dataset.original=String(original);
     img.onerror=()=>{if(img.parentNode===card.node)failed()};
@@ -106,6 +149,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
   function video(card){
     const clip=make('video'),preferences=getPreferences();
     applyVideoPreferences(clip,preferences);
+    clip.controls=dialog.dataset.controls!=='hidden';
     clip.setAttribute('aria-label',card.row.name||'Video');
     if(!preferences.videoAutoplay)clip.preload='metadata';
     clip.poster=mediaAsset(card.row,'poster');
@@ -127,7 +171,7 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
       card.mode='active';
       image(card,playing,()=>{
         if(playing)unavailable(card);
-        else card.node.firstElementChild?.remove();
+        else card.node.firstElementChild?.replaceWith(make('span','feed-message','Still preview unavailable. Tap to show playback controls.'));
       });
       button.textContent=playing?'Still image':'Play GIF';
       button.onclick=()=>native(!playing);
@@ -164,6 +208,17 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     card.node.dataset.active=String(selected);
     card.node.setAttribute('aria-hidden',String(!selected));
     if(card.mode===mode||selected&&card.mode==='error')return;
+    // Keep an already decoded neighbor visible while the browser promotes it
+    // to the original. Do not fetch an extra animation or video off screen.
+    const poster=card.mode==='poster'&&selected&&card.node.querySelector('img');
+    if(poster&&imageExts.has(card.row.ext)&&card.row.ext!=='gif'){
+      card.mode='active';
+      poster.onerror=()=>{if(poster.parentNode===card.node)unavailable(card)};
+      poster.dataset.original='true';
+      poster.fetchPriority='high';
+      poster.src=mediaAsset(card.row,'media');
+      return;
+    }
     clearCard(card);
     if(card.row===undefined)return;
     card.mode=mode;
@@ -235,7 +290,8 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
   function resize(){if(active()&&height!==stream.clientHeight)render(true)}
   function setVisibility(){
     if(!dialog.open)return;
-    if(active())return render(true);
+    if(active()){restartIdle();return render(true)}
+    remember();cancelIdle();press=null;keyboard=false;
     disarm();pointers.clear();auto=false;controls();clearWindow();
   }
   function open(source,initialId){
@@ -247,12 +303,15 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     auto=false;
     stream.replaceChildren(track);
     dialog.showModal();
+    keyboard=dragged=false;
+    showControls(true);
     onState();
     controls();
     return render(true);
   }
   function close(){
     if(!ids.length)return;
+    remember();cancelIdle();press=null;
     disarm();pointers.clear();clearWindow();
     ids=[];auto=false;
     delete dialog.dataset.active;
@@ -269,11 +328,36 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
     if(index===next){arm();return}
     index=next;render();
   },{passive:true});
-  dialog.addEventListener('pointerdown',event=>{pointers.add(event.pointerId);disarm()});
+  dialog.addEventListener('pointerdown',event=>{
+    keyboard=false;
+    pointers.add(event.pointerId);
+    dragged=pointers.size>1;
+    press={x:event.clientX,y:event.clientY};
+    disarm();cancelIdle();
+  });
+  dialog.addEventListener('pointermove',event=>{
+    if(press&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>10)dragged=true;
+  });
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
-    dialog.addEventListener(name,event=>{pointers.delete(event.pointerId);arm()});
+    dialog.addEventListener(name,event=>{
+      if(name==='pointercancel')dragged=true;
+      pointers.delete(event.pointerId);
+      if(!pointers.size)press=null;
+      arm();restartIdle();
+    });
   }
+  // WebView dispatches a click after a tap, but not after kinetic scrolling.
+  // Ignore synthetic clicks after a drag and leave native playback buttons alone.
+  stream.addEventListener('click',event=>{
+    if(!active()||dragged||event.target.closest('button,select')||event.defaultPrevented)return;
+    const clip=event.target.closest('video');
+    if(clip?.controls&&event.clientY>=clip.getBoundingClientRect().bottom-72)return;
+    event.preventDefault();
+    showControls(dialog.dataset.controls==='hidden');
+  });
   dialog.addEventListener('keydown',event=>{
+    keyboard=true;
+    showControls(true);
     if(event.target.closest('button,select,video')||event.defaultPrevented)return;
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
       event.preventDefault();move(index+(event.key==='ArrowDown'?1:-1));
@@ -287,11 +371,16 @@ export function createMediaFeed({document,storage,fetchRows,getPreferences,onSta
   win?.addEventListener('resize',resize);
   if(win?.ResizeObserver)new win.ResizeObserver(resize).observe(stream);
   $('close').onclick=close;
+  $('pin').onclick=()=>{
+    pinned=!pinned;
+    try{storage.setItem(pinKey,String(pinned))}catch{}
+    showControls(true);
+  };
   $('prev').onclick=()=>move(index-1);
   $('next').onclick=()=>move(index+1);
   $('auto').onclick=()=>{auto=!auto;controls();arm()};
   $('interval').onchange=event=>{
-    prefs=feedSettings({...prefs,seconds:Number(event.target.value)});save();controls();arm();
+    prefs=feedSettings({...prefs,seconds:Number(event.target.value)});save();controls();arm();showControls(true);
   };
   $('snap').onclick=()=>{prefs.snap=!prefs.snap;save();controls();render(true)};
   $('fit').onclick=()=>{prefs.fit=fit=fit==='cover'?'contain':'cover';save();controls();arm()};

@@ -202,3 +202,31 @@ test('Back cancels launch while the filtered ID request is pending',async t=>{
   await open();
   assert(dialog.open);
 });
+
+test('continue feed resumes by ID, honors the current filter and restores native focus on Back',async t=>{
+  const {$,open,dialog}=await fixture(t,{offline:true});
+  const focus=[];
+  window.eagleMobileNativeFocus=on=>focus.push(on);
+  $('gallery-menu-open').click();
+  assert($('feed-resume').hidden);
+  $('gallery-menu-close').click();
+  await open();
+  await until(()=>focus.at(-1)===true,'native focus');
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  assert(window.eagleMobileBack());
+  await until(()=>focus.at(-1)===false,'toolbar restored');
+  $('gallery-menu-open').click();
+  assert(!$('feed-resume').hidden);
+  await $('feed-resume').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  assert(window.eagleMobileBack());
+  $('search').value='spruce';$('search').oninput();
+  await until(()=>$('gallery').children.length===1,'filter excludes last item');
+  $('gallery-menu-open').click();
+  await $('feed-resume').click();
+  assert(!dialog.open);
+  assert.match($('status').textContent,/outside this view/);
+  await open();assert.equal(dialog.dataset.active,'PINE');
+  assert(window.eagleMobileBack());
+});

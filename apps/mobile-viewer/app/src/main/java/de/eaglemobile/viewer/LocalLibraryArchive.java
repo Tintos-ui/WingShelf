@@ -1,0 +1,230 @@
+package de.eaglemobile.viewer;
+
+import org.json.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import java.util.zip.*;
+
+import static de.eaglemobile.viewer.LocalLibrary.require;
+
+/**
+ * Portable standalone library. No absolute paths, credentials, device identity,
+ * sync state or executable content. Restore never overwrites an existing store.
+ * ZIP entry names are compared with expected names, never used as file paths.
+ */
+final class LocalLibraryArchive {
+    private LocalLibraryArchive() {}
+    private static final String SCHEMA = "wingshelf-library/1";
+
+    private static JSONObject fields(JSONObject from, String... allowed) throws Exception {
+        JSONObject out = new JSONObject();
+        for (String key : allowed) out.put(key,from.get(key));
+        return out;
+    }
+
+    private static JSONArray portableRows(JSONObject doc, boolean trash) throws Exception {
+        JSONArray result = new JSONArray();
+        if (doc == null) return result;
+        JSONArray items = doc.getJSONArray("items");
+        for (int i=0;i<items.length();++i) {
+            JSONObject item = items.getJSONObject(i);
+            JSONObject row = fields(item,"id","name","ext","sha256","width","height","size","annotation","url",
+                    "tags","folders","rating","mtime","modifiedAt","importedAt");
+            if (trash) row.put("trashedAt",item.getLong("trashedAt"));
+            result.put(row);
+        }
+        return result;
+    }
+
+    private static void writeJson(ZipOutputStream zip, String path, JSONObject value, MessageDigest sha) throws Exception {
+        byte[] bytes = value.toString().getBytes(StandardCharsets.UTF_8);
+        require(bytes.length <= OfflineStore.MAX_JSON, "Catalog is too large to back up.");
+        zip.putNextEntry(new ZipEntry(path));
+        zip.write(bytes);
+        zip.closeEntry();
+        sha.update(bytes);
+    }
+
+    private static String entryName(JSONObject row) throws Exception {
+        return "media/" + row.getString("id") + "." + row.getString("ext");
+    }
+
+    private static void originals(ZipOutputStream zip, JSONArray rows, OfflineStore off) throws Exception {
+        byte[] buffer = new byte[65536];
+        for (int i=0;i<rows.length();++i) {
+            JSONObject row = rows.getJSONObject(i);
+            OfflineStore.Ref file = off.current.ref(row.getString("id"),"media");
+            require(file != null && off.complete(file), "An original is missing.");
+            zip.putNextEntry(new ZipEntry(entryName(row)));
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            try (InputStream input = new FileInputStream(off.target(file))) {
+                for (int n;(n=input.read(buffer))!=-1;) {
+                    require(!Thread.currentThread().isInterrupted(), "Backup interrupted.");
+                    zip.write(buffer,0,n);
+                    sha.update(buffer,0,n);
+                }
+            }
+            zip.closeEntry();
+            require(ImportQueue.digest(sha).equals(row.getString("sha256")), "An original changed during backup.");
+        }
+    }
+
+    static void export(File files, Connection c, OutputStream out) throws Exception {
+        require(c != null && c.local() && out != null, "Select a local library and a backup destination.");
+        OfflineStore active = LocalLibrary.storage(files,c.deviceId);
+        LocalTrashStore trash = new LocalTrashStore(new File(files,"trash"),c.deviceId);
+        OrganizationStore org = new OrganizationStore(new File(files,"organization"),c.deviceId);
+        JSONObject doc = LocalLibrary.document(active);
+        require(trash.storage.loadWarning.isEmpty() && Collections.disjoint(active.current.index.keySet(),trash.hidden()),
+                "Reopen your library and check Trash before exporting.");
+        JSONObject catalog = fields(doc,"description","coverId","groups","folders","merged","savedTags")
+                .put("format",SCHEMA).put("name",c.displayName()).put("items",portableRows(doc,false));
+        JSONObject deleted = new JSONObject().put("items",portableRows(trash.storage.document(),true));
+        JSONObject settings = new JSONObject().put("searches",org.searches()).put("favorites",org.favorites())
+                .put("decorations",org.folderDecorations());
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(out,65536))) {
+            zip.setLevel(Deflater.BEST_SPEED);
+            writeJson(zip,"catalog.json",catalog,sha);
+            writeJson(zip,"trash.json",deleted,sha);
+            writeJson(zip,"organization.json",settings,sha);
+            zip.setLevel(Deflater.NO_COMPRESSION);
+            originals(zip,catalog.getJSONArray("items"),active);
+            originals(zip,deleted.getJSONArray("items"),trash.storage);
+            zip.putNextEntry(new ZipEntry("complete.sha256"));
+            zip.write(ImportQueue.digest(sha).getBytes(StandardCharsets.US_ASCII));
+            zip.closeEntry();
+        }
+    }
+
+    private static void expect(ZipInputStream zip, String path) throws Exception {
+        ZipEntry entry = zip.getNextEntry();
+        require(entry != null && !entry.isDirectory() && path.equals(entry.getName()), "Invalid or incomplete backup.");
+    }
+
+    private static byte[] read(ZipInputStream zip, String path, int max) throws Exception {
+        expect(zip,path);
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        byte[] buffer = new byte[32768];
+        for (int n; (n=zip.read(buffer))!=-1;) {
+            require(n > 0 && data.size()+n <= max, "Backup metadata is too large.");
+            data.write(buffer,0,n);
+        }
+        return data.toByteArray();
+    }
+
+    private static JSONObject readJson(ZipInputStream zip, String path, MessageDigest sha) throws Exception {
+        byte[] data = read(zip,path,OfflineStore.MAX_JSON);
+        sha.update(data);
+        String json = new String(data,StandardCharsets.UTF_8);
+        // Keep the Android recursive JSON parser away from adversarial nesting.
+        boolean quoted=false;
+        int depth=0;
+        for (int i=0;i<json.length();++i) {
+            char ch = json.charAt(i);
+            if (quoted && ch=='\\') { ++i; continue; }
+            if (ch=='"') quoted=!quoted;
+            else if (!quoted) {
+                if (ch=='{' || ch=='[') ++depth;
+                if (ch=='}' || ch==']') --depth;
+                require(depth>=0 && depth<=16 && ch!='\'' && ch!='/' && ch!='#', "Invalid backup JSON.");
+            }
+        }
+        require(depth==0 && !quoted,"Incomplete backup JSON.");
+        return new JSONObject(json);
+    }
+
+    private static void install(ZipInputStream zip, JSONArray rows, OfflineStore destination, Set<String> ids,
+                                Set<String> folders) throws Exception {
+        for (int i=0;i<rows.length();++i) {
+            JSONObject row = rows.getJSONObject(i);
+            String id = row.getString("id"), digest = row.getString("sha256"), ext = row.getString("ext");
+            long size = row.getLong("size");
+            require(id.matches("[a-f0-9]{32}") && ids.add(id) && Connection.secret(digest)
+                    && size>0 && size<=LocalLibrary.MAX_MEDIA, "Invalid backup media record.");
+            for (String key : EditJournal.FIELDS) InlineEdit.validateType(key,row.get(key),true);
+            LocalLibraryOrganization.names(row.getJSONArray("tags"),500);
+            require(folders.containsAll(TagLibrary.values(row.getJSONArray("folders"))), "Unknown folder in backup.");
+            for (String key : Arrays.asList("width","height","mtime","importedAt","modifiedAt"))
+                require(row.get(key) instanceof Number && row.getLong(key)>=0, "Invalid media metadata.");
+            String mime = ImportQueue.mimeFor(ext);
+            JSONObject ref = new JSONObject().put("size",size).put("revision",digest).put("type",mime);
+            expect(zip,entryName(row));
+            File part = File.createTempFile("restore-", ".part", destination.media);
+            try {
+                String actual = LocalLibrary.copy(zip,part,size);
+                require(size==part.length() && digest.equals(actual) && ext.equals(ImportQueue.format(part,mime)),
+                        "Original does not match the backup catalog.");
+                destination.finalizeFile(part,new OfflineStore.Ref(id,ref));
+            } finally { part.delete(); }
+            row.put("offlineFiles",new JSONObject().put("media",ref));
+        }
+    }
+
+    private static void discard(File file) {
+        if (file.isDirectory() && !Files.isSymbolicLink(file.toPath())) {
+            File[] files = file.listFiles();
+            if (files!=null) for (File child : files) discard(child);
+        }
+        file.delete();
+    }
+
+    static Connection restore(File files, InputStream input) throws Exception {
+        require(input != null, "Choose a backup file.");
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        Connection c = null;
+        List<File> owned = new ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(input,65536))) {
+            JSONObject raw = readJson(zip,"catalog.json",sha);
+            require(SCHEMA.equals(raw.getString("format")), "Unsupported WingShelf backup.");
+            c = LocalLibrary.identity(raw.getString("name"));
+            JSONObject doc = fields(raw,"description","coverId","groups","folders","merged","savedTags")
+                    .put("schema",1).put("deviceId",c.deviceId).put("localLibrary",true)
+                    .put("items",portableRows(raw,false)).put("time",System.currentTimeMillis()).put("skipped",0);
+            LocalLibrary.description(doc.getString("description"));
+            JSONArray deleted = portableRows(readJson(zip,"trash.json",sha),true);
+            JSONObject settings = readJson(zip,"organization.json",sha);
+            require(doc.getJSONArray("items").length()<=OfflineStore.MAX_ITEMS && deleted.length()<=LocalTrashStore.MAX_HIDDEN,
+                    "Too many items in backup.");
+            LocalLibraryOrganization.validate(doc);
+            for (String dir : Arrays.asList("offline","trash","organization")) {
+                File root = new File(new File(files,dir),c.deviceId);
+                require(root.mkdirs(),"Could not create independent library storage.");
+                owned.add(root);
+            }
+            OfflineStore active = LocalLibrary.storage(files,c.deviceId);
+            LocalTrashStore trash = new LocalTrashStore(new File(files,"trash"),c.deviceId);
+            Set<String> ids = new HashSet<>(), folders = OfflineStore.parents(doc).keySet();
+            install(zip,doc.getJSONArray("items"),active,ids,folders);
+            require(doc.getString("coverId").isEmpty() || ids.contains(doc.getString("coverId")), "Invalid cover image.");
+            install(zip,deleted,trash.storage,ids,folders);
+            String check = new String(read(zip,"complete.sha256",64),StandardCharsets.US_ASCII);
+            require(ImportQueue.digest(sha).equals(check) && zip.getNextEntry()==null, "Incomplete or damaged backup.");
+            OrganizationStore org = new OrganizationStore(new File(files,"organization"),c.deviceId);
+            org.saveSearches(settings.getJSONArray("searches"));
+            org.saveFavorites(settings.getJSONArray("favorites"));
+            JSONObject appearances = settings.getJSONObject("decorations");
+            require(appearances.length()<=2000, "Too many folder customizations.");
+            for (Iterator<String> it=appearances.keys();it.hasNext();) {
+                String id = it.next();
+                require(folders.contains(id),"Unknown folder in backup.");
+                org.saveFolderAppearance(id,appearances.getJSONObject(id));
+            }
+            if (deleted.length()>0) {
+                JSONArray hidden = new JSONArray();
+                for (int i=0;i<deleted.length();++i)
+                    hidden.put(deleted.getJSONObject(i).put("desktopTrash","local-only").getString("id"));
+                trash.storage.commit(LocalTrashStore.emptyOffline(trash.storage,doc.getJSONArray("folders"))
+                        .put("items",deleted).put("hidden",hidden).put("localTrash",true));
+            }
+            active.commit(doc);
+            return c; // Registered by the caller only after the archive closes successfully.
+        } catch (Exception failed) {
+            for (File root : owned) discard(root);
+            throw failed;
+        }
+    }
+}

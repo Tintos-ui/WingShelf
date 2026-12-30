@@ -25,4 +25,5 @@ export function preloadOriginal(item){
 }
 
 // Native-only route for an explicitly restored, device-only row.
-export const mediaAsset=(row,variant)=>(row.localRestoredOnly?"/__eagle_mobile/restored/":"/api/")+variant+"/"+row.id;
+export const mediaAsset=(row,variant)=>row.localVideo&&variant==='poster'?
+  '/__eagle_mobile/frame/'+row.id:(row.localRestoredOnly?"/__eagle_mobile/restored/":"/api/")+variant+"/"+row.id;
