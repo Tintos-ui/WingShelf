@@ -7,7 +7,7 @@ body:
     id: version
     attributes:
       label: WingShelf version(s)
-      placeholder: "Android 0.7.5 / Connect 0.7.5"
+      placeholder: "Android version / Connect version if used"
     validations:
       required: true
   - type: textarea
@@ -21,9 +21,15 @@ body:
     id: reproduction
     attributes:
       label: Steps to reproduce
-      description: Expected and actual behavior, using synthetic or non-sensitive media if possible.
+      description: Starting screen, steps, expected and actual behavior, frequency and recovery. Use synthetic media only.
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Optional playback diagnostics
+      description: On supported versions, run Settings → Playback → Media diagnostics. Share only relevant results from bundled clips. Do not attach private files or raw logs.
+      placeholder: Model, Android, Hz, local/offline/live, sample, result, decoder, first frame ms, rendered/dropped/skipped, GIF loop ms
   - type: checkboxes
     id: privacy
     attributes:
