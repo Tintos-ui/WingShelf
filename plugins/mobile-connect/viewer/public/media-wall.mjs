@@ -98,7 +98,7 @@ export function createMediaWall({document,storage,fetchRows,getPreferences,isLoc
     $('wall-fullscreen').textContent=focus?'↙':'⛶';
     $('wall-fullscreen').title=focus?'Exit fullscreen':'Fullscreen';
     $('wall-fullscreen').setAttribute('aria-label',$('wall-fullscreen').title);
-    $('wall-fullscreen').setAttribute('aria-pressed',String(focus));if(focus&&getPreferences().wallControls==='0')hideControls();else reveal();
+    $('wall-fullscreen').setAttribute('aria-pressed',String(focus));if(focus&&!comparing&&getPreferences().wallControls==='0')hideControls();else reveal();
   }
   const fullscreen=makeFullscreen({document,stage,setFocus,isOpen:()=>dialog.open});
   const compare=$('wall-compare'),slider=$('wall-slider');

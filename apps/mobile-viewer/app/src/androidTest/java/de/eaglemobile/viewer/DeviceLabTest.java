@@ -2255,9 +2255,18 @@ public final class DeviceLabTest {
         String video="document.querySelector('#media [data-native-video]')";
         waitForPage(scenario,source+" prepared frame",video+"?.dataset.frame==='true' && "+
             video+".dataset.playing==='false' && !document.querySelector('.native-video-seek').disabled");
+        // Record the same three simultaneous playback conditions on the exact
+        // surface before dispatching Play. A busy runner can otherwise resume
+        // polling only after the two-second synthetic clip has already ended.
+        waitForPage(scenario,source+" arm playback observation","(()=>{const v="+video+";"+
+            "if(!v||v.dataset.playing!=='false')return false;"+
+            "delete v.dataset.labMoving;const watch=new MutationObserver(()=>{"+
+            "if(v.isConnected&&v.dataset.playing==='true'&&+v.dataset.frames>2&&+v.dataset.position>50){"+
+            "watch.disconnect();v.dataset.labMoving='true'}});"+
+            "watch.observe(v,{attributes:true,attributeFilter:['data-frames','data-position','data-playing']});"+
+            "return true})()");
         tapWebAction(scenario,"#media .native-video-play");
-        waitForPage(scenario,source+" moving frames",video+".dataset.playing==='true' && +"+
-            video+".dataset.frames>2 && +"+video+".dataset.position>50");
+        waitForPage(scenario,source+" moving frames",video+"?.dataset.labMoving==='true'");
         scenario.onActivity(a->assertTrue("No native frames",a.videoPlayer.renderedFrames()>2));
         verifyVideoBars();
         // Pause only if the two-second clip has not already finished.

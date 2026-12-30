@@ -970,8 +970,8 @@ body.native-playing #detail .details{background:var(--bg)}
 #bulk-tag-values,#bulk-name {display:block;width:100%;padding:10px;box-sizing:border-box}
 
 /* Compare the two current originals without mounting another decoder. */
-#wall-stage.wall-comparing{grid-template-rows:auto minmax(0,1fr) auto}
-#wall-stage.wall-comparing .wall-toolbar{position:static;visibility:visible;opacity:1;pointer-events:auto}
+#wall-dialog #wall-stage.wall-comparing{grid-template-rows:auto minmax(0,1fr) auto}
+#wall-dialog #wall-stage.wall-comparing .wall-toolbar{position:static;visibility:visible;opacity:1;pointer-events:auto}
 .wall-comparing :is(.wall-option,#wall-shuffle,#wall-fit,.wall-tile-tools,.wall-name){display:none}
 .wall-comparing #wall-grid{display:block;position:relative;padding:0}
 .wall-comparing .wall-tile{position:absolute;inset:0;border-radius:0}

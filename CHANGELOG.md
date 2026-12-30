@@ -4,6 +4,7 @@ WingShelf began as a private, read-only Eagle mobile viewer. Releases before the
 
 ## v0.10.6 · Unreleased
 
+- Guard import completion on Android 8 and apply navigation bar appearance only where supported.
 - Compare two loaded JPEG or PNG images in [Media Wall](docs/IMAGE_TOOLS.md#compare-two-images-in-media-wall). Move the divider with touch or arrow keys. Check sampled brightness distributions with **Tones**.
 
 ## [v0.10.5 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) · Capture, editing and Media Feed · 2026-12-30

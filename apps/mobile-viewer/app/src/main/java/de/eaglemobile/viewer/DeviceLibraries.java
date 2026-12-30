@@ -298,7 +298,10 @@ final class DeviceLibraries {
                     return done+" added · "+duplicates+" duplicates · "+failed+" failed"+(failed>0?"\n"+last:"")+(stop.get()?" · Stopped":"");
                 },summary->{
                     // Keep the keyboard's temporary URI permission alive until the copy completes.
-                    java.lang.ref.Reference.reachabilityFence(grant);
+                    // Non-null only for the API 31 receive-content listener.
+                    if (Build.VERSION.SDK_INT >= 28 && grant != null) {
+                        java.lang.ref.Reference.reachabilityFence(grant);
+                    }
                     a.refreshDeviceGallery();notice(summary);
                 },()->stop.set(true),progress);
             }).show();

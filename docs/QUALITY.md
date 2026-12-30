@@ -8,7 +8,7 @@ From `apps/mobile-viewer`, run `bash gradlew --no-daemon :app:lintRelease`. Insp
 
 Baseline at [8d598f6](https://github.com/Tintos-ui/WingShelf/commit/8d598f6e10c28561b8c875cdf5d5579287087080), JDK 17, Gradle 8.9 and SDK 35: 49 errors and 96 warnings. Offline runs can omit the four dependency freshness warnings.
 
-1. Check API compatibility first. The keyboard import completion path in `DeviceLibraries.java:301` calls API 28 `reachabilityFence` with minSdk 26. The light navigation bar attribute in `styles.xml:9` needs API 27. Review guards and resource qualifiers before changing behavior. The current phone profile cannot settle older OS behavior.
+1. Keep the API 28 reachability fence guarded for the API 26 minimum. The receive-content listener supplies a grant only on API 31 and later. Keep light navigation bar styling in the API 27 resource variant. The Android 17 reference profile cannot verify behavior on Android 8.
 2. Review the 47 Media3 unstable API findings in LiveVideoSource, NativeVideo and MediaDiagnostics with playback regression coverage. Avoid blanket suppression. Assess WebView JavaScript, backup rules, available storage and touch accessibility warnings in context.
 3. Triage the 75 text internationalization warnings and remaining platform, resource and dependency notices. Lint findings are leads for review, not confirmed user failures.
 
