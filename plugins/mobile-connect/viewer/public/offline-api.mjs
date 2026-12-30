@@ -8,7 +8,10 @@ export function createOfflineApi(snapshot){
   const rows=standalone?snapshot.items.map(x=>videoExts.has(x.ext)?{...x,localVideo:true}:x):snapshot.items;
   const folders=snapshot.folders,byId=new Map(rows.map(x=>[x.id,x]));
   const saved=standalone&&Array.isArray(snapshot.savedTags)?snapshot.savedTags:[];
-  const tags=[...new Set([...saved,...rows.flatMap(r=>r.tags)])].sort((a,b)=>a.localeCompare(b));
+  // Build once without flattening and copying every assignment in large libraries.
+  const uniqueTags=new Set(saved);
+  for(const row of rows)for(const tag of row.tags)uniqueTags.add(tag);
+  const tags=[...uniqueTags].sort((a,b)=>a.localeCompare(b));
   const cache=new Map();
   return function api(url,options){
     if(options?.method&&options.method!=='GET')throw Error('Offline library is read-only.');

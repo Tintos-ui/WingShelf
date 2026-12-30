@@ -22,6 +22,8 @@ previous=$(cat "$build/previous-tag")
 installed=$(adb shell pm list packages "$pkg")
 [[ -z "$installed" ]] || { echo "WingShelf is already installed. Use a clean AVD."; exit 1; }
 profile=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+# A fresh emulator otherwise shows a system tutorial over the first immersive gesture.
+adb shell settings put secure immersive_mode_confirmations confirmed
 # On a fresh API 34 Google APIs image the persistent services process can
 # restart during first-boot setup. Android kills clients of its font provider
 # along with it. Start with a settled emulator, before installing either APK.

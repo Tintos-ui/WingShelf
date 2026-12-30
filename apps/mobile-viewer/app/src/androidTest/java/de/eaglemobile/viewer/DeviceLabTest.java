@@ -803,6 +803,31 @@ public final class DeviceLabTest {
             "&&!document.querySelector('#gallery video')&&(" + check + ")})()");
     }
 
+    /** The first immersive window can be covered by Android's own gesture tutorial. */
+    private void awaitFeedWindow(ActivityScenario<MainActivity> scenario) {
+        long end = SystemClock.elapsedRealtime() + 15000;
+        boolean acknowledged = false;
+        AtomicBoolean focused = new AtomicBoolean();
+        while (SystemClock.elapsedRealtime() < end) {
+            if (!acknowledged && device.hasObject(By.text("Viewing full screen"))
+                    && device.hasObject(By.textContains("swipe down from the top"))) {
+                UiObject2 button = device.findObject(By.text(java.util.regex.Pattern.compile("(?i)Got it")));
+                assertNotNull("Fullscreen tutorial button missing",button);
+                String source = button.getApplicationPackage();
+                assertTrue("Unexpected fullscreen tutorial owner: " + source,
+                    "android".equals(source) || "com.android.systemui".equals(source));
+                button.click();
+                acknowledged = true;
+                android.util.Log.i("WingShelfLab","Acknowledged Android fullscreen tutorial");
+                assertTrue("Fullscreen tutorial still visible",device.wait(Until.gone(By.text("Viewing full screen")),5000));
+            }
+            scenario.onActivity(a -> focused.set(a.hasWindowFocus() && (boolean)state(a, "nativeFocus")));
+            if (focused.get()) return;
+            SystemClock.sleep(120);
+        }
+        fail("The immersive feed must own window focus before a playback gesture");
+    }
+
     private void reviewFeed(boolean live) throws Exception {
         Connection owner = new Connection.Store(app).load();
         assertNotNull(owner);
@@ -863,6 +888,7 @@ public final class DeviceLabTest {
                     "[data-fit=contain][data-auto=false] #feed-close')?.offsetWidth>0");
                 waitForPage(scenario, "idle feed hides its controls", "document.querySelector('#feed-dialog').dataset.controls==='hidden'" +
                     " && getComputedStyle(document.querySelector('#feed-close').parentElement).visibility==='hidden'");
+                awaitFeedWindow(scenario);
                 waitForWebFrame(scenario, "immersive feed");
                 tapWebAction(scenario, "#feed-stream");
                 waitForPage(scenario, "single tap reveals controls", "document.querySelector('#feed-dialog').dataset.controls==='visible'");
