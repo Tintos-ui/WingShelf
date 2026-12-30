@@ -39,7 +39,7 @@ export function warmLocalVideo(win,row){
 }
 
 export function nativeVideoBridge(win){
-  let port=null,current=null,sequence=0;
+  let port=null,current=null,sequence=0,foreground=true;
   win?.addEventListener?.('message',event=>{
     if(port||event.data!=='wingshelf-video-v1'||event.ports?.length!==1)return;
     port=event.ports[0];
@@ -50,7 +50,7 @@ export function nativeVideoBridge(win){
     };
   });
 
-  function mount(panel,row,preferences,fallback){
+  function mount(panel,row,preferences,fallback,resume){
     if(!port||row.localRestoredOnly||!/^[a-zA-Z0-9_-]{1,100}$/.test(row.id))return null;
     current?.dispose();
     const document=panel.ownerDocument,feed=panel.closest('#feed-dialog');
@@ -80,11 +80,12 @@ export function nativeVideoBridge(win){
     surface.append(controls,message);
     panel.replaceChildren(surface);
 
-    let desired=!!preferences.videoAutoplay,muted=!!preferences.videoMuted;
-    let position=0,seeking=false,pausedByHost=false,failed=false,disposed=false,raf=0,timeout=0;
+    let desired=resume?.play??!!preferences.videoAutoplay,muted=resume?.muted??!!preferences.videoMuted;
+    let position=resume?.position??0,seeking=false,pausedByHost=!foreground,failed=false,disposed=false,raf=0,timeout=0;
+    let audioUnavailable=false;
     let fallbackStop=null;
     const owner=feed||document.getElementById('viewer');
-    const state={session:0,receive,dispose,pause,activate,panel};
+    const state={session:0,receive,dispose,pause,activate,panel,snapshot:()=>({position,play:desired,muted})};
     current=state;
     function post(command,data={}){
       if(disposed||current!==state)return;
@@ -99,6 +100,7 @@ export function nativeVideoBridge(win){
       if(raf||disposed||failed||pausedByHost)return;
       raf=win.requestAnimationFrame(()=>{
         raf=0;
+        if(disposed||failed||pausedByHost)return;
         if(!surface.isConnected){dispose();return}
         const box=geometry();
         if((box.y+box.h<=0||box.y>=1)&&desired)pause();
@@ -119,22 +121,23 @@ export function nativeVideoBridge(win){
     };
     function icons(){
       setIcon(play,desired?'Ⅱ':'▶',desired?'Pause':'Play');
-      if(mute.dataset.muted!==String(muted)){
+      if(mute.dataset.muted!==String(muted)||mute.disabled!==audioUnavailable){
+        mute.disabled=audioUnavailable;
         mute.dataset.muted=String(muted);
-        mute.setAttribute('aria-label',muted?'Unmute':'Mute');
-        mute.title=muted?'Sound off':'Sound on';
+        mute.setAttribute('aria-label',audioUnavailable?'Audio track unavailable':muted?'Unmute':'Mute');
+        mute.title=audioUnavailable?'Audio track unavailable':muted?'Sound off':'Sound on';
         const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
         svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','22');svg.setAttribute('height','22');
         svg.setAttribute('aria-hidden','true');
         const path=document.createElementNS(svg.namespaceURI,'path');
-        path.setAttribute('d','M3 9h4l5-4v14l-5-4H3z '+(muted?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8M19 5q7 7 0 14'));
+        path.setAttribute('d','M3 9h4l5-4v14l-5-4H3z '+(muted||audioUnavailable?'M16 9l6 6m0-6l-6 6':'M16 8q4 4 0 8M19 5q7 7 0 14'));
         path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.75');
         path.setAttribute('fill','none');path.setAttribute('stroke-linejoin','round');
         svg.append(path);mute.replaceChildren(svg);
       }
     }
     function open(){
-      failed=false;
+      failed=false;seeking=false;audioUnavailable=false;
       state.session=++sequence;
       surface.dataset.frame='false';
       controls.hidden=false;
@@ -170,13 +173,13 @@ export function nativeVideoBridge(win){
       if(value.error){showError(value.error);return}
       desired=value.play;
       muted=value.muted;
+      audioUnavailable=!!value.audioUnavailable;
       icons();
       for(const field of ['frame','frames','playing','position','width','height','muted','loop'])
         surface.dataset[field]=String(value[field]);
       if(value.frame){
         win.clearTimeout(timeout);
-        message.hidden=!value.audioUnavailable;
-        if(value.audioUnavailable)message.textContent='Audio track unavailable';
+        message.hidden=true;
       }
       if(!seeking){
         position=value.position;
@@ -219,7 +222,7 @@ export function nativeVideoBridge(win){
     seek.onchange=()=>{seeking=false;position=Number(seek.value);post('seek',{position})};
     seek.onpointercancel=seek.onblur=()=>{seeking=false};
     retry.onclick=open;
-    open();
+    if(foreground)open();
     return state;
   }
   return {
@@ -227,6 +230,6 @@ export function nativeVideoBridge(win){
     warm(row){return port?warmLocalVideo(win,row):null},
     clear(panel){if(current?.panel===panel)current.dispose()},
     pause(){current?.pause()},
-    setActive(active){current?.activate(active)}
+    setActive(active){foreground=!!active;current?.activate(foreground)}
   };
 }

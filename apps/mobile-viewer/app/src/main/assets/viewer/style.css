@@ -946,3 +946,6 @@ body.native-playing #detail .details{background:var(--bg)}
 .native-video-time{font-size:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .native-video-message{display:grid;place-items:center;gap:10px;border-radius:12px;padding:10px 16px;max-width:85%;color:#fff;background:#0a0d14dc;font-size:.88rem;text-align:center}
 #feed-dialog[data-controls=hidden] .native-video-controls,#detail.immersive:not(.focus-ui) .native-video-controls{opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,.2s}
+
+#media-diagnostics,#insights-health,#original-file{min-height:48px}
+#media-diagnostics{margin:0 0 12px}

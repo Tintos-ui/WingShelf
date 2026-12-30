@@ -19,7 +19,7 @@ VIEWER = Path("plugins/mobile-connect/viewer")
 OUT = ROOT / "test-lab-results/browser"
 # Only update this commit in a separately reviewed UI baseline change.
 BASELINE = "fdc8e28714ea7e05ea3a59a0b59eadba439757af"
-VIEWS = {"portrait": (390, 840), "compact": (360, 640), "landscape": (800, 390)}
+VIEWS = {"portrait": (411, 891), "landscape": (891, 411)}
 ACTIVE = ["MOUNTAIN", "COAST", "MOTION", "CLIP", "FOREST"]
 CHANNEL_TOLERANCE = 12
 PIXEL_FRACTION = 0.001
@@ -344,11 +344,11 @@ def inline_edit(ui, check):
     ui.step("draft retained on keyboard resize, cancel restores original")
     annotation = ui.locate("#field-annotation")
     annotation.fill("Unsaved description")
-    ui.page.set_viewport_size({"width": 390, "height": 335})
+    ui.page.set_viewport_size({"width": 411, "height": 375})
     expect(annotation).to_have_value("Unsaved description")
     ui.tap("#cancel-annotation")
     expect(annotation).to_have_value("Video with range playback.")
-    ui.page.set_viewport_size({"width": 800, "height": 390})
+    ui.page.set_viewport_size({"width": 891, "height": 411})
     ui.page.evaluate("window.eagleMobileDeviceOrientation('landscape')")
     expect(ui.locate("#detail")).to_have_css("display", "grid")
     expect(name).to_have_value("New title")
@@ -370,6 +370,21 @@ def decoded(ui, item, trash=False):
             return v && v.currentTime > .15 && !v.error;
         }""")
         video.evaluate("v => v.pause()")
+    elif item in ("MOTION", "TRASHGIF"):
+        ui.page.wait_for_function("""path => {
+            const canvas=document.querySelector('#media canvas[data-original=true]');
+            return canvas && canvas.dataset.source===path && canvas.width>0 &&
+                canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.some(x=>x);
+        }""", arg=path)
+        ui.tap("#gif-toggle")
+        expect(ui.locate("#gif-toggle")).to_have_text("Play")
+        before = ui.locate("#gif-frame").text_content()
+        ui.tap("#gif-next")
+        expect(ui.locate("#gif-frame")).not_to_have_text(before)
+        ui.tap("#gif-prev")
+        expect(ui.locate("#gif-frame")).to_have_text(before)
+        ui.tap("#gif-toggle")
+        expect(ui.locate("#gif-toggle")).to_have_text("Pause")
     else:
         ui.page.wait_for_function("""path => {
             const img=document.querySelector('#media img');

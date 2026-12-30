@@ -34,7 +34,7 @@ final class LibraryUpgrade {
     static Connection counterpart(List<Connection> entries,Connection selected) {
         for(Connection entry:entries)if(entry.local()!=selected.local()&&
                 (entry.local()?entry.deviceId.equals(copyId(selected))||entry.deviceId.equals(selected.attachedTo):
-                    selected.deviceId.equals(copyId(entry))))return entry;
+                    selected.deviceId.equals(copyId(entry))||selected.deviceId.equals(entry.attachedTo)))return entry;
         return null;
     }
 

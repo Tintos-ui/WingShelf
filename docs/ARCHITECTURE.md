@@ -2,7 +2,15 @@
 
 ## Standalone Android libraries
 
-A standalone record has a random identity and no transport credentials. Immutable local snapshots own original bytes, metadata, folders and groups. Their storage refuses download clearing. DeviceLibraries controls picker, backup and restore actions. LibraryLink compares independently scoped originals in temporary storage and keeps a separate per-destination ledger of paired item IDs, field baselines and pending receipts. No link is included in an archive. Browser and video workflows enter through native review dialogs.
+A newly created standalone record has a random identity and no transport credentials. Immutable local snapshots own original bytes, metadata, folders and groups. Their storage refuses download clearing. DeviceLibraries controls picker, backup and restore actions. LibraryLink compares independently scoped originals in temporary storage and keeps a separate per-destination ledger of paired item IDs, field baselines and pending receipts. No link is included in an archive. Browser and video workflows enter through native review dialogs.
+
+## Android playback and storage in v0.10.4
+
+The one-time library upgrade uses a deterministic local identity for each existing pairing. It validates adopted bytes, stages the catalog and records the destination after verification. A legacy pairing retains its edit journal and receipts. See [local libraries](LOCAL_LIBRARIES.md).
+
+Native video uses a WebMessagePort scoped to the current viewer origin. Android resolves item IDs against the displayed offline snapshot or the authorized Eagle connection. Progressive playback uses bounded authenticated ranges with a stable revision for live video. Media3 renders to a single TextureView. The viewer controls layout, gestures and transport. GIFs share a timed canvas compositor between detail and feed.
+
+[Media health](MEDIA_HEALTH.md) uses local files, signatures and saved digests. A file without an internal renderer remains an inert attachment. Opening it explicitly grants another app temporary read access to that original. Diagnostics uses only bundled synthetic samples.
 
 ## Components and data flow
 

@@ -14,3 +14,30 @@ hw.lcd.density=420
 skin.name=1080x2340
 skin.path=1080x2340
 DISPLAY
+
+# The runner waits for boot before invoking android-device.sh. If the guest
+# fails to boot, record only fixed counters, never raw system log messages.
+(
+  for attempt in {1..20}; do
+    sleep 8
+    if ! timeout 4s adb -s emulator-5554 shell '
+      [ "$(getprop ro.kernel.qemu)" = 1 ] || exit 1
+      [ "$(getprop sys.boot_completed)" = 1 ] && echo booted && exit 0
+      echo surface=$(pidof surfaceflinger | wc -w) system=$(pidof system_server | wc -w)
+      logcat -d -b crash -t 150
+    ' 2>/dev/null | tr -d '\r' | awk '
+      /^booted$/ {print; ready=1}
+      /^surface=[0-9]+ system=[0-9]+$/ {print; state=1}
+      /hasReadColorBufferDma/ {dma++}
+      /SIGABRT/ {aborts++}
+      /SIGSEGV/ {segfaults++}
+      END {
+        if (state) print "dma=" dma+0, "aborts=" aborts+0, "segfaults=" segfaults+0
+        if (!state && !ready) exit 1
+      }
+    '; then
+      echo unavailable
+    fi
+    if grep -qx booted test-lab-results/device/boot.log; then break; fi
+  done
+) </dev/null >test-lab-results/device/boot.log 2>/dev/null &

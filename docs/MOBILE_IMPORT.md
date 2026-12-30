@@ -1,4 +1,4 @@
-# Mobile media import · v0.9.4 Beta
+# Eagle upload queue · Android
 
 **Experimental and off by default.** Media import is experimental. Real Eagle transfers on Windows still need testing. Keep the destination library open on the PC until the transfer finishes. If the outcome is unclear, check both libraries and use Check status before any retry. Follow the real-host checks in [#15](https://github.com/Tintos-ui/WingShelf/issues/15).
 
@@ -11,7 +11,7 @@ Schedules are per pairing. New pairings start in manual mode. Explicit previous 
 ## Android collection and review
 
 - Open **Import** on the connection screen or in the viewer menu. Use the Android share sheet, photo picker or file picker. With multiple paired libraries, choose which queue should receive shared files. The picker belongs to the selected library. The offline queue requires an existing pairing.
-- WingShelf streams a private copy from the granted content URI. It reads a provider filename, format, size and an optional shared source URL. It never fetches that URL or modifies the source. It accepts up to 40 files per selection, each up to 256 MiB, in JPEG, PNG, GIF, WebP, MP4 or WebM. Header and trailer checks can reject unsupported or truncated containers but do not validate every frame.
+- WingShelf streams a private copy from the granted content URI. It reads a provider filename, format, size and an optional shared source URL. It never fetches that URL or modifies the source. It accepts up to 40 files per selection, each up to 256 MiB, in the [supported image and video formats](MEDIA_HEALTH.md#formats). Header and trailer checks can reject unsupported or truncated containers but do not validate every frame.
 - Exact duplicate detection compares SHA-256 digests of staged files and known local downloads in the current pairing. Eagle does not provide a verified whole-library digest lookup in this workflow.
 - **Review** shows the file, size, source, title, tags and description. Choose the active pairing explicitly, select a visible folder and save the draft offline. To collect in another library, switch first and select the original again. No draft is reassigned by switching libraries.
 - Transfer requires an authenticated, authorized destination, live folder validation and a separate confirmation per item. A receipt must match the transfer ID, library, server, folder, byte count and hash. A missing acknowledgement locks resubmission. **Check status** reconciles the original operation without resending bytes. Only an explicit non-commit result allows retry. Unsent drafts can be removed with confirmation. Completed test items retain a local copy and receipt in History.

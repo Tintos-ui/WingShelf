@@ -45,6 +45,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   const save=()=>{try{storage.setItem(settingsKey,JSON.stringify(prefs))}catch{}};
   let ids=[],index=0,origin=0,height=0,step=0,fit='contain',request=null;
   let foreground=true,pageVisible=true,auto=false,timer=null;
+  let suspendedVideo=null;
   const pointers=new Set();
   const active=()=>dialog.open&&ids.length&&foreground&&pageVisible&&!document.hidden;
   let idle=null,pinned=false,keyboard=false,dragged=false,press=null;
@@ -111,6 +112,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   function clearCard(card){
     card.stop?.();
     card.stop=null;
+    card.captureVideo=null;
     card.node.replaceChildren();
     card.mode='';
   }
@@ -147,8 +149,13 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     card.stop=()=>{img.onerror=null;img.removeAttribute('src')};
   }
   function video(card){
-    const player=nativeVideo?.mount(card.node,card.row,getPreferences(),resume=>browserVideo(card,resume));
-    card.stop=player?player.dispose:browserVideo(card);
+    const resume=suspendedVideo?.id===card.id?suspendedVideo:null;
+    suspendedVideo=null;
+    const player=nativeVideo?.mount(card.node,card.row,getPreferences(),state=>browserVideo(card,state),resume);
+    if(player){
+      card.captureVideo=player.snapshot;
+      card.stop=player.dispose;
+    }else card.stop=browserVideo(card,resume);
   }
   function browserVideo(card,resume){
     const clip=make('video'),preferences=getPreferences();
@@ -159,9 +166,14 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     },{once:true});
     clip.controls=dialog.dataset.controls!=='hidden';
     clip.setAttribute('aria-label',card.row.name||'Video');
-    if(!preferences.videoAutoplay)clip.preload='metadata';
+    if(!play)clip.preload='metadata';
     clip.poster=mediaAsset(card.row,'poster');
     clip.onplaying=()=>clip.removeAttribute('poster');
+    if(resume?.position)clip.addEventListener('seeked',clip.onplaying,{once:true});
+    card.captureVideo=()=>({
+      position:clip.readyState===0?(resume?.position??0):Math.round(clip.currentTime*1000)||0,
+      play:!clip.paused&&!clip.ended,muted:clip.muted
+    });
     clip.onerror=()=>{if(clip.parentNode===card.node)unavailable(card)};
     const stop=()=>{
       clip.onerror=clip.onplaying=null;
@@ -266,6 +278,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   }
   function render(align=false){
     if(!active())return;
+    if(suspendedVideo?.id!==ids[index])suspendedVideo=null;
     height=Math.max(1,stream.clientHeight);
     step=prefs.snap?height:Math.max(1,Math.round(height*.82));
     // Rebase before the browser's maximum layout height, even for long lists
@@ -307,6 +320,10 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   function setVisibility(){
     if(!dialog.open)return;
     if(active()){restartIdle();return render(true)}
+    // Both the host and the page can announce a pause. Keep one in-memory
+    // checkpoint while releasing every player, including the HTML fallback.
+    const card=cards.get(index);
+    if(card?.captureVideo)suspendedVideo={id:card.id,...card.captureVideo()};
     remember();cancelIdle();press=null;keyboard=false;
     disarm();pointers.clear();auto=false;controls();clearWindow();
   }
@@ -329,7 +346,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     if(!ids.length)return;
     remember();cancelIdle();press=null;
     disarm();pointers.clear();clearWindow();
-    ids=[];auto=false;
+    ids=[];auto=false;suspendedVideo=null;
     delete dialog.dataset.active;
     dialog.dataset.auto='false';
     $('title').textContent=$('position').textContent='';

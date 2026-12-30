@@ -14,7 +14,7 @@ CI uses the migrated scenarios in `lab.py`.
 
 ## Visual review
 
-The three viewport sizes exercise the gallery and Tag Manager. The reference
+The 411 × 891 and 891 × 411 viewports exercise the gallery and Tag Manager in the two orientations of the reference phone. The reference
 comes from the pinned Git object in `BASELINE`. Both sides render in separate
 contexts on the same runner, using the same browser and synthetic dataset.
 Animated gallery previews are switched to stills using the viewer's own

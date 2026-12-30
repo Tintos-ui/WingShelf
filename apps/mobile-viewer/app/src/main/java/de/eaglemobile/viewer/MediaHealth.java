@@ -7,17 +7,22 @@ import android.net.Uri;
 import android.webkit.MimeTypeMap;
 import android.widget.*;
 import java.io.*;
+import java.lang.ref.WeakReference;
 import java.util.*;
 import org.json.*;
 
 /** Inspects only a selected local library. A scan is read-only and cancellable. */
 final class MediaHealth extends MediaSheet {
+    private static final int PICK_ORIGINAL=4628;
+    private static final WeakHashMap<Activity,WeakReference<MediaHealth>> pickers=new WeakHashMap<>();
     private final MainActivity a;
     private final SyncClient.Cancel cancel=new SyncClient.Cancel();
     private final String selected;
     private JSONObject row;
     private OfflineStore.Ref original;
-    private boolean repaired;
+    private OfflineStore.Snapshot inspected;
+    private boolean repaired,exportRequested,damaged;
+    private static final String CHANGED="Original bytes changed";
 
     MediaHealth(MainActivity a,String selected) {
         super(a,a.activeStorage(),true,a.deviceExecutor(),a::refreshDeviceGallery,
@@ -29,11 +34,19 @@ final class MediaHealth extends MediaSheet {
             button("Verify all bytes",()->scan(true));
         }else inspect();
     }
-    @Override void release(){cancel.cancel();if(repaired&&!a.isDestroyed())saved.run();}
+    @Override void release(){
+        pickers.remove(a);
+        cancel.cancel();
+        if(a.isDestroyed()||a.isFinishing())return;
+        if(repaired)saved.run();
+        // Wait for the sheet to release the library before opening the export picker.
+        else if(exportRequested&&a.activeStorage()==store&&store.current==inspected)
+            a.deviceLibrariesForExport().exportOriginal(selected,name(),type());
+    }
     private String check(JSONObject item,OfflineStore.Ref ref,boolean deep)throws Exception{
         if(ref==null||!store.complete(ref))return "Missing or incomplete file";
         File source=store.target(ref);
-        if(deep&&!ImportQueue.digest(source,cancel).equals(item.optString("sha256")))return "Original bytes changed";
+        if(deep&&!ImportQueue.digest(source,cancel).equals(item.optString("sha256")))return CHANGED;
         if(!MediaFormats.BINARY.equals(ref.type)){
             try{
                 if(!MediaFormats.matches(source,item.getString("ext")))return "Format mismatch";
@@ -102,8 +115,12 @@ final class MediaHealth extends MediaSheet {
         working(true,false);message.setText("Checking the original…");
         io.execute(()->{
             try{
-                requireActive();row=store.row(selected);
-                original=store.current.ref(selected,"media");
+                requireActive();
+                synchronized(store){
+                    inspected=store.current;
+                    row=store.row(selected);
+                    original=inspected.ref(selected,"media");
+                }
                 String issue=check(row,original,false);
                 String tracks=original!=null&&original.type.startsWith("video/")&&issue.isEmpty()?tracks(store.target(original)):"";
                 ui(()->{
@@ -113,12 +130,72 @@ final class MediaHealth extends MediaSheet {
                     if(original!=null&&store.complete(original)){
                         button("Verify original bytes",this::verify);
                         button("Open with…",this::open);
-                        button("Export original",()->{dialog.dismiss();a.deviceLibrariesForExport().exportOriginal(selected,name(),type());});
+                        button("Export original",()->{exportRequested=true;dialog.dismiss();});
+                    }else if(original!=null){
+                        offerRestore();
                     }
                     if(row.has("eagleSource"))button("Download again from Eagle",this::confirmRepair);
+                    JSONObject archived=row.optJSONObject("archivedText");
+                    if(archived!=null&&archived.length()>0)button("View archived text",()->showArchived(archived));
                 });
             }catch(Exception e){failure("This original is unavailable.");}
         });
+    }
+    private void showArchived(JSONObject archived){
+        StringBuilder text=new StringBuilder("These original values were outside the editable limits when the backup was created.");
+        if(archived.has("name"))text.append("\n\nOriginal name\n").append(archived.optString("name"));
+        if(archived.has("url"))text.append("\n\nOriginal source\n").append(archived.optString("url"));
+        if(archived.has("annotation"))text.append("\n\nOriginal note\n").append(archived.optString("annotation"));
+        AlertDialog view=new AlertDialog.Builder(a).setTitle("Archived text").setMessage(text.toString())
+            .setPositiveButton("Close",null).show();
+        TextView message=view.findViewById(android.R.id.message);
+        if(message!=null){message.setLinksClickable(false);message.setTextIsSelectable(true);}
+    }
+    private void offerRestore(){
+        label("Choose an exact copy of the original file. Size and SHA-256 must match. Your edits stay unchanged.");
+        button("Restore from Files…",this::pickOriginal);
+    }
+    private void pickOriginal(){
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try{
+            working(true,false);
+            pickers.put(a,new WeakReference<>(this));
+            a.startActivityForResult(pick,PICK_ORIGINAL);
+        }catch(Exception e){
+            pickers.remove(a);failure("No file picker is available.");
+        }
+    }
+    static boolean result(Activity owner,int code,int result,Intent data){
+        if(code!=PICK_ORIGINAL)return false;
+        // Never resume a file selection in a different Activity or another library.
+        WeakReference<MediaHealth> ref=pickers.remove(owner);
+        MediaHealth sheet=ref==null?null:ref.get();
+        if(sheet==null||sheet.closed||!sheet.dialog.isShowing()||sheet.store!=sheet.a.activeStorage()){
+            Toast.makeText(owner,"Restore interrupted. Select the original again.",Toast.LENGTH_LONG).show();
+        }else if(result!=Activity.RESULT_OK){
+            sheet.working(false,false);
+        }else if(data==null||data.getData()==null||!"content".equals(data.getData().getScheme())
+                ||(data.getClipData()!=null&&data.getClipData().getItemCount()>1)){
+            sheet.failure("Choose one file from Files.");
+        }else sheet.restore(data.getData());
+        return true;
+    }
+    private void restore(Uri uri){
+        working(true,true);message.setText("Checking the selected file…");
+        io.execute(()->{
+            try{
+                java.util.concurrent.Callable<InputStream> input=()->a.getContentResolver().openInputStream(uri);
+                if(damaged)store.restoreDamaged(inspected,selected,input,this::requireActive);
+                else store.restoreMissing(inspected,selected,input,this::requireActive);
+                ui(this::restored);
+            }catch(Exception e){failure("Could not verify an exact copy. Check the original file and free space, then try again.");}
+        });
+    }
+    private void restored(){
+        repaired=true;
+        working(false,false);
+        while(body.getChildCount()>1)body.removeViewAt(1);
+        message.setText("Verified copy restored. Close to reload.");
     }
     private String name(){return row.optString("name","Original").replaceAll("[^\\p{L}\\p{N} _.-]","_")+"."+row.optString("ext","bin");}
     private String type(){
@@ -131,7 +208,14 @@ final class MediaHealth extends MediaSheet {
         io.execute(()->{
             try{
                 requireActive();String result=check(row,original,true);
-                ui(()->{working(false,false);message.setText(result.isEmpty()?"Original bytes match the saved copy.":result);});
+                ui(()->{
+                    working(false,false);
+                    message.setText(result.isEmpty()?"Original bytes match the saved copy.":result);
+                    if(!damaged&&CHANGED.equals(result)){
+                        damaged=true;
+                        offerRestore();
+                    }
+                });
             }catch(Exception e){failure("Could not read the file.");}
         });
     }
@@ -156,10 +240,10 @@ final class MediaHealth extends MediaSheet {
                             peer.check();
                             EagleImport.repair(store,peer,selected,new SyncClient.WebTransport(peer),cancel,
                                 text->ui(()->message.setText(text)));
-                            ui(()->{working(false,false);repaired=true;message.setText("Verified copy restored. Close to reload.");});
+                            ui(this::restored);
                             return;
                         }
-                        failure("Reconnect the original Eagle library first.");
+                        failure("The original Eagle connection is unavailable. For a missing file, choose an exact copy from Files.");
                     }catch(Exception e){failure("Could not verify a matching replacement. Check the original Eagle source. Local data was kept.");}
                 });
             }).show();

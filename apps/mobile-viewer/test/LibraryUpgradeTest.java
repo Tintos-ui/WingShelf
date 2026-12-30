@@ -12,12 +12,15 @@ public final class LibraryUpgradeTest {
 
     private static void upgrade(File root)throws Exception{
         LibraryLinkTest.Fake input=new LibraryLinkTest.Fake();
-        input.row=input.fixture().put("rating",2).put("tags",new JSONArray().put("Sky")).put("mtime",1234);
+        String oldUrl="eagle://item/REMOTE",oldNote="x".repeat(65537),oldName="Why? / Blue";
+        input.row=input.fixture().put("rating",2).put("tags",new JSONArray().put("Sky")).put("mtime",1234)
+                .put("url",oldUrl).put("annotation",oldNote);
         OfflineStore old=LocalLibrary.storage(root,peer.deviceId);
         SyncClient.sync(input,old,SyncClient.selection(false,Collections.singleton("DEST")),new SyncClient.Cancel(),(a,b,c,d,e)->{});
         JSONObject d=old.document();
         JSONObject pngref=new JSONObject().put("size",PNG.length).put("type","image/png").put("revision","8".repeat(64));
-        JSONObject png=input.fixture().put("id","OTHER").put("ext","png").put("offlineFiles",new JSONObject().put("media",pngref));
+        JSONObject png=input.fixture().put("id","OTHER").put("name",oldName).put("ext","png")
+                .put("offlineFiles",new JSONObject().put("media",pngref));
         Files.write(old.target(new OfflineStore.Ref("OTHER",pngref)).toPath(),PNG);
         d.getJSONArray("items").put(png);old.commit(d);
         LocalTrashStore trash=new LocalTrashStore(new File(root,"trash"),peer.deviceId);
@@ -67,9 +70,28 @@ public final class LibraryUpgradeTest {
         LocalLibrary.export(root,local,bytes);
         Connection restored=LocalLibrary.restore(root,new ByteArrayInputStream(bytes.toByteArray()));
         OfflineStore restoredStore=LocalLibrary.storage(root,restored.deviceId);
-        assert !restoredStore.row("REMOTE").has("eagleSource");
-        assert restoredStore.row("REMOTE").getString("name").equals("My copy");
-        assert new LocalTrashStore(new File(root,"trash"),restored.deviceId).hidden().contains("OTHER");
+        JSONObject restoredRow=restoredStore.row("REMOTE");
+        assert !restoredRow.has("eagleSource");
+        assert restoredRow.getString("name").equals("My copy");
+        assert restoredRow.getString("url").isEmpty()&&restoredRow.getString("annotation").isEmpty();
+        assert restoredRow.getJSONObject("archivedText").getString("url").equals(oldUrl);
+        assert restoredRow.getJSONObject("archivedText").getString("annotation").equals(oldNote);
+        LocalTrashStore restoredTrash=new LocalTrashStore(new File(root,"trash"),restored.deviceId);
+        assert restoredTrash.hidden().contains("OTHER");
+        restoredTrash.restore(restoredStore,Collections.singleton("OTHER"));
+        JSONObject restoredPng=restoredStore.row("OTHER");
+        assert restoredPng.getString("name").equals("Why_ _ Blue");
+        assert restoredPng.getJSONObject("archivedText").getString("name").equals(oldName);
+        assert Arrays.equals(PNG,Files.readAllBytes(restoredStore.target(restoredStore.current.ref("OTHER","media")).toPath()));
+        LocalLibrary.edit(restoredStore,"REMOTE",new JSONObject().put("url","https://example.org/"));
+        bytes.reset();
+        LocalLibrary.export(root,restored,bytes);
+        Connection again=LocalLibrary.restore(root,new ByteArrayInputStream(bytes.toByteArray()));
+        JSONObject second=LocalLibrary.storage(root,again.deviceId).row("REMOTE");
+        assert second.getString("url").equals("https://example.org/");
+        assert second.getJSONObject("archivedText").getString("url").equals(oldUrl);
+        assert dest.row("REMOTE").getString("url").equals(oldUrl)&&!dest.row("REMOTE").has("archivedText");
+        assert bin.storage.row("OTHER").getString("name").equals(oldName);
         old.clear();
         assert Arrays.equals(GIF,Files.readAllBytes(dest.target(dest.current.ref("REMOTE","media")).toPath()));
         bin.restore(dest,Collections.singleton("OTHER"));
@@ -216,6 +238,108 @@ public final class LibraryUpgradeTest {
         Files.delete(old.target(old.current.ref("REMOTE","media")).toPath());
         OfflineStore peerReload=LocalLibrary.storage(root,peer.deviceId);
         assert peerReload.current==null&&!peerReload.loadWarning.isEmpty()&&peerReload.missingOriginals()==0;
+        // A disconnected Eagle source is not required for a byte-for-byte local restoration.
+        Files.delete(file);
+        OfflineStore offline=LocalLibrary.storage(root,migrated.deviceId);
+        offline.restoreMissing(offline.current,"REMOTE",()->new ByteArrayInputStream(GIF),()->{});
+        assert Arrays.equals(GIF,Files.readAllBytes(file));
+        assert LocalLibrary.storage(root,migrated.deviceId).missingOriginals()==0;
+    }
+
+    private static void recoverFromFiles(File root)throws Exception{
+        Connection owner=LocalLibrary.create(root,"Phone only","");
+        OfflineStore local=LocalLibrary.storage(root,owner.deviceId);
+        String id=LocalLibrary.add(local,new ByteArrayInputStream(PNG),"Sky.png","image/png",null).getString("id");
+        String other=LocalLibrary.add(local,new ByteArrayInputStream(GIF),"Other.gif","image/gif",null).getString("id");
+        LocalLibrary.edit(local,id,new JSONObject().put("rating",4));
+        Path target=local.target(local.current.ref(id,"media")).toPath();
+        Path intact=local.target(local.current.ref(other,"media")).toPath();
+        Path catalog=local.current.file.toPath();
+        byte[] manifest=Files.readAllBytes(catalog);
+        Files.write(target,new byte[]{1,2});
+        OfflineStore restricted=LocalLibrary.storage(root,owner.deviceId);
+        assert restricted.missingOriginals()==1&&restricted.current.localLibrary;
+        OfflineStore.Snapshot reviewed=restricted.current;
+        for(String failure:Arrays.asList("hash","short","long","other","stale","cancel","provider")){
+            byte[] candidate=PNG.clone();
+            if(failure.equals("hash"))candidate[18]^=1;
+            if(failure.equals("short"))candidate=Arrays.copyOf(PNG,PNG.length-1);
+            if(failure.equals("long"))candidate=Arrays.copyOf(PNG,PNG.length+1);
+            byte[] chosen=candidate;
+            int[] checks={0};
+            try{
+                restricted.restoreMissing(failure.equals("stale")?local.current:reviewed,failure.equals("other")?other:id,
+                    ()->new ByteArrayInputStream(chosen){
+                        @Override public void close()throws IOException{if(failure.equals("provider"))throw new IOException();}
+                    },()->{if(++checks[0]==2&&failure.equals("cancel"))throw new IOException();});
+                throw new AssertionError(failure);
+            }catch(IOException expected){
+                assert Arrays.equals(new byte[]{1,2},Files.readAllBytes(target));
+                assert Arrays.equals(GIF,Files.readAllBytes(intact));
+                assert Arrays.equals(manifest,Files.readAllBytes(catalog));
+                assert !new File(restricted.root,"incoming").exists();
+            }
+        }
+        // A different Activity finishes first. Its file must not be overwritten.
+        OfflineStore second=LocalLibrary.storage(root,owner.deviceId);
+        try{
+            restricted.restoreMissing(reviewed,id,()->{
+                second.restoreMissing(second.current,id,()->new ByteArrayInputStream(PNG),()->{});
+                return new ByteArrayInputStream(PNG);
+            },()->{});
+            throw new AssertionError("Replaced a complete file");
+        }catch(IOException expected){assert Arrays.equals(PNG,Files.readAllBytes(target));}
+        assert Arrays.equals(manifest,Files.readAllBytes(catalog));
+        OfflineStore restored=LocalLibrary.storage(root,owner.deviceId);
+        assert restored.missingOriginals()==0&&restored.row(id).getInt("rating")==4;
+        // A stale sheet cannot target a newer catalog, even if its item ID survived.
+        LocalLibrary.edit(restored,id,new JSONObject().put("rating",5));
+        Files.delete(target);
+        try{
+            restricted.restoreMissing(reviewed,id,()->new ByteArrayInputStream(PNG),()->{});
+            throw new AssertionError("Applied stale selection");
+        }catch(IOException expected){assert !Files.exists(target);}
+        // A damaged digest is not a valid recovery identity for a phone-only file.
+        JSONObject broken=restored.document();
+        broken.getJSONArray("items").getJSONObject(0).put("sha256","1".repeat(64));
+        Files.write(restored.current.file.toPath(),broken.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        OfflineStore invalid=LocalLibrary.storage(root,owner.deviceId);
+        assert invalid.current==null&&invalid.missingOriginals()==0&&!invalid.loadWarning.isEmpty();
+    }
+
+    private static void damagedFromFiles(File root)throws Exception{
+        Connection owner=LocalLibrary.create(root,"Saved originals","");
+        OfflineStore local=LocalLibrary.storage(root,owner.deviceId);
+        String id=LocalLibrary.add(local,new ByteArrayInputStream(PNG),"Sky.png","image/png",null).getString("id");
+        OfflineStore.Snapshot reviewed=local.current;
+        Path target=local.target(reviewed.ref(id,"media")).toPath();
+        byte[] manifest=Files.readAllBytes(reviewed.file.toPath());
+        byte[] damaged=PNG.clone(),different=PNG.clone();
+        damaged[22]^=1;different[23]^=1;
+        try{
+            local.restoreDamaged(reviewed,id,()->{throw new AssertionError("Healthy original");},()->{});
+            throw new AssertionError("Replaced a healthy original");
+        }catch(IOException expected){assert Arrays.equals(PNG,Files.readAllBytes(target));}
+        for(String failure:Arrays.asList("missing","hash","changed","repaired","cancel")){
+            if(failure.equals("missing"))Files.delete(target);else Files.write(target,damaged);
+            int[] checks={0};
+            try{
+                local.restoreDamaged(reviewed,id,()->{
+                    if(failure.equals("changed"))Files.write(target,different);
+                    if(failure.equals("repaired"))Files.write(target,PNG);
+                    return new ByteArrayInputStream(failure.equals("hash")?different:PNG);
+                },()->{if(++checks[0]==2&&failure.equals("cancel"))throw new IOException();});
+                throw new AssertionError(failure);
+            }catch(IOException expected){
+                if(failure.equals("missing"))assert !Files.exists(target);
+                else assert Arrays.equals(failure.equals("changed")?different:failure.equals("repaired")?PNG:damaged,
+                    Files.readAllBytes(target));
+                assert !new File(local.root,"incoming").exists();
+            }
+        }
+        local.restoreDamaged(reviewed,id,()->new ByteArrayInputStream(PNG),()->{});
+        assert Arrays.equals(PNG,Files.readAllBytes(target));
+        assert Arrays.equals(manifest,Files.readAllBytes(reviewed.file.toPath()))&&reviewed==local.current;
     }
 
     private static void firstPairing(File root)throws Exception{
@@ -227,6 +351,7 @@ public final class LibraryUpgradeTest {
         assert registry.active().samePairing(destination);
         assert LibraryUpgrade.pending(registry.list()).isEmpty();
         assert LibraryUpgrade.counterpart(registry.list(),source).samePairing(destination);
+        assert LibraryUpgrade.counterpart(registry.list(),destination).samePairing(source);
         registry.disconnect(source.deviceId);
         assert LibraryUpgrade.pending(registry.list()).isEmpty();
     }
@@ -239,6 +364,8 @@ public final class LibraryUpgradeTest {
             firstPairing(root.resolve("pair").toFile());
             repair(root.resolve("repair").toFile());
             recoverAfterRestart(root.resolve("restart").toFile());
+            recoverFromFiles(root.resolve("files").toFile());
+            damagedFromFiles(root.resolve("damaged").toFile());
         }finally{
             try(java.util.stream.Stream<Path> paths=Files.walk(root)){
                 for(Path f:(Iterable<Path>)paths.sorted(Comparator.reverseOrder())::iterator)Files.delete(f);

@@ -3,7 +3,7 @@ import json
 from PIL import Image, ImageChops
 
 REFERENCE = "fdc8e28714ea7e05ea3a59a0b59eadba439757af"
-VIEWS = {"portrait": (390, 840), "compact": (360, 640), "landscape": (800, 390)}
+VIEWS = {"portrait": (411, 891), "landscape": (891, 411)}
 
 
 def require(ok, message):

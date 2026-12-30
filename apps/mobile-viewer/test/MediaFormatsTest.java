@@ -24,6 +24,8 @@ public final class MediaFormatsTest {
                 assert MediaFormats.accepts(MediaFormats.mime(ext));
             }
             assert MediaFormats.local(mp4,"clip.m4v","video/x-m4v").equals("m4v");
+            assert MediaFormats.local(mp4,"clip.mov","video/quicktime").equals("mov");
+            assert MediaFormats.matches(mp4,"mov");
             byte[] avc=Files.readAllBytes(mp4.toPath());
             File part=new File(root,"part");
             for(int n:new int[]{4,16,4096,avc.length-1}) {
@@ -36,6 +38,8 @@ public final class MediaFormatsTest {
             System.arraycopy("qt  ".getBytes("US-ASCII"),0,sample,8,4);
             Files.write(part.toPath(),sample);
             assert MediaFormats.matches(part,"mov");
+            assert MediaFormats.matches(part,"mp4");
+            assert MediaFormats.local(part,"clip.mp4","video/mp4").equals("mp4");
             Connection c=LocalLibrary.create(root,"Attachments","");
             OfflineStore off=LocalLibrary.storage(root,c.deviceId);
             byte[] page="<p>Kept as original</p>".getBytes("UTF-8");

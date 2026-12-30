@@ -6,7 +6,7 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 
 ## v0.10.4 planning
 
-The [single library model](DECISIONS.md#one-local-library-model), video and GIF player replacements and the [Android reference device](DECISIONS.md#android-reference-device) share this milestone. Implementation and release are pending.
+The [single library model](DECISIONS.md#one-local-library-model), video and GIF player replacements and the [Android reference device](DECISIONS.md#android-reference-device) share this milestone. Implemented on the development branch. [Physical acceptance](KNOWN_ISSUES.md#v0104-device-acceptance) and publication are pending.
 
 - Upgrade existing libraries once, offline and restartably. Preserve downloaded originals, folder paths, item dates, tags, ratings, notes, saved views, Trash, pairing identities, conflicts and pending edits or transfers. Verify the migrated catalog before switching. Reuse local bytes where safe. Never discard an existing original because the new picker or player rejects its format.
 - Create libraries on the device. Offer **Import from Eagle** for the authorized library, selected folders or selected items. Show what is already present and what needs downloading. Keep a manual sync link optional. Adding media locally never authorizes a desktop upload.
@@ -15,7 +15,7 @@ The [single library model](DECISIONS.md#one-local-library-model), video and GIF 
 
 ### Playback proposals
 
-**Video.** Prioritize [opening a video and pressing Play](KNOWN_ISSUES.md#video-playback-investigation). Use a common Android playback path for the detail viewer and [Media Feed](MEDIA_FEED.md). The preferred engine is [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer/supported-formats) with hardware decoding where available. Evaluate a bounded fallback for unsupported tracks. Retain seeking, audio focus, Fit/Fill, immersive controls, rotation, resume and [video tools](VIDEO_TOOLS.md). Stop hidden playback immediately.
+**Video.** Prioritize [opening a video and pressing Play](KNOWN_ISSUES.md#video-playback-investigation). Use a common Android playback path for the detail viewer and [Media Feed](MEDIA_FEED.md). The Android engine is [Media3 ExoPlayer](https://developer.android.com/media/media3/exoplayer/supported-formats) with hardware decoding where available. Use a single WebView fallback attempt for a decoder failure or unsupported track. Retain seeking, audio focus, Fit/Fill, immersive controls, rotation, resume and [video tools](VIDEO_TOOLS.md). Stop hidden playback immediately.
 
 **Format coverage.** Start with MP4, M4V, MOV, WebM and MKV. Include existing OGV originals and evaluate AVI, FLV, 3GP and 3G2. Check H.264, HEVC, VP9 and AV1 with representative audio tracks. Record results for each actual combination, including seeking and audio. These are test targets, not verified support claims.
 
@@ -23,7 +23,7 @@ The [single library model](DECISIONS.md#one-local-library-model), video and GIF 
 
 **Animated images.** Rebuild GIF playback around the original frame durations and elapsed time. Separate pausing on the current frame from showing a poster. Retain frame stepping, accurate resume, loops, transparency and immersive controls. Reuse buffers, bound active gallery previews and stop off-screen decoding. Include animated WebP as a compatibility target.
 
-Use the [reference device test plan](TEST_LAB.md#planned-android-reference-profile) for this milestone. Dedicated audio, document and HTML viewers remain future work.
+Use the [reference device test plan](TEST_LAB.md#android-reference-profile) for this milestone. Dedicated audio, document and HTML viewers remain future work.
 
 ## v0.10.0 through v0.10.3 · [combined public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)
 

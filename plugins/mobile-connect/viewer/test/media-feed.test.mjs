@@ -203,6 +203,23 @@ test('one visible original, two neighboring stills and no playback or timers in 
   assert.equal($('stream').children.length,0);
 });
 
+test('browser-only video restores a paused seek and mute choice without autoplay after page hide',async()=>{
+  const {feed,current,document}=fixture({prefs:{videoAutoplay:true,videoMuted:true}});
+  await feed.open(['V']);
+  const clip=current().querySelector('video');
+  clip.currentTime=1.75;clip.muted=false;clip.pause();
+  document.hidden=true;document.dispatch('visibilitychange');
+  assert.equal(clip.src,'');
+  document.hidden=false;document.dispatch('visibilitychange');
+  await settle();
+  const resumed=current().querySelector('video');
+  assert.notEqual(resumed,clip);
+  assert(!resumed.autoplay&&!resumed.muted);
+  resumed.duration=5;resumed.dispatch('loadedmetadata');
+  assert.equal(resumed.currentTime,1.75);
+  feed.close();
+});
+
 test('scrolling through a long feed bounds the viewport, metadata requests and decoder count',async()=>{
   const {feed,$,current,cards,log,scroll}=fixture();
   const ids=Array.from({length:50000},(_,i)=>'I'+i);

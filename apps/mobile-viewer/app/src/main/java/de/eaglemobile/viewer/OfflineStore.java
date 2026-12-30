@@ -5,6 +5,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.Callable;
 
 final class OfflineStore {
     // Two Activity instances can briefly share a store during configuration changes.
@@ -52,6 +53,17 @@ final class OfflineStore {
     }
     File target(Ref ref){return new File(media,ref.name);}
     boolean complete(Ref ref){File f=target(ref);return f.isFile()&&f.length()==ref.size;}
+    private static boolean recoveryIdentity(JSONObject row,Ref ref)throws Exception{
+        String digest=row.optString("sha256");
+        if(!Connection.secret(digest)||row.getLong("size")!=ref.size
+                ||!MediaFormats.compatible(row.getString("ext"),ref.type))return false;
+        // Phone imports and restored backups use the hash itself as the revision.
+        // Old Eagle downloads can retain a separate revision, but never a partial identity.
+        if(!row.has("eagleSource")&&!row.has("eagleRevision")&&!row.has("eagleId"))return ref.revision.equals(digest);
+        return Connection.secret(row.optString("eagleSource"))&&Connection.secret(row.optString("eagleRevision"))
+                &&OfflineStore.id(row.optString("eagleId"))
+                &&(ref.revision.equals(digest)||ref.revision.equals(row.getString("eagleRevision")));
+    }
     private Snapshot readSnapshot(File file,boolean reopening)throws Exception{
         if(!file.isFile()||file.length()<=0||file.length()>MAX_JSON)throw new IOException("Offline index is missing or too large.");
         JSONObject doc=new JSONObject(new String(Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
@@ -70,10 +82,7 @@ final class OfflineStore {
                 if(!complete(ref)){
                     Ref original=refs.get("media");
                     boolean sameAsOriginal=original!=null&&original.name.equals(ref.name)&&original.size==ref.size;
-                    if(!recoverable||(!"media".equals(variant)&&!sameAsOriginal)||row.getLong("size")!=ref.size
-                            ||!Connection.secret(row.optString("sha256"))||!Connection.secret(row.optString("eagleSource"))
-                            ||!Connection.secret(row.optString("eagleRevision"))||!OfflineStore.id(row.optString("eagleId"))
-                            ||!MediaFormats.compatible(row.getString("ext"),ref.type))
+                    if(!recoverable||(!"media".equals(variant)&&!sameAsOriginal)||!recoveryIdentity(row,ref))
                         throw new IOException("Offline file is missing. Please sync again.");
                     if("media".equals(variant))incomplete++;
                 }
@@ -222,10 +231,52 @@ final class OfflineStore {
             return next;
         }catch(Exception e){file.delete();throw e;}
     }
-    synchronized void replaceVerified(Snapshot expected,String id,File partial)throws IOException{
+    interface RecoveryGuard {void check()throws Exception;}
+    void restoreMissing(Snapshot expected,String id,Callable<InputStream> source,RecoveryGuard guard)throws Exception{
+        restoreOriginal(expected,id,source,guard,false);
+    }
+    void restoreDamaged(Snapshot expected,String id,Callable<InputStream> source,RecoveryGuard guard)throws Exception{
+        restoreOriginal(expected,id,source,guard,true);
+    }
+    // Never infer the target from the selected file's name, MIME type or URI.
+    private void restoreOriginal(Snapshot expected,String id,Callable<InputStream> source,RecoveryGuard guard,boolean damaged)throws Exception{
+        Ref ref;
+        String digest;
+        synchronized(this){
+            if(expected==null||expected!=current||!expected.localLibrary||expected.localTrash||!OfflineStore.id(id))
+                throw new IOException("Library changed. Check this item again.");
+            ref=expected.ref(id,"media");
+            JSONObject item=row(id);
+            if(ref==null||complete(ref)!=damaged||item==null||!recoveryIdentity(item,ref))
+                throw new IOException("Original changed. Check this item again.");
+            digest=item.getString("sha256");
+        }
+        guard.check();
+        String previous=damaged?ImportQueue.digest(target(ref),new SyncClient.Cancel()):null;
+        if(digest.equals(previous))throw new IOException("Original already matches.");
+        File incoming=new File(root,"incoming");
+        Files.createDirectories(incoming.toPath());
+        File part=File.createTempFile("restore-", ".part",incoming);
+        try{
+            String actual;
+            try(InputStream input=source.call()){actual=LocalLibrary.copy(input,part,ref.size);}
+            if(part.length()!=ref.size||!digest.equals(actual))throw new IOException("The original bytes do not match.");
+            guard.check();
+            replaceVerified(expected,id,part,()->{
+                // A second Activity can repair this file without changing the catalog.
+                if(complete(ref)!=damaged||(damaged&&!previous.equals(ImportQueue.digest(target(ref),new SyncClient.Cancel()))))
+                    throw new IOException("Original changed. Check this item again.");
+            });
+        }finally{part.delete();incoming.delete();}
+    }
+    void replaceVerified(Snapshot expected,String id,File partial)throws Exception{
+        replaceVerified(expected,id,partial,()->{});
+    }
+    private synchronized void replaceVerified(Snapshot expected,String id,File partial,RecoveryGuard beforeWrite)throws Exception{
         synchronized(LOCAL_PUBLICATION){
             if(current!=expected||current==null||!current.localLibrary||current.ref(id,"media")==null||!latest())
                 throw new IOException("Library changed. Check this item again.");
+            beforeWrite.check();
             finalizeFile(partial,current.ref(id,"media"));
         }
     }

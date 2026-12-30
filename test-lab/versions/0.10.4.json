@@ -125,6 +125,11 @@
         ],
         "interactions": [
           {
+            "scenario": "Send rich content through Android input and cancel",
+            "expected": "Review the destination and leave it empty on cancellation",
+            "evidence": "device:standalone-offline"
+          },
+          {
             "scenario": "Commit an image through an Android keyboard",
             "expected": "Review and preserve the original offered by the keyboard",
             "evidence": "physical"
@@ -194,7 +199,8 @@
       "tests": [
         "node:gif.test.mjs",
         "node:media-feed.test.mjs",
-        "device:feed-offline"
+        "device:feed-offline",
+        "browser:media"
       ],
       "device": "Check a transparent GIF and animated WebP after sustained swiping at 120 Hz.",
       "coverage": {
@@ -231,6 +237,11 @@
             "scenario": "Pause and resume",
             "expected": "Keep the remaining frame time",
             "evidence": "node:gif.test.mjs"
+          },
+          {
+            "scenario": "Pause and step a GIF in the detail viewer",
+            "expected": "Step in both directions and resume on the canvas",
+            "evidence": "browser:media"
           }
         ],
         "interactions": [
@@ -246,7 +257,8 @@
       "name": "Media health and local diagnostics",
       "tests": [
         "java:MediaFormatsTest",
-        "device:standalone-offline"
+        "device:standalone-offline",
+        "java:LibraryUpgradeTest"
       ],
       "device": "Inspect one original under Library Insights and review a synthetic self-test report without exporting private data.",
       "coverage": {
@@ -261,6 +273,11 @@
           {
             "scenario": "Browse a local library",
             "expected": "Offer local tools only in the selected scope",
+            "evidence": "device:standalone-offline"
+          },
+          {
+            "scenario": "Verify a local video after playback",
+            "expected": "Show the saved digest match in Original file",
             "evidence": "device:standalone-offline"
           }
         ],
@@ -283,6 +300,11 @@
             "scenario": "Close a test while running",
             "expected": "Release decoding resources",
             "evidence": "physical"
+          },
+          {
+            "scenario": "Select an exact copy to restore a missing or damaged file",
+            "expected": "Recover only the matching original and preserve any concurrent repair",
+            "evidence": "java:LibraryUpgradeTest"
           }
         ],
         "interactions": [

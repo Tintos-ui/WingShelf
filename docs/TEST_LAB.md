@@ -37,7 +37,7 @@ The developer or agent implementing a new version creates `test-lab/versions/X.Y
 
 - Set `version` to the plugin and Android version and `from` to the highest prior merged release tag with a lower Android version code.
 - For each approved change, add a unique `name`, relevant automated `tests` and the remaining device or integration check in `device`. For fully automated cases, set `device` to `null` and explain the evidence in `automatedOnlyReason`. These cases produce no manual task. Write new tests for new behavior and for bugs reproduced while developing. Include regressions of related existing behavior. Use public-safe examples.
-- Use the group identifiers shown in the full checklist, such as `node:virtual-eagle.test.mjs`, `java:OfflineSyncTest`, `browser:trash`, `device:retention`, `visual:compact/gallery` and `performance:filter`. The Android 17 job must pass every mapped device group. A mapping establishes which evidence to review. It cannot certify unasserted behavior.
+- Use the group identifiers shown in the full checklist, such as `node:virtual-eagle.test.mjs`, `java:OfflineSyncTest`, `browser:trash`, `device:retention`, `visual:portrait/gallery` and `performance:filter`. The Android 17 job must pass every mapped device group. A mapping establishes which evidence to review. It cannot certify unasserted behavior.
 - Missing plans, stale versions, unknown groups, duplicate entries and incomplete automated evidence block handover. Review the version plan whenever scope changes. Keep genuine physical checks short and specific.
 
 ### Feature scenario review (required from v0.8.11)
@@ -59,7 +59,7 @@ The workflow checks evidence automatically. AI diagnosis and edits run in the au
 | Phase | Evidence | What it exercises |
 | --- | --- | --- |
 | 1 · Core and builds | `core-verification`, `android-verification` | All current Node suites and CI self-tests, synchronized assets, versions, deterministic plugin packaging, JVM host suites with assertions, debug and unsigned release builds, APK identities and debug signature |
-| 2 · Browser | `browser` | Playwright in Chrome, three mobile viewports, gallery and Tag Manager renderings, search history, inline edits, media decoding and selection, read-only Trash and a deliberate layout failure |
+| 2 · Browser | `browser` | Playwright in Chrome, the 411 × 891 and 891 × 411 logical viewports of the Android 17 profile, gallery and Tag Manager renderings, search history, inline edits, media decoding and selection, read-only Trash and a deliberate layout failure |
 | 3 · Virtual Eagle | Node XML, browser and device logs | Real WingShelf Connect running on loopback with isolated media, simulated Eagle APIs and disposable pairing. Separate tests cover permissions, overlapping IDs, revocation, conflicts, partial writes and network errors |
 | 4 · Android | `device-37` | One fresh Android 17 x86_64 emulator with the Galaxy A56 display profile. Install the previous debug build, pair through the app transport, sync, seed a pending edit, upgrade in place, check stored state and exercise the live and disconnected UI |
 | 5 · Review | `release-review` | Per-case JSON and Markdown, separate raw evidence audit, changed file inventory, engineering follow-up and version-specific device checklist |
@@ -110,7 +110,7 @@ From 0.9.2 each plan pins the exact prior development commit as `developmentFrom
 
 Before installing the first APK, the driver checks the OS and display and lets the Google services process settle. The driver waits for at least 60 seconds of uptime and a stable process ID across four three-second intervals or for 120 seconds of uptime. No device service is disabled. A process death in any test fails the job. Inspect the sanitized Android activity events in the failed device artifact for an explicit cause.
 
-The Galaxy A56 profile is a display approximation. The base AVD uses a Pixel 6 hardware template with its panel dimensions overridden before boot. The hosted runner uses 4 GiB of RAM, ANGLE on SwiftShader, software video decoding and no audio output. Inspect `display.log` and `emulator-version.log` alongside the screenshots. The [Android Emulator release notes](https://developer.android.com/studio/releases/emulator) document the memory and Vulkan requirements for API 37. The SDK supplies the current stable emulator. Older binary pins for Android 14 and 15 do not apply.
+The Galaxy A56 profile is a display approximation. The base AVD uses a Pixel 6 hardware template with its panel dimensions overridden before boot. The hosted runner uses 4 GiB of RAM, Lavapipe, software video decoding and no audio output. Inspect `display.log` and `emulator-version.log` alongside the screenshots. The [Android Emulator release notes](https://developer.android.com/studio/releases/emulator) document the memory and Vulkan requirements for API 37. After [the QPR2 boot timeout](https://github.com/Tintos-ui/WingShelf/actions/runs/52819766694), this job follows the [Chromium Android 17 AVD](https://chromium.googlesource.com/chromium/src/+/main/tools/android/avd/proto/android_37_google_apis_ps16k_x64.textpb) pairing of emulator 37.1.11 and Lavapipe. The startup monitor records only coarse service state and crash counters in `boot.log` until Android reports boot completion or the bounded observation window closes.
 
 ### Media Feed coverage
 

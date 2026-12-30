@@ -114,6 +114,8 @@ public final class LocalLibraryTest {
 
     private static byte[] tamper(byte[] backup, String mode) throws Exception {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
+        java.security.MessageDigest sha=java.security.MessageDigest.getInstance("SHA-256");
+        boolean metadata=Arrays.asList("name","url","unknown-text","nested-text").contains(mode);
         try (ZipInputStream zip = new ZipInputStream(stream(backup)); ZipOutputStream changed = new ZipOutputStream(out)) {
             for (ZipEntry file; (file=zip.getNextEntry())!=null;) {
                 String name=file.getName();
@@ -122,6 +124,21 @@ public final class LocalLibraryTest {
                 if (name.equals("catalog.json") && mode.equals("path")) name="../other-library";
                 if (name.equals("complete.sha256") && mode.equals("incomplete")) break;
                 if (name.equals("catalog.json") && mode.equals("nested")) bytes="[".repeat(5000).getBytes();
+                if (metadata && name.equals("catalog.json")) {
+                    JSONObject catalog=new JSONObject(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                    JSONObject item=catalog.getJSONArray("items").getJSONObject(0);
+                    JSONObject text=new JSONObject().put("name","Original?");
+                    item.put("archivedText",text);
+                    if (mode.equals("name")) item.put("name","../outside");
+                    if (mode.equals("url")) item.put("url","file:///local");
+                    if (mode.equals("unknown-text")) text.put("path","outside");
+                    if (mode.equals("nested-text")) text.put("url",new JSONObject());
+                    bytes=catalog.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                }
+                // Supply a consistent catalog digest so field validation must reject the data.
+                if (metadata && name.endsWith(".json")) sha.update(bytes);
+                if (metadata && name.equals("complete.sha256"))
+                    bytes=ImportQueue.digest(sha).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
                 changed.putNextEntry(new ZipEntry(name)); changed.write(bytes); changed.closeEntry();
             }
         }
@@ -155,7 +172,7 @@ public final class LocalLibraryTest {
             }
         }
         int count=Objects.requireNonNull(new File(root,"offline").list()).length;
-        for (String mode : Arrays.asList("replace","path","incomplete","nested")) {
+        for (String mode : Arrays.asList("replace","path","incomplete","nested","name","url","unknown-text","nested-text")) {
             reject(() -> LocalLibrary.restore(root,stream(tamper(zip,mode))));
             assert Objects.requireNonNull(new File(root,"offline").list()).length==count;
         }

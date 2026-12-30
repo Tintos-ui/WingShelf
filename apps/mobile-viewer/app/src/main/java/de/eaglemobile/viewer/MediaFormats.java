@@ -23,11 +23,14 @@ final class MediaFormats {
         return TYPES.getOrDefault(ext,BINARY);
     }
     static boolean accepts(String mime) { return TYPES.containsValue(mime) || BINARY.equals(mime); }
+    private static boolean movie(String ext) {
+        return "mp4".equals(ext) || "mov".equals(ext) || "m4v".equals(ext);
+    }
     static boolean compatible(String ext,String declared) throws IOException {
         String actual = mime(ext);
         return declared.isEmpty() || declared.equals("*/*") || declared.equals(BINARY) || declared.equals(actual)
                 || declared.equals(actual.split("/")[0]+"/*")
-                || actual.equals("video/mp4") && declared.equals("video/x-m4v")
+                || movie(ext) && Arrays.asList("video/mp4","video/quicktime","video/x-m4v").contains(declared)
                 || ext.equals("mkv") && declared.equals("video/mkv")
                 || ext.equals("avi") && declared.equals("video/avi")
                 || ext.equals("ico") && declared.equals("image/vnd.microsoft.icon")
@@ -39,7 +42,7 @@ final class MediaFormats {
         if (name==null || name.lastIndexOf('.')<1 || !suffix.matches("[a-z0-9]{1,24}")) suffix="bin";
         try {
             String actual=ImportQueue.format(file,declared);
-            if ("mp4".equals(actual) && suffix.equals("m4v")) return suffix;
+            if (movie(actual) && movie(suffix)) return suffix;
             return actual;
         } catch (IOException failure) {
             // A broken known media file is never silently downgraded to an attachment.
@@ -51,7 +54,7 @@ final class MediaFormats {
         if (BINARY.equals(mime(ext))) return true;
         String detected=ImportQueue.format(file,mime(ext));
         return ext.equals(detected) || (ext.equals("jpeg")&&detected.equals("jpg"))
-                || (ext.equals("m4v")&&detected.equals("mp4"));
+                || (movie(ext)&&movie(detected));
     }
     // Walk only top-level boxes. Payload size, extended offsets and fragmented files
     // are checked without reading large media samples or claiming decoder support.
@@ -78,6 +81,9 @@ final class MediaFormats {
     }
     static String other(byte[] head,long size) throws IOException {
         String h=new String(head, StandardCharsets.ISO_8859_1);
+        // Classic QuickTime movies may predate the ftyp atom. The full top-level
+        // box check runs on these signatures before a file can be accepted.
+        if (size>=16 && Arrays.asList("wide","moov","mdat").contains(h.substring(4,8))) return "mov";
         if (size>=16 && h.startsWith("ftyp",4)) {
             String brand=h.substring(8,12);
             if (brand.equals("qt  ")) return "mov";

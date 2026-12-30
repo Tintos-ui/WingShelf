@@ -15,6 +15,12 @@ Users can create and populate an on-device library offline. Original bytes must 
 - Make online/offline state, downloads, pending edits, conflicts and partial failures understandable. Allow intentional offline use and manual synchronization.
 - Keep media folders, Tag Folders and saved search profiles conceptually distinct. Make global changes previewable, deliberate and confirmed.
 
+## Local collection and media requirements
+
+- Use the same on-device controls for new and migrated collections. Preserve the previous pairing as an optional connection with its own pending operations. Local additions never imply upload permission.
+- Distinguish storing the original, previewing it, playing its tracks and creating derivatives. Preserve the original throughout. Review clipboard imports explicitly and retain animation when present in the supplied bytes.
+- Prioritize direct video playback, accurate GIF timing and memory bounds on the [Android reference device](DECISIONS.md#android-reference-device). Verify visible playback after pressing Play in addition to exercising the editing tools.
+
 ## Data integrity and local-first operation
 
 - Default to paired-device access, local processing and read-only library access unless explicitly authorized per library. Exclude protected content, including indirect catalog or preview exposure.

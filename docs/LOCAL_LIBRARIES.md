@@ -39,6 +39,8 @@ When an otherwise valid catalog contains a missing or incomplete Eagle original 
 2. Choose **Restore backup** and select an intact WingShelf backup. The app checks its structure, catalog digests, media sizes, signatures and SHA-256 digests. These checks detect damage. Only open backups from sources you trust.
 3. Restore creates a new, independent library. Existing collections remain in place. Check its item count, originals and Trash before retiring an older copy.
 
+Older Eagle items can have names, source addresses or notes that exceed the current editing rules. A backup keeps those values as plain text. Restore uses a safe display name and leaves incompatible source or note fields blank. Open **Original file → View archived text** to read or copy the original values. Editing the restored item and backing it up again preserves this text.
+
 Pairing credentials, Eagle links, transfer history, global app preferences and temporary previews stay outside the archive. Use **Connect Eagle** separately if needed. Linking and transfer require an explicit choice of destination and review.
 
 ## Verification

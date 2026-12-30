@@ -18,6 +18,7 @@ import static de.eaglemobile.viewer.LocalLibrary.require;
 final class LocalLibraryArchive {
     private LocalLibraryArchive() {}
     private static final String SCHEMA = "wingshelf-library/1";
+    private static final List<String> TEXT_FIELDS = Arrays.asList("name","url","annotation");
 
     private static JSONObject fields(JSONObject from, String... allowed) throws Exception {
         JSONObject out = new JSONObject();
@@ -33,10 +34,46 @@ final class LocalLibraryArchive {
             JSONObject item = items.getJSONObject(i);
             JSONObject row = fields(item,"id","name","ext","sha256","width","height","size","annotation","url",
                     "tags","folders","rating","mtime","modifiedAt","importedAt");
+            if (item.has("archivedText")) {
+                JSONObject text = item.getJSONObject("archivedText");
+                for (Iterator<String> it=text.keys();it.hasNext();) {
+                    String key=it.next();
+                    require(TEXT_FIELDS.contains(key),"Invalid archived text field.");
+                    try { InlineEdit.validateType(key,text.get(key),false); }
+                    catch (Exception invalid) { throw new IOException("Invalid archived text.",invalid); }
+                }
+                row.put("archivedText",text);
+            }
             if (trash) row.put("trashedAt",item.getLong("trashedAt"));
             result.put(row);
         }
         return result;
+    }
+
+    // Older Eagle titles and source addresses can be valid display text but
+    // unsuitable for use as a filename or link. Keep them as inert, bounded
+    // text, outside all editable fields. Restore still validates every live
+    // field strictly and never promotes archived text to a path or a URL.
+    private static JSONArray backupRows(JSONObject doc, boolean trash) throws Exception {
+        JSONArray rows=portableRows(doc,trash);
+        for (int i=0;i<rows.length();++i) {
+            JSONObject row=rows.getJSONObject(i);
+            for (String key : TEXT_FIELDS) {
+                Object value=row.get(key);
+                try { InlineEdit.validateType(key,value,true); }
+                catch (Exception invalidEdit) {
+                    InlineEdit.validateType(key,value,false);
+                    JSONObject text=row.optJSONObject("archivedText");
+                    if (text==null) row.put("archivedText",text=new JSONObject());
+                    require(!text.has(key)||value.equals(text.get(key)),"Conflicting archived text.");
+                    text.put(key,value);
+                    String safe=key.equals("name")?LocalLibrary.title(value+"."+row.getString("ext")):"";
+                    InlineEdit.validateType(key,safe,true);
+                    row.put(key,safe);
+                }
+            }
+        }
+        return rows;
     }
 
     private static void writeJson(ZipOutputStream zip, String path, JSONObject value, MessageDigest sha) throws Exception {
@@ -81,8 +118,8 @@ final class LocalLibraryArchive {
         require(trash.storage.loadWarning.isEmpty() && Collections.disjoint(active.current.index.keySet(),trash.hidden()),
                 "Reopen your library and check Trash before exporting.");
         JSONObject catalog = fields(doc,"description","coverId","groups","folders","merged","savedTags")
-                .put("format",SCHEMA).put("name",c.displayName()).put("items",portableRows(doc,false));
-        JSONObject deleted = new JSONObject().put("items",portableRows(trash.storage.document(),true));
+                .put("format",SCHEMA).put("name",c.displayName()).put("items",backupRows(doc,false));
+        JSONObject deleted = new JSONObject().put("items",backupRows(trash.storage.document(),true));
         JSONObject settings = new JSONObject().put("searches",org.searches()).put("favorites",org.favorites())
                 .put("decorations",org.folderDecorations());
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
@@ -145,7 +182,9 @@ final class LocalLibraryArchive {
             long size = row.getLong("size");
             require(OfflineStore.id(id) && ids.add(id) && Connection.secret(digest)
                     && size>0 && size<=LocalLibrary.MAX_MEDIA, "Invalid backup media record.");
-            for (String key : EditJournal.FIELDS) InlineEdit.validateType(key,row.get(key),true);
+            try {
+                for (String key : EditJournal.FIELDS) InlineEdit.validateType(key,row.get(key),true);
+            } catch (Exception invalid) { throw new IOException("Invalid backup metadata.",invalid); }
             LocalLibraryOrganization.names(row.getJSONArray("tags"),500);
             require(folders.containsAll(TagLibrary.values(row.getJSONArray("folders"))), "Unknown folder in backup.");
             for (String key : Arrays.asList("width","height","mtime","importedAt","modifiedAt"))

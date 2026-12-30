@@ -2,6 +2,14 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.4 · Local libraries and playback · Unreleased
+
+- Prepare an independent [local library](docs/LOCAL_LIBRARIES.md) for existing Eagle downloads, retaining the original connection and its pending changes. Add selected Eagle originals without enabling uploads.
+- Use **Add media** for Files, photos, web links, paste and compatible keyboard media. Keep unrendered files in the local library and use **Original file** for inspection, export and opening in another app.
+- Use [native video playback](docs/VIDEO_TOOLS.md#playback-in-v0104) in the detail viewer and Media Feed. Handle transfer and decoder errors separately, support additional containers and keep existing editing tools.
+- Improve GIF timing, frame navigation, preview limits and automatic cleanup. Add [Media health and Media diagnostics](docs/MEDIA_HEALTH.md).
+- Focus the [Test Lab](docs/TEST_LAB.md#android-reference-profile) on one Android 17 phone profile and the two corresponding browser orientations.
+
 ## [v0.10.3](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3) — Standalone libraries and media tools · cumulative Beta
 
 - v0.10.0 adds [independent Android libraries](docs/LOCAL_LIBRARIES.md), managed originals, ZIP backup and restore, immersive Media Feed, bulk metadata and organization shortcuts.

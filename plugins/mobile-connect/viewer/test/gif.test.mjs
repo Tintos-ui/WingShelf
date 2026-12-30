@@ -92,3 +92,18 @@ test('GIF previews limit concurrent animations and release hidden or detached ti
   assert.equal(tiles[1].target.src,'animate');
   blocked=true;api.refresh();assert.equal(tiles[2].target.src,'still');
 });
+test('a missing poster keeps its animated original eligible for a visible slot',async()=>{
+  const {animationPreviews}=await import('../public/gif.mjs');
+  let updates,blocked=false;
+  class Observer {constructor(callback){updates=callback} observe(){} unobserve(){}}
+  const api=animationPreviews({document:{addEventListener(){}},Observer,Mutation:null,limit:1,blocked:()=>blocked});
+  const target={isConnected:true,removeAttribute(name){delete this[name]}};
+  api.watch(target,'original','poster');
+  assert.equal(api.missingStill(target),true);
+  assert.equal(target.src,undefined);
+  updates([{target,isIntersecting:true,intersectionRatio:1}]);
+  assert.equal(target.src,'original');
+  assert.equal(api.missingStill(target),false);
+  blocked=true;api.refresh();assert.equal(target.src,undefined);
+  blocked=false;api.refresh();assert.equal(target.src,'original');
+});

@@ -2,9 +2,16 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## v0.10.4 device acceptance
+
+- On the Galaxy A56 5G run **Settings → Playback → Media diagnostics**. Compare an affected clip in the detail viewer and feed. Check sound, seeking, app switching and rotation. An emulator cannot establish Samsung hardware performance or audio sync.
+- Pause and step through a GIF, scroll through a mixed library, and use **Add media → Paste media** with an image, a GIF and a link from the Samsung keyboard. Some sources provide a still or link only.
+- Check **Library Insights → Media health** on the migrated library. For a disposable Eagle source verify the authorized download, a fresh comparison and the old pending queue. Keep [real-host acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) separate.
+- A digest calculated at migration identifies the bytes already on the phone. A previously corrupted original might have a valid saved digest. Use **Add media** to keep a different clean original as a separate item. See [recovery limits](MEDIA_HEALTH.md).
+
 ## Video playback investigation
 
-Direct playback can fail after opening an item and pressing Play. The cause on physical devices remains unconfirmed. The [detail viewer](../plugins/mobile-connect/viewer/public/app.js) suggests a codec problem for every video error and discards the player. A missing preview alone does not establish that the original is damaged.
+In v0.10.3 direct playback can fail after opening an item and pressing Play. The cause on physical devices remains unconfirmed. The [v0.10.3 detail viewer](https://github.com/Tintos-ui/WingShelf/blob/v0.10.3/plugins/mobile-connect/viewer/public/app.js) suggests a codec problem for every video error and discards the player. A missing preview alone does not establish that the original is damaged.
 
 Local diagnostics used the synthetic two-second MP4 in [Virtual Eagle](../plugins/mobile-connect/viewer/test/virtual-eagle.mjs) and Chromium 131 with a simulated Android bridge.
 
@@ -12,7 +19,7 @@ Local diagnostics used the synthetic two-second MP4 in [Virtual Eagle](../plugin
 - In v0.10.3 a 4,096-byte prefix of the 53,848-byte MP4 started and then failed to decode. An HEVC variant unsupported by the test browser failed before playback. Both displayed the same hint. H.264 samples with the index at either end and a fragmented MP4 started successfully.
 - A separate JVM exercise confirmed the on-device importer accepted the truncated file. Format recognition alone cannot verify playback. The paired Eagle download follows a different path. No corruption during Eagle transfer has been demonstrated.
 
-The [next test plan](ROADMAP.md#playback-proposals) should distinguish unavailable sources, incomplete transfers, unsupported tracks and decoder failures. Preserve the current file until any replacement is verified.
+The [v0.10.4 player](VIDEO_TOOLS.md#playback-in-v0104) reports separate failure categories. Verification with affected files on the reference phone is still open.
 
 ## v0.10.3 Beta checks
 

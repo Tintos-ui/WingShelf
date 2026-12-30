@@ -2,6 +2,14 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.4 in development
+
+The [development branch](https://github.com/Tintos-ui/WingShelf/tree/develop/v0.10.4) contains Android build 906 and Connect 0.10.4. The public Beta remains v0.10.3 and Stable remains v0.8.11. See the [change list](../CHANGELOG.md), [verification plan](../test-lab/versions/0.10.4.json) and [remaining hardware checks](KNOWN_ISSUES.md#v0104-device-acceptance). No publication or production signing is part of this development pass.
+
+Local preflight on 2026-12-30 passed 199 Node tests (`npm test` in the plugin), 22 JVM suites (`bash scripts/ci/android-host-tests.sh`), 28 test-system checks (`python3 -m unittest discover -s scripts/ci -p 'test_*.py'`), seven browser checks (Chromium 131, [browser instructions](../plugins/mobile-connect/viewer/test/browser/README.md)) and the viewer copy check (`python3 scripts/sync_viewer_assets.py --check`). These checks are independent of the installed-APK run on the [development branch](https://github.com/Tintos-ui/WingShelf/actions/workflows/test-lab.yml?query=branch%3Adevelop%2Fv0.10.4). Check its exact commit and audit before handover.
+
+A separate synthetic FFmpeg and JVM exercise identified MP4, M4V, MOV, WebM, MKV, AVI, FLV, OGV, 3GP, 3G2, animated GIF and animated WebP. The MP4 and M4V samples had identical bytes. All eleven distinct originals matched byte for byte after ZIP restore. Decoder support and performance require separate evidence.
+
 ## [v0.10.3 cumulative Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.3)
 
 Android code 905 and Connect 0.10.3 combine all four v0.10.x milestones in one public prerelease. Stable remains v0.8.11. See the [change history](../CHANGELOG.md) for user guides and [open checks](KNOWN_ISSUES.md) for hardware acceptance.

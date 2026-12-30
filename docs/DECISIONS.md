@@ -18,7 +18,7 @@ The plan for v0.10.4 uses the same local library and controls regardless of medi
 
 ## Android reference device
 
-Use the Samsung Galaxy A56 5G on its current Android release as the primary development and acceptance target, starting with the [video and GIF player overhaul](ROADMAP.md#playback-proposals) in v0.10.4. Focus routine device testing on that OS generation. Preserve upgrades from earlier WingShelf releases on the current OS. This changes test priorities and leaves installation requirements unchanged. Select decoders by the capabilities available at runtime. Keep [emulator results and hardware evidence](TEST_LAB.md#planned-android-reference-profile) separate.
+Use the Samsung Galaxy A56 5G on its current Android release as the primary development and acceptance target, starting with the [video and GIF player overhaul](ROADMAP.md#playback-proposals) in v0.10.4. Focus routine device testing on that OS generation. Preserve upgrades from earlier WingShelf releases on the current OS. This changes test priorities and leaves installation requirements unchanged. Select decoders by the capabilities available at runtime. Keep [emulator results and hardware evidence](TEST_LAB.md#android-reference-profile) separate.
 
 ## 2026-12-30 · independent libraries
 

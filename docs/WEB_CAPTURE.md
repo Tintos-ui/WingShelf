@@ -10,7 +10,7 @@ From a browser, share a link with **WingShelf**. Choose an on-device library or 
 ## Supported sources
 
 - Public HTTPS URLs on the default port. The app checks the host and resolved network addresses before each request. It does not use a browser login or WingShelf pairing credentials. Paste or share only addresses you want the device to request, including their query strings.
-- JPEG, PNG, GIF, WebP, MP4 and WebM files up to 128 MB. Media signatures are checked before import. A device codec may be unable to display a preview.
+- [Supported image and video containers](MEDIA_HEALTH.md#formats) up to 128 MB. Media signatures are checked before import. A device codec may be unable to display a preview.
 - A page preview examines up to 512 KiB of HTML for public image, video, source, Open Graph and Twitter media links. It offers up to 24 choices. The app does not execute page scripts or automatically follow links.
 - A page protected by a login, a dynamic site, an unsupported format or a larger video may require downloading the file in the browser first. Use **Import media** to select a downloaded file.
 

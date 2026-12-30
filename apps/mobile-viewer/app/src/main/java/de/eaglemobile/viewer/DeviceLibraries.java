@@ -79,7 +79,7 @@ final class DeviceLibraries {
         if(!warning.isEmpty())a.add(p,a.label(warning,14,BLUE),10);
         if(!ready)a.add(p,a.label("Opening library…",15,MUTED),12);
         else if(off!=null&&off.missingOriginals()>0){
-            a.add(p,a.label("Incomplete Eagle originals: "+off.missingOriginals()+". This library is read-only until the missing files are repaired. Use Media health to check the affected items.",15,TEXT),12);
+            a.add(p,a.label("Incomplete originals: "+off.missingOriginals()+". This library is read-only until the missing files are repaired. Use Media health to restore an exact copy from Files or Eagle.",15,TEXT),12);
             a.add(p,a.button("Media health",true,()->new MediaHealth(a,null)),12);
         }else if(available){
             LinearLayout panel=a.homeCard();

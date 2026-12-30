@@ -91,7 +91,7 @@ final class LocalLibrary {
         off.prune(previous);
     }
 
-    private static String title(String filename) {
+    static String title(String filename) {
         String raw = filename == null ? "" : filename.trim();
         int last = raw.lastIndexOf('.');
         if (last > 0) raw = raw.substring(0,last);

@@ -319,6 +319,7 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(VideoTools.result(this,requestCode,resultCode,data))return;
+        if(MediaHealth.result(this,requestCode,resultCode,data))return;
         if(DeviceLibraries.handles(requestCode)){
             String scope=pickerScope;pickerScope=null;
             if(resultCode!=RESULT_OK||data==null)return;
@@ -1539,7 +1540,7 @@ public final class MainActivity extends Activity {
         Button check=button("Check for updates",update==null,()->checkUpdate(true));check.setEnabled(!updateBusy);add(p,check,10);
         LinearLayout notes=new LinearLayout(this);notes.setOrientation(LinearLayout.VERTICAL);notes.setPadding(dp(16),dp(16),dp(16),dp(16));notes.setBackground(rounded(PANEL,12));
         add(notes,title("What's new in "+(update!=null?update.version:BuildConfig.VERSION_NAME),19),0);
-        add(notes,label(update!=null?update.notes:"Create independent libraries on Android, import and organize your own originals, back up to ZIP and restore into a new library. Media Feed hides controls after 2.5 seconds. Tap to show them or pin them. Share a web link to review media, extract a video frame or create an animated GIF.\nOptional manual Eagle sync includes a folder comparison, per-item approval and field conflicts. Update Android and WingShelf Connect together. No automatic deletion propagation.\nExperimental Eagle transfers: keep the target library open on the PC until completion. A switch during a native import can leave the destination uncertain. Real Eagle acceptance is pending. Start with disposable media.",15,TEXT),10);
+        add(notes,label(update!=null?update.notes:"Open saved Eagle media in a local library, paste images and links under Add media, play videos with the new Android player and step through GIFs. Check originals in Library Insights or run Media diagnostics under Playback.\nOptional manual Eagle sync includes a folder comparison, per-item approval and field conflicts. Update Android and WingShelf Connect together. No automatic deletion propagation.\nExperimental Eagle transfers: keep the target library open on the PC until completion. A switch during a native import can leave the destination uncertain. Real Eagle acceptance is pending. Start with disposable media.",15,TEXT),10);
         if(update!=null)add(notes,label("Signature verified · "+(update.githubAsset>0?"GitHub":"Paired PC"),12,BLUE),10);add(p,notes,20);
         add(p,button("Full version history ↗",false,()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Tintos-ui/WingShelf/releases")));}catch(Exception ignored){}}),10);
         add(p,button((updateAdvanced?"Hide":"Show")+" advanced update settings",false,()->{updateAdvanced=!updateAdvanced;showUpdates();}),16);

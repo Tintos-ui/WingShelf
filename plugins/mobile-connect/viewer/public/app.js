@@ -55,6 +55,7 @@ const icons={
   image:['M4 4h16v16H4z','m4 16 6-6 4 4 2-2 4 4'],
   film:['M4 4h16v16H4z M8 4v16 M16 4v16 M4 9h4 M4 15h4 M16 9h4 M16 15h4'],
   music:['M10 17V5l10-2v12 M10 17a3 3 0 1 1-3-3h3 M20 15a3 3 0 1 1-3-3h3'],
+  diagnostics:['M2 12h5l3-8 4 16 3-8h5'],
   archive:['M4 4h16v5H4z M6 9v11h12V9 M10 13h4'],
   book:['M4 4h7v16H4z M13 4h7v16h-7z'],
   palette:['M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a5 5 0 0 0 4-5c0-3-4-5-8-5z M7 9h.1 M11 7h.1 M15 8h.1 M7 14h.1'],
@@ -174,7 +175,8 @@ function makeTrashAction(ids){if(!trashWritable(ids)||galleryBusy||ids.length<1|
 function nativeLink(node,kind,ids,label,enabled=true,compact=false){
   const libraries=kind==='libraries',overview=['storage-overview','media-health','media-diagnostics'].includes(kind);
   if(compact)iconButton(node,kind.startsWith('remove')?'removeDownload':'download');
-  else if(overview)actionIcon(node,'archive',label);
+  else if(overview)actionIcon(node,kind==='storage-overview'?'archive':'diagnostics',label);
+  else if(kind==='original-file')actionIcon(node,'archive',label);
   else if(kind==='media-tools')actionIcon(node,'film',label);
   else if(!libraries)actionIcon(node,kind==='edit-item'?'organize':kind.startsWith('remove')?'removeDownload':'download',label);
   node.title=label;node.setAttribute('aria-label',label);
@@ -502,7 +504,13 @@ async function refreshNativeStatus(){
 }
 if(nativeMode){
   window.eagleMobileRefreshStatus=refreshNativeStatus;
-  window.eagleMobilePlaybackActive=active=>{playbackActive=!!active;galleryAnimations.refresh();syncGifVisibility();nativeVideo.setActive(playbackActive);if(!playbackActive)cancelFeedRequest();mediaFeed.setActive(playbackActive);refreshWake();videoPreviews.refresh();trashVideoPreviews.refresh();};
+  window.eagleMobilePlaybackActive=active=>{
+    playbackActive=!!active;galleryAnimations.refresh();syncGifVisibility();
+    if(!playbackActive)cancelFeedRequest();
+    // Capture the active feed clip before the host pauses a fallback decoder.
+    mediaFeed.setActive(playbackActive);nativeVideo.setActive(playbackActive);
+    refreshWake();videoPreviews.refresh();trashVideoPreviews.refresh();
+  };
   window.eagleMobileMetadataChanged=async()=>{await refreshNativeStatus();if($('detail').open&&viewingTrash())metadataRefreshPending=true;
       else if($('detail').open&&items[index]){metadataRefreshPending=true;readFullDetail(items[index]);}else if(mediaFeed.opened)metadataRefreshPending=true;else if(!mediaWall.opened&&!$('app').hidden)refreshMetadataGallery();};
   window.eagleMobileOrganizationResult=organizationResult;
@@ -746,7 +754,11 @@ function setTileImage(thumb,x){
   thumb.querySelector('img,.fallback')?.remove();
   const img=el('img');img.loading='lazy';img.decoding='async';img.alt='';img.draggable=false;
   if(x.width&&x.height){img.width=x.width;img.height=x.height;}
-  img.onerror=()=>{if(img.parentNode===thumb)img.replaceWith(el('div','fallback',x.ext.toUpperCase()+(x.ext==='gif'&&!preferences.gifGallery?' · Still preview unavailable':' · Preview unavailable')))};
+  img.onerror=()=>{
+    if(img.parentNode!==thumb)return;
+    if(galleryAnimations.missingStill(img)){img.alt=x.ext.toUpperCase()+' · Open to view';return}
+    img.replaceWith(el('div','fallback',x.ext.toUpperCase()+(x.ext==='gif'&&!preferences.gifGallery?' · Still preview unavailable':' · Preview unavailable')));
+  };
   thumb.prepend(img);
   if(videoExts.has(x.ext)){videoPreviews.watch(thumb,x,img);img.src=mediaAsset(x,'poster');}else if(x.ext==='gif'&&preferences.gifGallery){
     galleryAnimations.watch(img,mediaAsset(x,'thumb'),mediaAsset(x,'poster'));
@@ -1406,7 +1418,7 @@ function setGifState(state){
   gifState=state;updateGifControls();
 }
 function updateGifControls(){
-  const isGif=viewerRows()[index]?.ext==='gif',show=isGif; $('gif-controls').hidden=!show;
+  const show=viewerRows()[index]?.ext==='gif'; $('gif-controls').hidden=!show;
   if(!show)return;
   const state=gifState;
   for(const b of [$('gif-prev'),$('gif-next'),$('gif-rate'),$('gif-loop'),$('gif-frame')])b.hidden=gifNative;
@@ -1446,7 +1458,7 @@ function startGif(x,existing){
       if(!valid())return;
       const gif=parseGif(data),compositor=makeGifCompositor(gif),canvas=el('canvas');
       canvas.width=gif.width;canvas.height=gif.height;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',x.name);
-      canvas.dataset.original='true';
+      canvas.dataset.original='true';canvas.dataset.source=detailAsset('media',x.id);
       const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable.');
       panel.replaceChildren(canvas);
       let bitmap;

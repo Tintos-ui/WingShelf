@@ -1143,6 +1143,28 @@ public final class DeviceLabTest {
                             return new Instrumentation.ActivityResult(Activity.RESULT_OK,selected);
                         }
                     };
+                    // Deliver the original URI through Android's rich input contract. No keyboard
+                    // or personal clipboard is needed. Cancelling review must leave the library empty.
+                    tapNativeText("Add media");
+                    tapNativeText("Paste media");
+                    assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")),10000));
+                    instrumentation.waitForIdleSync();
+                    scenario.onActivity(a->{
+                        View input=null;
+                        for(View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+                            View candidate=root.findFocus();
+                            if(candidate instanceof EditText && candidate.getReceiveContentMimeTypes()!=null)input=candidate;
+                        }
+                        assertNotNull("Missing Android media input",input);
+                        ClipData clip=ClipData.newUri(a.getContentResolver(),"Test image",item);
+                        android.view.ContentInfo payload=new android.view.ContentInfo.Builder(
+                            clip,android.view.ContentInfo.SOURCE_INPUT_METHOD).build();
+                        assertNull("Rich input declined",input.performReceiveContent(payload));
+                    });
+                    assertTrue(device.wait(Until.hasObject(By.text("Import into Field notes?")),10000));
+                    UiObject2 cancel=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
+                    assertNotNull(cancel);cancel.click();instrumentation.waitForIdleSync();
+                    assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
                     tapNativeText("Add media");
                     instrumentation.addMonitor(monitor);
                     try {
@@ -1193,6 +1215,14 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
                 directVideo(scenario,clipId,"local import");
+                tapWebAction(scenario,"#original-file");
+                tapNativeText("Verify original bytes");
+                assertTrue("The managed clip did not match its saved digest",
+                    device.wait(Until.hasObject(By.text("Original bytes match the saved copy.")),15000));
+                UiObject2 done=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
+                assertNotNull(done);done.click();
+                assertTrue(device.wait(Until.gone(By.text("Verify original bytes")),5000));
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
                 device.pressBack();
                 waitForPage(scenario,"leave local video","!document.querySelector('#detail').open");
                 assertArrayEquals(Files.readAllBytes(old.target(clip).toPath()),

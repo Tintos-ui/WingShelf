@@ -227,7 +227,11 @@ export function animationPreviews({document,blocked,limit=4,Observer=globalThis.
       visible.sort((a,b)=>b[1].ratio-a[1].ratio).slice(0,limit).map(pair=>pair[0]));
     for(const [image,item] of entries){
       const url=playing.has(image)?item.animation:item.still;
-      if(item.current!==url){item.current=url;image.src=url}
+      if(item.current!==url){
+        item.current=url;
+        if(url)image.src=url;
+        else image.removeAttribute('src');
+      }
     }
   }
   const observer=Observer?new Observer(changes=>{
@@ -245,5 +249,13 @@ export function animationPreviews({document,blocked,limit=4,Observer=globalThis.
     if(!observer){image.src=animation;return}
     entries.set(image,{animation,still,current:still,ratio:0});
     image.src=still;observer.observe(image);
+  },missingStill(image){
+    const item=entries.get(image);
+    // Eagle may have an animated original without a static thumbnail.
+    // Keep it eligible for a visible playback slot without retrying a failed poster.
+    if(!item||!item.still||item.current!==item.still)return false;
+    item.still='';
+    refresh();
+    return true;
   },refresh};
 }

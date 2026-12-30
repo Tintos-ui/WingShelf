@@ -13,7 +13,7 @@ import org.json.JSONObject;
 
 /** A single media operation stays bound to its opening library. */
 abstract class MediaSheet {
-    private static final WeakHashMap<Activity,Boolean> open=new WeakHashMap<>();
+    private static final WeakHashMap<Activity,Object> open=new WeakHashMap<>();
     static boolean showing(Activity owner){return open.containsKey(owner);}
     final Activity owner;
     final OfflineStore store;
@@ -43,8 +43,9 @@ abstract class MediaSheet {
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
             |android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.setCanceledOnTouchOutside(false);
-        dialog.setOnDismissListener(d->{open.remove(owner);closed=true;release();});
-        open.put(owner,true);
+        Object token=new Object();
+        dialog.setOnDismissListener(d->{open.remove(owner,token);closed=true;release();});
+        open.put(owner,token);
         dialog.show();
         body.requestFocus();
     }

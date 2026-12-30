@@ -51,7 +51,7 @@ function matchesFormat(ext, size, head, tail) {
     case 'mkv': return head.readUInt32BE(0)===0x1a45dfa3 && head.includes('matroska');
     case 'bmp': return size>=26 && ascii(0,2)==='BM';
     case 'ico': return size>=22 && head.readUInt32BE(0)===0x00000100;
-    case 'mov': return ascii(4,8)==='ftypqt  ';
+    case 'mov': return ascii(4,8)==='ftypqt  ' || (['wide','moov','mdat'].includes(ascii(4,4)) && head.readUInt32BE(0)<=size);
     case 'avif': return /^ftypavi[fs]$/.test(ascii(4,8));
     case '3gp': return /^ftyp3g[pr]/.test(ascii(4,7));
     case '3g2': return ascii(4,7)==='ftyp3g2';
