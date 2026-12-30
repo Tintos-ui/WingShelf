@@ -110,6 +110,8 @@ From 0.9.2 each plan pins the exact prior development commit as `developmentFrom
 
 The previous Beta's instrumentation package seeds the pre-Media3 app installations. The v0.10.3 seed method is identical to v0.10.4. The v0.10.4 instrumentation package expects the Kotlin runtime provided by the new app, which [older installs do not supply](https://github.com/Tintos-ui/WingShelf/actions/runs/52823925800). Both the app and instrumentation package update in place before the candidate upgrade checks. The disposable debug key is shared within the job.
 
+The current UI tests use [Espresso 3.7.0](https://developer.android.com/jetpack/androidx/releases/test#espresso_370). The [first run through both direct upgrades](https://github.com/Tintos-ui/WingShelf/actions/runs/52824943263) then failed because Espresso 3.6.1 tried to access a removed input service method. The WebView checks still exercise the same user interactions.
+
 ### Android 17 startup
 
 The [Android 17 boot diagnostics](https://github.com/Tintos-ui/WingShelf/actions/runs/52822413522) detected repeated graphics service aborts with the runner's older Android SDK tools. The device job pins Command-line Tools 22.0 and checks `target=android-37.x` in the generated AVD descriptor before launch. The [runner image issue](https://github.com/actions/runner-images/issues/14484) describes the version parsing problem. See `avd-tools.log` for the actual SDK tool and target.
