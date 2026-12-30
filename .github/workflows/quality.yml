@@ -1,0 +1,80 @@
+name: Advisory quality
+on:
+  pull_request:
+    branches: [release/beta]
+    paths: ['apps/mobile-viewer/**', 'plugins/mobile-connect/**', '.github/workflows/**', 'scripts/quality/**']
+  push:
+    branches: [release/beta]
+    paths: ['apps/mobile-viewer/**', 'plugins/mobile-connect/**', '.github/workflows/**', 'scripts/quality/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test quality helpers
+        run: python3 -m unittest discover -s scripts/quality
+      - name: Check Gradle wrapper
+        working-directory: apps/mobile-viewer
+        run: echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+      - name: Run full release lint
+        working-directory: apps/mobile-viewer
+        id: lint
+        continue-on-error: true
+        run: bash gradlew --no-daemon :app:lintRelease
+      - name: Report findings and Gradle outcome
+        if: always() && !cancelled()
+        env:
+          RESULT: ${{ steps.lint.outcome }}
+        run: |
+          echo "Gradle lint outcome: $RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RESULT" != success ]; then
+            echo "::warning::Lint did not pass. Review the Gradle log and reports."
+          fi
+          python3 scripts/quality/lint_summary.py apps/mobile-viewer/app/build/reports/lint-results-release.xml >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always() && !cancelled()
+        with:
+          name: android-lint
+          path: apps/mobile-viewer/app/build/reports/lint-results-release.*
+          retention-days: 7
+          if-no-files-found: error
+
+  codeql:
+    if: github.event.repository.private == false
+    permissions:
+      contents: read
+      security-events: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, java-kotlin, javascript-typescript]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}

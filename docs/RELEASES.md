@@ -1,5 +1,7 @@
 # Releases
 
+Before publishing a Beta, record the [independent Codex review](QUALITY.md#independent-codex-review-before-beta) and follow the [reproducible verification steps](REPRODUCE.md).
+
 The project begins its Git history with the current WingShelf source baseline. Earlier private development milestones are described in the [changelog](../CHANGELOG.md); their historic source archives are not distributed as part of this repository.
 
 ## Release conventions

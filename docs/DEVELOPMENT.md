@@ -1,5 +1,7 @@
 # Development, testing and builds
 
+See [quality review and lint](QUALITY.md) and the [Linux build and verification guide](REPRODUCE.md).
+
 ## Requirements
 
 - Git, Node.js 22 or later, Python 3.9+ (local packaging scripts).
