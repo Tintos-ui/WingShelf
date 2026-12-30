@@ -23,8 +23,8 @@ Use the current repository, not a copied conversation or historical handover arc
 
 ## Working rules
 
-- Discuss and finalize product and UI/UX designs with the maintainer before implementation. Present concrete alternatives and visual mockups for meaningful UI changes when useful. Wait for explicit approval to begin development; approval of a concept or design alone is not permission to modify implementation. Release publication also requires explicit maintainer approval. Keep approved fixes focused and reversible; do not make destructive changes without explicit approval.
-- Work from the current `main` on a dedicated branch for the approved release or docs-only task. Review the diff before integration. Do not publish a release or install an unfinished development branch.
+- Follow the [maintainer policy](docs/DECISIONS.md#maintainer-policy). The development lead has standing approval for routine work within the approved roadmap and for fully verified [Beta prereleases](docs/RELEASES.md). Obtain separate explicit approval for reserved decisions and Stable publication.
+- Branch documentation work from current `main`. Use the reviewed channel baseline for each dedicated development branch. Review the diff before integration. Never publish or install an unfinished development branch.
 - Android is the primary UX surface. Preserve existing behavior, pairing, offline data, pending edits, preferences and signing identities. The canonical shared viewer is `plugins/mobile-connect/viewer/public/`; synchronize its Android copy using `scripts/sync_viewer_assets.py`.
 - Use supported Eagle APIs for writes, preserve explicit per-library authorization and conflict handling, and use synthetic/disposable data for testing.
 - Keep code, comments, UI, technical identifiers and public documentation in English. German maintainer discussions are welcome.
@@ -32,9 +32,9 @@ Use the current repository, not a copied conversation or historical handover arc
 
 ## Development and Testing handover
 
-For each new version, the implementing agent owns the [Test Lab](docs/TEST_LAB.md) version plan, new feature tests and regression coverage. Review feature scenarios from the six perspectives in the Test Lab before implementation; document concrete outcomes and evidence for release-specific coverage. Keep the recurring suite lean by selecting expensive feature-specific device stages in the version plan. Run the entire workflow before presenting a candidate. Verify the exact candidate SHA, both emulator jobs, the full checklist and the independent audit. Inspect the screenshots, performance warnings and changed files against the approved scope. An old green run or a missing result cannot qualify a new build.
+For each new version, the implementing agent owns the [Test Lab](docs/TEST_LAB.md) version plan, new feature tests and regression coverage. Review feature scenarios from the six perspectives in the Test Lab before implementation; document concrete outcomes and evidence for release-specific coverage. Keep the recurring suite lean by selecting expensive feature-specific device stages in the version plan. Run the entire workflow before presenting a candidate. Verify the exact candidate SHA, all required emulator jobs, the full checklist and the independent audit. Inspect the screenshots, performance warnings and changed files against the approved scope. An old green run or a missing result cannot qualify a new build.
 
-Within an approved assignment, diagnose failures, add regression coverage, fix the cause and rerun the complete workflow after each change. Escalate unresolved blockers or decisions outside that scope. Never silently accept a changed baseline, skip a check or grant release approval. Link the reviewed run and long checklist, summarize automated results and unresolved checks, then give only the remaining practical device checks for that version. Keep production signing, explicit publication approval and physical acceptance separate.
+Within an approved assignment, diagnose failures, add regression coverage, fix the cause and rerun the complete workflow after each change. Escalate unresolved blockers or decisions outside that scope. Never silently accept a changed baseline, skip a check or grant release approval. Link the reviewed run and long checklist, summarize automated results and unresolved checks, then give only the remaining practical device checks for that version. Keep production signing, channel authorization and physical acceptance separate.
 
 ## Before finishing
 

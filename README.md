@@ -141,7 +141,7 @@ python scripts/package_plugin.py
 
 For Android builds, see the [development guide](docs/DEVELOPMENT.md). Never commit private signing keys, credentials, configuration files or library media. Earlier private milestones are summarized in the changelog; this repository starts from a clean source baseline.
 
-Project workflow: collect feedback, agree on scope, obtain approval, develop separately from `main`, run automated tests and verify signed artifacts, then release. Hands-on device testing and feedback follow publication; fixes ship as patch releases. Never publish or install from an unfinished branch.
+Project workflow: collect feedback, confirm scope under the [maintainer policy](docs/DECISIONS.md#maintainer-policy), develop separately from `main`, run automated tests and verify signed artifacts, then release. Hands-on device testing and feedback follow publication; fixes ship as patch releases. Never publish or install from an unfinished branch.
 
 ## License
 

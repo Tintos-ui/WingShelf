@@ -10,9 +10,11 @@ The lab uses standard GitHub-hosted Ubuntu runners, with read-only repository pe
 2. Read `full-checklist.md` and `audit.json`. Check the tested SHA, the previous release, `changed-files.txt`, the approved scope and the feature mappings. A checklist entry may be a test case, a suite, a measurement, a build or a coverage check. The total is not an individual test count.
 3. Inspect the browser reference/candidate/difference images and both Android profiles, especially changed UI. Investigate performance warnings. Check that release-specific features have meaningful assertions. A passing run cannot determine whether the specification itself is complete.
 4. Link the reviewed run and long checklist in Development and Testing. Summarize the passed automation, unresolved engineering work and compact hands-on list in `acceptance.md` separately. Report a blocked candidate with the failed evidence. Never ask the maintainer to repeat automated tests as a substitute for fixing CI.
-5. Verify the actual signed files in the [controlled release process](RELEASES.md). Obtain explicit approval before publication. Physical acceptance follows the established release procedure.
+5. Verify the actual signed files in the [controlled release process](RELEASES.md). Apply standing Beta authorization only after all gates pass. Obtain separate explicit approval for Stable. Physical acceptance follows the established release procedure.
 
 ### Version plan
+
+Focus automated Android testing on the Galaxy A56 5G running its current Android release. Run every profile required by the candidate workflow. Before replacing a profile, document the old and new OS images, device settings, rationale, affected checks and equivalent coverage in the version plan. Update the workflow and audit together and review a complete run. Never silently drop a gate. Emulator results cannot establish physical device acceptance.
 
 The developer or agent implementing a new version creates `test-lab/versions/X.Y.Z.json` in the same branch. Follow [the 0.8.9 example](../test-lab/versions/0.8.9.json). Keep the old plans for historical context.
 
