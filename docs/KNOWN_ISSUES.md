@@ -4,7 +4,28 @@ See [project status](PROJECT_STATUS.md) for release and verification evidence. O
 
 ## v0.10.4 device acceptance
 
-- On the Galaxy A56 5G run **Settings → Playback → Media diagnostics**. Compare an affected clip in the detail viewer and feed. Check sound, seeking, app switching and rotation. An emulator cannot establish Samsung hardware performance or audio sync.
+### Observed on the phone
+
+On a Galaxy A56 5G (SM-A566B, Android 17, API 37, 120 Hz), the unified library workflows worked and a previously Eagle-synced library remained usable. Previews and ordinary video and GIF playback improved substantially in the reported session. Earlier file-specific preview and playback failures did not recur on the items tried. This observation does not establish compatibility with all files or validate a new Eagle import.
+
+### Built-in diagnostics
+
+**Settings → Playback → Media diagnostics** played all four muted 320 × 180 clips at 24 fps. Each rendered 36 frames with zero dropped or skipped. Thermal status stayed at none. Java heap increased by 6 MiB and native heap by 1 MiB during this run.
+
+| Clip | Decoder | First frame |
+| --- | --- | ---: |
+| H.264 | Hardware | 235 ms |
+| HEVC | Hardware | 180 ms |
+| VP9 | Hardware | 185 ms |
+| AV1 | Software | 135 ms |
+
+The [GIF test](../apps/mobile-viewer/app/src/main/java/de/eaglemobile/viewer/MediaDiagnostics.java#L215-L239) measured 1,360 ms between Android start and end callbacks with repeats disabled. The [fixture](../apps/mobile-viewer/app/src/main/assets/diagnostics/pulse.gif) encodes seven pairs of 80 and 120 ms plus a final 100 ms frame. That totals 1,500 ms. Ending at the onset of the last frame would predict 1,400 ms, leaving 40 ms unexplained. Callback scheduling could affect the interval. A single callback reading cannot establish visible playback speed.
+
+For a reproducible timing check, repeat cold and warm runs at fixed refresh rate. Compare callback times with visible frame transitions and successive loop starts using synthetic clips with identical content and different final delays. Record the median and range and compare the diagnostic drawable with ordinary viewer playback. Treat the discrepancy as an investigation point.
+
+### Remaining checks
+
+- Video editing and GIF creation still need focused testing. Compare an affected clip in the detail viewer and feed. Check sound, seeking, app switching and rotation. An emulator cannot establish Samsung hardware performance or audio sync.
 - Pause and step through a GIF, scroll through a mixed library, and use **Add media → Paste media** with an image, a GIF and a link from the Samsung keyboard. Some sources provide a still or link only.
 - Check **Library Insights → Media health** on the migrated library. For a disposable Eagle source verify the authorized download, a fresh comparison and the old pending queue. Keep [real-host acceptance](https://github.com/Tintos-ui/WingShelf/issues/15) separate.
 - A digest calculated at migration identifies the bytes already on the phone. A previously corrupted original might have a valid saved digest. Use **Add media** to keep a different clean original as a separate item. See [recovery limits](MEDIA_HEALTH.md).
@@ -19,7 +40,7 @@ Local diagnostics used the synthetic two-second MP4 in [Virtual Eagle](../plugin
 - In v0.10.3 a 4,096-byte prefix of the 53,848-byte MP4 started and then failed to decode. An HEVC variant unsupported by the test browser failed before playback. Both displayed the same hint. H.264 samples with the index at either end and a fragmented MP4 started successfully.
 - A separate JVM exercise confirmed the on-device importer accepted the truncated file. Format recognition alone cannot verify playback. The paired Eagle download follows a different path. No corruption during Eagle transfer has been demonstrated.
 
-The [v0.10.4 player](VIDEO_TOOLS.md#playback-in-v0104) reports separate failure categories. Verification with affected files on the reference phone is still open.
+The [v0.10.4 player](VIDEO_TOOLS.md#playback-in-v0104) reports separate failure categories. See the [partial phone observations](#observed-on-the-phone) above.
 
 ## v0.10.3 Beta checks
 
