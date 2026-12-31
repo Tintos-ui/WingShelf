@@ -1,18 +1,21 @@
 package de.eaglemobile.viewer;
 
 import android.app.Activity;
-import android.os.Bundle;
+import android.app.Dialog;
 import android.util.Base64;
 import android.webkit.*;
 import java.io.*;
 
 /** Internal test surface. Fixed assets only, no JS bridge, storage or external navigation. */
-public final class TaggerLab extends Activity {
+final class TaggerLab {
     private static final String ORIGIN="https://tagger.invalid/";
     private WebView page;
-    @Override protected void onCreate(Bundle state){
-        super.onCreate(state);
-        page=new WebView(this);
+    private final Activity owner;
+    private TaggerLab(Activity owner){this.owner=owner;}
+    static Dialog open(Activity owner){return new TaggerLab(owner).show();}
+    private Dialog show(){
+        Dialog dialog=new Dialog(owner,android.R.style.Theme_Material_NoActionBar);
+        page=new WebView(owner);
         WebSettings prefs=page.getSettings();
         prefs.setAllowContentAccess(false);
         prefs.setAllowFileAccess(false);
@@ -43,20 +46,23 @@ public final class TaggerLab extends Activity {
                 return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",null,new ByteArrayInputStream(new byte[0]));
             }
         });
-        int inset=Math.round(32*getResources().getDisplayMetrics().density);
-        android.widget.LinearLayout frame=new android.widget.LinearLayout(this);
-        frame.setPadding(0,inset,0,inset);frame.addView(page,-1,-1);setContentView(frame);
+        int inset=Math.round(32*owner.getResources().getDisplayMetrics().density);
+        android.widget.LinearLayout frame=new android.widget.LinearLayout(owner);
+        frame.setPadding(0,inset,0,inset);frame.addView(page,-1,-1);dialog.setContentView(frame);
+        dialog.setOnDismissListener(ignored->{
+            frame.removeView(page);
+            page.stopLoading();
+            page.destroy();
+            page=null;
+        });
+        dialog.show();
         page.loadUrl(ORIGIN+"tagger/index.html");
+        return dialog;
     }
     private WebResourceResponse asset(String path,String type)throws IOException{
-        return new WebResourceResponse(type,type.startsWith("text/")?"UTF-8":null,getAssets().open(path));
+        return new WebResourceResponse(type,type.startsWith("text/")?"UTF-8":null,owner.getAssets().open(path));
     }
     private WebResourceResponse pixels(String path,String type)throws IOException{
-        return new WebResourceResponse(type,null,new android.util.Base64InputStream(getAssets().open(path+".b64"),Base64.DEFAULT));
-    }
-    @Override protected void onPause(){super.onPause();if(!isFinishing())finish();}
-    @Override protected void onDestroy(){
-        if(page!=null){page.stopLoading();page.destroy();page=null;}
-        super.onDestroy();
+        return new WebResourceResponse(type,null,new android.util.Base64InputStream(owner.getAssets().open(path+".b64"),Base64.DEFAULT));
     }
 }

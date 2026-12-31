@@ -10,6 +10,7 @@ import java.util.Arrays;
 
 /** Debug-only consent rehearsal. There is deliberately no file or endpoint parameter. */
 final class DeviceAiStatus {
+    static android.app.Dialog openLab(MainActivity owner){return TaggerLab.open(owner);}
     private final MainActivity owner;
     private final Connection library;
     private final AlertDialog dialog;

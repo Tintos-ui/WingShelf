@@ -44,7 +44,8 @@ public final class MainActivity extends Activity {
     private volatile Connection connection;
     private LocalAiDialog localAI;
     private DeviceAiStatus deviceAI;
-    private void closeLocalAI(){if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
+    private android.app.Dialog scratchLab;
+    private void closeLocalAI(){if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
     private FrameLayout root, webSlot;
     private LinearLayout viewer, nativeBar;
     private boolean nativeFocus=false;
@@ -631,7 +632,8 @@ public final class MainActivity extends Activity {
             if(BuildConfig.DEBUG&&"tagger-lab".equals(action)){
                 if(!foreground||connection==null||!readyForChange()||request.getJSONArray("ids").length()!=0)return;
                 closeLocalAI();
-                startActivity(new Intent().setClassName(this,getPackageName()+".TaggerLab"));
+                if(videoPlayer!=null)videoPlayer.pause();
+                scratchLab=DeviceAiStatus.openLab(this);
                 return;
             }
             if("device-ai".equals(action)){
