@@ -183,3 +183,32 @@ test('watch-page player must offer a direct URL, never a guessed poster replacem
  assert.equal(inspect().length,1)
  assert.ok(inspect()[0].blockedVideo)
 })
+
+test('Unsupported URL, missing scan and navigation are separate outcomes', async () => {
+  const { merge } = await import('../../../../apps/browser-capture/capture.mjs')
+  const prior = [{url:'https://gallery.example/one'}]
+  const pick = Function('document','location','expected','return ('+collectLinks.toString()+')("pick",expected)')
+  assert.equal(pick({}, {href:'https://gallery.example/elsewhere'}, prior[0].url),'Page changed')
+  assert.equal(pick({}, {href:'http://gallery.example/'}, prior[0].url),null)
+  assert.throws(()=>merge([{...prior[0],kind:'Video'}],[{...prior[0],kind:'Page'}]),/Page changed/)
+  assert.throws(()=>merge(prior,null),/Unsupported page/)
+  assert.throws(()=>merge(prior,undefined),/Scan unavailable/)
+  assert.throws(()=>merge(prior,[]),/Scan unavailable/)
+  assert.throws(()=>merge(prior,[{url:'https://gallery.example/two'}]),/Page changed/)
+})
+
+test('An HTTPS media document is a selectable file only with matching document type and element', () => {
+  const inspect = Function('document','location','return ('+collectLinks.toString()+')()')
+  for(const [contentType,tagName,kind] of [['video/mp4','VIDEO','Video'],['image/jpeg','IMG','Image']]){
+    const href='https://gallery.example/content?id=4'
+    const element={tagName,currentSrc:href}
+    const scan = type=>inspect({contentType:type,baseURI:href,querySelectorAll:()=>[element]}, {href})
+    assert.deepEqual(scan(contentType).map(x=>[x.kind,x.url]),[[kind,href]])
+    assert.equal(scan('text/html')[0].kind,'Page')
+    if(tagName==='VIDEO'){
+      element.mediaKeys={}
+      assert.equal(scan(contentType)[0].kind,'Page')
+      assert.ok(scan(contentType)[0].blockedVideo)
+    }
+  }
+})

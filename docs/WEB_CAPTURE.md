@@ -44,7 +44,13 @@ The Android share target works without an extension. [WingShelf Web Capture](../
 
 Open the extension on a public HTTPS page. Choose **Type** and a minimum **Long edge** in pixels. Unknown dimensions appear only under **Any size**. Capture 0.10.6 shows up to twelve cards per page. Tap a thumbnail to select it or **View** to enlarge it and inspect the address. Previews use already decoded images, video frames or an already loaded matching poster when canvas access permits. **No preview** often means cross-origin protection. No remote thumbnails are requested.
 
-### Capture 0.10.7 candidate
+### Capture 0.10.8 candidate (unsigned)
+
+Open a public HTTPS page or a directly displayed image or video. A matching media document and browser element now produce one selectable file even without a filename extension. Check the type, size and destination in WingShelf before saving. A link alone does not establish that the server offers a complete download.
+
+HTTP, local addresses, custom ports, credentials and streaming manifests give an unsupported-page message. A changed page or tab requires a new scan. If Firefox cannot provide a scan, retry or share a permitted saved file from Android. A failed refresh clears the previous selection to avoid sending stale links.
+
+### Capture 0.10.7 (signed, unlisted)
 
 Choose **Pick on page** for a fresh list. Tap visible media to select or deselect up to 12 links. Scroll, move the controls with the arrow or undo the last selection. On a keyboard use Left or Right to highlight visible images and videos, Enter to toggle and Escape to cancel. Navigation, Cancel and the three-minute timeout end the session. The picker is limited to the top document. Some sites with their own scrolling containers or overlays may require the grid.
 

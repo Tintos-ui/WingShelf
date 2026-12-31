@@ -25,3 +25,9 @@ For a future signed device run record Firefox and Android versions, the receivin
 | Android Files, two synthetic images | Pending | Pending | Pending | Pending |
 
 Use a disposable local library. Check the destination before and after restart, compare original bytes and repeat with cancellation. [Android receiving contracts](https://developer.android.com/develop/ui/compose/sharing/receive) cover both a new activity and an already running activity. Instrumentation exercises the receiver directly. It cannot certify Firefox dispatch. See also [Firefox file share support](https://bugzilla.mozilla.org/show_bug.cgi?id=1635700) and [Android report](https://bugzilla.mozilla.org/show_bug.cgi?id=1794931).
+
+## Android follow-up and 0.10.8
+
+Firefox Android 153 on the API 37 emulator accepted the signed 0.10.7 package. On a local HTTP fixture the collector rejected the URL and the popup incorrectly reported a page change. The separate [native sharing run](https://github.com/Tintos-ui/WingShelf/actions/runs/52962628617) exercised Firefox image sharing, Files and ordered Web Share links. Those controls do not establish an installed-extension video import.
+
+0.10.8 separates unsupported addresses, failed injection and actual navigation. The popup and gallery tests exercise synthetic HTTPS documents with the extension API bridged in Playwright. The gallery checks direct image selection and mixed image/video ordering. The Node tests cover a standalone MP4, mismatched MIME, protected video and picker navigation. A signed Android run is still required. No new permissions, signing or update host.

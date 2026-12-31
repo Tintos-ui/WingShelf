@@ -28,6 +28,7 @@ export function collectLinks(mode, items, description) {
   }
   const page = publicUrl(location.href)
   if (!page) return null
+  if (mode === 'pick' && items && page.href !== items) return 'Page changed'
   const source = page.origin + page.pathname
   function file(url) {
     return /\.(mp4|m4v|mov|webm|mkv)$/i.test(url.pathname)
@@ -51,7 +52,13 @@ export function collectLinks(mode, items, description) {
     }
     if (!url) return
     const prior = links.get(url.href)
-    if (prior?.kind === 'Page') return
+    // Firefox creates an IMG or VIDEO element for a file opened in its own tab.
+    // Only promote the page when the document and the element agree.
+    const direct = prior?.kind === 'Page'
+    if (direct && !(kind === 'Video' && node?.tagName === 'VIDEO' &&
+        /^video\/(mp4|webm|quicktime|x-m4v|x-matroska)$/i.test(document.contentType) ||
+        kind === 'Image' && node?.tagName === 'IMG' &&
+        /^image\/(jpeg|png|webp|gif|avif)$/i.test(document.contentType))) return
     if (!prior && links.size >= 81) {
       if (kind !== 'Video') return
       const entries = [...links.values()]
@@ -63,7 +70,7 @@ export function collectLinks(mode, items, description) {
     const name = Array.from((title || document.title || page.hostname).trim()).slice(0, 180).join('')
     const width = node?.naturalWidth || node?.videoWidth || 0
     const height = node?.naturalHeight || node?.videoHeight || 0
-    if (prior?.picked || prior && (!width || !height || prior.thumbnail)) return
+    if (prior?.picked || !direct && prior && (!width || !height || prior.thumbnail)) return
     let thumbnail = ''
     const poster = kind === 'Video' && !(node?.readyState >= 2) && posters.get(node?.poster)
     const frame = poster || node
@@ -80,7 +87,7 @@ export function collectLinks(mode, items, description) {
         if (data.length <= 65536) thumbnail = data
       } catch { /* Cross-origin or unavailable canvas. */ }
     }
-    links.set(url.href, { kind, title: name, url: url.href, source, width, height, thumbnail, alternate, post:!!prior?.post, poster:!!(poster && thumbnail) })
+    links.set(url.href, { ...prior, kind, title: name, url: url.href, source, width, height, thumbnail, alternate, post:!!prior?.post, poster:!!(poster && thumbnail) })
   }
   add(page.href, 'Page')
   const meta = document.querySelector?.('meta[property="og:description"], meta[name="description"]')
@@ -412,7 +419,9 @@ export function matches(item, kind, minimum) {
 }
 
 export function merge(previous, incoming, selected = new Set()) {
-  if (!incoming?.length || (previous.length && previous[0].url !== incoming[0].url)) {
+  if (incoming === null) throw new Error('Unsupported page')
+  if (!incoming?.length) throw new Error('Scan unavailable')
+  if (previous.length && (previous[0].url !== incoming[0].url || previous[0].kind !== incoming[0].kind)) {
     throw new Error('Page changed')
   }
   const links = new Map(previous.map(item => [item.url, item]))

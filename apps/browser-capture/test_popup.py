@@ -34,7 +34,7 @@ with sync_playwright() as playwright:
         tabs:{query:async()=>[{id:123}]},
         scripting:{executeScript:async ({func,target})=>{
           if (target.tabId !== 123 || window.denied) throw Error('denied')
-          const href='https://photos.example/page?q=1'
+          const href=window.testURL || 'https://photos.example/page?q=1'
           const doc={baseURI:href,title:'Example',querySelector:()=>({content:'Description'}),
             querySelectorAll:()=>window.fixture}
           const mockWindow={innerHeight:400,scrollBy:()=>{
@@ -73,8 +73,26 @@ with sync_playwright() as playwright:
     page.evaluate("window.denied=false")
     page.locator("#scan").click()
     page.locator("#status").filter(has_text="2 media").wait_for()
+    assert page.locator("#clear").is_disabled()
+    page.locator("#select").click()
     page.locator("#clear").click()
     assert page.locator("#open").is_hidden()
+    page.locator("#select").click()
+    for href in ("http://127.0.0.1:8341/", "file:///image.png", "https://example.local/p", "https://photos.example:9443/"):
+        page.evaluate("url=>window.testURL=url", href)
+        page.locator("#scan").click()
+        page.locator("#status").filter(has_text="public HTTPS").wait_for()
+        assert "Page changed" not in page.locator("#status").inner_text()
+        assert page.locator("#review").is_hidden() and page.locator("#collect").is_disabled()
+        assert page.locator("#url").input_value() == "" and page.locator("#open").get_attribute("href") is None
+    page.evaluate("window.testURL='https://photos.example/new'")
+    page.locator("#scan").click()
+    page.locator("#status").filter(has_text="2 media").wait_for()
+    assert page.locator("#open").is_hidden()
+    page.evaluate("window.testURL='https://photos.example/another'")
+    page.locator("#scan").click()
+    page.locator("#status").filter(has_text="Page changed").wait_for()
+    assert page.locator("#review").is_hidden()
     assert not errors, errors
     browser.close()
     print("Capture popup passed at 320 × 640")

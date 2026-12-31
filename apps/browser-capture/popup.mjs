@@ -118,12 +118,30 @@ function suspendReview() {
   get('open').removeAttribute('href')
 }
 
+function scanFailed(reason) {
+  links = []
+  selected.clear()
+  tabId = undefined
+  page = 0
+  get('choices').replaceChildren()
+  get('url').value = ''
+  get('include').checked = false
+  get('source').textContent = get('description').textContent = ''
+  get('review').hidden = get('pick').disabled = get('collect').disabled = true
+  get('open').removeAttribute('href')
+  status.textContent = reason === 'Page changed' ? 'Page changed. Scan again to start a new list.' :
+    reason === 'Unsupported page' ? 'Open a public HTTPS page. Local addresses, credentials, custom ports and stream playlists are unsupported. You can share a saved file from Android.' :
+    'Could not scan this tab. Retry with Scan again or reopen on a public HTTPS page.'
+}
+
 get('pick').onclick = async () => {
   suspendReview()
   try {
     const [tab] = await api.tabs.query({currentWindow:true,active:true})
-    if (tab?.id !== tabId) throw Error()
-    const [reply] = await api.scripting.executeScript({target:{tabId},func:collectLinks,args:['pick']})
+    if (tab?.id !== tabId) return scanFailed('Page changed')
+    const [reply] = await api.scripting.executeScript({target:{tabId},func:collectLinks,args:['pick', links[0].url]})
+    if (reply.result === 'Page changed') return scanFailed('Page changed')
+    if (reply.result === null) return scanFailed('Unsupported page')
     if (reply.result !== true) throw Error()
     status.textContent = 'Tap media and share directly on the page.'
     window.close()
@@ -140,6 +158,7 @@ async function scan(scroll) {
   try {
     const [tab] = await api.tabs.query({currentWindow: true, active: true})
     if (tabId !== undefined && tab.id !== tabId) throw new Error('Page changed')
+    if (tab.url && !tab.url.startsWith('https:')) throw new Error('Unsupported page')
     tabId = tab.id
     const target = {tabId}
     if (scroll) {
@@ -160,7 +179,8 @@ async function scan(scroll) {
       for (const item of picked) selected.add(item.url)
       get('hint').textContent = 'Picked on page. Check the highlighted source before sending.'
     }
-    status.textContent = (links.length - 1) + ' media links' + (links.length === 81 ? ' · Limit reached' : ' · Closing clears this list')
+    const count = links.filter(item => item.kind !== 'Page').length
+    status.textContent = count + (count === 1 ? ' media link' : ' media links') + (links.length === 81 ? ' · Limit reached' : ' · Closing clears this list')
     get('source').textContent = 'Source page · ' + links[0].source
     if (get('description').textContent !== links[0].description) get('include').checked = false
     get('description').textContent = links[0].description
@@ -168,17 +188,10 @@ async function scan(scroll) {
     get('review').hidden = false
     render()
   } catch (error) {
-    if (error.message === 'Page changed') {
-      links = []
-      selected.clear()
-      get('review').hidden = true
-      get('open').removeAttribute('href')
-      status.textContent = 'Page changed. Reopen WingShelf to start a new list.'
-      return
-    }
-    status.textContent = 'Could not scan this tab. Retry with Scan again or reopen on a public HTTPS page.'
+    scanFailed(error?.message)
   } finally {
-    get('pick').disabled = get('scan').disabled = false
+    get('scan').disabled = false
+    get('pick').disabled = !links.length
     get('collect').disabled = !links.length || links.length >= 81
   }
 }

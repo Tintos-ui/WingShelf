@@ -220,6 +220,13 @@ async def run(engine):
         'https://cdn.example/one.jpg','https://cdn.example/video.mp4']
     assert not any('cdn.example/video' in url or 'cdn.example/one' in url for url in requests)
     await shot(panel,'post')
+    await media.goto(ORIGIN + '/1/image.png')
+    direct = await popup()
+    assert '1 media link' in await direct.locator('#status').inner_text()
+    await direct.locator('#kind').select_option('Image')
+    await direct.locator('#choices input').check()
+    assert parse_qs(urlsplit(await direct.locator('#open').get_attribute('href')).query)['url'] == [media.url]
+    await shot(direct, 'direct')
     assert not errors, errors
     print(engine.name, browser.version, "OK")
     await browser.close()
