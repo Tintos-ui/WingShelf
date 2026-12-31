@@ -27,6 +27,13 @@ final class VideoSelection {
 
     static String seconds(int ms){return String.format(Locale.ROOT,"%.3f",ms/1000d);}
 
+    static VideoSelection window(int duration,int at,boolean fine){
+        if(at<0||at>=duration)throw new IllegalArgumentException();
+        int width=fine?Math.min(duration,2000):duration;
+        int left=Math.max(0,Math.min(at-width/2,duration-width));
+        return new VideoSelection(duration,left,left+width);
+    }
+
     static int step(int at,int delta,int duration){
         return (int)Math.max(0,Math.min(duration-1L,(long)at+delta));
     }

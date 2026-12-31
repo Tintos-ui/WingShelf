@@ -15,6 +15,32 @@ public final class VideoGifTest {
         catch(IllegalArgumentException expected){}
     }
     public static void main(String[] args)throws Exception {
+        for(int length:new int[]{100,125,513,2000,11999,12000}){
+            for(int fps:new int[]{6,10,12}){
+                int end=Integer.MAX_VALUE,start=end-length;
+                VideoGif.Clip normal=new VideoGif.Clip(end,start,end,fps);
+                VideoGif.Clip reverse=new VideoGif.Clip(end,start,end,fps,1);
+                VideoGif.Clip bounce=new VideoGif.Clip(end,start,end,fps,2);
+                assert bounce.count<=144&&bounce.count%2==0;
+                assert bounce.timeMs(0)==start&&bounce.timeMs(bounce.count/2)==normal.timeMs(normal.count-1);
+                for(int i=0;i<normal.count;i++)assert reverse.timeMs(i)==normal.timeMs(normal.count-1-i);
+                int total=0;
+                for(int i=0;i<bounce.count;i++){
+                    assert bounce.timeMs(i)>=start&&bounce.timeMs(i)<end;
+                    if(i>0)assert bounce.timeMs(i)==bounce.timeMs(bounce.count-i);
+                    assert bounce.delayCs(i)>=2;
+                    total+=bounce.delayCs(i);
+                }
+                assert total==Math.round(length/10f);
+            }
+        }
+        // Synthetic 25 fps cut. Nearest-frame retrieval at 999 ms would flash the next shot.
+        VideoGif.Clip cut=new VideoGif.Clip(2000,0,1000,12,2);
+        for(int i=0;i<cut.count;i++){
+            int nearest=(cut.timeMs(i)+20)/40;
+            assert nearest<25;
+        }
+        invalid(()->new VideoGif.Clip(3000,0,2000,10,3));
         invalid(()->new VideoGif.Clip(7500,-1,50,12));
         invalid(()->new VideoGif.Clip(13000,0,12001,12));
         VideoGif.Clip longer=new VideoGif.Clip(14000,1000,13000,12);

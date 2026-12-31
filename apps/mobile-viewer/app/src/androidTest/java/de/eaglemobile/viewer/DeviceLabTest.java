@@ -2443,6 +2443,17 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.100 /")),5000));
                 tapNativeText("−100 ms");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.000 /")),5000));
+                tapNativeText("Fine timing");
+                tapNativeText("+10 ms");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.010 /")),5000));
+                tapNativeText("−10 ms");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.000 /")),5000));
+                capture("fine-timing");
+                new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(new androidx.test.uiautomator.UiSelector().text("Create GIF preview"));
+                device.wait(Until.findObject(By.desc("GIF playback direction")),5000).click();
+                tapNativeText("Ping-pong");
+                assertTrue(device.wait(Until.hasObject(By.textContains("both ways in one loop")),5000));
+                capture("loop-options");
                 tapNativeText("Create GIF preview");
                 assertTrue("No animated preview rendered", device.wait(Until.hasObject(By.desc("GIF preview. Tap to replay.")), 60000));
                 File[] files = scratch.listFiles((dir, name) -> name.endsWith(".gif"));

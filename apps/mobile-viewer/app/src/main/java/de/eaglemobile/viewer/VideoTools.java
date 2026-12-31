@@ -29,7 +29,11 @@ final class VideoTools extends MediaSheet {
     private final Button trim;
     private final Button[] thumbnails=new Button[5];
     private final SeekBar seek;
-    private final Spinner quality;
+    private final Spinner quality,direction;
+    private final CheckBox fine;
+    private final Button backStep,nextStep;
+    private final TextView estimate;
+    private VideoSelection window;
     private final Button create,saveGif;
 
     private int duration,at,start,end;
@@ -60,17 +64,24 @@ final class VideoTools extends MediaSheet {
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int progress,boolean user){
                 if(user){
-                    at=progress;updateLabels();resetGif();
+                    generation++;
+                    at=window.start+progress;updatePosition();resetGif();
                     s.removeCallbacks(seekPreview);s.postDelayed(seekPreview,260);
                 }
             }
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){s.removeCallbacks(seekPreview);previewFrame();}
         });
+        fine=add(new CheckBox(a));
+        fine.setText(R.string.fine_timing);
+        fine.setMinHeight(dp(48));
+        fine.setOnCheckedChangeListener((v,checked)->{
+            if(duration>0){configureSeek();updateLabels();}
+        });
         strip=row();
         LinearLayout steps=row();
-        action(steps,"−100 ms",()->jump(VideoSelection.step(at,-100,duration)));
-        action(steps,"+100 ms",()->jump(VideoSelection.step(at,100,duration)));
+        backStep=action(steps,"−100 ms",()->nudge(-1));
+        nextStep=action(steps,"+100 ms",()->nudge(1));
         action(steps,"Exact…",this::go);
         range=label("");
         LinearLayout marks=row();
@@ -92,12 +103,25 @@ final class VideoTools extends MediaSheet {
                 new String[]{"Compact · 240 px · 6 fps","Balanced · 360 px · 10 fps","Detailed · 480 px · 12 fps"});
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         quality.setAdapter(adapter);quality.setSelection(1);
-        quality.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+        direction=add(new Spinner(a));
+        direction.setContentDescription("GIF playback direction");
+        ArrayAdapter<String> modes=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,
+                new String[]{"Forward","Reverse","Ping-pong"});
+        modes.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        direction.setAdapter(modes);
+        quality.setMinimumHeight(dp(48));
+        direction.setMinimumHeight(dp(48));
+        estimate=label("");
+        AdapterView.OnItemSelectedListener options=new AdapterView.OnItemSelectedListener(){
             public void onItemSelected(AdapterView<?> v,View row,int i,long rowId){
-                if(gif!=null&&!busy){resetGif();previewFrame();}
+                if(duration==0||busy||closed)return;
+                updateLabels();
+                if(gif!=null)previewFrame();
             }
             public void onNothingSelected(AdapterView<?> v){}
-        });
+        };
+        direction.setOnItemSelectedListener(options);
+        quality.setOnItemSelectedListener(options);
         create=button("Create GIF preview",()->produce(true));
         button("Markers and ranges…",this::markers);
         button(local?"Save frame to library":"Export frame…",()->produce(false));
@@ -119,7 +143,7 @@ final class VideoTools extends MediaSheet {
                 if(title.length()>140)title=title.substring(0,140);
                 ui(()->{
                     duration=length;end=Math.min(duration,3000);
-                    seek.setMax(duration-1);working(false,false);
+                    configureSeek();working(false,false);
                     previewFrame();loadStrip();
                 });
             }catch(Exception e){
@@ -143,8 +167,24 @@ final class VideoTools extends MediaSheet {
         button.setOnClickListener(v->{if(!busy&&!closed)run.run();});
         return button;
     }
+    private void configureSeek(){
+        window=VideoSelection.window(duration,at,fine.isChecked());
+        fine.setText(fine.isChecked()?owner.getString(R.string.fine_window,
+                VideoSelection.seconds(window.start),VideoSelection.seconds(window.end)):owner.getString(R.string.fine_timing));
+        seek.setMax(window.end-window.start-1);
+        seek.setKeyProgressIncrement(fine.isChecked()?10:100);
+        seek.setProgress(at-window.start);
+        backStep.setText(fine.isChecked()?"−10 ms":"−100 ms");
+        nextStep.setText(fine.isChecked()?"+10 ms":"+100 ms");
+    }
+    private void nudge(int sign){
+        jump(VideoSelection.step(at,sign*(fine.isChecked()?10:100),duration));
+    }
     private void jump(int ms){
-        at=ms;seek.setProgress(at);updateLabels();previewFrame();
+        at=ms;
+        if(at<window.start||at>=window.end)configureSeek();
+        else seek.setProgress(at-window.start);
+        updateLabels();previewFrame();
     }
     private void loadStrip(){
         VideoSelection whole=new VideoSelection(duration,0,duration);
@@ -196,24 +236,41 @@ final class VideoTools extends MediaSheet {
                 .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).show();
         edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(closed||busy){edit.dismiss();return;}
+            EditText input=first;
             try{
                 int ms=VideoSelection.parse(first.getText().toString(),duration);
                 if(both){
+                    input=last;
                     VideoSelection value=new VideoSelection(duration,ms,VideoSelection.parse(last.getText().toString(),duration));
                     start=value.start;end=value.end;
                 }
                 edit.dismiss();jump(Math.min(duration-1,ms));
             }catch(IllegalArgumentException invalid){
-                first.setError("Use seconds through "+VideoSelection.seconds(duration)+" with up to three decimals. End must follow start.");
+                input.requestFocus();
+                input.setError("Use seconds through "+VideoSelection.seconds(duration)+" with up to three decimals. End must follow start.");
             }
         });
     }
     private VideoSelection selection(){return new VideoSelection(duration,start,end);}
-    private void updateLabels(){
+    private void updatePosition(){
         position.setText(String.format(Locale.ROOT,"Frame %.3f / %.3f s",at/1000d,duration/1000d));
+        String span=fine.isChecked()?" · "+VideoSelection.seconds(window.start)+"–"+VideoSelection.seconds(window.end)+" s":"";
+        seek.setContentDescription("Frame position "+VideoSelection.seconds(at)+" s"+span);
+    }
+    private void updateLabels(){
+        updatePosition();
         range.setText(String.format(Locale.ROOT,"%.3f – %.3f s  ·  %.3f s selected\nGIF 0.1–12 s, silent  ·  MP4 0.1–120 s",
                 start/1000d,end/1000d,(end-start)/1000d));
-        create.setEnabled(!busy&&selection().canGif());
+        updatePlan();
+    }
+    private void updatePlan(){
+        boolean valid=selection().canGif();
+        create.setEnabled(!busy&&valid);
+        if(valid){
+            VideoGif.Clip clip=gifPlan();
+            int format=clip.mode==VideoGif.Clip.BOUNCE?R.string.gif_bounce_estimate:R.string.gif_estimate;
+            estimate.setText(owner.getString(format,clip.count,VideoSelection.seconds(Math.round((end-start)/10f)*10)));
+        }else estimate.setText(R.string.gif_invalid_range);
         trim.setEnabled(!busy&&selection().canTrim());
     }
     @Override void working(boolean state,boolean write){
@@ -393,7 +450,11 @@ final class VideoTools extends MediaSheet {
             finally{releaseReader(r);}
         });
     }
+    private VideoGif.Clip gifPlan(){
+        return new VideoGif.Clip(duration,start,end,rates[quality.getSelectedItemPosition()],direction.getSelectedItemPosition());
+    }
     private void produce(boolean animated){
+        final VideoGif.Clip clip=animated?gifPlan():null;
         seek.removeCallbacks(seekPreview);
         generation++;
         resetGif();
@@ -410,7 +471,6 @@ final class VideoTools extends MediaSheet {
                 temp=scratch(animated?".gif":".jpg");
                 try(BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
                     if(animated){
-                        VideoGif.Clip clip=new VideoGif.Clip(duration,start,end,rates[q]);
                         VideoGif writer=null;
                         int[] pixels=null;
                         for(int i=0;i<clip.count;i++){

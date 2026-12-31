@@ -247,7 +247,10 @@ run_extra() {
       for name in feed-image feed-gif feed-video feed-landscape; do capture "$name"; done
     fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; fi
-    if [[ "$stage" == videoToolsOffline ]]; then capture video-tools; fi
+    if [[ "$stage" == videoToolsOffline ]]; then
+      capture video-tools
+      if (( current >= 913 )); then capture fine-timing; capture loop-options; fi
+    fi
     if (( current >= 908 )); then
       if [[ "$stage" == feedConnected ]]; then capture compare-live; fi
       if [[ "$stage" == feedOffline ]]; then capture compare-offline; fi

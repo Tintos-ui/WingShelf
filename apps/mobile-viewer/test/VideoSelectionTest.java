@@ -6,6 +6,16 @@ public final class VideoSelectionTest {
         catch(IllegalArgumentException expected){}
     }
     public static void main(String[] args)throws Exception{
+        for(int duration:new int[]{1,999,2000,2001,59999,Integer.MAX_VALUE}){
+            for(int at:new int[]{0,duration/2,duration-1}){
+                VideoSelection view=VideoSelection.window(duration,at,true);
+                assert view.end-view.start==Math.min(duration,2000);
+                assert view.start<=at&&at<view.end;
+                assert VideoSelection.window(duration,at,false).end==duration;
+            }
+        }
+        assert VideoSelection.window(60000,25000,true).start==24000;
+        invalid(()->VideoSelection.window(5000,5000,true));
         java.nio.file.Path base=java.nio.file.Files.createTempDirectory("marker-test");
         try{
             String name="CLIP-"+new String(new char[64]).replace('\0','a')+".bin";

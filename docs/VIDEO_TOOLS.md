@@ -41,6 +41,12 @@ Use **Delete marker** to remove an entry.
    preview to replay. Choose **Save GIF to library** or **Export GIF…** above
    the timeline. The saved GIF loops without sound.
 
+### Fine timing and GIF loops
+
+In build 913, seek near a cut and enable **Fine timing**. The same slider now covers up to two seconds around that position. Its label shows the window. Use the 10 ms steps to move past either edge, tap a thumbnail to jump farther, or switch off fine timing for the whole video. Mark the start and end as before. Positions are requested times. Several steps can show the same decoded frame. Check both sides of a cut before exporting.
+
+Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. Check the planned frame count and loop time before creating the preview. Reverse uses the forward samples in reverse order. Ping-pong fits both directions into one loop, so movement is faster with fewer samples per direction. It uses an even number of frames without repeating the turning points. A two-frame loop simply alternates. The frame budget remains 144 and GIF delays round to hundredths of a second. Changing direction discards the previous temporary GIF. Frame extraction, storyboards and MP4 trim keep their original order.
+
 ### Other copies
 
 - **Save frame to library** or **Export frame…** produces a JPEG up to 2,560 px.

@@ -2,6 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.11 · Unreleased
+
+- [Fine timing](docs/VIDEO_TOOLS.md#fine-timing-and-gif-loops) narrows the scrubber to two seconds and changes nudges to 10 ms. Older decode requests can no longer replace the preview during a new drag.
+- Preview forward, reverse or ping-pong GIF loops with a frame count and planned loop time before encoding.
+- Invalid end times focus the end field in the range editor.
+
 ## v0.10.10 · Unreleased
 
 - [Review responsive image sizes and queue selected links from one page](docs/WEB_CAPTURE.md#collect-from-one-page). Each preview and save stays explicit.

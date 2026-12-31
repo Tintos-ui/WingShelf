@@ -14,18 +14,38 @@ import java.util.Arrays;
 final class VideoGif {
     static final int MAX_SIDE=480, MAX_MS=12000, MAX_FPS=12;
     static final class Clip {
-        final int start,end,count;
-        Clip(int duration,int start,int end,int fps) {
+        final int start,end,count,lastSample;
+        static final int FORWARD=0,REVERSE=1,BOUNCE=2;
+        final int mode;
+
+        Clip(int duration,int start,int end,int fps){
+            this(duration,start,end,fps,FORWARD);
+        }
+        Clip(int duration,int start,int end,int fps,int mode){
+            if(mode<FORWARD||mode>BOUNCE)throw new IllegalArgumentException();
+            this.mode=mode;
             if(start<0 || end>duration || end-start<100 || end-start>MAX_MS || fps<1 || fps>MAX_FPS)
                 throw new IllegalArgumentException("Select between 0.1 and 12 seconds.");
             this.start=start;
             this.end=end;
-            count=Math.max(2,Math.round((end-start)*fps/1000f));
+            int frames=Math.max(2,Math.round((end-start)*fps/1000f));
+            // Keep the same headroom as forward playback before the exclusive cut.
+            lastSample=(int)Math.round((end-start)*(frames-1d)/frames);
+            count=mode==BOUNCE?frames-frames%2:frames;
         }
         // Round absolute presentation times so fractional rates do not drift.
-        int timeMs(int index){return start + (int)Math.round((end-start)*(double)index/count);}
+        private int elapsed(int index){return (int)Math.round((end-start)*(double)index/count);}
+        int timeMs(int index){
+            if(mode==REVERSE)return start+elapsed(count-1-index);
+            if(mode==BOUNCE){
+                // Each endpoint occurs once. The return leg shares the original loop budget.
+                int distance=Math.min(index,count-index);
+                return start+(int)Math.round((double)lastSample*distance/(count/2));
+            }
+            return start+elapsed(index);
+        }
         int delayCs(int index){
-            return Math.round((timeMs(index+1)-start)/10f)-Math.round((timeMs(index)-start)/10f);
+            return Math.round(elapsed(index+1)/10f)-Math.round(elapsed(index)/10f);
         }
     }
 

@@ -54,4 +54,9 @@
   <string name="capture_save">Save to %1$s</string>
   <string name="capture_unavailable">Preview unavailable</string>
   <string name="capture_summary">%1$s · %2$s%3$s\nSource link omits query parameters by default.%4$s</string>
+  <string name="fine_timing">Fine timing</string>
+  <string name="fine_window">Fine timing · %1$s–%2$s s</string>
+  <string name="gif_estimate">Frames · %1$d  |  %2$s s per loop</string>
+  <string name="gif_bounce_estimate">Frames · %1$d  |  %2$s s per loop · both ways in one loop</string>
+  <string name="gif_invalid_range">Set a range of 0.1–12 s for GIF preview.</string>
 </resources>

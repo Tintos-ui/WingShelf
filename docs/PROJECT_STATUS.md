@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.11 in development
+
+Build 913 adds [fine timing and GIF loops](VIDEO_TOOLS.md#fine-timing-and-gif-loops) to the existing offline editor. See the [cumulative evidence map](../test-lab/versions/0.10.11.json). Device ergonomics, decoder timing at cuts and final signed files need separate checks.
+
 ## v0.10.10 in development
 
 Build 912 connects responsive page collection, optional local folder assignment and [source website review](LIBRARY_INSIGHTS.md#source-websites). See the [cumulative evidence map](../test-lab/versions/0.10.10.json). The Firefox package is unchanged. A real phone, browser handoff, paired inference and signing remain separate checks.
