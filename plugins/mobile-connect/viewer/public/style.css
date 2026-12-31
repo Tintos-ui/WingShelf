@@ -996,3 +996,12 @@ body.native-playing #detail .details{background:var(--bg)}
 #saved-list .saved-choice{display:flex;align-items:center;gap:10px;min-height:48px}
 #saved-list .saved-choice input{width:22px;height:22px;flex:none}
 .saved-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+
+#shortlist-controls:not([hidden]){display:grid;gap:10px}
+#shortlist-controls>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#shortlist article{display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;font-size:14px}
+#shortlist img,.shortlist-missing{width:100%;height:clamp(96px,20dvh,210px);object-fit:contain;background:#0002}
+#shortlist button{min-height:44px;white-space:normal}
+#shortlist button[aria-pressed=true]{outline:2px solid currentColor}
+#shortlist button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+#shortlist p{margin:0}

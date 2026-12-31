@@ -1,4 +1,4 @@
-# Library Insights · Android v0.10.5 Beta
+# Library Insights · Android
 
 Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. An on-device library includes its local originals. A connected Eagle view analyzes the authorized live catalog. An offline Eagle view covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 
@@ -30,6 +30,15 @@ Open an on-device library or a downloaded offline subset, then choose **Library 
 1. Choose **Select & manage** or open the [Media feed](MEDIA_FEED.md) directly. Choose individual items or **Select all**.
 2. Use **Edit tags** where editing is enabled. In an on-device library, **Edit metadata** also accepts 1–100 selected items. Add or remove one folder assignment while preserving other folders, or replace a rating, description or source link. Review the count and change before applying. If the library or selection changes, reopen the panel.
 3. The next selection can reuse the last confirmed folder addition or rating. Its shortcut reopens the review screen. Each change needs its own confirmation.
+
+## Compare and pick
+
+1. Open a similar set in an on-device library or start in the gallery. Choose **Select & manage** and select 2–100 items. Open **More selection actions → Compare & pick**.
+2. Compare the fixed reference with each candidate. **Previous** and **Next** cycle through the others. **Use candidate as reference** swaps the two positions. Check title, dimensions, format, size and rating. Some items lack posters. A matching preview alone cannot establish identical content.
+3. Use **Pick** on either side to toggle a choice. Picks stay with the item when it moves. Cancel or press Back to discard them.
+4. Choose **Select picked items** to narrow the selection in its original order. **Restore selection** reverses the last reduction while that selection and gallery remain current. Leaving selection mode, changing the selection or refreshing the library can clear this temporary history.
+
+No item is trashed, moved, renamed or tagged by picking. Use the existing metadata editor separately if desired. Connected and downloaded Eagle views retain their existing read-only Insights previews.
 
 ## Dynamic collections
 

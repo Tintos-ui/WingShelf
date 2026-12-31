@@ -14,7 +14,7 @@ import {nativeVideoBridge,videoProblem} from './native-video.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
 import {storeSearches,describeSearch,changeSearch,validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
 import {createMetadataInspector} from './metadata-inspector.mjs';
-import {createInsights,collectionFilter} from './insights-ui.mjs';
+import {createShortlist,createInsights,collectionFilter} from './insights-ui.mjs';
 import {createOfflineApi} from './offline-api.mjs';
 import {createLiveRestoredApi} from './live-restored.mjs';
 
@@ -499,7 +499,7 @@ async function refreshNativeStatus(){
   try{
     const r=await fetch('/__eagle_mobile/status');if(!r.ok)return;
     const next=await r.json();if(epoch!==nativeStatusEpoch||!Array.isArray(next.ids))return;
-    if(nativeStatus?.libraryKey&&next.libraryKey!==nativeStatus.libraryKey){insights.update(null);discardFeed();return}
+    if(nativeStatus?.libraryKey&&next.libraryKey!==nativeStatus.libraryKey){shortlist.reset();insights.update(null);discardFeed();return}
     if(next.libraryName&&!next.libraryKey)return;
     if(Number.isInteger(next.editRevision)&&next.editRevision<(nativeStatus?.editRevision??0))return;
     if(orderScope===null&&next.libraryKey){
@@ -512,6 +512,7 @@ async function refreshNativeStatus(){
     const metaChanged=!!nativeStatus&&(next.metadataVersion!==nativeStatus.metadataVersion||next.editRevision!==nativeStatus.editRevision);
     const newTrashHidden=new Set(next.trashHidden||[]),trashChanged=newTrashHidden.size!==trashHidden.size||[...newTrashHidden].some(id=>!trashHidden.has(id));
     if(metaChanged||trashChanged||JSON.stringify(next.restoredIds||[])!==JSON.stringify(nativeStatus?.restoredIds||[]))invalidateRestoredApi();
+    if(changed||metaChanged||trashChanged||next.standalone!==nativeStatus?.standalone)shortlist.reset();
     insights.update(next,changed||metaChanged||trashChanged||nativeStatus?.online!==next.online||nativeStatus?.libraryName!==next.libraryName);
     nativeStatus=next;localIds=new Set(next.ids);trashHidden=newTrashHidden;videoPreviews.refresh();trashVideoPreviews.refresh();if(organizationChanged&&!$('app').hidden)refreshOrganization();
     const activeVideo=$('detail').open&&$('media').querySelector('video');
@@ -626,7 +627,7 @@ function showLogin(){
   $('boot').hidden=true;$('login').hidden=false;$('password').value='';setPasswordVisible(false);$('password').focus();
 }
 function closeSidebar(){$('sidebar').classList.remove('open');document.body.classList.remove('drawer-open');$('sidebar-backdrop').hidden=true}
-function closeActionMenus(){let closed=closeHelp();if(insights.close())closed=true;if($('trash-dialog').open){trashEpoch++;trashRows=[];$('trash-list').replaceChildren();trashVideoPreviews.refresh();}for(const id of ['filter-dialog','gallery-dialog','saved-dialog','tag-manager-dialog','bulk-metadata-dialog','bulk-tags-dialog','folder-manager-dialog','folder-edit-dialog','folder-appearance-dialog','paste-tags-dialog','trash-dialog'])if($(id).open){$(id).close();closed=true}return closed}
+function closeActionMenus(){let closed=closeHelp();if(insights.close())closed=true;if($('shortlist').open){shortlist.close();closed=true}if($('trash-dialog').open){trashEpoch++;trashRows=[];$('trash-list').replaceChildren();trashVideoPreviews.refresh();}for(const id of ['filter-dialog','gallery-dialog','saved-dialog','tag-manager-dialog','bulk-metadata-dialog','bulk-tags-dialog','folder-manager-dialog','folder-edit-dialog','folder-appearance-dialog','paste-tags-dialog','trash-dialog'])if($(id).open){$(id).close();closed=true}return closed}
 function openActionMenu(id){commitSearch();hideSearchSuggestions();closeActionMenus();closeSidebar();$(id).showModal()}
 const pureGallery=()=>!preferences.showFormat&&!preferences.showSync&&!preferences.showTitle&&!preferences.showTags;
 function renderActiveFilters(){
@@ -891,7 +892,18 @@ function syncSortControl(){
   }
   $('sort-select').value=shuffled?'':selectionView?selectionView.sort:preferences.sort;
 }
+const shortlist=createShortlist({$,el,api,
+  selection(){
+    if(!offlineMode||!standalone()||!editMode||galleryBusy||!nativeStatus.libraryKey||
+       !nativeStatus.metadataVersion||!chosen.size||chosen.size>100)return null;
+    const ids=[...chosen];
+    if(ids.some(id=>!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||!localIds.has(id)||trashHidden.has(id)))return null;
+    return {ids,key:JSON.stringify([nativeStatus.libraryKey,nativeStatus.metadataVersion,nativeStatus.editRevision,generation])};
+  },
+  replace(ids){chosen=new Set(ids);updateSelectionUI()}
+});
 function updateSelectionUI(){
+  shortlist.update(chosen.size,offlineMode&&standalone()&&editMode&&!galleryBusy);
   const reorder=editMode;
   $('app').classList.toggle('selection-view',!!selectionView);
   $('gallery').classList.toggle('selection-mode',editMode);
@@ -1355,8 +1367,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.18':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.18':data.offline?'Offline library · v0.10.18':data.paired?'Paired device · v0.10.18':testMode?'Password-free test mode · v0.10.18':'Device settings · v0.10.18';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.19':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.19':data.offline?'Offline library · v0.10.19':data.paired?'Paired device · v0.10.19':testMode?'Password-free test mode · v0.10.19':'Device settings · v0.10.19';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2892,7 +2904,7 @@ $('filter-open').onclick=()=>{openActionMenu('filter-dialog');renderSearchContro
   $('collection-save').hidden=selectionView?!selectionView.rule:!hasFilter(activeFilter());
 };
 $('filter-close').onclick=$('filter-done').onclick=$('gallery-menu-close').onclick=closeActionMenus;
-for(const id of ['filter-dialog','gallery-dialog','saved-dialog','tag-manager-dialog','bulk-metadata-dialog','bulk-tags-dialog'])$(id).addEventListener('click',e=>{if(e.target===$(id))closeActionMenus()});
+for(const id of ['shortlist','filter-dialog','gallery-dialog','saved-dialog','tag-manager-dialog','bulk-metadata-dialog','bulk-tags-dialog'])$(id).addEventListener('click',e=>{if(e.target===$(id))closeActionMenus()});
 
 // Android IMEs can keep composing an entire word until Search is pressed.
 // The gallery may use the current draft without ending the composition.

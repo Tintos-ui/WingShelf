@@ -1735,6 +1735,17 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#selection-more");
                 tapWebAction(scenario,"#select-all");
                 waitForPage(scenario,"select the pair","document.querySelector('#selection-count').textContent==='2 selected'");
+                String beforePicking=localStore.current.file.getName();
+                tapWebAction(scenario,"#shortlist-open");
+                waitForPage(scenario,"two bounded posters","document.querySelector('#shortlist').open&&document.querySelectorAll('#shortlist img').length===2&&Array.from(document.querySelectorAll('#shortlist img')).every(i=>i.complete&&i.naturalWidth>0)");
+                tapWebAction(scenario,"#shortlist-pick-right");
+                waitForPage(scenario,"one marked candidate","document.querySelector('#shortlist-pick-right').getAttribute('aria-pressed')==='true'&&!document.querySelector('#shortlist-apply').disabled");
+                capture("shortlist");
+                tapWebAction(scenario,"#shortlist-apply");
+                waitForPage(scenario,"one selected","!document.querySelector('#shortlist').open&&document.querySelector('#selection-count').textContent==='1 selected'");
+                tapWebAction(scenario,"#shortlist-undo");
+                waitForPage(scenario,"pair restored","document.querySelector('#selection-count').textContent==='2 selected'&&document.querySelector('#shortlist-undo').hidden");
+                assertEquals(beforePicking,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
                 tapWebAction(scenario,"#bulk-metadata-open");
                 waitForPage(scenario,"configure replacement","(()=>{const set=(id,v,e)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event(e))};"+
                     "if(!document.querySelector('#bulk-metadata-dialog').open)return false;set('bulk-field','name','change');"+
@@ -1789,6 +1800,16 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
                 waitForPage(scenario,"GIF search fixture","document.querySelector(\"#gallery [data-item-id='"+gifId+"'] .tile-hit\")?.offsetWidth>0");
+                String firstVideo="#gallery [data-item-id='"+clipId+"'] .tile-hit";
+                String secondVideo="#gallery [data-item-id='"+longer+"'] .tile-hit";
+                waitForPage(scenario,"video comparison fixtures","document.querySelector("+JSONObject.quote(firstVideo)+")&&!!document.querySelector("+JSONObject.quote(secondVideo)+")");
+                waitForPage(scenario,"select two clips","(()=>{const click=s=>document.querySelector(s).click();"+
+                        "click('#edit-gallery');click('#selection-more');click("+JSONObject.quote(firstVideo)+");click("+JSONObject.quote(secondVideo)+");return true})()");
+                tapWebAction(scenario,"#shortlist-open");
+                waitForPage(scenario,"two local video frames","document.querySelectorAll('#shortlist img').length===2&&Array.from(document.querySelectorAll('#shortlist img')).every(i=>i.src.includes('/__eagle_mobile/frame/')&&i.complete&&i.naturalWidth>0)");
+                device.pressBack();
+                waitForPage(scenario,"discard video picks","!document.querySelector('#shortlist').open&&document.querySelector('#selection-count').textContent==='2 selected'");
+                tapWebAction(scenario,"#selection-done");
                 reviewImageSearch(scenario,gifId,true);
                 assertArrayEquals(animationBytes,Files.readAllBytes(localStore.target(localStore.current.ref(gifId,"media")).toPath()));
                 directVideo(scenario,clipId,"local import");

@@ -1,3 +1,4 @@
+import {mediaAsset} from './navigation.mjs';
 import {loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
 import {normalizeFilter,hasTag} from './search.mjs';
 
@@ -351,4 +352,124 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       scope = state?.libraryKey;
     }
   };
+}
+
+// A temporary selection, never a catalog mutation. Reuse the gallery's local
+// snapshot, including its revision and hidden-item checks, even in Insights.
+export function createShortlist({$,el,api,selection,replace}){
+  const dialog=$('shortlist'),open=$('shortlist-open'),undo=$('shortlist-undo');
+  const apply=$('shortlist-apply'),status=$('shortlist-count'),controls=$('shortlist-controls');
+  const sides=['left','right'],card=side=>$('shortlist-'+side),pick=side=>$('shortlist-pick-'+side);
+  let session=null,history=null;
+  function current(scope){
+    const now=selection();
+    return !!now&&now.key===scope.key&&now.ids.length===scope.ids.length&&
+      now.ids.every((id,i)=>scope.ids[i]===id);
+  }
+  function close(){
+    session=null;
+    for(const side of sides)card(side).replaceChildren();
+    controls.hidden=true;
+    status.textContent='';
+    if(dialog.open)dialog.close();
+  }
+  function reset(){
+    history=null;
+    undo.hidden=true;
+    close();
+  }
+  function update(count,available){
+    if(history&&!current(history.after)){history=null;undo.hidden=true}
+    if(session&&!current(session.scope))close();
+    open.hidden=!available;
+    open.disabled=count<2||count>100;
+  }
+  function render(){
+    const {rows,ref,index,picks}=session;
+    for(const side of sides){
+      const pos=side==='left'?ref:index,row=rows[pos],root=card(side);
+      const title=row.name||'Untitled',marked=picks.has(row.id);
+      const button=pick(side);
+      button.setAttribute('aria-pressed',String(marked));
+      button.setAttribute('aria-label','Pick '+(side==='left'?'reference':'candidate')+' '+(pos+1)+', '+title);
+      button.textContent=marked?'✓ Picked':'Pick';
+      if(root.dataset.id===row.id&&root.children.length)continue;
+      root.dataset.id=row.id;
+      const image=el('img'),missing=el('p','shortlist-missing','Preview unavailable');
+      image.alt='Preview of '+title;
+      image.onerror=()=>image.replaceWith(missing);
+      image.src=mediaAsset(row,'poster');
+      const dimensions=row.width>0&&row.height>0?row.width+' × '+row.height:'Unknown dimensions';
+      root.replaceChildren(image,el('strong','',title),el('span','',dimensions),
+        el('span','',String(row.ext||'').toUpperCase()+' · '+size(row.size)),
+        el('span','',row.rating?row.rating+' / 5':'Unrated'));
+    }
+    status.textContent=picks.size+' of '+rows.length+' picked. Reference '+(ref+1)+' · Candidate '+(index+1)+'.';
+    apply.disabled=!picks.size||picks.size===rows.length;
+    apply.textContent=picks.size?'Select '+picks.size+' picked':'Select picked items';
+    $('shortlist-prev').disabled=$('shortlist-next').disabled=rows.length===2;
+  }
+  function step(delta){
+    if(!session?.rows)return;
+    const s=session,n=s.rows.length;
+    do{s.index=(s.index+n+delta)%n}while(s.index===s.ref);
+    render();
+  }
+  $('shortlist-prev').onclick=()=>step(-1);
+  $('shortlist-next').onclick=()=>step(1);
+  $('shortlist-pin').onclick=()=>{
+    if(!session?.rows)return;
+    [session.ref,session.index]=[session.index,session.ref];
+    render();
+  };
+  for(const side of sides)pick(side).onclick=()=>{
+    if(!session?.rows)return;
+    const {ref,index,picks,rows}=session,id=rows[side==='left'?ref:index].id;
+    if(!picks.delete(id))picks.add(id);
+    render();
+  };
+  $('shortlist-cancel').onclick=close;
+  dialog.onclose=()=>{if(!dialog.open)close()};
+  open.onclick=async()=>{
+    const scope=selection();
+    if(!scope||session||scope.ids.length<2||scope.ids.length>100)return;
+    const s=session={scope,picks:new Set(),ref:0,index:1};
+    controls.hidden=true;
+    status.textContent='Reading selected items…';
+    dialog.showModal();
+    try{
+      const {items}=await api('/api/items-by-id?ids='+scope.ids.join(','));
+      if(s!==session)return;
+      if(!current(scope))return close();
+      if(items.length!==scope.ids.length||items.some((row,i)=>row.id!==scope.ids[i]))
+        throw Error('Selection unavailable');
+      s.rows=items;
+      controls.hidden=false;
+      render();
+    }catch{
+      if(s!==session)return;
+      controls.hidden=true;
+      s.rows=null;
+      status.textContent='Cannot review these items. Close and reselect them.';
+    }
+  };
+  apply.onclick=()=>{
+    if(!session?.rows||apply.disabled)return;
+    const {scope,picks}=session;
+    if(!current(scope))return reset();
+    const ids=scope.ids.filter(id=>picks.has(id));
+    history={before:scope.ids,after:{key:scope.key,ids}};
+    close();
+    undo.hidden=false;
+    replace(ids);
+    undo.focus();
+  };
+  undo.onclick=()=>{
+    if(!history||!current(history.after))return reset();
+    const ids=history.before;
+    reset();
+    replace(ids);
+    open.focus();
+  };
+  return {update,reset,close};
 }

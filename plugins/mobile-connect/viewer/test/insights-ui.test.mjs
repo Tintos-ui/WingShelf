@@ -438,3 +438,81 @@ test('name conflicts include other active local titles but never come from paire
  const paired=createOfflineApi({items:rows,folders:[]});
  assert.throws(()=>paired('/api/local-title-index',{exclude:[]}));
 });
+
+test('shortlist compares two local posters, pins and narrows only after confirmation',async t=>{
+  const {$,calls,update}=await setup(t,true,true);
+  $('edit-gallery').click();await $('select-all').click();
+  assert.equal($('selection-count').textContent,'3 selected');
+  await $('shortlist-open').click();
+  assert($('shortlist').open);
+  assert($('shortlist-apply').disabled);
+  const left=$('shortlist-left'),right=$('shortlist-right');
+  assert.match(left.textContent,/Pines/);
+  assert.match(right.textContent,/Dunes/);
+  right.querySelector('img').onerror();
+  assert.match(right.textContent,/Preview unavailable/);
+  $('shortlist-pick-right').click();
+  assert.equal($('shortlist-pick-right').getAttribute('aria-pressed'),'true');
+  $('shortlist-pin').click();
+  assert.match(left.textContent,/Dunes/);
+  assert.equal($('shortlist-pick-left').getAttribute('aria-pressed'),'true');
+  $('shortlist-next').click();
+  assert.equal(right.querySelector('img').src,'/__eagle_mobile/frame/V');
+  assert.match(left.textContent,/Dunes/);
+  assert.match($('shortlist-count').textContent,/1 of 3/);
+  window.eagleMobileBack();
+  assert(!$('shortlist').open);
+  assert.equal($('selection-count').textContent,'3 selected');
+  await $('shortlist-open').click();
+  $('shortlist-pick-right').click();$('shortlist-apply').click();
+  assert.equal($('selection-count').textContent,'1 selected');
+  assert(!calls.some(c=>c.options?.method==='POST'));
+  $('shortlist-undo').click();
+  assert.equal($('selection-count').textContent,'3 selected');
+  assert($('shortlist-undo').hidden);
+  await $('shortlist-open').click();
+  $('shortlist-pick-left').click();
+  await update({editRevision:2});
+  assert(!$('shortlist').open);
+  await until(()=>!$("shortlist-open").hidden&&!$("shortlist-open").disabled);
+  assert.equal($('selection-count').textContent,'3 selected');
+
+});
+test('shortlist stays unavailable in paired and downloaded Eagle views',async t=>{
+  const {$}=await setup(t,true);
+  $('edit-gallery').click();await $('select-all').click();
+  assert($('shortlist-open').hidden);
+  await $('shortlist-open').click();
+  assert(!$('shortlist').open);
+});
+
+test('shortlist reads two cards at once in a 20k library, guards late responses and missing rows',async t=>{
+  const {$}=await setup(t,true,true);
+  const {createShortlist}=await import('../public/insights-ui.mjs');
+  const items=Array.from({length:20000},(_,i)=>({id:'item'+i,name:'Sample '+i,ext:'png',size:i+1}));
+  const local=createOfflineApi({items,folders:[],localLibrary:true});
+  const ids=items.filter((_,i)=>i%200===0).map(x=>x.id);
+  let mode='delay',resolve,chosen;
+  const selection=()=>({ids,key:'local-v1'});
+  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
+  const view=createShortlist({$,el,selection,replace:next=>{chosen=next},
+    api:url=>mode==='delay'?new Promise(r=>{resolve=r}):mode==='missing'?{items:[]}:local(url)});
+  view.update(100,true);
+  const pending=$('shortlist-open').click();
+  view.reset();
+  mode='missing';await $('shortlist-open').click();
+  resolve({items});await pending;
+  assert.match($('shortlist-count').textContent,/Cannot review/);
+  assert($('shortlist-controls').hidden);
+  view.close();mode='ready';await $('shortlist-open').click();
+  for(let i=0;i<198;i++){
+    assert.equal($('shortlist').querySelectorAll('img').length,2);
+    assert.match($('shortlist-right').textContent,new RegExp('Sample '+((i%99+1)*200)));
+    $('shortlist-next').click();
+  }
+  $('shortlist-prev').click();$('shortlist-pick-right').click();$('shortlist-pick-left').click();
+  $('shortlist-apply').click();
+  assert.deepEqual(chosen,[ids[0],ids[99]]);
+  view.update(101,true);
+  assert($('shortlist-open').disabled);
+});

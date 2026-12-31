@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.19 development
+
+See the [shortlist plan](superpowers/plans/2026-12-31-shortlist.md), [lab evidence](../test-lab/versions/0.10.19.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from 811, 907 and 920. Inspect shortlist.png and verify that selection and restore do not change the catalog version.
+
 ## v0.10.18 development
 
 Review the [rename plan](superpowers/plans/2026-12-31-rename-review.md), [lab evidence map](../test-lab/versions/0.10.18.json) and [cumulative device checklist](BETA_WORKFLOWS.md). Check upgrades from builds 811, 907 and 919. Inspect rename-review.png and the persisted titles after undo.
