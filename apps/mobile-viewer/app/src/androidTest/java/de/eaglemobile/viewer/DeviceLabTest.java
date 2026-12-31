@@ -1872,6 +1872,11 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.text("Unlink Nova · Star")),10000));
                 tapNativeText("New label");
                 tapNativeText("Cancel");
+                tapNativeText("New label");
+                device.wait(Until.findObject(By.desc("Name")),5000).setText("Mica");
+                tapNativeText("Create and link");
+                assertTrue(device.wait(Until.hasObject(By.text("Unlink Mica")),10000));
+                assertTrue(device.hasObject(By.text("Unlink Nova · Star")));
                 UiObject2 finishLabels=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
                 assertNotNull("Missing label dialog close action",finishLabels);
                 assertTrue("Unexpected label dialog action","Done".equalsIgnoreCase(finishLabels.getText()));
@@ -1886,7 +1891,9 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#open-organization");
                 waitForPage(scenario,"name search entry","document.querySelector('#people-library')?.offsetWidth>0");
                 tapWebAction(scenario,"#people-library");
+                assertTrue(device.wait(Until.hasObject(By.text("View Mica")),10000));
                 device.wait(Until.findObject(By.desc("Find a name or alias")),10000).setText("Star");
+                assertTrue(device.wait(Until.gone(By.text("View Mica")),5000));
                 assertTrue(device.wait(Until.hasObject(By.text("Unassigned (0)")),5000));
                 device.waitForIdle(1000);
                 capture("people");
