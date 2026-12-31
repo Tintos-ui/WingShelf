@@ -2,11 +2,17 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.23 in development
+
+Build 925 includes build 924 and [video link recovery](WEB_CAPTURE.md#video-link-review). The [lab plan](../test-lab/versions/0.10.23.json) separates synthetic evidence from [physical checks](BETA_WORKFLOWS.md). Capture 0.10.6 has its own signing and installation process.
+
 ## v0.10.22 in development
 
 Build 924 adds [reference search](LIBRARY_INSIGHTS.md#find-similar-images) across ranges of local previews. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.22.json). Physical acceptance remains pending.
 
-## v0.10.21 in development
+## v0.10.21 Beta
+
+[Build 923](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.21) was published on 2026-12-31 at eebff0664d5960da14223300c2f19a09715496f9. [Test Lab](https://github.com/Tintos-ui/WingShelf/actions/runs/52912705611) passed 6 jobs and 384 checks. The five downloads matched the signed inputs and passed all eight release checks. Stable remains 0.8.11.
 
 Build 923 adds [offline coverage](LIBRARY_INSIGHTS.md#offline-coverage) and an optional local text report. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.21.json). Downloads still require explicit selection. No change to pairing or sync rules.
 
@@ -60,7 +66,7 @@ Build 911 includes [link review](WEB_CAPTURE.md#collect-links), pixel limits and
 
 ## v0.10.8 in development
 
-Build 910 combines exact ratio filters and catalog optimizations with builds 908 and 909. See the [evidence map](../test-lab/versions/0.10.8.json). Public Beta remains 0.10.5.
+Build 910 combines exact ratio filters and catalog optimizations with builds 908 and 909. See the [evidence map](../test-lab/versions/0.10.8.json). The public Beta at that checkpoint was 0.10.5.
 
 ## v0.10.7 in development
 

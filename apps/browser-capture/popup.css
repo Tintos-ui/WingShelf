@@ -16,13 +16,28 @@ body { width: min(400px, 100%); padding: 14px; overflow-wrap: anywhere }
 .row > * { flex: 1; min-width: 0 }
 button { padding: 8px; font-size: 14px }
 button:disabled { opacity: .6 }
-#choices { max-height: 34vh; overflow: auto; border-block: 1px solid #3c4656 }
-#choices label, #metadata { display: flex; gap: 8px; padding: 10px 4px; align-items: center; min-height: 48px; cursor: pointer }
-#choices label:has(:checked) { background: #223652 }
-#choices label + label { border-top: 1px solid #222b38 }
-input[type=checkbox] { flex: none; width: 21px; height: 21px; accent-color: #a7c7ff }
-img { width: 48px; height: 48px; object-fit: contain }
-small, #description { display: block; color: #bcc7d7; font-size: 13px }
-#metadata { flex-wrap: wrap }
-#metadata[hidden] { display: none }
+header { font-size: 19px }
+header span { font-size: 14px; color: #c4cfdd; font-weight: normal }
+#pick, #toggle { background: #a7c7ff; color: #10213b }
+#choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; max-height: 48vh; overflow: auto }
+article { border: 2px solid #303b4c; border-radius: 12px; overflow: hidden; background: #19202b }
+article:has(:checked) { border-color: #a7c7ff }
+article:focus-within { outline: 2px solid white; outline-offset: -3px }
+article label { display: block; position: relative; cursor: pointer; aspect-ratio: 1 }
+article input { position: absolute; top: 6px; left: 6px; margin: 0 }
+input[type=checkbox] { width: 25px; height: 25px; accent-color: #a7c7ff }
+article strong { position: absolute; bottom: 4px; left: 4px; padding: 3px 7px; background: #0d1526e6; border-radius: 7px; font-size: 12px }
+article button { margin: 0; padding: 4px; font-size: 12px; border: none; border-radius: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+img, .fallback { display: block; width: 100%; height: 100%; object-fit: contain }
+.fallback { display: grid; place-items: center; font-size: 14px; color: #d0ddf2 }
+dialog { width: min(95vw,390px); max-height: 94vh; color: inherit; background: #19202b; border: 1px solid #557197; border-radius: 16px; padding: 12px }
+dialog::backdrop { background: #04080ddd }
+#large { height: 39vh }
+h2 { font-size: 16px }
+#address { white-space: pre-line }
+#video { border-left: 3px solid #ffca86; padding-left: 8px }
+#paging { align-items: center; text-align: center }
+#metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+#description { color: #bcc7d7; font-size: 13px }
 #selection { margin-top: 10px }
+[hidden] { display: none !important }

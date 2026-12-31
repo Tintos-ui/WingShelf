@@ -2,6 +2,10 @@
 
 See [project status](PROJECT_STATUS.md) for release and verification evidence. Open checks are not necessarily confirmed defects. Report reproducible public-safe findings in [GitHub Issues](https://github.com/Tintos-ui/WingShelf/issues) with versions, environment and expected/actual behavior.
 
+## Current Beta and Web Capture
+
+[0.10.21](PROJECT_STATUS.md#v01021-beta) still needs [physical acceptance](BETA_WORKFLOWS.md). A Firefox Android test with Capture 0.10.5 showed a hard-to-identify list and missed an Instagram video. The 0.10.6 grid and picker were tested with synthetic pages. A detected player or a visible poster cannot establish that a complete public video file exists. Real browser handoff and a permitted end-to-end import remain open.
+
 ## v0.10.5 checks
 
 Use one cumulative device session after publication. Prior results below apply only to their original version.

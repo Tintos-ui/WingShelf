@@ -2,11 +2,16 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.23 · Unreleased
+
+- Find direct video links on crowded pages, distinguish poster images from video links and return to page choices after a redirect. Known stream manifests and partial transfers are excluded.
+- The separate Capture 0.10.6 extension source adds a paged preview grid and temporary on-page selection. Firefox Android handoff and real Instagram compatibility still need testing.
+
 ## v0.10.22 · Unreleased
 
 - Find visually similar images across preview ranges from one on-device reference. Review ranked matches in Compare & pick without modifying originals.
 
-## v0.10.21 · Unreleased
+## v0.10.21 · Beta · 2026-12-31
 
 [Offline coverage](docs/LIBRARY_INSIGHTS.md#offline-coverage) compares the authorized live catalog with the phone index. Preview items still missing by type. Select a local report of app build, Android API, scope and counts for troubleshooting.
 

@@ -1594,7 +1594,7 @@ public final class DeviceLabTest {
                     assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
                 }
 
-                // Exact batchIntent output from Capture 0.10.5. Do not request a preview.
+                // Exact batchIntent output from Capture 0.10.5 and 0.10.6. Do not request a preview.
                 Intent handoff=Intent.parseUri("intent://capture?source=https%3A%2F%2Falbum.example%2F&description=Demo&url=https%3A%2F%2Falbum.example%2Fone.gif&title=Art%200&url=https%3A%2F%2Falbum.example%2Ftwo.mp4&title=Art%201#Intent;scheme=wingshelf;package=de.eaglemobile.viewer;end",Intent.URI_INTENT_SCHEME);
                 assertEquals(app.getPackageName(),handoff.getPackage());
                 assertTrue(WebCapture.accepts(handoff));
@@ -1609,16 +1609,37 @@ public final class DeviceLabTest {
                 assertEquals("https://album.example/",links.get(1).source);
                 // Inject the same parsed page result as Load preview without network access.
                 URI landing=URI.create("https://album.example/page?test=1");
-                byte[] html="<img srcset='photo.jpg?size=1 320w, photo.jpg?size=2 640w'>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                byte[] html=("<video src='blob:https://album.example/id' poster='cover.jpg'></video>"+
+                        "<a href='movie.mp4?x=1&amp;v=2'>Clip</a><source src='playlist.m3u8'>"+
+                        "<img srcset='photo.jpg?size=1 320w, photo.jpg?size=2 640w'>").getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 CaptureSource.Preview sizes=CaptureSource.read(landing,"text/html",html.length,
                         new java.io.ByteArrayInputStream(html),new File(app.getCacheDir(),"unused-page.part"),()->false);
                 List<CaptureSource.Item> pageItems=CaptureSource.lines(landing.toString(),"");
+                java.util.concurrent.atomic.AtomicInteger requested=new java.util.concurrent.atomic.AtomicInteger();
                 scenario.onActivity(a->{
                     WebCapture capture=WebCapture.review(a,a.activeStorage(),a.deviceExecutor(),
-                            ()->{throw new AssertionError("No item should be saved");},pageItems,0);
+                            ()->{throw new AssertionError("No item should be saved");},pageItems,0,
+                            (candidateAddress,file,cancelled,progress)->{
+                                assertEquals("https://album.example/movie.mp4?x=1&v=2",candidateAddress.toASCIIString());
+                                requested.incrementAndGet();
+                                return new CaptureSource.Preview("redirect",java.util.Collections.singletonList(
+                                        URI.create("https://cdn.example/redirected.mp4")));
+                            });
                     assertNotNull(capture);
                     capture.showChoices(landing,sizes);
                 });
+                UiObject2 videoChoice=device.wait(Until.findObject(By.textContains("Video link ·")),10000);
+                assertNotNull(videoChoice);
+                assertTrue(device.hasObject(By.textContains("Poster image ·")));
+                assertFalse(device.hasObject(By.textContains("playlist.m3u8")));
+                assertEquals(0,requested.get());
+                capture("capture-choices");
+                videoChoice.click();
+                assertTrue(device.wait(Until.hasObject(By.text("https://album.example/movie.mp4?x=1&v=2")),5000));
+                tapNativeText("Load preview");
+                tapNativeText("Page links");
+                assertTrue(device.wait(Until.hasObject(By.textContains("Video link ·")),10000));
+                assertEquals(1,requested.get());
                 UiObject2 several=device.wait(Until.findObject(By.res("android","button3").enabled(true)),10000);
                 assertNotNull(several);several.click();
                 assertTrue(device.wait(Until.hasObject(By.text("Choose links to review")),10000));

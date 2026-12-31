@@ -70,6 +70,25 @@ public final class CaptureSourceTest {
         assert links.equals(Arrays.asList(URI.create("https://photos.example/media/one.jpg?q=1&size=2"),
                 URI.create("https://cdn.example/three.png"),URI.create("https://photos.example/docs/two.mp4"),
                 URI.create("https://cdn.example/two.webm"))):links;
+        String reel="<video src='blob:https://photos.example/reel' poster='still.jpg'></video>"
+                +"<source src='/playlist.m3u8?track=1'><source src='/clip.mpd'>"
+                +"<a href='https://cdn.example/movie.MP4?x=1&amp;v=2#t=4'>Download</a>"
+                +"<a href='https://cdn.example/movie.MP4?x=1&amp;v=2'>Mirror</a>"
+                +"<a href='http://cdn.example/a.mp4'>HTTP</a><a href='https://home.local/b.mp4'>Local</a>"
+                +"<a href='foo.mp4?bytestart=40&amp;byteend=50'>Partial</a><source src='chunk.m4s'>"
+                +"<a href='/watch?id=movie.mp4'>Player</a><meta name='twitter:player:stream' content='/direct.webm'>";
+        assert CaptureSource.candidates(uri,reel).equals(Arrays.asList(uri.resolve("still.jpg"),
+                URI.create("https://cdn.example/movie.MP4?x=1&v=2"),uri.resolve("/direct.webm"))):CaptureSource.candidates(uri,reel);
+        StringBuilder dense=new StringBuilder();
+        for(int i=0;i<60;i++)dense.append("<img src='").append(i).append(".png'>");
+        for(int i=0;i<10;i++)dense.append("<a href='").append(i).append(".mp4'>Movie</a>");
+        List<URI> mixed=CaptureSource.candidates(uri,dense.toString());
+        assert mixed.size()==24&&mixed.get(17).equals(uri.resolve("17.png"))&&mixed.get(23).equals(uri.resolve("5.mp4")):mixed;
+        assert CaptureSource.candidates(uri,"<video src='movie.mp4?range=0-17'><img srcset='/index.m3u8 2x'>").isEmpty();
+        assert CaptureSource.candidates(uri,"<img src='/photo.jpg?segment=cover'><img src='/hero?range=week'>")
+                .equals(Arrays.asList(uri.resolve("/photo.jpg?segment=cover"),uri.resolve("/hero?range=week")));
+        assert CaptureSource.candidates(uri,"<meta property='og:video' content='/video?id=1'>")
+                .equals(Collections.singletonList(uri.resolve("/video?id=1")));
         String partial=String.join("",Collections.nCopies(2048,"<a"));
         assert CaptureSource.candidates(uri,partial+"<img src='next.jpg'>").equals(Collections.singletonList(uri.resolve("next.jpg")));
         String decoys="<div title=\"<img src='fake.jpg'>\"><!-- <img src='comment.jpg'> -->"
@@ -102,6 +121,16 @@ public final class CaptureSourceTest {
         assert CaptureSource.candidates(uri,many.toString()).size()==CaptureSource.MAX_CHOICES;
         File file=Files.createTempFile("capture-test",".part").toFile();
         try{
+            byte[] mixedBytes=reel.getBytes(StandardCharsets.UTF_8);
+            CaptureSource.Preview reels=CaptureSource.read(uri,"text/html",mixedBytes.length,new ByteArrayInputStream(mixedBytes),file,()->false);
+            assert reels.embedded&&reels.label(reels.links.get(0)).startsWith("Poster image");
+            assert reels.label(reels.links.get(1)).startsWith("Video link")&&!reels.label(reels.links.get(1)).contains("?x=");
+            assert reels.selected(new boolean[]{false,true,false},"").get(0).url.endsWith("movie.MP4?x=1&v=2");
+            for(String mime:Arrays.asList("application/vnd.apple.mpegurl","application/dash+xml","video/mp2t")){
+                try{CaptureSource.read(uri,mime,0,new ByteArrayInputStream(new byte[0]),file,()->false);
+                    throw new AssertionError("Accepted stream");}
+                catch(CaptureSource.Problem expected){assert expected.getMessage().contains("complete public video");}
+            }
             byte[] picture=responsive.getBytes(StandardCharsets.UTF_8);
             CaptureSource.Preview sizes=CaptureSource.read(uri,"text/html",picture.length,
                     new ByteArrayInputStream(picture),file,()->false);

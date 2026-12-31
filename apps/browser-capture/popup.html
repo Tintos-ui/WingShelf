@@ -8,14 +8,16 @@
   <script type="module" src="popup.mjs"></script>
 </head>
 <body>
-  <header>WingShelf</header>
-  <h1>Web capture</h1>
+  <header>WingShelf <span>Web capture</span></header>
   <p id="status" role="status">Reading the active page…</p>
   <div class="row">
     <button id="scan">Scan again</button>
     <button id="collect" disabled>Scroll &amp; collect</button>
   </div>
   <section id="review" hidden>
+    <button id="pick">Pick on page</button>
+    <p id="hint">Tap a picture or video on the page, then reopen WingShelf. This clears your current list.</p>
+    <p id="video" role="status" hidden></p>
     <div class="row">
       <label>Type<select id="kind">
         <option value="">All links</option><option>Image</option><option>Video</option><option>Page</option>
@@ -26,8 +28,16 @@
       </select></label>
     </div>
     <div id="choices" role="group" aria-label="Available links"></div>
+    <dialog id="details" aria-labelledby="detail-name">
+      <button id="close">Back to grid</button>
+      <div id="large"></div><h2 id="detail-name"></h2><p id="address"></p>
+      <button id="toggle">Select</button>
+    </dialog>
+    <div class="row" id="paging" hidden>
+      <button id="prev">Previous</button><span id="page"></span><button id="next">Next</button>
+    </div>
     <div class="row">
-      <button id="select">Select visible</button>
+      <button id="select">Select this page</button>
       <button id="clear">Clear all</button>
     </div>
     <strong id="count" aria-live="polite"></strong>

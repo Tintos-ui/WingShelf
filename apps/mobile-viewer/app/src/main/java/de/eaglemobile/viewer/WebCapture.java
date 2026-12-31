@@ -262,12 +262,25 @@ final class WebCapture extends MediaSheet {
         for(int i=0;i<options.length;i++){
             options[i]=(i+1)+". "+selected.label(choices.get(i));
         }
-        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle("Choose a link to review")
+        boolean redirect="redirect".equals(selected.mime);
+        String heading=redirect?"Review redirect":selected.embedded?"Review links · streams excluded":"Choose a link to review";
+        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle(heading)
             .setItems(options,(dialog,i)->{
                 selecting=true;link.setText(choices.get(i).toASCIIString());link.setSelection(0);selecting=false;
                 title.setText("");
                 message.setText(R.string.capture_check);
             }).setNegativeButton("Cancel",null);
+        // Keep the last page available across redirect chains. Returning to
+        // its choices must neither request another URL nor expand a batch.
+        if(redirect&&single&&page!=null&&page!=selected){
+            builder.setPositiveButton("Page links",(ignored,which)->{
+                if(closed||!dialog.isShowing()||currentChoices!=selected)return;
+                currentChoices=page;
+                choose.setText("Choose media link · "+page.links.size());
+                message.setText("Choose another link from the previous page.");
+                chooseLink();
+            });
+        }
         if(single&&ready==null&&choices.size()>1&&!selected.source.isEmpty())
             builder.setNeutralButton(R.string.capture_multiple,(ignored,which)->selectSeveral(selected,options));
         picker=builder.show();

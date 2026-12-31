@@ -4,10 +4,15 @@ const api = globalThis.browser || globalThis.chrome
 const get = id => document.getElementById(id)
 const status = get('status'), choices = get('choices')
 const selected = new Set()
-let links = [], tabId
+let links = [], tabId, page = 0
+const pageSize = 12
 
 function visible() {
-  return links.filter(item => matches(item, get('kind').value, Number(get('minimum').value)))
+  return [...links.slice(1),...links.slice(0,1)].filter(item => matches(item, get('kind').value, Number(get('minimum').value)))
+}
+
+function current() {
+  return visible().slice(page * pageSize, (page + 1) * pageSize)
 }
 
 function selection() {
@@ -19,7 +24,7 @@ function update() {
   get('count').textContent = items.length + ' of ' + maxSelection + ' selected across filters'
   get('selection').hidden = !items.length
   get('clear').disabled = !items.length
-  get('select').disabled = items.length >= maxSelection || !visible().some(item => !selected.has(item.url))
+  get('select').disabled = items.length >= maxSelection || !current().some(item => !selected.has(item.url))
   for (const input of choices.querySelectorAll('input')) {
     input.checked = selected.has(input.value)
     input.disabled = !input.checked && items.length >= maxSelection
@@ -37,44 +42,98 @@ function update() {
   }
 }
 
+function preview(item) {
+  if (item.thumbnail) {
+    const img = document.createElement('img')
+    img.alt = ''
+    img.src = item.thumbnail
+    return img
+  }
+  const fallback = document.createElement('span')
+  fallback.className = 'fallback'
+  fallback.textContent = item.kind === 'Page' ? 'Page link' : 'No preview'
+  return fallback
+}
+
 function render() {
   choices.replaceChildren()
-  for (const item of visible()) {
+  choices.scrollTop = 0
+  const pages = Math.ceil(visible().length / pageSize)
+  page = Math.max(0,Math.min(page,pages - 1))
+  get('paging').hidden = pages < 2
+  get('page').textContent = (page + 1) + ' / ' + pages
+  get('prev').disabled = !page
+  get('next').disabled = page + 1 >= pages
+  for (const item of current()) {
+    const card = document.createElement('article')
     const label = document.createElement('label')
     const input = document.createElement('input')
     input.type = 'checkbox'
     input.value = item.url
+    const address = new URL(item.url)
+    const name = item.title || address.hostname
+    const number = links.indexOf(item)
+    const size = item.width ? item.width + ' × ' + item.height : address.hostname
+    const caption = (item.picked ? 'Picked · ' : item.alternate ? 'Alt · ' : item.poster ? 'Poster · ' : '') + item.kind + ' ' + number
+    input.setAttribute('aria-label', 'Select ' + caption + ' ' + name)
     input.onchange = () => {
       if (input.checked) selected.add(item.url)
       else selected.delete(item.url)
       update()
     }
-    label.append(input)
-    if (item.thumbnail) {
-      const preview = document.createElement('img')
-      preview.alt = ''
-      preview.src = item.thumbnail
-      label.append(preview)
+    const badge = document.createElement('strong')
+    badge.textContent = caption
+    label.append(preview(item),input,badge)
+    const details = document.createElement('button')
+    details.textContent = 'View · ' + size
+    details.setAttribute('aria-label', 'Preview ' + caption + ' ' + size)
+    details.onclick = () => {
+      get('large').replaceChildren(preview(item))
+      get('detail-name').textContent = name
+      get('address').textContent = caption + (item.alternate ? ' (alternate source, not playing)' : '') + ' · ' + size + '\n' + item.url
+      get('toggle').textContent = input.checked ? 'Deselect' : 'Select'
+      get('toggle').disabled = input.disabled
+      get('toggle').onclick = () => { input.click(); get('details').close() }
+      get('details').showModal()
     }
-    const address = new URL(item.url)
-    const name = document.createElement('span')
-    name.textContent = (address.pathname.split('/').pop() || address.hostname).slice(0, 55)
-    const detail = document.createElement('small')
-    detail.textContent = item.kind + (item.width ? ' · ' + item.width + ' × ' + item.height : '') + ' · ' + address.hostname
-    name.append(detail)
-    label.append(name)
-    choices.append(label)
+    card.append(label,details)
+    choices.append(card)
   }
   if (!choices.childElementCount) choices.textContent = 'No matching links. Try Any size for unknown dimensions.'
   update()
 }
 
+get('close').onclick = () => get('details').close()
+get('prev').onclick = () => { page--; render() }
+get('next').onclick = () => { page++; render() }
+function suspendReview() {
+  get('review').hidden = true
+  get('open').hidden = get('share').hidden = true
+  get('open').removeAttribute('href')
+}
+
+get('pick').onclick = async () => {
+  suspendReview()
+  try {
+    const [tab] = await api.tabs.query({currentWindow:true,active:true})
+    if (tab?.id !== tabId) throw Error()
+    const [reply] = await api.scripting.executeScript({target:{tabId},func:collectLinks,args:['pick']})
+    if (reply.result !== true) throw Error()
+    status.textContent = 'Close this panel, tap media and reopen WingShelf within a minute.'
+    window.close()
+  } catch {
+    status.textContent = 'Picker unavailable here. Scan again to use the grid or share a public link.'
+  }
+}
+
 async function scan(scroll) {
-  get('collect').disabled = get('scan').disabled = true
+  const first = !links.length
+  suspendReview()
+  get('pick').disabled = get('collect').disabled = get('scan').disabled = true
   status.textContent = scroll ? 'Waiting for the next screen…' : 'Reading the active page…'
   try {
     const [tab] = await api.tabs.query({currentWindow: true, active: true})
-    if (tabId !== undefined && tab.id !== tabId) throw new Error('Tab changed')
+    if (tabId !== undefined && tab.id !== tabId) throw new Error('Page changed')
     tabId = tab.id
     const target = {tabId}
     if (scroll) {
@@ -82,7 +141,19 @@ async function scan(scroll) {
       await new Promise(resolve => setTimeout(resolve, 700))
     }
     const [{ result }] = await api.scripting.executeScript({target, func: collectLinks})
-    links = merge(links, result)
+    links = merge(links, result, selected)
+    const videos = links.filter(item => item.kind === 'Video')
+    const picked = links.filter(item => item.picked)
+    get('video').hidden = !videos.length && !links[0].blockedVideo && !links[0].missed
+    get('video').textContent = [
+      videos.length ? videos.length + ' video links. Verify complete files in WingShelf.' : '',
+      links[0].blockedVideo || links[0].missed ? 'Embedded or unavailable media detected. Streams and blobs cannot be imported. Share a permitted page link or a saved file instead.' : ''
+    ].filter(Boolean).join(' ')
+    if (scroll) page = Math.floor((visible().length - 1) / pageSize)
+    if (picked.length && first) {
+      if (picked.length === 1) selected.add(picked[0].url)
+      get('hint').textContent = 'Picked on page. Check the highlighted source before sending.'
+    }
     status.textContent = (links.length - 1) + ' media links' + (links.length === 81 ? ' · Limit reached' : ' · Closing clears this list')
     get('source').textContent = 'Source page · ' + links[0].source
     if (get('description').textContent !== links[0].description) get('include').checked = false
@@ -90,20 +161,28 @@ async function scan(scroll) {
     get('metadata').hidden = !links[0].description
     get('review').hidden = false
     render()
-  } catch {
+  } catch (error) {
+    if (error.message === 'Page changed') {
+      links = []
+      selected.clear()
+      get('review').hidden = true
+      get('open').removeAttribute('href')
+      status.textContent = 'Page changed. Reopen WingShelf to start a new list.'
+      return
+    }
     status.textContent = 'Could not scan this tab. Retry with Scan again or reopen on a public HTTPS page.'
   } finally {
-    get('scan').disabled = false
+    get('pick').disabled = get('scan').disabled = false
     get('collect').disabled = !links.length || links.length >= 81
   }
 }
 
 get('scan').onclick = () => scan(false)
 get('collect').onclick = () => scan(true)
-get('kind').onchange = get('minimum').onchange = render
+get('kind').onchange = get('minimum').onchange = () => { page = 0; render() }
 get('include').onchange = update
 get('select').onclick = () => {
-  for (const item of visible()) {
+  for (const item of current()) {
     if (selected.size >= maxSelection) break
     selected.add(item.url)
   }

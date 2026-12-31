@@ -129,14 +129,59 @@ final class CaptureSource {
         }
         return -1;
     }
+    private static final String STREAM_HELP="This looks like a stream or partial file. Share a complete public video link or import a permitted file from Files.";
+    private static final Pattern PARTIAL=Pattern.compile(
+            "(?i)(^|&)((bytestart|byteend)=[0-9]+|range=(bytes=)?[0-9]+-[0-9]*)(?:&|$)");
+    private static boolean stream(URI uri){
+        String path=uri.getPath().toLowerCase(Locale.ROOT);
+        if(path.matches(".*\\.(m3u8?|mpd|m4s|cmfv|cmfa|ts)"))return true;
+        String query=uri.getRawQuery();
+        return query!=null&&PARTIAL.matcher(query).find();
+    }
+    private static boolean videoFile(URI uri){
+        String path=uri.getPath();
+        try{return MediaFormats.mime(path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT)).startsWith("video/");}
+        catch(IOException ignored){return false;}
+    }
+    // Reserve a few slots for video even when a page starts with a large image gallery.
+    private static final class Choices {
+        final LinkedHashSet<URI> links=new LinkedHashSet<>();
+        final Set<URI> videos=new HashSet<>(),posters=new HashSet<>();
+        boolean embedded;
+        void offer(URI page,String raw,boolean anchor,boolean video,boolean poster){
+            if(raw==null||raw.trim().isEmpty()||raw.length()>4096)return;
+            String value=raw.trim();
+            if(value.regionMatches(true,0,"blob:",0,5)){if(!anchor)embedded=true;return;}
+            try{
+                URI candidate=checked(page.resolve(value).toASCIIString());
+                if(page.equals(candidate))return;
+                if(stream(candidate)){embedded=true;return;}
+                boolean file=videoFile(candidate);
+                if(anchor&&!file)return;
+                boolean movie=!poster&&(video||file);
+                if(!links.contains(candidate)&&links.size()==MAX_CHOICES){
+                    if(!movie||videos.size()>=6)return;
+                    URI replace=null;
+                    for(URI old:links)if(!videos.contains(old))replace=old;
+                    if(replace==null)return;
+                    links.remove(replace);
+                    posters.remove(replace);
+                }
+                links.add(candidate);
+                if(movie)videos.add(candidate);
+                if(poster)posters.add(candidate);
+            }catch(IllegalArgumentException|Problem ignored){}
+        }
+    }
     private static Preview inspect(URI page,String text,String mime){
         String title="",description="";
-        LinkedHashSet<URI> links=new LinkedHashSet<>();
+        Choices choices=new Choices();
+        Set<URI> links=choices.links;
         Map<URI,String> variants=new LinkedHashMap<>();
         if(text.length()>MAX_PAGE)text=text.substring(0,MAX_PAGE);
         Matcher tag=START.matcher(text);
-        int start=0,visited=0,remaining=256,scanned=0;
-        while(links.size()<MAX_CHOICES&&visited<1500&&scanned++<15000&&tag.find(start)){
+        int start=0,visited=0,remaining=256,scanned=0,anchors=0;
+        while(visited<1500&&scanned++<15000&&tag.find(start)){
             if(tag.group(1)==null){
                 int close=text.indexOf("-->",tag.end());
                 if(close<0)break;
@@ -153,8 +198,10 @@ final class CaptureSource {
                 start=close.end();
                 continue;
             }
-            if(!type.equals("img")&&!type.equals("video")&&!type.equals("source")&&!type.equals("meta"))continue;
-            visited++;
+            if(!type.equals("img")&&!type.equals("video")&&!type.equals("source")&&!type.equals("meta")&&!type.equals("a"))continue;
+            if(type.equals("a")){
+                if(++anchors>1500)continue;
+            }else visited++;
             if(end-tag.end()>8192)continue;
             Matcher attr=ATTRIBUTE.matcher(text.substring(tag.end(),end));
             Map<String,String> attrs=new HashMap<>();
@@ -163,26 +210,32 @@ final class CaptureSource {
                 if(val!=null)attrs.putIfAbsent(attr.group(1).toLowerCase(Locale.ROOT),val.replace("&amp;","&").replace("&#38;","&"));
             }
             if(type.equals("img")||type.equals("source"))remaining=responsive(page,attrs.get("srcset"),variants,remaining);
-            String target;
-            if(type.equals("meta")){
+            if(type.equals("a")){
+                choices.offer(page,attrs.get("href"),true,false,false);
+            }else if(type.equals("meta")){
                 String role=attrs.getOrDefault("property",attrs.getOrDefault("name",""));
                 String value=attrs.getOrDefault("content","").trim();
                 if(title.isEmpty()&&role.matches("(?i)(og|twitter):title")&&value.length()<=240)title=value;
                 if(description.isEmpty()&&role.matches("(?i)((og|twitter):)?description")&&value.length()<=500)description=value;
-                if(!role.matches("(?i)(og|twitter):(video|image)(:(url|src|secure_url))?"))continue;
-                target=attrs.get("content");
-            }else target=attrs.getOrDefault("src",attrs.get("poster"));
-            if(target==null||target.trim().isEmpty()||target.length()>4096)continue;
-            try{
-                URI candidate=checked(page.resolve(target.trim()).toASCIIString());
-                if(!page.equals(candidate))links.add(candidate);
-            }catch(IllegalArgumentException|Problem ignored){}
+                if(role.matches("(?i)(og|twitter):image(:(url|src|secure_url))?"))
+                    choices.offer(page,value,false,false,false);
+                if(role.matches("(?i)((og|twitter):video(:(url|src|secure_url))?|twitter:player:stream)"))
+                    choices.offer(page,value,false,true,false);
+            }else{
+                boolean video=type.equals("video");
+                choices.offer(page,attrs.get("src"),false,video||attrs.getOrDefault("type","").startsWith("video/"),false);
+                if(video)choices.offer(page,attrs.get("poster"),false,false,true);
+            }
         }
         for(URI variant:variants.keySet()){
             if(links.size()==MAX_CHOICES)break;
             links.add(variant);
         }
-        return new Preview(mime,new ArrayList<>(links),title,description,publicSource(page),variants);
+        Preview result=new Preview(mime,new ArrayList<>(links),title,description,publicSource(page),variants);
+        result.videos.addAll(choices.videos);
+        result.posters.addAll(choices.posters);
+        result.embedded=choices.embedded;
+        return result;
     }
     // URL tokens can contain commas, notably in paths and inline data. Never split
     // an untrusted token into a new relative URL at an embedded comma.
@@ -208,7 +261,7 @@ final class CaptureSource {
             if(raw.isEmpty()||raw.length()>4096||raw.endsWith(","))continue;
             try{
                 URI candidate=checked(page.resolve(raw).toASCIIString());
-                if(!candidate.equals(page))variants.putIfAbsent(candidate,hint);
+                if(!candidate.equals(page)&&!stream(candidate))variants.putIfAbsent(candidate,hint);
             }catch(IllegalArgumentException|Problem ignored){}
         }
         return remaining;
@@ -217,6 +270,8 @@ final class CaptureSource {
         return c==' '||c=='\n'||c=='\r'||c=='\t'||c=='\f';
     }
     static final class Preview {
+        final Set<URI> videos=new HashSet<>(),posters=new HashSet<>();
+        boolean embedded;
         final String mime;
         final List<URI> links;
         final String title,description,source;
@@ -242,7 +297,8 @@ final class CaptureSource {
         }
         String label(URI uri){
             String hint=variants.getOrDefault(uri,""),path=uri.getRawPath();
-            return uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
+            String kind=videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
+            return kind+uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
                     (path.length()>90?"…"+path.substring(path.length()-90):path);
         }
     }
@@ -253,6 +309,7 @@ final class CaptureSource {
     Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
         if(cancelled.getAsBoolean())throw new InterruptedIOException();
         URI uri=checked(address.toASCIIString());
+        if(stream(uri))throw new Problem(STREAM_HELP);
         InetAddress[] addresses=InetAddress.getAllByName(uri.getHost());
         if(addresses.length==0)throw new Problem("Could not resolve this site.");
         for(InetAddress ip:addresses)if(!external(ip))throw new Problem("Private network addresses are not supported.");
@@ -284,6 +341,8 @@ final class CaptureSource {
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
                         IntConsumer progress)throws IOException{
+        if(stream(uri)||mime.equals("application/vnd.apple.mpegurl")||mime.equals("application/x-mpegurl")||
+                mime.equals("application/dash+xml")||mime.equals("video/mp2t"))throw new Problem(STREAM_HELP);
         boolean html="text/html".equals(mime)||"application/xhtml+xml".equals(mime);
         if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime)&&!"video/mkv".equals(mime))
             throw new Problem("Share a supported image or video, or a page linking to one.");
@@ -318,6 +377,7 @@ final class CaptureSource {
         if(html){
             if(total<MAX_PAGE&&knownSize>=0&&total!=knownSize)throw new Problem("Incomplete page. Try again.");
             Preview preview=inspect(uri,new String(page.toByteArray(),StandardCharsets.UTF_8),mime);
+            if(preview.links.isEmpty()&&preview.embedded)throw new Problem(STREAM_HELP);
             if(preview.links.isEmpty())throw new Problem("No public media links found. Share a file or a direct media link.");
             return preview;
         }
