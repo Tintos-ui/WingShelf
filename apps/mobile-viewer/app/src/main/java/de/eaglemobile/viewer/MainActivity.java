@@ -954,10 +954,12 @@ public final class MainActivity extends Activity {
                         final boolean saved=restored;
                         ui.post(()->{
                             if(!currentLibrary(bound,epoch))return;
-                            if(saved)batchUndo=null;
+                            boolean expired=!saved&&!undo.matches(off);
+                            if(saved||expired)batchUndo=null;
                             deviceWriting(false);
                             if(saved)refreshDeviceGallery();
-                            Toast.makeText(this,saved?"Batch undone.":"Could not undo. Reopen the library and check storage.",Toast.LENGTH_LONG).show();
+                            Toast.makeText(this,saved?"Batch undone.":expired?
+                                    "Library changed. Reopen it to see the latest edits.":"Could not undo. Check storage and try again.",Toast.LENGTH_LONG).show();
                         });
                     });
                 }).show();

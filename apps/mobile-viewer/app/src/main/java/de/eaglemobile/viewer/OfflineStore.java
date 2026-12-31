@@ -201,6 +201,9 @@ final class OfflineStore {
         writeAtomic(tagFile(),content);
     }
     synchronized void clearTags()throws IOException{File f=tagFile();if(f.exists()&&!f.delete())throw new IOException("Could not remove cached tags.");}
+    static final class StaleCatalog extends IOException {
+        StaleCatalog(){super("Library changed. Reopen it before retrying.");}
+    }
     private boolean latest()throws IOException{
         File pointer=new File(root,"current");
         return current==null?!pointer.exists():pointer.isFile()&&pointer.length()<=80&&current.file.getName().equals(
@@ -212,7 +215,7 @@ final class OfflineStore {
             throw new IOException("An Eagle download cannot replace a local library.");
         if(doc.optBoolean("localLibrary")||doc.optBoolean("localTrash")){
             synchronized(LOCAL_PUBLICATION){
-                if(!latest())throw new IOException("Library changed. Reopen it before retrying.");
+                if(!latest())throw new StaleCatalog();
                 return publish(doc);
             }
         }

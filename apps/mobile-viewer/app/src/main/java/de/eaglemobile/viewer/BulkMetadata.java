@@ -18,6 +18,7 @@ final class BulkMetadata {
         final String library,version,field;
         private final Map<String,Object> before;
         private final int tagCount;
+        private volatile boolean conflicted;
         private Undo(OfflineStore store,String field,Map<String,Object> before,int tagCount){
             library=store.deviceId;
             version=store.current.file.getName();
@@ -29,14 +30,19 @@ final class BulkMetadata {
         int count(){return before.size();}
         boolean matches(OfflineStore store){
             OfflineStore.Snapshot snapshot=store==null?null:store.current;
-            return snapshot!=null&&snapshot.localLibrary&&library.equals(store.deviceId)
+            return !conflicted&&snapshot!=null&&snapshot.localLibrary&&library.equals(store.deviceId)
                     &&version.equals(snapshot.file.getName());
         }
 
         void restore(OfflineStore store)throws Exception{
             synchronized(store){
                 if(!matches(store))throw new IOException("The library has changed. Undo is unavailable.");
-                JSONObject doc=LocalLibrary.document(store);
+                JSONObject doc;
+                try{doc=LocalLibrary.document(store);}
+                catch(IOException failure){
+                    if(!store.current.file.isFile())conflicted=true;
+                    throw failure;
+                }
                 Map<String,JSONObject> rows=LocalTrashStore.rows(doc);
                 for(Map.Entry<String,Object> entry:before.entrySet()){
                     JSONObject row=rows.get(entry.getKey());
@@ -50,7 +56,11 @@ final class BulkMetadata {
                     if(tags.length()<tagCount)throw new IOException("Tag catalog changed.");
                     while(tags.length()>tagCount)tags.remove(tags.length()-1);
                 }
-                LocalLibrary.save(store,doc);
+                try{LocalLibrary.save(store,doc);}
+                catch(OfflineStore.StaleCatalog conflict){
+                    conflicted=true;
+                    throw conflict;
+                }
             }
         }
     }

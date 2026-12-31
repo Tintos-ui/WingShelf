@@ -75,8 +75,16 @@ public final class BulkMetadataTest {
             OfflineStore writer=LocalLibrary.storage(root,library.deviceId);
             LocalLibrary.edit(writer,first,new JSONObject().put("rating",4));
             try{expired.restore(store);throw new AssertionError("Disk conflict ignored");}catch(java.io.IOException expected){}
+            assert !expired.matches(store):"Conflicting receipt still offered";
             assert LocalLibrary.storage(root,library.deviceId).row(first).getInt("rating")==4;
-            store=writer;
+            BulkMetadata.Undo pruned=BulkMetadata.applyReviewed(writer,request(writer,ids,"rating","replace",2));
+            OfflineStore newer=LocalLibrary.storage(root,library.deviceId);
+            LocalLibrary.edit(newer,first,new JSONObject().put("rating",5));
+            LocalLibrary.edit(newer,second,new JSONObject().put("rating",4));
+            assert !writer.current.file.exists();
+            try{pruned.restore(writer);throw new AssertionError("Pruned revision accepted");}catch(java.io.IOException expected){}
+            assert !pruned.matches(writer):"Pruned receipt still offered";
+            store=newer;
             assert !expired.matches(store);
             BulkMetadata.apply(store,request(store,ids,"rating","replace",0));
             JSONObject stale=request(store,ids,"rating","replace",1);
