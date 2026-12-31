@@ -57,7 +57,12 @@ public final class VideoSelectionTest {
         assert large.sample(3,7)==1073741823;
         assert !large.canTrim();
         assert range.canTrim();
-        assert !range.canGif();
+        assert range.canGif();
+        assert new VideoSelection(60000,0,60000).canGif();
+        assert !new VideoSelection(60001,0,60001).canGif();
+        assert range.withEdge(true,34000).start==33900;
+        assert range.withEdge(false,0).end==21100;
+        assert new VideoSelection(50,0,50).withEdge(true,49).start==0;
         assert new VideoSelection(34000,22000,34000).canGif();
         assert !new VideoSelection(80,0,80).canGif();
         assert range.trimTimeUs(22500000,23100000)==600000;

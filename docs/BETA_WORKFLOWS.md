@@ -1,4 +1,6 @@
-# From public Beta 0.10.5 to candidate 0.10.27
+# From public Beta 0.10.5 to candidate 0.10.28
+
+Check both GIF trim edges and 60-second output, queue controls after choosing multiple local tracks and Back from library options via the switcher. Verify Firefox handoff separately with the [capture matrix](CAPTURE_HANDOFF.md).
 
 [0.10.5](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) introduced capture review, editing, Media Feed and library tools. The [published 0.10.25 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.25) includes all workflows below except paged tag browsing, field search and dynamic website collections. See the [version history](../CHANGELOG.md).
 

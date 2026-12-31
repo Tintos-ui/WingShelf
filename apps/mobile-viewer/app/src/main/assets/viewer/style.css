@@ -1017,3 +1017,5 @@ body.native-playing #detail .details{background:var(--bg)}
 #tag-prev,#tag-next,#filter-tags .tag{min-height:44px}
 #tag-summary{flex:1;min-width:0;overflow-wrap:anywhere}
 #tag-scope{min-width:0;max-width:65%}
+
+#feed-nav-toggle{min-height:44px;padding:12px 0;cursor:pointer}

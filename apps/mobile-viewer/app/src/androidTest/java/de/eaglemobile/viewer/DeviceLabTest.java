@@ -982,25 +982,26 @@ public final class DeviceLabTest {
         prefs.edit().putString("tracks",missing.toString()).apply();
         try{
             tapWebAction(scenario,"#feed-music");
-            tapNativeText("Manage tracks");
+
             assertTrue(device.wait(Until.hasObject(By.text("2. Missing permission")),5000));
             device.waitForIdle(1000);
             capture("music-repair");
             tapNativeText("2. Missing permission");
             assertFalse(device.hasObject(By.text("Play from here · mute video")));
             tapNativeText("Move up");
-            assertTrue(device.wait(Until.hasObject(By.text("Manage tracks")),5000));
+            assertTrue(device.wait(Until.hasObject(By.text("Music playlist")),5000));
             assertEquals(missing.getString(1),new JSONArray(prefs.getString("tracks","[]")).getString(0));
             tapNativeText("1. Missing permission");
             tapNativeText("Remove from playlist");
-            assertTrue(device.wait(Until.hasObject(By.text("Manage tracks")),5000));
+            assertTrue(device.wait(Until.hasObject(By.text("Music playlist")),5000));
             JSONArray remaining=new JSONArray(prefs.getString("tracks","[]"));
             assertEquals(1,remaining.length());assertEquals(missing.getString(0),remaining.getString(0));
             device.pressBack();
-            assertTrue(device.wait(Until.gone(By.text("Manage tracks")),5000));
+            assertTrue(device.wait(Until.gone(By.text("Music playlist")),5000));
             tapWebAction(scenario,"#feed-music");
-            tapNativeText("Play music · mute video");
-            assertTrue(device.wait(Until.gone(By.text("Play music · mute video")),5000));
+            tapNativeText("Play");
+            device.pressBack();
+            assertTrue(device.wait(Until.gone(By.text("Music playlist")),5000));
             checkMusic(scenario,false);
         }finally{prefs.edit().remove("tracks").apply();}
     }
@@ -1183,9 +1184,9 @@ public final class DeviceLabTest {
                 tapWebAction(scenario, "#feed-more");
                 tapWebAction(scenario, "#feed-music");
                 assertTrue("Native music chooser unavailable", device.wait(
-                        Until.hasObject(By.text("Choose audio files (replace playlist)")), 8000));
+                        Until.hasObject(By.text("Music playlist")), 8000));
                 device.pressBack();
-                assertTrue(device.wait(Until.gone(By.text("Choose audio files (replace playlist)")), 5000));
+                assertTrue(device.wait(Until.gone(By.text("Music playlist")), 5000));
                 if(!live)repairMusic(scenario);
                 tapWebAction(scenario, "#feed-done");
                 Uri syntheticTone=live?null:tone();
@@ -1271,16 +1272,16 @@ public final class DeviceLabTest {
         tapWebAction(scenario, "#feed-fit");
         waitForFeed(scenario, "MOUNTAIN", "d.dataset.fit==='contain'");
         tapWebAction(scenario, "#feed-more");
-        tapWebAction(scenario, "#feed-next");
+        tapWebAction(scenario, "#feed-nav-toggle");tapWebAction(scenario, "#feed-next");
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
         tapWebAction(scenario, "#feed-more");
-        tapWebAction(scenario, "#feed-next");
+        tapWebAction(scenario, "#feed-nav-toggle");tapWebAction(scenario, "#feed-next");
         waitForFeed(scenario, "MOTION", "card.querySelector('canvas')?.width===320 && card.querySelector('.feed-gif-toggle')?.textContent==='Pause GIF'");
         waitForWebFrame(scenario, "moving GIF");
         captureAnimatedFeed();
         android.util.Log.i("WingShelfLab", "feed gif");
         tapWebAction(scenario, "#feed-more");
-        tapWebAction(scenario, "#feed-next");
+        tapWebAction(scenario, "#feed-nav-toggle");tapWebAction(scenario, "#feed-next");
         android.util.Log.i("WingShelfLab", "feed selected");
         waitForFeed(scenario, "CLIP", "(()=>{const v=card.querySelector('[data-native-video]');" +
             "return stream.querySelectorAll('[data-native-video]').length===1 && v && v.dataset.muted==='true'" +
@@ -1346,7 +1347,7 @@ public final class DeviceLabTest {
         Files.move(file.toPath(), held.toPath());
         try {
             tapWebAction(scenario, "#feed-more");
-            tapWebAction(scenario, "#feed-next");
+            tapWebAction(scenario, "#feed-nav-toggle");tapWebAction(scenario, "#feed-next");
             waitForFeed(scenario, "FOREST", "card.querySelector('.feed-message')?.textContent.includes('Media unavailable')" +
                 " && card.querySelector('.feed-retry')?.offsetWidth>0");
             waitForWebFrame(scenario, "unavailable offline media");
@@ -1358,14 +1359,14 @@ public final class DeviceLabTest {
         }
         assertTrue("Missing restored test original", store.complete(original));
         tapWebAction(scenario, "#feed-more");
-        tapWebAction(scenario, "#feed-prev");
+        tapWebAction(scenario, "#feed-nav-toggle");tapWebAction(scenario, "#feed-prev");
         waitForFeed(scenario, "FOREST", "card.querySelector('img')?.naturalWidth===420");
         waitForPage(scenario, "long interval for manual interaction", "(()=>{const s=document.querySelector('#feed-interval');" +
             "s.value='30';s.dispatchEvent(new Event('change'));return s.value==='30'})()");
         tapWebAction(scenario, "#feed-auto");
         waitForFeed(scenario, "FOREST", "d.dataset.auto==='true'");
         tapWebAction(scenario, "#feed-more");
-        tapWebAction(scenario, "#feed-prev");
+        tapWebAction(scenario, "#feed-nav-toggle");tapWebAction(scenario, "#feed-prev");
         waitForFeed(scenario, "COAST", "card.querySelector('img')?.naturalWidth===640");
     }
 
@@ -1445,6 +1446,15 @@ public final class DeviceLabTest {
     // Exercise window bounds, not perceptual motion or exact frame identity.
     private String variableClip(OfflineStore store,File source)throws Exception{
         File file=File.createTempFile("timing-", ".mp4",app.getCacheDir());
+        try{
+            timedSource(source,file,40);
+            try(InputStream data=Files.newInputStream(file.toPath())){
+                return LocalLibrary.add(store,data,"Window test.mp4","video/mp4",null,file.length()).getString("id");
+            }
+        }finally{file.delete();}
+    }
+
+    private void timedSource(File source,File file,int samples)throws Exception{
         android.media.MediaExtractor input=new android.media.MediaExtractor();
         try{
             input.setDataSource(source.getPath());
@@ -1461,18 +1471,63 @@ public final class DeviceLabTest {
                 int out=mux.addTrack(input.getTrackFormat(track));
                 mux.start();
                 android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
-                for(int i=0;i<40;i++){
+                for(int i=0;i<samples;i++){
                     info.set(0,size,300000L*(i/2)+100000L*(i%2),android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME);
                     frame.rewind();mux.writeSampleData(out,frame,info);
                 }
                 mux.stop();
             }finally{mux.release();}
-            try(InputStream data=Files.newInputStream(file.toPath())){
-                return LocalLibrary.add(store,data,"Window test.mp4","video/mp4",null,file.length()).getString("id");
-            }
-        }finally{input.release();file.delete();}
+        }finally{input.release();}
     }
 
+    @Test public void longGifOffline()throws Exception{
+        Connection c=new Connection.Store(app).load();
+        assertNotNull(c);assertFalse(c.local());
+        OfflineStore store=new OfflineStore(directory("offline"),c.deviceId);
+        File source=store.target(store.current.ref("CLIP","media"));
+        byte[] before=Files.readAllBytes(source.toPath());
+        File temp=File.createTempFile("long-", ".mp4",app.getCacheDir());
+        File result=File.createTempFile("duration-", ".gif",app.getCacheDir());
+        android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
+        StringBuilder report=new StringBuilder();
+        try{
+            timedSource(source,temp,404);
+            reader.setDataSource(temp.getPath());
+            int duration=Integer.parseInt(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            assertTrue(duration>=60000);
+            for(int seconds:new int[]{30,60}){
+                VideoGif.Clip clip=new VideoGif.Clip(duration,0,seconds*1000,seconds==30?6:12);
+                int[] done={0};
+                long start=SystemClock.elapsedRealtime();
+                long[] heap={0,0};
+                VideoTools.encode(reader,result,clip,seconds==30?240:480,()->false,i->{
+                    assertEquals(++done[0],i);
+                    Runtime rt=Runtime.getRuntime();
+                    heap[0]=Math.max(heap[0],rt.totalMemory()-rt.freeMemory());
+                    heap[1]=Math.max(heap[1],android.os.Debug.getNativeHeapAllocatedSize());
+                });
+                long elapsed=SystemClock.elapsedRealtime()-start;
+                assertEquals(clip.count,done[0]);
+                assertTrue(result.length()>0);
+                android.graphics.drawable.Drawable decoded=android.graphics.ImageDecoder.decodeDrawable(
+                    android.graphics.ImageDecoder.createSource(result));
+                assertTrue(decoded instanceof android.graphics.drawable.AnimatedImageDrawable);
+                assertEquals(seconds==30?240:320,decoded.getIntrinsicWidth());
+                report.append(seconds+" "+done[0]+" "+elapsed+" "+result.length()+" "+heap[0]+" "+heap[1]+"\n");
+                done[0]=0;
+                try{
+                    VideoTools.encode(reader,result,clip,240,()->done[0]>=4,i->done[0]=i);
+                    fail("Cancellation ignored");
+                }catch(java.io.InterruptedIOException expected){}
+                assertFalse(result.exists());
+                assertEquals(4,done[0]);
+            }
+            assertArrayEquals(before,Files.readAllBytes(source.toPath()));
+            Files.write(new File(app.getFilesDir(),"gif-cost.txt").toPath(),report.toString().getBytes(StandardCharsets.UTF_8));
+        }finally{
+            reader.release();temp.delete();result.delete();
+        }
+    }
     // Substitute only the network transfer. Exercise review, destination,
     // retry and the real Save action with an unknown-length synthetic response.
     private void retryVideoCapture(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
@@ -2096,6 +2151,14 @@ public final class DeviceLabTest {
                 assertNotNull(switcher);
                 switcher.click();
                 assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
+                UiObject2 manageEntry=device.wait(Until.findObject(By.desc("Manage Field notes")),10000);
+                assertNotNull(manageEntry);manageEntry.click();
+                assertTrue(device.wait(Until.hasObject(By.text("Rename on this device")),5000));
+                tapNativeText("Library & backup");
+                assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));
+                device.pressBack();
+                assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
+                assertEquals(local.deviceId,registry.load().deviceId);
                 device.pressBack();
                 waitForPage(scenario,"Back from library picker restores local gallery",
                     "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length>0");
@@ -3081,6 +3144,17 @@ public final class DeviceLabTest {
                 tapWebAction(scenario, "#media-tools");
                 assertTrue("No video frame decoded", device.wait(Until.hasObject(By.desc("Selected video frame")), 30000));
                 assertTrue("Missing thumbnail",device.wait(Until.hasObject(By.desc("Seek to 0.000 s")),30000));
+                android.graphics.Rect first=device.wait(Until.findObject(By.desc("Trim start").enabled(true)),5000).getVisibleBounds();
+                android.graphics.Rect last=device.wait(Until.findObject(By.desc("Trim end").enabled(true)),5000).getVisibleBounds();
+                assertTrue(first.bottom<=last.top);
+                device.swipe(first.left+4,first.centerY(),first.centerX(),first.centerY(),12);
+                assertTrue(device.wait(Until.gone(By.textStartsWith("0.000 – ")),5000));
+                device.swipe(last.right-4,last.centerY(),last.left+4,last.centerY(),12);
+                assertTrue(device.wait(Until.hasObject(By.textContains("0.100 s selected")),5000));
+                device.click(last.right-4,last.centerY());
+                device.click(first.left+4,first.centerY());
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("0.000 – ")),5000));
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.000 /")),5000));
                 tapNativeText("+100 ms");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.100 /")),5000));
                 tapNativeText("−100 ms");

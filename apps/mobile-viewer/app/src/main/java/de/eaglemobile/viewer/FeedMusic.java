@@ -94,17 +94,17 @@ final class FeedMusic {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         picking=true;
         try{host.startActivityForResult(request,PICK);}
-        catch(android.content.ActivityNotFoundException failure){picking=false;message("No audio picker available.");}
+        catch(android.content.ActivityNotFoundException failure){picking=false;pickerFeedback("No audio picker available.");}
     }
 
     void result(int resultCode,Intent data){
         if(!picking)return;
         picking=false;
-        if(resultCode!=Activity.RESULT_OK||data==null)return;
-        if(!beforePick.equals(saved())){message("Playlist changed. Choose files again.");return;}
+        if(resultCode!=Activity.RESULT_OK||data==null){pickerFeedback("Selection canceled. Playlist unchanged.");return;}
+        if(!beforePick.equals(saved())){pickerFeedback("Playlist changed. Choose files again.");return;}
         ClipData clip=data.getClipData();
         int size=clip==null?1:clip.getItemCount();
-        if(size>FeedTracks.LIMIT){message("Select up to 64 audio files.");return;}
+        if(size>FeedTracks.LIMIT){pickerFeedback("Select up to 64 audio files.");return;}
         List<String> picked=new ArrayList<>();
         List<String> reserved=appending?new ArrayList<>(beforePick):new ArrayList<>();
         for(int i=0;i<size;i++){
@@ -120,13 +120,13 @@ final class FeedMusic {
         }
         List<String> accepted=FeedTracks.authorized(picked,grants());
         if(accepted.isEmpty()){
-            message(appending&&beforePick.size()>=FeedTracks.LIMIT?
+            pickerFeedback(appending&&beforePick.size()>=FeedTracks.LIMIT?
                     "No change. Remove a track to make room.":"No lasting read access. Choose local audio files again.");
             return;
         }
         List<String> updated=appending?FeedTracks.append(beforePick,accepted):accepted;
         if(!updated.equals(beforePick))replace(updated);
-        message(accepted.size()+" of "+size+" selected tracks available. Playlist size: "+updated.size());
+        pickerFeedback(accepted.size()+" of "+size+" selected tracks available. Playlist size: "+updated.size());
     }
 
     private boolean current(List<String> tracks){
@@ -149,68 +149,57 @@ final class FeedMusic {
     }
 
     private void closeMenu(){
+        refresh=null;
         if(lookup!=null){lookup.cancel();lookup=null;}
         AlertDialog old=dialog;dialog=null;
         if(old!=null)old.dismiss();
     }
 
+    private Runnable refresh;
+    private String feedback="";
+    private boolean returnToSheet;
+    void resumed(){
+        if(returnToSheet&&active.getAsBoolean()){
+            returnToSheet=false;
+            show();
+        }
+    }
+    private void pickerFeedback(String text){
+        feedback=text;returnToSheet=true;
+        host.getWindow().getDecorView().post(this::resumed);
+    }
+    private android.widget.Button control(android.widget.LinearLayout row,String text,Runnable task){
+        android.widget.Button button=new android.widget.Button(host);
+        button.setAllCaps(false);
+        button.setText(text);
+        button.setOnClickListener(v->{if(active.getAsBoolean())task.run();});
+        row.addView(button,new android.widget.LinearLayout.LayoutParams(0,-2,1));
+        return button;
+    }
+    private android.widget.LinearLayout row(android.widget.LinearLayout root){
+        android.widget.LinearLayout line=new android.widget.LinearLayout(host);
+        root.addView(line);
+        return line;
+    }
     void show(){
         if(!active.getAsBoolean()||dialog!=null)return;
         List<String> tracks=saved();
-        List<String> allowed=FeedTracks.authorized(tracks,grants());
-        boolean shuffle=prefs.getBoolean("shuffle",false),loop=prefs.getBoolean("loop",false);
-        boolean playing=player!=null&&player.getPlayWhenReady();
-        List<String> actions=new ArrayList<>();
         if(tracks.isEmpty()){
-            actions.add("Choose audio files (replace playlist)");
-            menu("Music · up to 64 local tracks",actions,i->pick(false));
-            return;
+            AlertDialog empty=new AlertDialog.Builder(host).setTitle("Music playlist")
+                .setMessage((feedback.isEmpty()?"":feedback+"\n\n")+"Choose up to 64 local songs. Select multiple files in Android, then tap Play here. Music mutes video sound.")
+                .setPositiveButton("Add music",(d,w)->{
+                    if(current(tracks)){closeMenu();pick(true);}
+                }).setNegativeButton("Close",null).create();
+            feedback="";dialog=empty;
+            empty.setOnDismissListener(d->{if(dialog==d)closeMenu();});
+            empty.show();return;
         }
-        actions.add(playing?"Pause music":"Play music · mute video");
-        actions.add("Next track");
-        actions.add("Manage tracks");
-        actions.add("Add audio files");
-        actions.add("Shuffle · "+(shuffle?"on":"off"));
-        actions.add("Loop playlist · "+(loop?"on":"off"));
-        actions.add("Choose audio files (replace playlist)");
-        actions.add("Forget playlist");
-        String title=allowed.size()!=tracks.size()?allowed.size()+" of "+tracks.size()+" accessible · manage missing tracks":
-                player==null?tracks.size()+" tracks":"Track "+(player.getCurrentMediaItemIndex()+1)+" of "+queue.size();
-        menu(title,actions,which->{
-            if(!current(tracks))return;
-            switch(which){
-                case 0:
-                    if(playing){if(player!=null)player.pause();}
-                    else start(tracks,null);
-                    break;
-                case 1:
-                    if(player!=null&&!queue.equals(FeedTracks.authorized(tracks,grants()))){
-                        stop();message("Access changed. Restart music.");
-                    }else if(player!=null&&player.hasNextMediaItem())player.seekToNextMediaItem();
-                    else message(player==null?"Start playback first.":"End of playlist.");
-                    break;
-                case 2:manage(tracks);break;
-                case 3:pick(true);break;
-                case 4:
-                    prefs.edit().putBoolean("shuffle",!shuffle).apply();
-                    if(player!=null)player.setShuffleModeEnabled(!shuffle);
-                    message(shuffle?"Shuffle off":"Shuffle on");break;
-                case 5:
-                    prefs.edit().putBoolean("loop",!loop).apply();
-                    if(player!=null)player.setRepeatMode(loop?Player.REPEAT_MODE_OFF:Player.REPEAT_MODE_ALL);
-                    message(loop?"Loop off":"Loop on");break;
-                case 6:pick(false);break;
-                case 7:menu("Forget all tracks? Files stay on your device.",
-                        java.util.Collections.singletonList("Forget all"),i->{
-                            if(current(tracks))replace(new ArrayList<>());
-                        });break;
-            }
-        });
+        manage(tracks);
     }
 
     private void start(List<String> tracks,String selected){
         List<String> allowed=FeedTracks.authorized(tracks,grants());
-        if(!allowed.equals(queue))stop();
+        if(!allowed.equals(queue))releasePlayer();
         if(allowed.isEmpty()||(selected!=null&&!allowed.contains(selected))){
             message("Missing permission. Add the file again.");return;
         }
@@ -222,18 +211,87 @@ final class FeedMusic {
         List<String> allowed=FeedTracks.authorized(tracks,grants());
         List<String> labels=new ArrayList<>();
         for(String uri:tracks)labels.add(allowed.contains(uri)?"Local audio":"Missing permission");
-        List<String> names=new ArrayList<>();
-        for(int i=0;i<tracks.size();i++)names.add((i+1)+". "+labels.get(i));
-        android.widget.ArrayAdapter<String> rows=new android.widget.ArrayAdapter<>(host,android.R.layout.simple_list_item_1,names);
-        AlertDialog sheet=new AlertDialog.Builder(host).setTitle("Manage tracks")
-                .setAdapter(rows,(d,index)->{
-                    if(dialog!=d||!current(tracks))return;
-                    closeMenu();
-                    trackActions(tracks,index,labels.get(index));
-                }).setNegativeButton("Close",null).create();
+        android.widget.ScrollView scroll=new android.widget.ScrollView(host);
+        android.widget.LinearLayout root=new android.widget.LinearLayout(host);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad=Math.round(host.getResources().getDisplayMetrics().density*16);
+        root.setPadding(pad,0,pad,0);
+        scroll.addView(root);
+        android.widget.TextView status=new android.widget.TextView(host);
+        status.setTextSize(16);root.addView(status);
+        if(!feedback.isEmpty()){
+            android.widget.TextView note=new android.widget.TextView(host);
+            note.setText(feedback);root.addView(note);feedback="";
+        }
+        android.widget.LinearLayout transport=row(root);
+        android.widget.Button play=control(transport,"Play",()->{
+            if(!current(tracks))return;
+            if(player!=null&&player.getPlayWhenReady())player.pause();
+            else start(tracks,null);
+            if(refresh!=null)refresh.run();
+        });
+        control(transport,"Next",()->{
+            if(!current(tracks))return;
+            if(player==null)message("Tap Play first.");
+            else if(!queue.equals(FeedTracks.authorized(tracks,grants()))){
+                releasePlayer();message("Access changed. Tap Play to refresh.");
+            }else if(player.hasNextMediaItem())player.seekToNextMediaItem();
+            else message("End of playlist.");
+            if(refresh!=null)refresh.run();
+        });
+        control(transport,"Add music",()->{if(current(tracks)){closeMenu();pick(true);}});
+        android.widget.LinearLayout modes=row(root);
+        android.widget.Button shuffle=control(modes,"Shuffle",()->{
+            boolean value=!prefs.getBoolean("shuffle",false);
+            prefs.edit().putBoolean("shuffle",value).apply();
+            if(player!=null)player.setShuffleModeEnabled(value);
+            refresh.run();
+        });
+        android.widget.Button loop=control(modes,"Loop",()->{
+            boolean value=!prefs.getBoolean("loop",false);
+            prefs.edit().putBoolean("loop",value).apply();
+            if(player!=null)player.setRepeatMode(value?Player.REPEAT_MODE_ALL:Player.REPEAT_MODE_OFF);
+            refresh.run();
+        });
+        List<android.widget.Button> buttons=new ArrayList<>();
+        for(int i=0;i<tracks.size();i++){
+            int index=i;
+            android.widget.Button entry=control(row(root),"",()->{
+                if(!current(tracks))return;
+                closeMenu();trackActions(tracks,index,labels.get(index));
+            });
+            entry.setGravity(android.view.Gravity.START|android.view.Gravity.CENTER_VERTICAL);
+            buttons.add(entry);
+        }
+        android.widget.LinearLayout tools=row(root);
+        control(tools,"Replace…",()->{
+            if(current(tracks)){closeMenu();pick(false);}
+        });
+        control(tools,"Clear…",()->{
+            closeMenu();
+            menu("Forget all tracks? Files stay on your device.",
+                java.util.Collections.singletonList("Forget all"),i->{if(current(tracks)){replace(new ArrayList<>());show();}});
+        });
+        AlertDialog sheet=new AlertDialog.Builder(host).setTitle("Music playlist").setView(scroll)
+                .setNegativeButton("Close",null).create();
         dialog=sheet;
+        refresh=()->{
+            if(dialog!=sheet)return;
+            int index=player==null?-1:player.getCurrentMediaItemIndex();
+            int selected=index>=0&&index<queue.size()?tracks.indexOf(queue.get(index)):-1;
+            String state=player==null?"Ready":player.isPlaying()?"Playing":player.getPlayWhenReady()?"Loading":"Paused";
+            status.setText((selected>=0?state+" · "+labels.get(selected)+"\n":"")+
+                    allowed.size()+" of "+tracks.size()+" available · Music mutes video");
+            play.setText(player!=null&&player.getPlayWhenReady()?"Pause":"Play");
+            shuffle.setText(prefs.getBoolean("shuffle",false)?"Shuffle on":"Shuffle off");
+            loop.setText(prefs.getBoolean("loop",false)?"Loop on":"Loop off");
+            for(int i=0;i<buttons.size();i++){
+                buttons.get(i).setText((i==selected?"▶ ":"")+(i+1)+". "+labels.get(i));
+                buttons.get(i).setSelected(i==selected);
+            }
+        };
         sheet.setOnDismissListener(d->{if(dialog==d)closeMenu();});
-        sheet.show();
+        sheet.show();refresh.run();
         android.os.CancellationSignal token=lookup=new android.os.CancellationSignal();
         LABELS.execute(()->{
             for(int i=0;i<tracks.size()&&!token.isCanceled();i++){
@@ -250,8 +308,7 @@ final class FeedMusic {
                 host.runOnUiThread(()->{
                     if(dialog!=sheet||token.isCanceled())return;
                     labels.set(index,label);
-                    names.set(index,(index+1)+". "+label);
-                    rows.notifyDataSetChanged();
+                    refresh.run();
                 });
             }
         });
@@ -272,8 +329,7 @@ final class FeedMusic {
     private void edit(List<String> tracks,int index,int delta){
         List<String> updated=FeedTracks.edit(tracks,index,delta);
         replace(updated);
-        if(updated.isEmpty())message("Playlist cleared. Files unchanged.");
-        else manage(updated);
+        show();
     }
 
     // Media3 1.8.0: constrain all data reads to picker content URIs, including
@@ -294,6 +350,9 @@ final class FeedMusic {
             engine.setTrackSelectionParameters(engine.getTrackSelectionParameters().buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO,true).build());
             engine.addListener(new Player.Listener(){
+                @Override public void onEvents(Player source,Player.Events events){
+                    if(player==engine&&refresh!=null)refresh.run();
+                }
                 @Override public void onPlayWhenReadyChanged(boolean ready,int reason){
                     if(player==engine)notifyViewer.accept(ready);
                 }
@@ -302,8 +361,8 @@ final class FeedMusic {
                     int position=index>=0&&index<queue.size()?saved().indexOf(queue.get(index))+1:0;
                     host.getWindow().getDecorView().post(()->{
                         if(player!=engine)return;
-                        stop();
-                        message((position>0?"Track "+position:"Music file")+" missing or unsupported. Open Manage tracks.");
+                        releasePlayer();if(refresh!=null)refresh.run();
+                        message((position>0?"Track "+position:"Music file")+" missing or unsupported. Choose a track to repair the playlist.");
                     });
                 }
                 @Override public void onPlaybackStateChanged(int state){
@@ -326,6 +385,9 @@ final class FeedMusic {
 
     void stop(){
         closeMenu();
+        releasePlayer();
+    }
+    private void releasePlayer(){
         queue=new ArrayList<>();
         if(player!=null){
             ExoPlayer old=player;player=null;

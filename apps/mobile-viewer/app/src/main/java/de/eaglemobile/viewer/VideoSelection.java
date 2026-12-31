@@ -9,11 +9,11 @@ import java.util.Locale;
 
 /** Millisecond range, end exclusive. Decode only inside the source. */
 final class VideoSelection {
-    final int start,end;
+    final int start,end,duration;
 
     VideoSelection(int duration,int start,int end){
         if(start<0||end>duration||start>=end)throw new IllegalArgumentException();
-        this.start=start;
+        this.duration=duration;this.start=start;
         this.end=end;
     }
 
@@ -41,6 +41,12 @@ final class VideoSelection {
     int sample(int index,int count){
         if(index<0||index>=count||count<2)throw new IllegalArgumentException();
         return start+(int)((end-start-1L)*index/(count-1));
+    }
+
+    VideoSelection withEdge(boolean first,int ms){
+        int gap=Math.min(100,end-start);
+        return first?new VideoSelection(duration,Math.max(0,Math.min(ms,end-gap)),end)
+            :new VideoSelection(duration,start,Math.min(duration,Math.max(ms,start+gap)));
     }
 
     boolean canGif(){return end-start>=100&&end-start<=VideoGif.MAX_MS;}

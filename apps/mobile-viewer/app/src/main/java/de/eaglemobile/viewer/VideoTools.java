@@ -28,7 +28,9 @@ final class VideoTools extends MediaSheet {
     private final LinearLayout strip;
     private final Button trim;
     private final Button[] thumbnails=new Button[5];
-    private final SeekBar seek;
+    private final SeekBar seek,left,right;
+    private final View band;
+    private int sourceWidth,sourceHeight;
     private final Spinner quality,direction;
     private final CheckBox fine;
     private final Button backStep,nextStep;
@@ -58,8 +60,26 @@ final class VideoTools extends MediaSheet {
         preview.setOnClickListener(v->{if(gif!=null)preview.restart();});
         saveGif=button(local?"Save GIF to library":"Export GIF…",()->{if(gif!=null)send(gif,true);});
         saveGif.setVisibility(View.GONE);
+        range=label("");
+        left=edge(true);
+        band=add(new View(owner){
+            final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c){
+                if(duration==0)return;
+                float unit=(getWidth()-dp(32))/(float)duration;
+                paint.setColor(0xff445267);c.drawRect(dp(16),0,getWidth()-dp(16),getHeight(),paint);
+                paint.setColor(0xff46b6a8);
+                c.drawRect(dp(16)+start*unit,0,dp(16)+end*unit,getHeight(),paint);
+                paint.setColor(Color.WHITE);
+                c.drawRect(dp(15)+at*unit,0,dp(17)+at*unit,getHeight(),paint);
+            }
+        });
+        LinearLayout.LayoutParams track=(LinearLayout.LayoutParams)band.getLayoutParams();
+        track.height=dp(10);track.leftMargin=dp(46);
+        right=edge(false);
         position=label("");
         seek=add(new SeekBar(a));
+        seek.setMinimumHeight(dp(48));
         seek.setContentDescription("Frame position");
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int progress,boolean user){
@@ -83,7 +103,6 @@ final class VideoTools extends MediaSheet {
         backStep=action(steps,"−100 ms",()->nudge(-1));
         nextStep=action(steps,"+100 ms",()->nudge(1));
         action(steps,"Exact…",this::go);
-        range=label("");
         LinearLayout marks=row();
         action(marks,"Start here",()->{
             start=at;
@@ -137,6 +156,8 @@ final class VideoTools extends MediaSheet {
                 reader.setDataSource(source().getAbsolutePath());
                 int length=value(reader,MediaMetadataRetriever.METADATA_KEY_DURATION);
                 if(length<=0)throw new IOException();
+                sourceWidth=value(reader,MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+                sourceHeight=value(reader,MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
                 JSONObject item=store.row(id);
                 if(item==null)throw new IOException();
                 title=item.optString("name","Video").replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]"," ").trim();
@@ -153,6 +174,34 @@ final class VideoTools extends MediaSheet {
                 });
             }finally{releaseReader(reader);}
         });
+    }
+    private SeekBar edge(boolean first){
+        LinearLayout lane=row();
+        lane.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView name=new TextView(owner);
+        name.setText(first?"Start":"End");
+        name.setTextSize(15);
+        lane.addView(name,new LinearLayout.LayoutParams(dp(46),-2));
+        SeekBar control=new SeekBar(owner);
+        control.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        int tint=first?0xff238db0:0xffd98a30;
+        control.setThumbTintList(android.content.res.ColorStateList.valueOf(tint));
+        control.setProgressTintList(android.content.res.ColorStateList.valueOf(tint));
+        control.setContentDescription(first?"Trim start":"Trim end");
+        lane.addView(control,new LinearLayout.LayoutParams(0,dp(52),1));
+        control.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int ms,boolean user){
+                if(!user||busy||duration==0)return;
+                VideoSelection next=selection().withEdge(first,ms);
+                start=next.start;end=next.end;
+                at=first?start:end-1;
+                generation++;resetGif();configureSeek();updateLabels();
+                seek.removeCallbacks(seekPreview);seek.postDelayed(seekPreview,180);
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){if(!busy&&duration>0)previewFrame();}
+        });
+        return control;
     }
     private LinearLayout row(){
         LinearLayout row=add(new LinearLayout(owner));
@@ -253,13 +302,22 @@ final class VideoTools extends MediaSheet {
     }
     private VideoSelection selection(){return new VideoSelection(duration,start,end);}
     private void updatePosition(){
+        band.invalidate();
         position.setText(String.format(Locale.ROOT,"Frame %.3f / %.3f s",at/1000d,duration/1000d));
         String span=fine.isChecked()?" · "+VideoSelection.seconds(window.start)+"–"+VideoSelection.seconds(window.end)+" s":"";
         seek.setContentDescription("Frame position "+VideoSelection.seconds(at)+" s"+span);
     }
     private void updateLabels(){
         updatePosition();
-        range.setText(String.format(Locale.ROOT,"%.3f – %.3f s  ·  %.3f s selected\nGIF 0.1–12 s, silent  ·  MP4 0.1–120 s",
+        left.setMax(duration);right.setMax(duration);
+        left.setProgress(start);right.setProgress(end);
+        left.setKeyProgressIncrement(fine.isChecked()?10:100);
+        right.setKeyProgressIncrement(fine.isChecked()?10:100);
+        if(Build.VERSION.SDK_INT>=30){
+            left.setStateDescription(VideoSelection.seconds(start)+" seconds");
+            right.setStateDescription(VideoSelection.seconds(end)+" seconds, exclusive");
+        }
+        range.setText(String.format(Locale.ROOT,"%.3f – %.3f s  ·  %.3f s selected\nGIF 0.1–60 s, silent  ·  MP4 0.1–120 s",
                 start/1000d,end/1000d,(end-start)/1000d));
         updatePlan();
     }
@@ -269,7 +327,13 @@ final class VideoTools extends MediaSheet {
         if(valid){
             VideoGif.Clip clip=gifPlan();
             int format=clip.mode==VideoGif.Clip.BOUNCE?R.string.gif_bounce_estimate:R.string.gif_estimate;
-            estimate.setText(owner.getString(format,clip.count,VideoSelection.seconds(Math.round((end-start)/10f)*10)));
+            int q=quality.getSelectedItemPosition();
+            double scale=Math.min(1d,sides[q]/(double)Math.max(1,Math.max(sourceWidth,sourceHeight)));
+            long pixels=Math.max(1L,Math.round(sourceWidth*scale))*Math.max(1L,Math.round(sourceHeight*scale));
+            double upper=clip.count*(1024+pixels*1.6)/1048576;
+            estimate.setText(owner.getString(format,clip.count,VideoSelection.seconds(Math.round((end-start)/10f)*10))+
+                String.format(Locale.ROOT,"\nSize budget ~%.1f MiB · compression varies",upper)+
+                (clip.count>144?"\nLong export. Lower quality for fewer frames and faster encoding.":""));
         }else estimate.setText(R.string.gif_invalid_range);
         trim.setEnabled(!busy&&selection().canTrim());
     }
@@ -453,6 +517,34 @@ final class VideoTools extends MediaSheet {
     private VideoGif.Clip gifPlan(){
         return new VideoGif.Clip(duration,start,end,rates[quality.getSelectedItemPosition()],direction.getSelectedItemPosition());
     }
+    static void encode(MediaMetadataRetriever reader,File temp,VideoGif.Clip clip,int side,
+                       java.util.function.BooleanSupplier canceled,java.util.function.IntConsumer progress)throws Exception{
+        boolean complete=false;
+        try{
+            try(BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
+                VideoGif writer=null;
+                int[] pixels=null;
+                for(int i=0;i<clip.count;i++){
+                    if(canceled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                    if(i%8==0&&temp.getUsableSpace()<OfflineStore.RESERVE+4L*1024*1024)
+                        throw new IOException("GIF space");
+                    Bitmap bitmap=extract(reader,clip.timeMs(i),side);
+                    try{
+                        int width=bitmap.getWidth(),height=bitmap.getHeight();
+                        if(writer==null){
+                            writer=new VideoGif(out,width,height);pixels=new int[width*height];
+                        }
+                        bitmap.getPixels(pixels,0,width,0,0,width,height);
+                        writer.frame(pixels,clip.delayCs(i));
+                    }finally{bitmap.recycle();}
+                    progress.accept(i+1);
+                }
+                if(canceled.getAsBoolean())throw new InterruptedIOException();
+                writer.finish();
+            }
+            complete=true;
+        }finally{if(!complete)temp.delete();}
+    }
     private void produce(boolean animated){
         final VideoGif.Clip clip=animated?gifPlan():null;
         seek.removeCallbacks(seekPreview);
@@ -469,35 +561,21 @@ final class VideoTools extends MediaSheet {
                 requireActive();
                 r.setDataSource(source().getAbsolutePath());
                 temp=scratch(animated?".gif":".jpg");
-                try(BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
-                    if(animated){
-                        VideoGif writer=null;
-                        int[] pixels=null;
-                        for(int i=0;i<clip.count;i++){
-                            if(closed||owner.isDestroyed()||Thread.currentThread().isInterrupted())throw new IOException();
-                            final int next=i+1;
+                if(animated){
+                    encode(r,temp,clip,sides[q],()->closed||owner.isDestroyed(),next->{
+                        if(next==1||next%4==0||next==clip.count)
                             ui(()->message.setText(owner.getString(R.string.gif_progress,next,clip.count)));
-                            Bitmap bitmap=extract(r,clip.timeMs(i),sides[q]);
-                            try{
-                                int width=bitmap.getWidth(),height=bitmap.getHeight();
-                                if(writer==null){
-                                    writer=new VideoGif(out,width,height);pixels=new int[width*height];
-                                }
-                                bitmap.getPixels(pixels,0,width,0,0,width,height);
-                                writer.frame(pixels,clip.delayCs(i));
-                            }finally{bitmap.recycle();}
-                        }
-                        writer.finish();
-                    }else{
-                        Bitmap bitmap=extract(r,time,2560);
-                        try{if(!bitmap.compress(Bitmap.CompressFormat.JPEG,96,out))throw new IOException();}
-                        finally{bitmap.recycle();}
-                    }
+                    });
+                }else try(BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
+                    Bitmap bitmap=extract(r,time,2560);
+                    try{if(!bitmap.compress(Bitmap.CompressFormat.JPEG,96,out))throw new IOException();}
+                    finally{bitmap.recycle();}
                 }
                 source();requireActive();
                 final File result=temp;
-                final Movie movie=animated&&Build.VERSION.SDK_INT<28?Movie.decodeFile(result.getPath()):null;
-                final android.graphics.drawable.Drawable drawable=animated&&Build.VERSION.SDK_INT>=28
+                boolean safePreview=animated&&result.length()<=Math.min(48L*1024*1024,Runtime.getRuntime().maxMemory()/6);
+                final Movie movie=safePreview&&Build.VERSION.SDK_INT<28?Movie.decodeFile(result.getPath()):null;
+                final android.graphics.drawable.Drawable drawable=safePreview&&Build.VERSION.SDK_INT>=28
                     ?ImageDecoder.decodeDrawable(ImageDecoder.createSource(result)):null;
                 owner.runOnUiThread(()->{
                     if(closed||owner.isDestroyed()||owner.isFinishing()){result.delete();return;}
@@ -512,7 +590,7 @@ final class VideoTools extends MediaSheet {
                 });
                 temp=null;
             }catch(Exception e){
-                ui(()->{working(false,false);message.setText(R.string.clip_error);});
+                ui(()->{working(false,false);message.setText("GIF space".equals(e.getMessage())?"Not enough free space. Free storage or reduce quality.":owner.getString(R.string.clip_error));});
             }finally{if(temp!=null)temp.delete();releaseReader(r);}
         });
     }

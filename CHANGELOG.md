@@ -2,6 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.28 · Unreleased
+
+- Adjust GIF start and end separately and preview up to 60 seconds.
+- Manage playback and tracks directly in the feed playlist.
+- Open library options from the switcher and return with Back.
+
 ## v0.10.27 · Unreleased
 
 - Keep the current filter when an unsupported legacy tag is selected.

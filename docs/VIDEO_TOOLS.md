@@ -34,9 +34,9 @@ Use **Delete marker** to remove an entry.
 
 ### Make a GIF
 
-1. Select 0.1 to 12 seconds. Longer selections disable GIF creation.
+1. Use separate Start and End sliders to select 0.1 to 60 seconds. The highlighted band shows the range. The frame slider inspects the clip independently. Longer selections disable GIF creation.
 2. Choose Compact (240 px, 6 fps), Balanced (360 px, 10 fps) or Detailed
-   (480 px, 12 fps). The maximum is 144 frames. Smaller inputs keep their size.
+   (480 px, 12 fps). The maximum is 720 frames per loop. Allow extra storage and processing time at high quality. Check the estimate before starting. Actual size depends on content. Smaller inputs keep their size.
 3. Choose **Create GIF preview**. The frame counter tracks progress. Tap the
    preview to replay. Choose **Save GIF to library** or **Export GIF…** above
    the timeline. The saved GIF loops without sound.

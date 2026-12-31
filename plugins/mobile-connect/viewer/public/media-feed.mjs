@@ -49,6 +49,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   const options=$('options');
   function panel(show){
     options.hidden=!show;
+    if(show)$('navigation').open=false;
     stream.inert=show;
     $('more').setAttribute('aria-expanded',String(show));
     if(show){disarm();cancelIdle();$('done').focus()}

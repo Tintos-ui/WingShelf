@@ -2,6 +2,12 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.28 · Unreleased
+
+- Adjust GIF start and end separately and preview up to 60 seconds.
+- Manage playback and tracks directly in the feed playlist.
+- Open library options from the switcher and return with Back.
+
 ## v0.10.27 development
 
 Check the [tag browser plan](superpowers/plans/2026-12-31-tag-browser.md), [field search plan](superpowers/plans/2026-12-31-search-fields.md), [Test Lab scope](../test-lab/versions/0.10.27.json) and [device checklist](BETA_WORKFLOWS.md). Build 927 is the published Beta baseline.

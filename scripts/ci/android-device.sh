@@ -254,6 +254,11 @@ run_extra() {
       if (( current >= 923 )); then capture coverage-live; fi
       for name in feed-image feed-gif feed-video feed-landscape; do capture "$name"; done
     fi
+    if [[ "$stage" == longGifOffline ]]; then
+      adb exec-out run-as "$pkg" cat files/gif-cost.txt > "$out/gif-cost.txt"
+      grep -Eq '^30 180 [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$out/gif-cost.txt"
+      grep -Eq '^60 720 [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$out/gif-cost.txt"
+    fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 924 )); then capture reference-match; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 925 )); then capture capture-choices; fi

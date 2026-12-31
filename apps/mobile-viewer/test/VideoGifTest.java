@@ -15,13 +15,13 @@ public final class VideoGifTest {
         catch(IllegalArgumentException expected){}
     }
     public static void main(String[] args)throws Exception {
-        for(int length:new int[]{100,125,513,2000,11999,12000}){
+        for(int length:new int[]{100,125,513,2000,11999,12000,30000,60000}){
             for(int fps:new int[]{6,10,12}){
                 int end=Integer.MAX_VALUE,start=end-length;
                 VideoGif.Clip normal=new VideoGif.Clip(end,start,end,fps);
                 VideoGif.Clip reverse=new VideoGif.Clip(end,start,end,fps,1);
                 VideoGif.Clip bounce=new VideoGif.Clip(end,start,end,fps,2);
-                assert bounce.count<=144&&bounce.count%2==0;
+                assert bounce.count<=720&&bounce.count%2==0;
                 assert bounce.timeMs(0)==start&&bounce.timeMs(bounce.count/2)==normal.timeMs(normal.count-1);
                 for(int i=0;i<normal.count;i++)assert reverse.timeMs(i)==normal.timeMs(normal.count-1-i);
                 int total=0;
@@ -42,7 +42,7 @@ public final class VideoGifTest {
         }
         invalid(()->new VideoGif.Clip(3000,0,2000,10,3));
         invalid(()->new VideoGif.Clip(7500,-1,50,12));
-        invalid(()->new VideoGif.Clip(13000,0,12001,12));
+        invalid(()->new VideoGif.Clip(61000,0,60001,12));
         VideoGif.Clip longer=new VideoGif.Clip(14000,1000,13000,12);
         assert longer.count==144;
         ByteArrayOutputStream encoded=new ByteArrayOutputStream();
@@ -61,6 +61,31 @@ public final class VideoGifTest {
             }
             assert total==1200;
         }finally{animation.dispose();}
+        for(int duration:new int[]{30000,60000}){
+            VideoGif.Clip stress=new VideoGif.Clip(duration,0,duration,12);
+            assert stress.count==duration*12/1000;
+            ByteArrayOutputStream output=new ByteArrayOutputStream();
+            VideoGif stream=new VideoGif(output,48,32);
+            int[] row=new int[48*32];
+            for(int i=0;i<stress.count;i++){
+                java.util.Arrays.fill(row,0xff000000|(i%256)*0x10101);
+                stream.frame(row,stress.delayCs(i));
+            }
+            stream.finish();
+            ImageReader independent=ImageIO.getImageReadersByFormatName("gif").next();
+            try(ImageInputStream input=ImageIO.createImageInputStream(new ByteArrayInputStream(output.toByteArray()))){
+                independent.setInput(input);
+                assert independent.getNumImages(true)==stress.count;
+                int elapsed=0;
+                for(int i=0;i<stress.count;i++){
+                    Node control=independent.getImageMetadata(i).getAsTree("javax_imageio_gif_image_1.0").getFirstChild();
+                    while(control!=null&&!"GraphicControlExtension".equals(control.getNodeName()))control=control.getNextSibling();
+                    elapsed+=Integer.parseInt(control.getAttributes().getNamedItem("delayTime").getNodeValue());
+                }
+                assert elapsed*10==duration;
+                assert independent.read(stress.count-1).getWidth()==48;
+            }finally{independent.dispose();}
+        }
         invalid(()->new VideoGif.Clip(7500,7000,7501,12));
         invalid(()->new VideoGif.Clip(7500,0,300,13));
         invalid(()->new VideoGif.Clip(7500,25,100,6));

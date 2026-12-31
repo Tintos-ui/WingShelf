@@ -477,7 +477,7 @@ public final class MainActivity extends Activity {
         return true;
     }
     @Override protected void onStart(){super.onStart();schedule.opened();}
-    @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
+    @Override protected void onResume(){super.onResume();foreground=true;if(videoPlayer!=null&&nativeFocus)videoPlayer.music.resumed();autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){openAfterSwitch=null;closeLocalAI();foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
     @Override protected void onDestroy(){batchUndo=null;closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
@@ -491,6 +491,7 @@ public final class MainActivity extends Activity {
     void add(LinearLayout dest,View view,int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);dest.addView(view,p);}
     LinearLayout page(String kind){
         if(!"connection".equals(kind))openAfterSwitch=null;
+        if("viewer".equals(kind)||"libraries".equals(kind)||"pair".equals(kind))optionsFromPicker=false;
         managementEpoch++;releaseCamera();if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
@@ -1167,7 +1168,7 @@ public final class MainActivity extends Activity {
     }
     // Selection never destroys a library. A connection change only retires the
     // old UI and its capabilities, after outstanding writes have completed.
-    private boolean returnToGallery,returnFromLocalActions;
+    private boolean returnToGallery,returnFromLocalActions,optionsFromPicker;
     private Connection openAfterSwitch;
     private String storageWarning="";
 
@@ -1230,7 +1231,7 @@ public final class MainActivity extends Activity {
     private void activateLibrary(Connection next){
         closeLocalAI();
         batchUndo=null;
-        openAfterSwitch=null;returnFromLocalActions=false;
+        openAfterSwitch=null;returnFromLocalActions=false;optionsFromPicker=false;
         if(imports!=null){imports.cancel();imports=null;}
         Connection previous=connection;
         generation++;
@@ -1274,7 +1275,7 @@ public final class MainActivity extends Activity {
     void showLibraries(){
         pairingForImport=null;
         if(connection==null){showPair("");return;}
-        if("viewer".equals(screen)||"connection".equals(screen))returnToGallery="viewer".equals(screen);
+        if(!optionsFromPicker&&("viewer".equals(screen)||"connection".equals(screen)))returnToGallery="viewer".equals(screen);
         List<Connection> entries;
         try{entries=store.list();}catch(Exception e){libraryError();return;}
         LinearLayout p=page("libraries");
@@ -1345,10 +1346,21 @@ public final class MainActivity extends Activity {
     }
     private void libraryOptions(View anchor,Connection entry){
         PopupMenu menu=new PopupMenu(this,anchor);
-        menu.getMenu().add(0,1,0,"Rename on this device");
+        boolean active=connection!=null&&connection.deviceId.equals(entry.deviceId);
+        menu.getMenu().add(0,4,0,(active?"":"Switch to ")+(entry.local()?"Library & backup":"Connection & device pairing"));
+        menu.getMenu().add(0,1,1,"Rename on this device");
         if(!entry.local())menu.getMenu().add(0,2,1,"Connection details");
         if(!entry.disconnected)menu.getMenu().add(0,3,2,"Disconnect");
         menu.setOnMenuItemClickListener(item->{
+            if(item.getItemId()==4){
+                if(!"libraries".equals(screen)||!readyForChange())return true;
+                if(!entry.deviceId.equals(connection.deviceId)){
+                    try{activateLibrary(store.select(entry.deviceId));}
+                    catch(Exception e){libraryError();return true;}
+                }else openLibraryOptions();
+                optionsFromPicker=true;
+                return true;
+            }
             if(item.getItemId()==1){
                 EditText input=edit("Default library name",entry.label);
                 input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
@@ -1496,6 +1508,10 @@ public final class MainActivity extends Activity {
         if(web==null||connection==null||!"viewer".equals(screen)||web.getUrl()==null)return;
         Uri u=Uri.parse(web.getUrl());if(offlineView?OfflineResources.matches(u,OfflineResources.origin(connection.deviceId)):liveOrigin(u,connection))web.evaluateJavascript(js,null);
     }
+    private void openLibraryOptions(){
+        if(standalone())openLocalActions();
+        else showConnection(online?"Paired device":"PC is unreachable.");
+    }
     private void openLocalActions(){
         returnFromLocalActions="viewer".equals(screen);
         showConnection("");
@@ -1515,8 +1531,7 @@ public final class MainActivity extends Activity {
             case 5:openUpdates();return true;
             case 6:showImports();return true;
             case 4:
-                if(standalone())openLocalActions();
-                else showConnection(online?"Paired device":"PC is unreachable.");
+                openLibraryOptions();
                 return true;
             default:return false;
         }});popup.show();
@@ -1646,7 +1661,7 @@ public final class MainActivity extends Activity {
         showViewer();
     }
     private void showViewer(){
-        openAfterSwitch=null;returnFromLocalActions=false;
+        openAfterSwitch=null;returnFromLocalActions=false;optionsFromPicker=false;
         if(connection==null){showPair("");return;}
         releaseCamera();screen="viewer";if(viewer==null)initViewer();root.removeAllViews();root.addView(viewer,new FrameLayout.LayoutParams(-1,-1));web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);updateViewerBar();
         if(!offlineView&&refreshImportedMedia){
@@ -2357,6 +2372,10 @@ public final class MainActivity extends Activity {
         if("conflict".equals(screen)||"changes".equals(screen)||"exclusions".equals(screen)){showSyncScreen();return;}
         if("scan".equals(screen)){showPair("");return;}
         if("libraries".equals(screen)){leaveLibraries();return;}
+        if("connection".equals(screen)&&optionsFromPicker){
+            showLibraries();
+            return;
+        }
         if("connection".equals(screen)&&openAfterSwitch!=null){
             openAfterSwitch=null;showLibraries();return;
         }

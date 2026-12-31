@@ -2,6 +2,12 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.28 · Unreleased
+
+- Adjust GIF start and end separately and preview up to 60 seconds.
+- Manage playback and tracks directly in the feed playlist.
+- Open library options from the switcher and return with Back.
+
 ## v0.10.27 in development
 
 Build 929 adds paged tag suggestions and group browsing to Filters.

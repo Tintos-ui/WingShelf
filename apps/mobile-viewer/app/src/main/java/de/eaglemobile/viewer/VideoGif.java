@@ -12,7 +12,7 @@ import java.util.Arrays;
  * no Android dependencies so the lab can decode its output independently.
  */
 final class VideoGif {
-    static final int MAX_SIDE=480, MAX_MS=12000, MAX_FPS=12;
+    static final int MAX_SIDE=480, MAX_MS=60000, MAX_FPS=12;
     static final class Clip {
         final int start,end,count,lastSample;
         static final int FORWARD=0,REVERSE=1,BOUNCE=2;
@@ -25,7 +25,7 @@ final class VideoGif {
             if(mode<FORWARD||mode>BOUNCE)throw new IllegalArgumentException();
             this.mode=mode;
             if(start<0 || end>duration || end-start<100 || end-start>MAX_MS || fps<1 || fps>MAX_FPS)
-                throw new IllegalArgumentException("Select between 0.1 and 12 seconds.");
+                throw new IllegalArgumentException("Select between 0.1 and 60 seconds.");
             this.start=start;
             this.end=end;
             int frames=Math.max(2,Math.round((end-start)*fps/1000f));
