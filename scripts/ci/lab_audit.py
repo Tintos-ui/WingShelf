@@ -222,29 +222,31 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
-        if current in ("904", "905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916"):
+        if current in ("904", "905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917"):
             feed_evidence(path, api, stages)
-            if current in ("908", "909", "910", "911", "912", "913", "914", "915", "916"):
+            if current in ("908", "909", "910", "911", "912", "913", "914", "915", "916", "917"):
                 for name in ("compare-live", "compare-offline"):
                     require(screenshot(path / f"{name}.png").size == (1080, 2340), "Invalid wall capture")
-        if current in ("905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916"):
+        if current in ("905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917"):
             for stage, label in (("standaloneOffline", "standalone-gallery"), ("videoToolsOffline", "video-tools")):
                 require(stage in stages, f"Missing {stage} on API {api}")
                 pic = screenshot(path / f"{label}.png")
                 require(pic.height > pic.width, f"Wrong {label} orientation on API {api}")
-        if current in ("909", "910", "911", "912", "913", "914", "915", "916"):
+        if current in ("909", "910", "911", "912", "913", "914", "915", "916", "917"):
             require("localAiConnected" in stages, "Missing local AI device check")
             require(screenshot(path / "local-ai.png").size == (1080, 2340), "Invalid local AI review capture")
-        if current in ("913","914", "915", "916"):
+        if current in ("913","914", "915", "916", "917"):
             for name in ("fine-timing", "loop-options"):
                 require(screenshot(path / f"{name}.png").size == (1080, 2340), "Invalid editor capture")
-        if current in ("914","915", "916"):
+        if current in ("914","915", "916", "917"):
             require(screenshot(path / "long-window.png").size == (1080, 2340), "Invalid long video capture")
-        if current in ("915","916"):
+        if current in ("915","916", "917"):
             for name in ("library-picker", "touch-response"):
                 require(screenshot(path / f"{name}.png").size == (1080, 2340), "Missing navigation evidence")
-        if current == "916":
+        if current in ("916","917"):
             require(screenshot(path / "batch-undo.png").size == (1080, 2340), "Missing undo confirmation")
+        if current == "917":
+            require(screenshot(path / "search-frame.png").size == (1080, 2340), "Missing GIF search selection")
         if current == "903":
             require("insightsConnected" in stages and "insightsOffline" in stages,
                     f"Missing insights scenarios on API {api}")

@@ -1,0 +1,3 @@
+# Choose a search frame locally
+
+Extend the existing Android search sheet. Let the user step or scrub a bounded GIF and review the actual JPEG. Keep the same explicit chooser, local-only restriction, expiry and library checks. Decode compressed subimages with Android, compose their disposal operations on demand and discard intermediates. Never send viewer-provided pixel data. Retain first-frame fallback when indexing is unavailable. Test malformed blocks, resource bounds, offsets, cancellation and the selected color in an intercepted Android chooser. Verify the unchanged Capture 0.10.5 intent using synthetic links without network access.

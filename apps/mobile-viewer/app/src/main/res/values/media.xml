@@ -59,4 +59,6 @@
   <string name="gif_estimate">Frames · %1$d  |  %2$s s per loop</string>
   <string name="gif_bounce_estimate">Frames · %1$d  |  %2$s s per loop · both ways in one loop</string>
   <string name="gif_invalid_range">Set a range of 0.1–12 s for GIF preview.</string>
+  <string name="search_frame_preparing">Preparing %1$s</string>
+  <string name="search_frame_failed">Could not decode. Still showing %1$s</string>
 </resources>

@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.15 in development
+
+Build 917 extends [image search](IMAGE_SEARCH.md) with local GIF frame selection. The [lab plan](../test-lab/versions/0.10.15.json) uses an intercepted Android chooser and synthetic media. No third-party provider is required.
+
 ## v0.10.14 in development
 
 Build 916 adds [one-step batch undo](ORGANIZATION_TOOLS.md) to the Android local editor. The [cumulative lab plan](../test-lab/versions/0.10.14.json) uses synthetic data. Real-device acceptance remains separate.

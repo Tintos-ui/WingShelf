@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.15 development
+
+See the [implementation plan](superpowers/plans/2026-12-31-gif-search.md) and [evidence map](../test-lab/versions/0.10.15.json). Check upgrades from 811, 907 and 916. Inspect search-frame.png and the intercepted chooser result. Check the Firefox Android handoff separately on hardware.
+
 ## v0.10.14 development
 
 Read the [batch plan](superpowers/plans/2026-12-31-batch-undo.md) and [evidence map](../test-lab/versions/0.10.14.json). Check upgrades from 811, 907 and 915. Inspect the batch-undo capture and standaloneOffline results. Verify cancellation leaves the current version intact and stale writers cannot overwrite newer edits.

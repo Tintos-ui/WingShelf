@@ -1190,7 +1190,7 @@ public final class DeviceLabTest {
     }
 
     // Intercept the chooser before dispatch. No external app receives even the synthetic copy.
-    private void reviewImageSearch(ActivityScenario<MainActivity> scenario,String id)throws Exception{
+    private void reviewImageSearch(ActivityScenario<MainActivity> scenario,String id,boolean animation)throws Exception{
         Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
         java.util.concurrent.atomic.AtomicReference<Intent> chooser=new java.util.concurrent.atomic.AtomicReference<>();
         Instrumentation.ActivityMonitor monitor=new Instrumentation.ActivityMonitor(){
@@ -1211,8 +1211,22 @@ public final class DeviceLabTest {
             assertTrue(device.wait(Until.gone(By.desc("JPEG to share")),5000));
             assertNull(chooser.get());
             tapWebAction(scenario,"#image-search");
+            assertTrue(device.wait(Until.hasObject(By.desc("JPEG to share")),10000));
+            if(animation){
+                assertTrue(device.wait(Until.hasObject(By.text("Frame 1 of 2")),5000));
+                tapNativeText("Next frame");
+                assertTrue(device.wait(Until.hasObject(By.text("Frame 2 of 2")),5000));
+                tapNativeText("Previous frame");
+                assertTrue(device.wait(Until.hasObject(By.text("Frame 1 of 2")),5000));
+                tapNativeText("Next frame");
+                assertTrue(device.wait(Until.hasObject(By.text("Frame 2 of 2")),5000));
+                device.waitForIdle(1500);
+                capture("search-frame");
+                assertNull(chooser.get());
+            }
             tapNativeText("Choose search app…");
-            instrumentation.waitForIdleSync();
+            long chooserDeadline=SystemClock.elapsedRealtime()+8000;
+            while(chooser.get()==null&&SystemClock.elapsedRealtime()<chooserDeadline)SystemClock.sleep(50);
             assertNotNull(chooser.get());
             Intent send=chooser.get().getParcelableExtra(Intent.EXTRA_INTENT);
             assertEquals(Intent.ACTION_SEND,send.getAction());
@@ -1225,6 +1239,12 @@ public final class DeviceLabTest {
             try(InputStream source=app.getContentResolver().openInputStream(uri)){
                 Bitmap copy=BitmapFactory.decodeStream(source);
                 assertNotNull(copy);
+                if(animation){
+                    assertEquals(96,copy.getWidth());
+                    assertTrue(android.graphics.Color.red(copy.getPixel(80,16))>200);
+                    int rgb=copy.getPixel(16,16);
+                    assertTrue(android.graphics.Color.blue(rgb)>200&&android.graphics.Color.red(rgb)<50);
+                }
                 assertTrue(Math.max(copy.getWidth(),copy.getHeight())<=1024);
                 copy.recycle();
             }
@@ -1357,6 +1377,19 @@ public final class DeviceLabTest {
                     assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
                 }
 
+                // Exact batchIntent output from Capture 0.10.5. Do not request a preview.
+                Intent handoff=Intent.parseUri("intent://capture?source=https%3A%2F%2Falbum.example%2F&description=Demo&url=https%3A%2F%2Falbum.example%2Fone.gif&title=Art%200&url=https%3A%2F%2Falbum.example%2Ftwo.mp4&title=Art%201#Intent;scheme=wingshelf;package=de.eaglemobile.viewer;end",Intent.URI_INTENT_SCHEME);
+                assertEquals(app.getPackageName(),handoff.getPackage());
+                assertTrue(WebCapture.accepts(handoff));
+                Uri data=handoff.getData();
+                java.util.List<CaptureSource.Item> links=CaptureSource.selection(data.getQueryParameters("url"),
+                        data.getQueryParameters("title"),data.getQueryParameter("source"),data.getQueryParameter("description"));
+                assertEquals(2,links.size());
+                assertEquals("https://album.example/one.gif",links.get(0).url);
+                assertEquals("https://album.example/two.mp4",links.get(1).url);
+                assertEquals("Art 0",links.get(0).title);assertEquals("Art 1",links.get(1).title);
+                assertEquals("Demo",links.get(1).description);
+                assertEquals("https://album.example/",links.get(1).source);
                 // Inject the same parsed page result as Load preview without network access.
                 URI landing=URI.create("https://album.example/page?test=1");
                 byte[] html="<img srcset='photo.jpg?size=1 320w, photo.jpg?size=2 640w'>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -1465,7 +1498,7 @@ public final class DeviceLabTest {
                     SystemClock.sleep(250);
                 }while(SystemClock.elapsedRealtime()<deadline);
                 assertTrue("Local image was not rendered",colored>=100);
-                reviewImageSearch(scenario,id);
+                reviewImageSearch(scenario,id,false);
                 assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
 
                 tapWebAction(scenario,"#gallery .tile-hit");
@@ -1535,10 +1568,24 @@ public final class DeviceLabTest {
                 try(InputStream video=Files.newInputStream(old.target(clip).toPath())){
                     clipId=LocalLibrary.add(localStore,video,"Synthetic clip.mp4","video/mp4",null,clip.size).getString("id");
                 }
+                java.io.ByteArrayOutputStream gifBytes=new java.io.ByteArrayOutputStream();
+                VideoGif synthetic=new VideoGif(gifBytes,64,48);
+                int[] solid=new int[64*48];
+                java.util.Arrays.fill(solid,0xffff0000);synthetic.frame(solid,11);
+                java.util.Arrays.fill(solid,0xff0000ff);synthetic.frame(solid,29);synthetic.finish();
+                // Offset the red patch. Frame two must keep the right-hand red strip.
+                byte[] animationBytes=gifBytes.toByteArray();
+                animationBytes[6]=96;
+                animationBytes[new GifFrames(animationBytes).frames.get(0).start+1]=32;
+                String gifId=LocalLibrary.add(localStore,new java.io.ByteArrayInputStream(animationBytes),
+                        "Two colors.gif","image/gif",null,gifBytes.size()).getString("id");
                 String longer=variableClip(localStore,old.target(clip));
                 scenario.recreate();
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
+                waitForPage(scenario,"GIF search fixture","document.querySelector(\"#gallery [data-item-id='"+gifId+"'] .tile-hit\")?.offsetWidth>0");
+                reviewImageSearch(scenario,gifId,true);
+                assertArrayEquals(animationBytes,Files.readAllBytes(localStore.target(localStore.current.ref(gifId,"media")).toPath()));
                 directVideo(scenario,clipId,"local import");
                 tapWebAction(scenario,"#zoom");
                 awaitVideoScale(scenario,2.2f);

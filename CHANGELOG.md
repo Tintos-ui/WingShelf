@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.15 · Unreleased
+
+Choose a GIF frame in reverse image search. Step through frames or drag the slider to prepare a local JPEG, then decide whether to share it. Large or unsupported animations retain the first-frame option when decodable.
+
 ## v0.10.14 · Unreleased
 
 In an on-device library, undo the last batch of tag additions, folder assignments, ratings, names, descriptions or source links. Review the affected count and library before restoring. Matching selections leave the catalog unchanged.

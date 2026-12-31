@@ -11,6 +11,10 @@ import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.widget.ImageView;
+import android.widget.Button;
+import android.widget.SeekBar;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +24,14 @@ final class ImageSearch extends MediaSheet {
     private final MainActivity activity;
     private final OfflineStore.Snapshot snapshot;
     private final OfflineStore.Ref ref;
+
+    private GifFrames frames;
+    private ImageView image;
+    private Button send,previous,next;
+    private SeekBar slider;
+    private TextView position;
+    private byte[] ready;
+    private int selected;
 
     ImageSearch(MainActivity activity,String id){
         super(activity,activity.activeStorage(),true,activity.deviceExecutor(),()->{},"Reverse image search");
@@ -34,7 +46,13 @@ final class ImageSearch extends MediaSheet {
                 byte[] jpeg=encode(store.target(ref));
                 Bitmap preview=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);
                 if(preview==null)throw new IOException();
-                ui(()->review(preview,jpeg));
+                GifFrames parsed=null;
+                if("image/gif".equals(ref.type)&&ref.size<=GifFrames.BYTES){
+                    try{parsed=new GifFrames(java.nio.file.Files.readAllBytes(store.target(ref).toPath()));}
+                    catch(IOException ignored){/* Keep the verified first-frame preview. */}
+                }
+                GifFrames index=parsed;
+                ui(()->review(preview,jpeg,index));
             }catch(Exception failure){
                 ui(()->{working(false,false);message.setText(R.string.search_unavailable);});
             }
@@ -94,16 +112,122 @@ final class ImageSearch extends MediaSheet {
         }
     }
 
-    private void review(Bitmap preview,byte[] jpeg){
+    private void review(Bitmap preview,byte[] jpeg,GifFrames index){
         working(false,false);
-        String kind="image/gif".equals(ref.type)?"First GIF frame":"Still image";
-        message.setText(owner.getString(R.string.search_disclosure,kind,preview.getWidth(),preview.getHeight()));
-        ImageView image=add(new ImageView(owner));
+        frames=index;
+        image=add(new ImageView(owner));
         image.setAdjustViewBounds(true);
-        image.setMaxHeight(dp(260));
+        image.setMaxHeight(dp(200));
         image.setContentDescription("JPEG to share");
+        if(index!=null&&index.frames.size()>1){
+            position=label("");
+            position.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            slider=add(new SeekBar(owner));
+            slider.setMax(index.frames.size()-1);
+            slider.setContentDescription("GIF search frame");
+            slider.setMinimumHeight(dp(48));
+            LinearLayout row=add(new LinearLayout(owner));
+            previous=step(row,"Previous frame",-1);
+            next=step(row,"Next frame",1);
+            slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                boolean dragging;
+                public void onStartTrackingTouch(SeekBar bar){dragging=true;send.setEnabled(false);}
+                public void onProgressChanged(SeekBar bar,int value,boolean user){
+                    if(user&&dragging)position.setText(frameLabel(value));
+                    if(user&&!dragging)select(value);
+                }
+                public void onStopTrackingTouch(SeekBar bar){dragging=false;select(bar.getProgress());}
+            });
+        }
+        send=button("Choose search app…",()->{if(ready!=null)share(ready);});
+        display(0,preview,jpeg);
+    }
+
+    private Button step(LinearLayout row,String text,int delta){
+        Button b=new Button(owner);
+        b.setAllCaps(false);b.setText(text);
+        b.setOnClickListener(v->{if(!busy)select(selected+delta);});
+        row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
+        return b;
+    }
+
+    private String frameLabel(int n){return "Frame "+(n+1)+" of "+frames.frames.size();}
+
+    private void display(int n,Bitmap preview,byte[] jpeg){
+        ready=jpeg;selected=n;
         image.setImageBitmap(preview);
-        button("Choose search app…",()->share(jpeg));
+        String kind="image/gif".equals(ref.type)?"First GIF frame only":"Still image";
+        if(slider!=null){
+            kind="GIF";
+            slider.setProgress(n);
+            position.setText(frameLabel(n));
+            previous.setEnabled(n>0);
+            next.setEnabled(n<slider.getMax());
+        }
+        message.setText(owner.getString(R.string.search_disclosure,kind,preview.getWidth(),preview.getHeight()));
+        send.setEnabled(true);
+    }
+
+    private void select(int n){
+        if(busy||n<0||n>slider.getMax())return;
+        if(n==selected){position.setText(frameLabel(n));send.setEnabled(true);return;}
+        working(true,false);
+        previous.setEnabled(false);next.setEnabled(false);
+        slider.setProgress(n);
+        position.setText(owner.getString(R.string.search_frame_preparing,frameLabel(n)));
+        io.execute(()->{
+            try{
+                validate();
+                byte[] bytes=render(n);
+                Bitmap preview=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                if(preview==null)throw new IOException();
+                ui(()->{working(false,false);display(n,preview,bytes);});
+            }catch(Exception failed){
+                ui(()->{
+                    working(false,false);
+                    slider.setProgress(selected);
+                    previous.setEnabled(selected>0);next.setEnabled(selected<slider.getMax());
+                    position.setText(owner.getString(R.string.search_frame_failed,frameLabel(selected)));
+                    send.setEnabled(false);
+                });
+            }
+        });
+    }
+
+    private byte[] render(int n)throws IOException{
+        if(n==0)return encode(store.target(ref));
+        Bitmap surface=Bitmap.createBitmap(frames.width,frames.height,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas canvas=new Canvas(surface);
+            canvas.drawColor(frames.background(frames.frames.get(0)));
+            android.graphics.Paint background=new android.graphics.Paint();
+            for(int i=0;i<=n;i++){
+                if(closed)throw new IOException();
+                GifFrames.Frame frame=frames.frames.get(i);
+                // A disposed patch cannot affect a later frame, so skip its decode.
+                if(i<n&&frame.disposal==3)continue;
+                if(i<n&&frame.disposal==2){
+                    background.setColor(frames.background(frame));
+                    canvas.drawRect(frame.x,frame.y,frame.x+frame.width,frame.y+frame.height,background);
+                    continue;
+                }
+                byte[] data=frames.single(i);
+                Bitmap patch=BitmapFactory.decodeByteArray(data,0,data.length);
+                if(patch==null)throw new IOException();
+                try{
+                    if(patch.getWidth()!=frame.width||patch.getHeight()!=frame.height)throw new IOException();
+                    canvas.drawBitmap(patch,frame.x,frame.y,null);
+                }finally{patch.recycle();}
+            }
+            int sample=SearchPoster.sample(frames.width,frames.height);
+            Bitmap result=sample==1?surface:Bitmap.createScaledBitmap(surface,
+                    Math.max(1,frames.width/sample),Math.max(1,frames.height/sample),true);
+            try{
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                if(!result.compress(Bitmap.CompressFormat.JPEG,86,out)||out.size()>SearchPoster.BYTES)throw new IOException();
+                return out.toByteArray();
+            }finally{if(result!=surface)result.recycle();}
+        }finally{surface.recycle();}
     }
 
     private void share(byte[] jpeg){
