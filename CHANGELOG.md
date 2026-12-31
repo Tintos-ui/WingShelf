@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.21 · Unreleased
+
+[Offline coverage](docs/LIBRARY_INSIGHTS.md#offline-coverage) compares the authorized live catalog with the phone index. Preview items still missing by type. Select a local report of app build, Android API, scope and counts for troubleshooting.
+
 ## v0.10.20 · Unreleased
 
 [Local transfers](docs/LOCAL_LIBRARIES.md#export-an-original) now check the saved digest before opening the export stream and again during copying. Backup checks for changed catalogs before marking completion. Stopping a file import can discard an unfinished copy while keeping completed items.

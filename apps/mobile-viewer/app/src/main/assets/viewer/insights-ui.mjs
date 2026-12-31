@@ -1,5 +1,5 @@
 import {mediaAsset} from './navigation.mjs';
-import {loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
+import {offlineCoverage,loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
 import {normalizeFilter,hasTag} from './search.mjs';
 
 // Only offer dynamic collections when the saved-search schema can faithfully
@@ -78,7 +78,7 @@ async function localPoster(id,signal) {
 
 export function createInsights({$, el, icon, api, offline, current, openMenu, nativeLink, preview}) {
   const dialog = $('insights-dialog'), opener = $('open-insights'), status = $('insights-status');
-  const sections = ['overview','review','breakdown','device'].map(key => $('insights-' + key));
+  const sections = ['overview','coverage','review','breakdown','device'].map(key => $('insights-' + key));
   const lists = ['types','suggestions','sources','formats','folders','tags','history','duplicates','empty-list','unused-list'].map(key => $('insights-' + key));
   let request = null, scope = null;
   opener.replaceChildren(icon('insights'), el('span','folder-name','Library Insights'));
@@ -101,6 +101,9 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
 
   function reset() {
     clearVisual();
+    $('coverage-groups').replaceChildren();
+    $('coverage-report').value=$('coverage-note').textContent='';
+    $('coverage-details').open=false;
     request?.abort();
     request = null;
     for (const section of sections) section.hidden = true;
@@ -133,7 +136,8 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       button.setAttribute('aria-label','View '+stat.label+', '+count.textContent+' items');
       button.onclick = () => {
         if (!dialog.open || request !== token || current().status?.libraryKey !== scope) return;
-        if (preview(stat.ids.slice(), stat.label, ruleFor(section,stat))) close();
+        const label=section==='coverage'?stat.label+' · Snapshot':stat.label;
+        if (preview(stat.ids.slice(), label, ruleFor(section,stat))) close();
         else status.textContent = 'The gallery is loading. Try again in a moment.';
       };
     }
@@ -275,6 +279,45 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     };
   }
 
+  $('coverage-select').onclick=()=>{
+    const field=$('coverage-report');
+    field.focus();field.select();
+  };
+  function renderCoverage(data,token){
+    const state=current().status,groups=$('coverage-groups');
+    const plan=offlineCoverage(data,state,offline);
+    const mode=state.standalone?'On-device library':offline?'Downloaded subset':'Authorized live catalog';
+    const lines=['WingShelf · '+mode,'Build '+number(state.appBuild)+' · API '+number(state.androidApi),
+      'Visible items: '+number(data.total),data.types.map(row=>row.label+' '+number(row.count)).join(' · ')];
+    let note;
+    if(state.syncing)note='Sync in progress. Refresh after it finishes.';
+    else if(!state.ready||state.offlineIndexReady!==true)
+      note='Offline index unavailable. Check the library and storage, then refresh.';
+    else if(state.standalone)
+      note='Local catalog only. Use Media health to verify the original files.';
+    else if(offline)
+      note='Only the downloaded subset is visible. Open the live catalog to check what is missing.';
+    else if(!plan)note='Comparison unavailable. Reopen the live catalog and refresh.';
+    else{
+      note='Current catalog IDs only. Index matches do not verify file contents. '+
+        (plan.missing.count?'Preview missing items, then use Select & manage → Save offline.':
+          data.total?'All visible items are indexed.':'No visible items to compare.');
+      const rows=[plan.saved,plan.missing];
+      const categories=plan.byType.filter(group=>group.count>0);
+      if(categories.length>1)rows.push(...categories);
+      for(const group of rows)groups.append(statRow(group,token,'coverage'));
+      lines.push('In offline index: '+number(plan.saved.count),'Not downloaded: '+number(plan.missing.count));
+      if(categories.length)lines.push('Missing by type: '+categories.map(group=>
+        group.label.split(' · ')[0]+' '+number(group.count)).join(' · '));
+    }
+    if(!plan)lines.push(state.syncing?'Sync in progress':state.ready&&state.offlineIndexReady===true?
+      'Offline index loaded. No live comparison.':'Offline index unavailable');
+    lines.push('Catalog counts only. File integrity untested.');
+    $('coverage-note').textContent=note;
+    $('coverage-report').value=lines.join('\n');
+    $('insights-coverage').hidden=false;
+  }
+
   function renderCatalog(data, token) {
     if (!known(data?.total)) return false;
     $('insights-total').textContent = number(data.total);
@@ -285,6 +328,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       for (const stat of data[key]) root.append(render(key)(stat));
     }
     if (!data.total) status.textContent = 'No media in this catalog.';
+    renderCoverage(data,token);
     $('insights-review').hidden = false;
     visualSearch(data,token);
     $('insights-breakdown').hidden = !data.total;

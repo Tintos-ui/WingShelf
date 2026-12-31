@@ -2,6 +2,18 @@
 
 Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. An on-device library includes its local originals. A connected Eagle view analyzes the authorized live catalog. An offline Eagle view covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 
+## Offline coverage
+
+Open **Library Insights** from the live Eagle gallery. **In offline index** counts visible items with an ID in the selected library’s local index. **Not downloaded** shows the remainder. If several media types are missing, open a type to narrow the list. These groups cover the whole authorized catalog even when the gallery has filters. Hidden Trash entries and local IDs outside that catalog do not contribute.
+
+- Open a group to preview a snapshot. After a download, reopen Insights for fresh counts. Back restores the earlier gallery. To request downloads, choose **Select & manage**, select items and choose **Save offline**. Opening a group never starts a batch transfer. Live previews can still use the network.
+- During sync, refresh after it finishes. When disconnected, only the downloaded subset can be counted. Open the live view to check for missing items. An on-device library is independent. Use **Media health** to check its originals.
+- An index match cannot establish whether the PC file changed or whether a decoder can play it. Open a sample offline to verify playback.
+
+### Report a discrepancy
+
+Expand **Library check report** and use **Select report text** to select it for manual copying. Review the text first. It includes software build, Android API, view mode, index state and counts. It excludes item IDs, titles, library names, tags, addresses and paths. It sends nothing. If reporting an issue, note which mode you used, the expected count, the observed count and the last action. Keep private media and identifiers out of public reports.
+
 ## Reading the numbers
 
 - An item has one media type and one file format. It can belong to multiple folders and have several tags. Folder counts show direct membership. Nested folder paths identify the parent. Tag and folder counts therefore need not add up to the media total.

@@ -1,4 +1,4 @@
-# From public Beta 0.10.5 to candidate 0.10.20
+# From public Beta 0.10.5 to candidate 0.10.21
 
 [0.10.5](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) introduced capture review, editing, Media Feed and library tools. The following changes are cumulative development work. See the [version history](../CHANGELOG.md) for details.
 
@@ -6,6 +6,7 @@
 | --- | --- |
 | Collect | Review shared or pasted links with common tags, choose responsive image sizes and reuse a local destination folder. Check captured bytes against the preview, reject incomplete WebM or Matroska containers and honor late cancellation. Android 8 import completion uses compatible APIs. |
 | Transfer | Stop an unfinished file import while keeping completed items. [Export a verified original](LOCAL_LIBRARIES.md#export-an-original) and retry a backup if its catalog changes. |
+| Check offline access | [Review offline coverage](LIBRARY_INSIGHTS.md#offline-coverage) in the live Eagle catalog, preview missing items by type and select a local report for troubleshooting. |
 | Find and organize | Filter by pixel bounds and exact ratio, review source websites and revise saved searches without losing pins. Undo the last local metadata batch. Rename titles with numbering, affixes or literal replacement and check for collisions beyond the visible selection. |
 | Compare and edit | [Shortlist local variants](LIBRARY_INSIGHTS.md#compare-and-pick) against a fixed reference and restore the prior selection. Compare JPEG or PNG images with a divider and sampled tones. Refine a clip in a two-second window with 10 ms nudges. Preview forward, reverse or ping-pong GIF loops. Choose a GIF frame for an explicit reverse-search handoff. |
 | Browse and listen | Open available libraries directly. Navigate Settings and reorder Quick controls by keyboard. Test Android haptic feedback. Append, reorder or remove local tracks and keep listening when one loses permission. |
@@ -13,11 +14,11 @@
 
 ## Automated evidence
 
-Use the [candidate evidence map](../test-lab/versions/0.10.20.json) with the exact commit's Test Lab audit. Synthetic fixtures exercise single-file export, selection and restore, catalog changes, capture recovery and editor interactions. A loopback mock covers provider behavior. These checks cannot establish real hardware, site or model compatibility.
+Use the [candidate evidence map](../test-lab/versions/0.10.21.json) with the exact commit's Test Lab audit. Synthetic fixtures exercise single-file export, selection and restore, catalog changes, capture recovery and editor interactions. A loopback mock covers provider behavior. These checks cannot establish real hardware, site or model compatibility.
 
 ## Physical Galaxy A56 checklist · pending
 
-- Back up first. Upgrade with data retained. Export a synthetic original and compare bytes. Stop a batch, retry and restore a fresh backup separately. Switch between a disposable local library and a paired library, use Back in management and verify offline access. Check a real Eagle import separately under [issue 15](https://github.com/Tintos-ui/WingShelf/issues/15).
+- Back up first. Upgrade with data retained. Export a synthetic original and compare bytes. Stop a batch, retry and restore a fresh backup separately. Switch between a disposable local library and a paired library, use Back in management and verify offline access. Compare the live report with the downloaded subset after disconnecting. Check a real Eagle import separately under [issue 15](https://github.com/Tintos-ui/WingShelf/issues/15).
 - Share a permitted public link from Firefox Android and try the signed extension separately. Cancel and retry, then check the destination folder, tags and playable bytes.
 - Open a similar set, pick a variant and restore the selection. Save a filtered search. Rename a subset with one hidden conflict, correct it, undo and reopen. Check titles, originals and the other library.
 - Scrub a longer clip, export a GIF, compare frames and test zoom, haptics and playlist interruptions with a headset.

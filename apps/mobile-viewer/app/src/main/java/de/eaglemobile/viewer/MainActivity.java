@@ -540,6 +540,10 @@ public final class MainActivity extends Activity {
             OfflineStore off=offlineStore;OfflineStore.Snapshot snapshot=local?displayed:off==null?null:off.current;
             OfflineStore.Snapshot current=off==null?null:off.current;if(local&&OfflineStore.sameMedia(displayed,current))snapshot=current;
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
+            status.put("appBuild",BuildConfig.VERSION_CODE).put("androidApi",Build.VERSION.SDK_INT)
+                    .put("offlineIndexReady",off!=null&&bound.deviceId.equals(off.deviceId)
+                        &&(snapshot!=null||off.loadWarning.isEmpty())&&off.missingOriginals()==0
+                        &&(!local||OfflineStore.sameMedia(displayed,current)));
             status.put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
             status.put("imageSearch",bound.local()&&local&&snapshot!=null);
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));

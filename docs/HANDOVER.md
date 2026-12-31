@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.21 development
+
+Review the [coverage plan](superpowers/plans/2026-12-31-offline-coverage.md), [lab evidence](../test-lab/versions/0.10.21.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from 811, 907 and 922. Inspect coverage-live.png and coverage-offline.png. A live ID match cannot verify current original bytes.
+
 ## v0.10.20 development
 
 See the [transfer integrity plan](superpowers/plans/2026-12-31-transfer-integrity.md), [lab evidence](../test-lab/versions/0.10.20.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from 811, 907 and 921. The emulator intercepts the document picker and compares exported bytes using a synthetic MediaStore destination. Verify other file providers separately.

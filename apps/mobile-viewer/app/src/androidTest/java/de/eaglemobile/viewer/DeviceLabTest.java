@@ -1036,6 +1036,35 @@ public final class DeviceLabTest {
                 String origin = live ? "location.hostname==='10.0.2.2'" : "location.hostname.endsWith('.eagle.invalid')";
                 waitForPage(scenario, "default gallery before feed", origin +
                     " && document.querySelectorAll('#gallery .tile-hit').length===5 && !document.querySelector('#feed-dialog').open");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
+                waitForPage(scenario,"open coverage","document.querySelector('#open-insights')?.offsetWidth>0");
+                tapWebAction(scenario,"#open-insights");
+                waitForPage(scenario,"coverage loaded","document.querySelector('#insights-dialog').dataset.state==='ready'"+
+                        "&&document.querySelector('#coverage-report').value.includes('Visible items: 5')"+
+                        "&&!document.querySelector('#coverage-report').value.includes('MOUNTAIN')");
+                if(live){
+                    waitForPage(scenario,"known live coverage","document.querySelector('#coverage-groups [data-key=downloaded] [data-count]')?.dataset.count==='5'"+
+                            "&&document.querySelector('#coverage-groups [data-key=missing]')?.disabled");
+                    waitForWebFrame(scenario,"live coverage");
+                    capture("coverage-live");
+                    tapWebAction(scenario,"#coverage-groups [data-key=downloaded]");
+                    waitForPage(scenario,"downloaded group","!document.querySelector('#insights-dialog').open&&"+
+                            "document.querySelectorAll('#gallery .tile-hit').length===5&&!document.querySelector('#return-gallery').hidden");
+                }else{
+                    waitForPage(scenario,"offline boundary","document.querySelector('#coverage-report').value.includes('Downloaded subset')"+
+                            "&&!document.querySelector('#coverage-report').value.includes('Not downloaded')"+
+                            "&&!document.querySelector('#coverage-groups button')");
+                    tapWebAction(scenario,"#coverage-details summary");
+                    waitForPage(scenario,"reveal report","(document.querySelector('#coverage-report').scrollIntoView({block:'center',behavior:'instant'}),document.querySelector('#coverage-details').open)");
+                    waitForWebFrame(scenario,"offline report");
+                    capture("coverage-offline");
+                    tapWebAction(scenario,"#coverage-select");
+                    waitForPage(scenario,"report text selected","(()=>{const r=document.querySelector('#coverage-report');"+
+                            "return document.activeElement===r&&r.selectionStart===0&&r.selectionEnd===r.value.length&&r.value.length>0})()");
+                    waitForPage(scenario,"release selection","(document.querySelector('#coverage-report').blur(),true)");
+                }
+                device.pressBack();
+                waitForPage(scenario,"leave coverage","!document.querySelector('#insights-dialog').open&&document.querySelector('#return-gallery').hidden&&document.querySelectorAll('#gallery .tile-hit').length===5");
                 if (live) {
                     directVideo(scenario,"CLIP","Eagle live");
                     device.pressBack();

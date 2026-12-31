@@ -1005,3 +1005,8 @@ body.native-playing #detail .details{background:var(--bg)}
 #shortlist button[aria-pressed=true]{outline:2px solid currentColor}
 #shortlist button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
 #shortlist p{margin:0}
+
+#coverage-details summary{cursor:pointer;min-height:44px;padding-block:12px}
+#coverage-report{display:block;width:100%;margin:10px 0;padding:10px;resize:vertical;font:inherit;font-size:.9rem;line-height:1.4;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;user-select:text}
+#coverage-select{min-height:44px}
+#coverage-details :focus-visible{outline:2px solid var(--accent);outline-offset:2px}

@@ -296,3 +296,23 @@ export async function scanPreviews(ids,read,signal,progress=()=>{}) {
   }));
   return {checked,attempted:seen.size,colors:sorted(colors),similar};
 }
+
+// Derive both sides from the already authorized, Trash-filtered catalog.
+// Device-only IDs can never introduce extra rows or inflate a count.
+export function offlineCoverage(data,state,offline){
+  if(offline||state.standalone||!state.ready||!state.online||state.syncing||
+     state.offlineIndexReady!==true||!Array.isArray(state.ids))return null;
+  const indexed=new Set(state.ids);
+  if(indexed.size!==state.ids.length||!state.ids.every(validId))return null;
+  const saved=stat('downloaded','In offline index'),missing=stat('missing','Not downloaded');
+  const byType=data.types.map(group=>{
+    const subset=stat('missing-'+group.key,group.label+' · Not downloaded');
+    for(const id of group.ids){
+      if(indexed.has(id))include(saved,id);
+      else{include(missing,id);include(subset,id)}
+    }
+    return subset;
+  });
+  if(saved.count+missing.count!==data.total)return null;
+  return {saved,missing,byType};
+}

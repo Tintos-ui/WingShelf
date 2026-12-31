@@ -516,3 +516,44 @@ test('shortlist reads two cards at once in a 20k library, guards late responses 
   view.update(101,true);
   assert($('shortlist-open').disabled);
 });
+
+test('coverage previews missing media and restores the offline filter without transfers',async t=>{
+ const {$,open,ids,calls,update,dialog}=await setup(t);
+ await update({offlineIndexReady:true,appBuild:923,androidApi:37});
+ $('offline-only').click();await until(()=>ids().join()==='LOCAL');
+ await open();
+ const report=$('coverage-report');
+ assert.match(report.value,/Build 923 · API 37/);
+ assert.match(report.value,/Not downloaded: 1/);
+ assert.doesNotMatch(report.value,/Sketchbook|Pines|Dunes|LOCAL|OTHER|https|example|Forest|demo/);
+ const missing=$('coverage-groups').querySelector('[data-key="missing"]');
+ assert.match(missing.getAttribute('aria-label'),/Not downloaded/);
+ missing.click();
+ await until(()=>ids().join()==='OTHER');
+ assert.match($('heading').textContent,/Not downloaded · Snapshot/);
+ assert($('review-collect').hidden);
+ assert.equal(window.eagleMobileBack(),true);
+ await until(()=>ids().join()==='LOCAL');
+ assert.equal($('offline-only').getAttribute('aria-pressed'),'true');
+ assert.equal(window.eagleMobileTakeAction(),null);
+ await open();
+ const stale=$('coverage-groups').querySelector('[data-key="missing"]');
+ await update({syncing:true});
+ stale.click();
+ assert.equal(dialog.dataset.state,'stale');
+ assert.equal(report.value,'');
+ await $('insights-refresh').click();
+ assert.equal($('coverage-groups').children.length,0);
+ assert.match($('coverage-note').textContent,/sync/i);
+ assert(!calls.some(c=>c.options?.method==='POST'||c.url.startsWith('/api/media/')));
+});
+
+test('offline report does not extrapolate live coverage or include library identifiers',async t=>{
+ const {$,open,update}=await setup(t,true);
+ await update({offlineIndexReady:true,appBuild:'private',androidApi:37});
+ await open();
+ assert.equal($('coverage-groups').children.length,0);
+ assert.match($('coverage-report').value,/Downloaded subset/);
+ assert.doesNotMatch($('coverage-report').value,/private|Sketchbook|Not downloaded|LOCAL|demo/);
+ assert.match($('coverage-note').textContent,/live catalog/);
+});

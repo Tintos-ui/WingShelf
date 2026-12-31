@@ -245,9 +245,11 @@ run_extra() {
       for name in import-review import-confirm import-queue sync-toolbar sync-options; do capture "$name"; done
     fi
     if [[ "$stage" == feedConnected ]]; then
+      if (( current >= 923 )); then capture coverage-live; fi
       for name in feed-image feed-gif feed-video feed-landscape; do capture "$name"; done
     fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; fi
+    if [[ "$stage" == feedOffline ]] && (( current >= 923 )); then capture coverage-offline; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 921 )); then capture shortlist; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 920 )); then capture rename-review; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 919 )); then capture capture-retry; fi

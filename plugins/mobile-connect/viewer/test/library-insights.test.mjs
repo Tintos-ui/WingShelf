@@ -275,3 +275,30 @@ test('invalid DNS labels and deleted IDs never resolve to source groups',async()
  assert.equal(api('/api/insights').sourceHostFor('A4'),'');
  assert.deepEqual(counts((await loadInsights({api})).sources),{'valid.example':1});
 });
+
+test('offline coverage intersects the visible catalog and refuses an unknown or changing index',async()=>{
+ const {offlineCoverage}=await import('../public/library-insights.mjs');
+ const rows=['A','B','HIDDEN','D'].map((id,i)=>({id,ext:['jpg','mp4','gif','zip'][i],tags:[],folders:[]}));
+ const data=await loadInsights({api:async()=>({rows,folders:[]}),hidden:new Set(['HIDDEN'])});
+ const state={ready:true,online:true,offlineIndexReady:true,ids:['A','HIDDEN','FOREIGN']};
+ const result=offlineCoverage(data,state,false);
+ assert.deepEqual(result.saved.ids,['A']);
+ assert.deepEqual(result.missing.ids,['B','D']);
+ assert.deepEqual(result.byType.map(x=>x.count),[0,0,1,1]);
+ for(const change of [{ids:null},{ids:['B','B']},{ids:['bad id']},{syncing:true},{online:false},{ready:false},{offlineIndexReady:false},{standalone:true}]){
+   assert.equal(offlineCoverage(data,{...state,...change},false),null);
+ }
+ assert.equal(offlineCoverage(data,state,true),null);
+ assert.equal(offlineCoverage(data,{...state,ids:[]},false).missing.count,3);
+ assert.equal(offlineCoverage(data,{...state,ids:['A','B','D']},false).missing.count,0);
+});
+
+test('large offline coverage retains only catalog IDs and stable category order',async()=>{
+ const {offlineCoverage}=await import('../public/library-insights.mjs');
+ const ids=Array.from({length:50000},(_,i)=>'id'+i);
+ const types=[{label:'Images',key:'image',ids}];
+ const plan=offlineCoverage({types,total:ids.length},{ready:true,online:true,offlineIndexReady:true,ids:ids.filter((_,i)=>i%2===0)},false);
+ assert.equal(plan.saved.count,25000);
+ assert.equal(plan.missing.count,25000);
+ assert.equal(plan.missing.ids.at(-1),'id49999');
+});
