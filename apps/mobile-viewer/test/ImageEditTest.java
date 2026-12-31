@@ -6,6 +6,21 @@ public final class ImageEditTest {
         catch(IllegalArgumentException expected){}
     }
     public static void main(String[] args){
+        ImageEdit portrait=new ImageEdit(240,150,6);
+        for(int anchor=0;anchor<=2;anchor++){
+            int[] m=portrait.margins(4,5,anchor);
+            assert m[0]==1&&m[2]==1&&m[1]==55*anchor/2&&m[3]==55-m[1];
+            portrait.crop(m[0],m[1],150-m[2],240-m[3]);
+            assert portrait.width()==148&&portrait.height()==185;
+        }
+        portrait.rotate();
+        assert portrait.width()==185&&portrait.height()==148;
+        assert java.util.Arrays.equals(portrait.margins(1,1,2),new int[]{90,0,0,0});
+        reject(()->portrait.margins(1,0,0));
+        reject(()->portrait.margins(9,16,3));
+        reject(()->new ImageEdit(8,10,1).margins(9,16,1));
+        reject(()->portrait.crop(0,0,241,150));
+        assert portrait.width()==185&&portrait.height()==148;
         // For each EXIF value, map raw upper left, upper right and lower left
         // to oriented corners (clockwise, starting at upper left).
         int[][] expected={{0,1,3},{1,0,2},{2,3,1},{3,2,0},{0,3,1},{1,2,0},{2,1,3},{3,0,2}};

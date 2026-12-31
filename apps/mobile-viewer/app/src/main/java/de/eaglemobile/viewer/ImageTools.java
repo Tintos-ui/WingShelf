@@ -136,12 +136,30 @@ final class ImageTools extends MediaSheet {
                 : owner.getString(R.string.edit_dimensions,dimensions));
         preview.invalidate();
     }
+    private Button cropButton(LinearLayout row,String text,Runnable click){
+        Button button=new Button(owner);button.setText(text);button.setAllCaps(false);
+        button.setMinHeight(dp(48));button.setPadding(dp(2),0,dp(2),0);
+        button.setOnClickListener(v->click.run());
+        row.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+        return button;
+    }
     private void cropDialog(){
         LinearLayout form=new LinearLayout(owner);form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(24),0,dp(24),0);
         String[] labels={"Left","Top","Right","Bottom"};
         int[] margins={edit.left,edit.top,edit.fullWidth-edit.right,edit.fullHeight-edit.bottom};
         EditText[] fields=new EditText[4];
+        TextView instructions=new TextView(owner);
+        instructions.setText("Fit to the rotated image, then adjust margins in pixels. Position presets replace manual margins.");
+        form.addView(instructions);
+        LinearLayout ratios=new LinearLayout(owner),more=new LinearLayout(owner),positions=new LinearLayout(owner);
+        form.addView(ratios);form.addView(more);form.addView(positions);
+        int[][] presets={{1,1},{4,5},{5,4},{9,16},{16,9},{0,0}};
+        int[] selected={-1};
+        Button[] anchors=new Button[3];
+        TextView summary=new TextView(owner);
+        summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(summary);
         for(int i=0;i<4;i++){
             LinearLayout row=new LinearLayout(owner);
             TextView label=new TextView(owner);label.setText(labels[i]);
@@ -151,6 +169,36 @@ final class ImageTools extends MediaSheet {
             input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             input.setText(String.valueOf(margins[i]));input.setSelectAllOnFocus(true);
             row.addView(input,new LinearLayout.LayoutParams(0,-2,1));form.addView(row);
+        }
+        for(EditText field:fields)field.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                summary.setText("Custom margins");
+            }
+            public void afterTextChanged(android.text.Editable s){}
+        });
+        java.util.function.IntConsumer apply=position->{
+            int[] ratio=presets[selected[0]];
+            int[] m=ratio[0]==0?new int[4]:edit.margins(ratio[0],ratio[1],position);
+            for(int i=0;i<4;i++)fields[i].setText(String.valueOf(m[i]));
+            int w=edit.fullWidth-m[0]-m[2],h=edit.fullHeight-m[1]-m[3];
+            boolean horizontal=edit.fullWidth-w>=ratio[0];
+            String[] names=horizontal?new String[]{"Left","Center","Right"}:new String[]{"Top","Center","Bottom"};
+            for(int i=0;i<3;i++){
+                anchors[i].setEnabled(ratio[0]>0&&(horizontal||edit.fullHeight-h>=ratio[1]));
+                anchors[i].setText("Align "+names[i].toLowerCase(java.util.Locale.ROOT));
+            }
+            summary.setText((ratio[0]==0?"Full":ratio[0]+":"+ratio[1])+" · "+w+" × "+h+" px · "+names[position]);
+        };
+        for(int i=0;i<3;i++){
+            int position=i;
+            anchors[i]=cropButton(positions,new String[]{"Start","Center","End"}[i],()->apply.accept(position));
+            anchors[i].setEnabled(false);
+        }
+        for(int i=0;i<presets.length;i++){
+            int index=i,x=presets[i][0],y=presets[i][1];
+            Button b=cropButton(i<3?ratios:more,x==0?"Full":x+":"+y,()->{selected[0]=index;apply.accept(1);});
+            b.setEnabled(edit.fullWidth>=x&&edit.fullHeight>=y);
         }
         ScrollView scroll=new ScrollView(owner);
         scroll.addView(form);

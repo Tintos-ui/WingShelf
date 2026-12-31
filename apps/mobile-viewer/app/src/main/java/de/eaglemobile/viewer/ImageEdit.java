@@ -30,6 +30,16 @@ final class ImageEdit {
         if(x<0||y<0||x>=r||y>=b||r>fullWidth||b>fullHeight)throw new IllegalArgumentException();
         left=x;top=y;right=r;bottom=b;
     }
+    // Largest whole ratio in the full oriented source, independent of previous trims.
+    int[] margins(int x,int y,int anchor){
+        if(x<=0||y<=0||anchor<0||anchor>2)throw new IllegalArgumentException();
+        int units=Math.min(fullWidth/x,fullHeight/y);
+        if(units==0)throw new IllegalArgumentException();
+        int dx=fullWidth-units*x,dy=fullHeight-units*y;
+        // Center integer rounding slack on the shorter axis.
+        int l=dx>=x?dx*anchor/2:dx/2,t=dy>=y?dy*anchor/2:dy/2;
+        return new int[]{l,t,dx-l,dy-t};
+    }
     void rotate(){
         for(int i=0;i<3;i++)corners[i]=(corners[i]+1)%4;
         int w=fullWidth;fullWidth=fullHeight;fullHeight=w;

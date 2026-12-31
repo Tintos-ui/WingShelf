@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.39
+# From public Beta 0.10.5 to candidate 0.10.40
+
+## v0.10.40 · Unreleased
+
+- **Image tools → Crop** fits a square, 4:5, 5:4, 9:16 or 16:9 window to the oriented working image. Choose a position or refine pixel margins. Full clears the trim. Preview before saving a separate PNG (alpha retained) or exporting JPEG (opaque). Output size limits and pixel rounding still apply. Check small screens and the device picker on hardware.
 
 ## v0.10.39 · Unreleased
 

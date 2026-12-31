@@ -2295,6 +2295,19 @@ public final class DeviceLabTest {
                         assertEquals(localStore.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
                     }finally{instrumentation.removeMonitor(picker);}
                 }
+                tapNativeText("Crop…");
+                tapNativeText("1:1");
+                assertTrue(device.wait(Until.hasObject(By.text("1:1 · 150 × 150 px · Center")),5000));
+                device.findObject(By.res("android","button2")).click();
+                assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 150 × 240")),5000));
+                assertEquals(1,new OfflineStore(directory("offline"),local.deviceId).current.count);
+                tapNativeText("Crop…");
+                tapNativeText("4:5");
+                tapNativeText("Align bottom");
+                assertTrue(device.wait(Until.hasObject(By.text("4:5 · 148 × 185 px · Bottom")),5000));
+                capture("crop-position");
+                tapNativeText("Preview");
+                assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 148 × 185")),5000));
                 tapNativeText("Save PNG copy to library");
                 waitForPage(scenario,"image copy in gallery","document.querySelectorAll('#gallery .tile-hit').length===2");
                 localStore=new OfflineStore(directory("offline"),local.deviceId);
@@ -2302,7 +2315,12 @@ public final class DeviceLabTest {
                 assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
                 for(String copyId:localStore.current.index.keySet())if(!id.equals(copyId)){
                     Bitmap copy=BitmapFactory.decodeFile(localStore.target(localStore.current.ref(copyId,"media")).getPath());
-                    assertNotNull(copy);assertEquals(150,copy.getWidth());assertEquals(240,copy.getHeight());copy.recycle();
+                    assertNotNull(copy);assertEquals(148,copy.getWidth());assertEquals(185,copy.getHeight());
+                    Bitmap raw=BitmapFactory.decodeByteArray(original,0,original.length);
+                    assertEquals(240,raw.getWidth());assertEquals(150,raw.getHeight());
+                    for(int y=0;y<185;y+=11)for(int x=0;x<148;x+=13)
+                        assertEquals(raw.getPixel(y+55,148-x),copy.getPixel(x,y));
+                    raw.recycle();copy.recycle();
                 }
 
                 // Use the WebView selection and apply controls, then the native review dialog.
@@ -2887,6 +2905,10 @@ public final class DeviceLabTest {
                 } else {
                     Bitmap image = Bitmap.createBitmap(240, 150, Bitmap.Config.ARGB_8888);
                     image.eraseColor(Color.rgb(28 * number, 100, 145));
+                    if(number==6&&"png".equals(ext)){
+                        for(int y=10;y<40;y++)for(int x=60;x<90;x++)image.setPixel(x,y,Color.TRANSPARENT);
+                        for(int y=72;y<98;y++)for(int x=175;x<228;x++)image.setPixel(x,y,Color.CYAN);
+                    }
                     assertTrue(image.compress("png".equals(ext) ? Bitmap.CompressFormat.PNG :
                         Bitmap.CompressFormat.JPEG, 92, out));
                     image.recycle();
