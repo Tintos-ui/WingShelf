@@ -72,7 +72,11 @@ final class OfflineResources {
                 return error(415,"Preview unavailable");
             Map<String,String> headers=headers();
             headers.put("Content-Length",Integer.toString(bytes.size()));
-            return new WebResourceResponse(alpha?"image/png":"image/jpeg",null,200,"OK",headers,
+            // WebView can decode an <img> from the native MIME field alone.
+            // The same-origin Fetch API checks the HTTP header before reading bytes.
+            String type=alpha?"image/png":"image/jpeg";
+            headers.put("Content-Type",type);
+            return new WebResourceResponse(type,null,200,"OK",headers,
                     new ByteArrayInputStream(head?new byte[0]:bytes.toByteArray()));
         } finally {
             if(frame!=null)frame.recycle();

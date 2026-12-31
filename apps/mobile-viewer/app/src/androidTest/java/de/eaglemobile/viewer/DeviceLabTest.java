@@ -1899,6 +1899,12 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario,"discard video picks","!document.querySelector('#shortlist').open&&document.querySelector('#selection-count').textContent==='2 selected'");
                 tapWebAction(scenario,"#selection-done");
+                waitForPage(scenario,"read generated preview headers","(()=>{"+
+                        "if(!window.previewTypes)window.previewTypes=Promise.all(['"+referenceId+"','"+similarId+"'].map(async id=>{"+
+                        "const response=await fetch('/api/poster/'+id,{credentials:'omit',mode:'same-origin',cache:'no-store',redirect:'error'});"+
+                        "const type=response.headers.get('content-type'),size=Number(response.headers.get('content-length'));"+
+                        "const blob=await response.blob();return response.ok&&['image/jpeg','image/png'].includes(type)&&size>0&&size===blob.size"+
+                        "})).then(results=>window.previewReady=results.every(Boolean));return window.previewReady===true})()");
                 String referenceTile="#gallery [data-item-id='"+referenceId+"'] .tile-hit";
                 waitForPage(scenario,"choose visual reference","(()=>{const click=s=>document.querySelector(s).click();"+
                         "click('#edit-gallery');click('#selection-more');click("+JSONObject.quote(referenceTile)+");return true})()");
