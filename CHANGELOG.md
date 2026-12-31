@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.41 · Unreleased
+
+- **Select & manage → More → People & Characters** in an on-device library. Select 2–100 items, choose up to eight existing labels by name or alias, review additions per item and tap **Add links**. Use **Undo last change** before closing to reverse the batch. Existing links, tags, originals and saved combinations stay intact. Create the first label on a single item. No recognition or Eagle writes. Check long names and landscape on hardware.
+
 ## v0.10.40 · Unreleased
 
 - **Image tools → Crop** fits a square, 4:5, 5:4, 9:16 or 16:9 window to the oriented working image. Choose a position or refine pixel margins. Full clears the trim. Preview before saving a separate PNG (alpha retained) or exporting JPEG (opaque). Output size limits and pixel rounding still apply. Check small screens and the device picker on hardware.

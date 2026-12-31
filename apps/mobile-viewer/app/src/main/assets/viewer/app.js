@@ -472,6 +472,21 @@ function updateNativeUI(){
   $('offline-filter-row').hidden=$('offline-only').hidden=offlineMode||!nativeStatus;
   $('offline-only').setAttribute('aria-pressed',String(offlineOnly));
   const selected=[...chosen],local=selected.filter(id=>localIds.has(id));
+  const people=$('people-selection');
+  people.hidden=true;people.onclick=null;people.removeAttribute('href');
+  if(editMode&&standalone()&&nativeStatus?.localTrashReady&&selected.length>=2){
+    const {libraryKey,metadataVersion}=nativeStatus;
+    people.hidden=false;
+    nativeLink(people,'people-batch',selected,'People & Characters',!galleryBusy&&!nativeStatus.metadataBusy);
+    const start=people.onclick;
+    people.onclick=e=>{
+      if(selected.length>100){e.preventDefault();setStatus('Choose up to 100 items for labels.');return}
+      if(!standalone()||nativeStatus.libraryKey!==libraryKey||nativeStatus.metadataVersion!==metadataVersion||
+        galleryBusy||selected.length!==chosen.size||!selected.every(id=>chosen.has(id))){e.preventDefault();return}
+      start(e);
+      if(!e.defaultPrevented)pendingNativeAction={kind:'people-batch',ids:selected,libraryKey,metadataVersion};
+    };
+  }
   const review=$('ai-review');
   review.hidden=true;review.onclick=null;review.removeAttribute('href');
   if(editMode&&nativeStatus?.aiReview&&nativeStatus.localAI&&nativeStatus.online&&!offlineMode&&!standalone()&&
@@ -1440,8 +1455,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.40':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.40':data.offline?'Offline library · v0.10.40':data.paired?'Paired device · v0.10.40':testMode?'Password-free test mode · v0.10.40':'Device settings · v0.10.40';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.41':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.41':data.offline?'Offline library · v0.10.41':data.paired?'Paired device · v0.10.41':testMode?'Password-free test mode · v0.10.41':'Device settings · v0.10.41';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

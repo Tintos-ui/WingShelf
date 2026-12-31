@@ -195,6 +195,24 @@ final class People {
         }
         throw new IOException();
     }
+    // Merge a reviewed batch in one journal step, including overlapping assignments.
+    int assign(Set<String> labels,Set<String> pairs)throws Exception{
+        if(labels.isEmpty()||labels.size()>8||pairs.isEmpty()||pairs.size()>100)
+            throw new IllegalArgumentException("Select 1–100 items and 1–8 labels.");
+        List<Group> next=new ArrayList<>();
+        int matched=0,added=0;
+        for(Group g:groups){
+            if(!labels.contains(g.id)){next.add(g);continue;}
+            matched++;
+            Set<String> links=new LinkedHashSet<>(g.links);
+            links.addAll(pairs);
+            added+=links.size()-g.links.size();
+            next.add(new Group(g.id,g.name,g.aliases,links));
+        }
+        if(matched!=labels.size())throw new IOException("Labels changed.");
+        if(added>0)save(next);
+        return added;
+    }
     void toggle(String id,String pair)throws Exception{change(id,null,null,pair);}
     void rename(String id,String name,String aliases)throws Exception{change(id,name,aliases,null);}
     void remove(String id)throws Exception{change(id,null,null,null);}

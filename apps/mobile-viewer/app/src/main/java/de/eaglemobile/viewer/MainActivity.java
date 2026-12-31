@@ -650,18 +650,24 @@ public final class MainActivity extends Activity {
             String action=request.optString("kind");
             if("local-import".equals(action)&&standalone()){showImports();return;}
             if("local-actions".equals(action)&&standalone()){openLocalActions();return;}
-            if("people".equals(action)){
+            if("people".equals(action)||"people-batch".equals(action)){
                 Connection bound=connection;
                 OfflineStore off=offlineStore;
                 JSONArray ids=request.getJSONArray("ids");
-                if(!foreground||!standalone()||off==null||off.current==null||!off.current.localLibrary||
-                   !bound.deviceId.equals(request.optString("libraryKey"))||ids.length()>1||
+                OfflineStore.Snapshot expected=off==null?null:off.current;
+                if(!foreground||!standalone()||expected==null||!expected.localLibrary||
+                   !bound.deviceId.equals(request.optString("libraryKey"))||
+                   ("people".equals(action)?ids.length()>1:ids.length()<2||ids.length()>100||
+                    !expected.file.getName().equals(request.optString("metadataVersion")))||
                    localTrash==null||!readyForChange())return;
-                String item=ids.length()==0?null:ids.getString(0);
-                if(item!=null&&!OfflineStore.id(item))return;
+                Set<String> scope=new LinkedHashSet<>();
+                for(int i=0;i<ids.length();i++){
+                    String id=ids.getString(i);
+                    if(!OfflineStore.id(id)||!scope.add(id))return;
+                }
                 closePeople();
                 if(videoPlayer!=null)videoPlayer.pause();
-                people=new PeopleSheet(this,off,localTrash.hidden(),item,syncExecutor,
+                people=new PeopleSheet(this,off,expected,localTrash.hidden(),scope,bound.displayName(),syncExecutor,
                     ()->foreground&&connection==bound&&offlineStore==off&&"viewer".equals(screen),
                     picked->{
                         if(web!=null&&connection==bound&&offlineStore==off)

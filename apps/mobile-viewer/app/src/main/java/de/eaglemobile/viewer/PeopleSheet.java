@@ -20,7 +20,10 @@ final class PeopleSheet {
     private final AlertDialog dialog;
     private final LinearLayout panel;
     private final ScrollView scroll;
-    private final String item;
+    private final String libraryName;
+    private final Map<String,String> batch=new LinkedHashMap<>();
+    private final Set<String> chosen=new LinkedHashSet<>();
+    private String notice="";
     private final Map<String,String> keys=new LinkedHashMap<>();
     private People db;
     private String query="";
@@ -29,9 +32,9 @@ final class PeopleSheet {
     private TextView status;
     private String pair;
 
-    PeopleSheet(MainActivity owner,OfflineStore store,Set<String> hidden,String item,Executor io,
+    PeopleSheet(MainActivity owner,OfflineStore store,OfflineStore.Snapshot expected,Set<String> hidden,Set<String> scope,String libraryName,Executor io,
                 BooleanSupplier active,Consumer<List<String>> show){
-        this.owner=owner;this.store=store;this.snapshot=store.current;this.item=item;
+        this.owner=owner;this.store=store;this.snapshot=expected;this.libraryName=libraryName;
         this.io=io;this.active=active;this.show=show;
         panel=column();scroll=new ScrollView(owner);scroll.addView(panel);
         int pad=Math.round(18*owner.getResources().getDisplayMetrics().density);
@@ -47,8 +50,17 @@ final class PeopleSheet {
                 OfflineStore.Ref ref=snapshot.ref(id,"media");
                 if(ref!=null&&!hidden.contains(id))keys.put(id,id+":"+ref.revision);
             }
-            pair=keys.get(item);
-            if(item!=null&&pair==null)throw new java.io.IOException();
+            if(!keys.keySet().containsAll(scope))throw new java.io.IOException();
+            if(scope.size()==1)pair=keys.get(scope.iterator().next());
+            if(scope.size()>1){
+                org.json.JSONArray rows=store.document().getJSONArray("items");
+                for(int i=0;i<rows.length();i++){
+                    org.json.JSONObject row=rows.getJSONObject(i);
+                    String id=row.getString("id");
+                    if(scope.contains(id))batch.put(keys.get(id),row.optString("name",id));
+                }
+                if(batch.size()!=scope.size())throw new java.io.IOException();
+            }
             db=new People(new File(store.root,"people/labels.json"),store.deviceId);
         });
     }
@@ -183,19 +195,56 @@ final class PeopleSheet {
         }
         button(panel,"Cancel",this::home);
     }
+    private void reviewBatch(){
+        reset();
+        List<People.Group> labels=db.find("");
+        labels.removeIf(g->!chosen.contains(g.id));
+        int added=0,changed=0;
+        StringBuilder details=new StringBuilder();
+        for(Map.Entry<String,String> item:batch.entrySet()){
+            List<String> missing=new ArrayList<>();
+            for(People.Group g:labels)if(!g.links.contains(item.getKey()))missing.add(g.name);
+            if(!missing.isEmpty())changed++;
+            added+=missing.size();
+            details.append(item.getValue()).append(" · ").append(missing.isEmpty()?"Already linked":"+ "+String.join(", ",missing)).append("\n");
+        }
+        status=text(libraryName+" · "+batch.size()+" selected");
+        text(added+(added==1?" new link":" new links")+" · "+changed+(changed==1?" item changes":" items change"));
+        List<String> names=new ArrayList<>();
+        for(People.Group g:labels)names.add(g.name);
+        text("Labels: "+String.join(", ",names));
+        text("Keeps existing labels, tags and files. Only on this device.");
+        if(added>0)button(panel,"Add links",()->run(()->{
+            int count=db.assign(chosen,batch.keySet());
+            notice="Added "+count+(count==1?" link":" links");
+            chosen.clear();
+        }));
+        button(panel,"Back to labels",this::home);
+        text(details.toString());
+    }
     private void home(){
         reset();
         Set<String> assigned=db.assigned();
         int count=0;
         for(String k:keys.values())if(assigned.contains(k))count++;
         status=text(count+" of "+keys.size()+" items linked · This library on this device only");
-        if(pair==null){
+        boolean bulk=!batch.isEmpty();
+        if(bulk){
+            status.setText(libraryName+" · "+batch.size()+" selected");
+            if(!notice.isEmpty())text(notice);
+            text(db.find("").isEmpty()?"Create a label on one item first.":"Choose up to 8 labels. Existing links stay in place.");
+        }else if(pair==null){
             text("Open an item and choose People & Characters to link names. Separate from tags. Choose Include labels during backup to keep names.");
             if(db.find("").size()>1)button(panel,"Combine labels",()->choose(null,query,0));
             if(!db.rules().isEmpty())button(panel,"Saved combinations ("+db.rules().size()+")",this::savedRules);
             button(panel,"Unassigned ("+(keys.size()-count)+")",()->gallery(assigned,true));
         }else button(panel,"New label",()->edit(null));
-        if(db.canUndo())button(panel,"Undo last change",()->run(db::undo));
+        if(db.canUndo())button(panel,"Undo last change",()->run(()->{
+            db.undo();
+            if(bulk){notice="Assignment undone";chosen.clear();}
+        }));
+        Button review=bulk?button(panel,"Review links",this::reviewBatch):null;
+        if(bulk)review.setEnabled(!chosen.isEmpty());
         EditText search=field("Find a name or alias",query,64);
         LinearLayout list=column();panel.addView(list);
         Runnable refresh=()->{
@@ -208,6 +257,21 @@ final class PeopleSheet {
             for(int i=offset;i<Math.min(groups.size(),offset+12);i++){
                 People.Group g=groups.get(i);
                 String label=g.name+(g.aliases.isEmpty()?"":" · "+g.names());
+                if(bulk){
+                    CheckBox box=new CheckBox(owner);
+                    box.setText(label);
+                    box.setMinHeight(Math.round(48*owner.getResources().getDisplayMetrics().density));
+                    box.setChecked(chosen.contains(g.id));
+                    box.setOnClickListener(v->{
+                        if(!live()||busy){box.setChecked(chosen.contains(g.id));return;}
+                        if(!box.isChecked())chosen.remove(g.id);
+                        else if(chosen.size()<8)chosen.add(g.id);
+                        else {box.setChecked(false);Toast.makeText(owner,"Choose up to 8 labels.",Toast.LENGTH_SHORT).show();}
+                        review.setEnabled(!chosen.isEmpty());
+                    });
+                    list.addView(box);
+                    continue;
+                }
                 if(pair==null)button(list,"View "+label,()->gallery(g.links,false));
                 else button(list,(g.links.contains(pair)?"Unlink ":"Link ")+label,()->run(()->db.toggle(g.id,pair)));
                 button(list,"Edit "+g.name,()->edit(g));
@@ -221,6 +285,6 @@ final class PeopleSheet {
             public void afterTextChanged(Editable value){if(!busy){query=value.toString();offset=0;refresh.run();}}
         });
         refresh.run();
-        if(pair==null&&!db.find("").isEmpty())button(panel,"Clear labels…",()->confirm(null));
+        if(!bulk&&pair==null&&!db.find("").isEmpty())button(panel,"Clear labels…",()->confirm(null));
     }
 }

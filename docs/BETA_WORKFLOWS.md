@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.40
+# From public Beta 0.10.5 to candidate 0.10.41
+
+## v0.10.41 · Unreleased
+
+- **Select & manage → More → People & Characters** in an on-device library. Select 2–100 items, choose up to eight existing labels by name or alias, review additions per item and tap **Add links**. Use **Undo last change** before closing to reverse the batch. Existing links, tags, originals and saved combinations stay intact. Create the first label on a single item. No recognition or Eagle writes. Check long names and landscape on hardware.
 
 ## v0.10.40 · Unreleased
 
