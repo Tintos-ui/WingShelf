@@ -61,6 +61,8 @@ server=
 secondary=
 app_uid=
 feed_trace=
+app_trace=
+filter_pid=
 stop_server() {
   if [[ -n "$secondary" ]]; then
     kill -TERM "$secondary"
@@ -83,6 +85,13 @@ cleanup() {
     kill "$feed_trace" 2>/dev/null
     wait "$feed_trace" 2>/dev/null
   fi
+  if [[ -n "$app_trace" ]]; then
+    # Drain the sanitized stream before uploading. A disconnected reader is
+    # missing evidence, even when instrumentation itself reported success.
+    kill "$app_trace" 2>/dev/null || status=1
+    wait "$app_trace" 2>/dev/null || :
+    wait "$filter_pid" || status=1
+  fi
   stop_server
   rm -rf "$tmp"
   # A lost emulator leaves adb logcat waiting for a new device indefinitely.
@@ -97,7 +106,7 @@ cleanup() {
     } | tee "$out/device-unavailable.log" >&2
     exit 1
   fi
-  if [[ "$app_uid" =~ ^[0-9]+$ ]]; then
+  if [[ -z "$app_trace" && "$app_uid" =~ ^[0-9]+$ ]]; then
     adb logcat --uid="$app_uid" -d -v brief AndroidRuntime:E chromium:E WingShelfViewer:I TestRunner:I '*:S' | sanitize > "$out/logcat.log"
   fi
   if (( status != 0 )); then
@@ -128,7 +137,12 @@ instrument() {
     ) 2>/dev/null &
     feed_trace=$!
   fi
-  timeout 240s adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
+  # Standalone covers the complete local workflow, including cold and warm
+  # Android shares. Bound the aggregate stage separately on slower runners.
+  # Individual UI deadlines and the overall job timeout remain unchanged.
+  local watchdog=240s
+  if [[ "$stage" == standaloneOffline ]]; then watchdog=480s; fi
+  timeout "$watchdog" adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.
   grep -Eq '^OK \(1 test\)' "$out/$log.log"
@@ -172,6 +186,15 @@ upgrade() {
   fi
   if [[ "$seed_log" == development-seed ]]; then
     adb shell run-as "$pkg" touch files/lab-development-seed
+  fi
+  if [[ "$seed_log" == seedPrevious ]]; then
+    # Long media runs can evict earlier results from Android's ring buffer.
+    # Capture this installation only. Preserve the original tag and UID filters.
+    mkfifo "$tmp/app-trace"
+    sanitize < "$tmp/app-trace" > "$out/logcat.log" &
+    filter_pid=$!
+    adb logcat --uid="$app_uid" -v brief AndroidRuntime:E chromium:E WingShelfViewer:I TestRunner:I '*:S' > "$tmp/app-trace" &
+    app_trace=$!
   fi
   instrument seedPrevious "$seed_log"
   adb shell am force-stop "$pkg"
