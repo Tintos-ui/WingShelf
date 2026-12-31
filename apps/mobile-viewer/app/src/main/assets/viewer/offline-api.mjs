@@ -18,6 +18,8 @@ export function createOfflineApi(snapshot){
     if(options?.method&&options.method!=='GET')throw Error('Offline library is read-only.');
     const u=new URL(url,'https://offline.eagle.invalid'),p=u.searchParams;
     if(u.pathname==='/api/session')return {authenticated:true,testMode:false,paired:true,offline:true,...(standalone?{standalone}:null)};
+    if(standalone&&u.pathname==='/api/local-animation-ids')
+      return rows.filter(row=>!row.isDeleted&&['gif','webp'].includes(row.ext)).map(row=>row.id);
     if(standalone&&u.pathname==='/api/local-visual-ids')
       return rows.filter(row=>!row.isDeleted&&imageExts.has(row.ext)).map(row=>row.id);
     if(standalone&&u.pathname==='/api/local-title-index'){

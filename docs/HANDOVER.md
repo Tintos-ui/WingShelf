@@ -2,6 +2,11 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.29 · Unreleased
+
+- Browse Media Organization separately from storage and coverage.
+- Step through animated WebP in compatible viewers. Compare sampled local GIF and WebP frames by explicit selection.
+
 ## v0.10.28 · Unreleased
 
 - Adjust GIF start and end separately and preview up to 60 seconds.

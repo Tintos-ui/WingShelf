@@ -691,6 +691,10 @@ def main():
             browser = pw.chromium.launch(**({"executable_path": path} if path else {"channel": "chrome"}))
             report["browser"] = browser.version
             try:
+                from animation import exercise
+                exercise(browser, False)
+                exercise(browser, True)
+                print("WebP controls and local cross-format motion comparison passed")
                 for name, scenario in SCENARIOS.items():
                     report["checks"].append(run_case(name, scenario, browser, server, reference))
             finally:

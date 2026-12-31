@@ -1,5 +1,6 @@
 import {mediaAsset} from './navigation.mjs';
-import {referenceSearch,offlineCoverage,loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
+import {parseGif,webpTimeline,fetchGif} from './gif.mjs';
+import {animationSearch,sampleIndices,referenceSearch,offlineCoverage,loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
 import {normalizeFilter,hasTag} from './search.mjs';
 
 // Only offer dynamic collections when the saved-search schema can faithfully
@@ -57,6 +58,44 @@ async function deviceInfo(signal) {
 }
 
 // Only the Android offline origin serves a local poster without network fallback.
+async function localAnimation(id,signal){
+  if(!/^https:\/\/offline-[a-f0-9]{24}\.eagle\.invalid$/.test(location.origin))return null;
+  const limits={bytes:8*1024*1024,pixels:2097152,frames:720,work:96000000};
+  const bytes=new Uint8Array(await fetchGif('/api/media/'+encodeURIComponent(id),{
+    signal,max:limits.bytes,fetcher:(url,options)=>fetch(url,{...options,cache:'no-store',redirect:'error',credentials:'omit',mode:'same-origin'})
+  }));
+  signal.throwIfAborted();
+  const gif=bytes[0]===71;
+  const info=gif?parseGif(bytes,limits):webpTimeline(bytes,limits);
+  if(!info)return null;
+  const delays=info.delays??info.frames.map(f=>f.delay);
+  if(delays.length<2||info.width*info.height*delays.length>limits.work)return null;
+  const decoder=new ImageDecoder({data:bytes,type:gif?'image/gif':'image/webp',preferAnimation:true});
+  const close=()=>decoder.close();
+  signal.addEventListener('abort',close,{once:true});
+  try{
+    await decoder.tracks.ready;
+    if(decoder.tracks.selectedTrack?.frameCount!==delays.length)return null;
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=9;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingQuality='medium';
+    const samples=[];
+    let previous=-1;
+    for(const frameIndex of sampleIndices(delays)){
+      signal.throwIfAborted();
+      if(previous===frameIndex){samples.push(samples.at(-1));continue}
+      const {image}=await decoder.decode({frameIndex});
+      try{
+        if(image.displayWidth!==info.width||image.displayHeight!==info.height)return null;
+        ctx.clearRect(0,0,9,9);ctx.drawImage(image,0,0,9,9);
+        samples.push(ctx.getImageData(0,0,9,9).data);
+        previous=frameIndex;
+      }finally{image.close()}
+    }
+    return samples;
+  }finally{signal.removeEventListener('abort',close);if(!signal.aborted)close()}
+}
+
 async function localPoster(id,signal) {
   if(!/^https:\/\/offline-[a-f0-9]{24}\.eagle\.invalid$/.test(location.origin))return null;
   const response=await fetch('/api/poster/'+encodeURIComponent(id),{
@@ -86,6 +125,9 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
   const sections = ['overview','coverage','review','breakdown','device'].map(key => $('insights-' + key));
   const lists = ['types','suggestions','sources','formats','folders','tags','history','duplicates','empty-list','unused-list'].map(key => $('insights-' + key));
   let request = null, scope = null;
+  const organize=$('open-organization');
+  let tools=false;
+  organize.replaceChildren(icon('folder'),el('span','folder-name','Media Organization'));
   opener.replaceChildren(icon('insights'), el('span','folder-name','Library Insights'));
   $('insights-close').replaceChildren(icon('close'));
   $('insights-refresh').replaceChildren(icon('refresh'));
@@ -375,22 +417,35 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     status.textContent = '';
     const ok = renderCatalog(catalog.value,token);
     if (!ok) status.textContent = 'Catalog unavailable. Refresh to try again.';
-    renderDevice(device.value);
+    if(tools){
+      $('insights-overview').hidden=$('insights-coverage').hidden=$('insights-breakdown').hidden=true;
+      $('organization-help').textContent=state.standalone?
+        'Select one image in the gallery for Find similar images, or 2–100 items for Compare & pick. Use selection actions for tags and bulk rename.':
+        offline?'Check downloaded previews only. Compare & pick requires an on-device library.':
+        'Review authorized catalog metadata. Open downloaded media offline for color search. Local comparisons require an on-device library.';
+    }else{
+      $('insights-review').hidden=true;
+      renderDevice(device.value);
+    }
     $('insights-refresh').disabled = false;
     dialog.dataset.state = ok ? 'ready' : 'error';
     dialog.setAttribute('aria-busy','false');
   }
 
-  opener.onclick = () => {
+  function enter(organization){
+    tools=organization;
+    $('insights-title').textContent=tools?'Media Organization':'Library Insights';
     if (opener.hidden) return;
     openMenu(dialog.id);
     return refresh();
   };
+  opener.onclick=()=>enter(false);
+  organize.onclick=()=>enter(true);
   $('insights-refresh').onclick = refresh;
   return {
     close,
     update(state,changed) {
-      opener.hidden = !state?.libraryInsights || !state.libraryName || !state.libraryKey;
+      organize.hidden = opener.hidden = !state?.libraryInsights || !state.libraryName || !state.libraryKey;
       if (opener.hidden || scope !== state.libraryKey) close();
       else if (dialog.open && changed) {
         reset();
@@ -406,6 +461,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
 // A temporary selection, never a catalog mutation. Reuse the gallery's local
 // snapshot, including its revision and hidden-item checks, even in Insights.
 export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,allowed,showPicks}){
+  const motion=$('motion-scan'),hint=$('motion-note');
   const search=$('reference-search'),more=$('reference-more'),review=$('reference-review');
   const note=$('shortlist-note'),originalNote=note.textContent;
   const dialog=$('shortlist'),open=$('shortlist-open'),undo=$('shortlist-undo');
@@ -419,7 +475,7 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
   }
   function close(){
     session?.task?.abort();
-    search.hidden=more.hidden=review.hidden=true;
+    motion.hidden=hint.hidden=search.hidden=more.hidden=review.hidden=true;
     session=null;
     for(const side of sides)card(side).replaceChildren();
     controls.hidden=true;
@@ -460,6 +516,10 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
         el('span','',row.rating?row.rating+' / 5':'Unrated'));
     }
     status.textContent=picks.size+' of '+rows.length+' picked. Reference '+(ref+1)+' · Candidate '+(index+1)+'.';
+    if(session.evidence){
+      const n=session.evidence.get(rows[index].id);
+      status.textContent+=n?' '+n+'/8 consecutive samples resemble the original selection.':' Original search image.';
+    }
     $('shortlist-prev').disabled=$('shortlist-next').disabled=rows.length===2;
     if(session.task){
       apply.disabled=!picks.size;
@@ -500,29 +560,31 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
     if(!s||!s.task||s.scanning||!live(s))return;
     s.scanning=true;
     more.hidden=review.hidden=true;
-    status.textContent='Reading local previews…';
+    motion.disabled=true;
+    status.textContent=s.motion?'Sampling animations on this device…':'Reading local previews…';
     try{
       if(!s.scan){
-        const ids=await api('/api/local-visual-ids');
+        const ids=await api(s.motion?'/api/local-animation-ids':'/api/local-visual-ids');
         if(!live(s))return;
-        s.scan=await referenceSearch(s.scope.ids[0],ids.filter(allowed),localPoster,s.task.signal);
+        s.scan=s.motion?await animationSearch(s.scope.ids[0],ids.filter(allowed),localAnimation,s.task.signal):
+          await referenceSearch(s.scope.ids[0],ids.filter(allowed),localPoster,s.task.signal);
       }
       const result=await s.scan.next((done,total)=>{
         if(session===s)status.textContent='Checking '+number(done)+' of '+number(total)+'…';
       });
       if(!live(s))return;
-      s.ids=result.ids;
+      s.ids=result.ids;s.evidence=result.evidence;
       const {checked,total,unavailable,matches}=result;
       status.textContent=number(checked)+' of '+number(total)+' checked · '+number(unavailable)+
         ' unavailable or low detail. '+(matches?number(matches)+(matches===1?' possible match.':' possible matches.'):'No matches so far.')+
         (matches>99?' Showing the closest 99.':'');
       more.hidden=checked===total;
-      more.textContent='Scan next '+number(Math.min(total-checked,2*scanLimit));
+      more.textContent='Scan next '+number(Math.min(total-checked,s.motion?12:2*scanLimit));
       review.hidden=!matches;
       review.textContent='Compare & pick ('+number(s.ids.length)+')';
     }catch(e){
       if(live(s))status.textContent=e.message||'Search unavailable. Try again.';
-    }finally{s.scanning=false}
+    }finally{s.scanning=false;if(session===s)motion.disabled=false}
   }
   async function compare(s){
     if(!s||!live(s)||s.scanning||!s.ids||s.ids.length<2)return;
@@ -546,6 +608,13 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
       status.textContent='Cannot review these items. Close and reselect them.';
     }
   }
+  motion.onclick=()=>{
+    const s=session;
+    if(!s?.task||s.scanning||!live(s)||motion.hidden)return;
+    s.motion=!s.motion;s.scan=null;s.ids=null;
+    motion.textContent=s.motion?'Back to still previews':'Compare animation frames';
+    return scanMore(s);
+  };
   more.onclick=()=>scanMore(session);
   review.onclick=()=>compare(session);
   open.onclick=async()=>{
@@ -560,6 +629,15 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
     dialog.showModal();
     if(!single)return compare(s);
     s.task=new AbortController();
+    motion.hidden=hint.hidden=true;
+    if(typeof ImageDecoder!=='undefined'){
+      try{
+        const {items}=await api('/api/items-by-id?ids='+scope.ids[0]);
+        if(!live(s))return;
+        motion.hidden=hint.hidden=!['gif','webp'].includes(items[0]?.ext);
+        motion.textContent='Compare animation frames';
+      }catch{if(!live(s))return}
+    }
     return scanMore(s);
   };
   apply.onclick=()=>{

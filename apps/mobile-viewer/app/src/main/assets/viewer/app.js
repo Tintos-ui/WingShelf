@@ -3,7 +3,7 @@ import {imageExts,videoExts,preloadOriginal,mediaAsset} from './navigation.mjs';
 import {attachGestures} from './gestures.mjs';
 import {shortcutKeys,moveShortcut,defaults,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderColors,folderSymbols,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from './preferences.mjs';
 import {makeFullscreen} from './fullscreen.mjs';
-import {animationPreviews,parseGif,makeGifCompositor,makeGifClock,fetchGif} from './gif.mjs';
+import {animationPreviews,webpTimeline,webpFrames,parseGif,makeGifCompositor,makeGifClock,fetchGif} from './gif.mjs';
 import {baseZoom,clampZoom,zoomBetween,attachZoomGestures,videoInset} from './zoom.mjs';
 import {readOrder,saveOrder,orderedIds,mergeKnown,moveGroup,replaceFiltered,shuffleIds,restrictIds} from './gallery-order.mjs';
 import {attachGalleryDrag} from './gallery-drag.mjs';
@@ -1374,7 +1374,7 @@ function changePreferences(patch){
   $('settings-status').textContent=saved?'Saved on this device.':'Settings apply only until the next page load.';
   if(old.sort!==preferences.sort&&!selectionView){if(preferences.sort==='custom')customSeedSort=old.sort;shuffled=false;orderWarning='';applyPendingSearch();reload({keepSelection:true})}
   else if(old.gifGallery!==preferences.gifGallery){
-    for(const x of items){if(x.ext==='gif'){const thumb=findTile(x.id)?.querySelector('.thumb');if(thumb)setTileImage(thumb,x)}}
+    for(const x of items){if(x.ext==='gif'||x.ext==='webp'){const thumb=findTile(x.id)?.querySelector('.thumb');if(thumb)setTileImage(thumb,x)}}
   }
 }
 function setGallerySort(value){
@@ -1404,8 +1404,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.28':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.28':data.offline?'Offline library · v0.10.28':data.paired?'Paired device · v0.10.28':testMode?'Password-free test mode · v0.10.28':'Device settings · v0.10.28';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.29':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.29':data.offline?'Offline library · v0.10.29':data.paired?'Paired device · v0.10.29':testMode?'Password-free test mode · v0.10.29':'Device settings · v0.10.29';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -1512,7 +1512,8 @@ function setGifState(state){
   gifState=state;updateGifControls();
 }
 function updateGifControls(){
-  const show=viewerRows()[index]?.ext==='gif'; $('gif-controls').hidden=!show;
+  const ext=viewerRows()[index]?.ext;
+  const show=ext==='gif'||(ext==='webp'&&gifState?.total>1); $('gif-controls').hidden=!show;
   if(!show)return;
   const state=gifState;
   for(const b of [$('gif-prev'),$('gif-next'),$('gif-rate'),$('gif-loop'),$('gif-frame')])b.hidden=gifNative;
@@ -1521,6 +1522,12 @@ function updateGifControls(){
   $('gif-prev').disabled=$('gif-next').disabled=!state||gifNative||state.total<2;
   $('gif-rate').disabled=$('gif-loop').disabled=!state||gifNative;
   $('gif-frame').textContent=state&&!gifNative?(state.index+1)+'/'+state.total:'';
+  const scrub=$('animation-frame');
+  scrub.hidden=gifNative||!state||state.total<2;
+  if(!scrub.hidden){
+    scrub.max=state.total-1;scrub.value=state.index;
+    scrub.setAttribute('aria-valuetext',(state.index+1)+' of '+state.total);
+  }
   $('gif-loop').setAttribute('aria-pressed',String(state?.loop??preferences.gifLoop));
   $('gif-rate').value=String(state?.rate??preferences.gifRate);
 }
@@ -1532,6 +1539,7 @@ function nativeGif(x,playing){
   gifNative=true;setGifState({playing,index:0,total:0,rate:1,loop:false});
 }
 function startGif(x,existing){
+  const webp=x.ext==='webp';
   const panel=$('media'),abort=new AbortController();gifAbort=abort;
   if(!existing){
     const still=el('img');still.alt=x.name;still.draggable=false;
@@ -1542,7 +1550,13 @@ function startGif(x,existing){
   const valid=()=>!abort.signal.aborted&&gifAbort===abort&&panel.dataset.itemId===x.id;
   function fallback(e){
     if(!valid())return;
-    gifPlayer?.dispose();gifPlayer=null;gifNative=true;
+    gifPlayer?.dispose();gifPlayer=null;
+    if(webp){
+      gifState=null;updateGifControls();
+      if(e){$('gif-error').textContent='WebP frame controls unavailable. Showing the original.';$('gif-error').hidden=false}
+      showOriginal(x,panel,panel.querySelector('img'));return;
+    }
+    gifNative=true;
     $('gif-error').textContent=e.message+' Using basic playback.';$('gif-error').hidden=false;
     nativeGif(x,preferences.gifDetail);revealFocus();
   }
@@ -1550,27 +1564,26 @@ function startGif(x,existing){
     try{
       const data=await fetchGif(detailAsset('media',x.id),{signal:abort.signal});
       if(!valid())return;
-      const gif=parseGif(data),compositor=makeGifCompositor(gif),canvas=el('canvas');
+      const gif=webp?webpTimeline(data):parseGif(data);
+      if(!gif){fallback();return}
+      const render=webp?await webpFrames(data,gif,abort.signal,fallback):null;
+      if(!valid())return;
+      const compositor=webp?null:makeGifCompositor(gif),canvas=el('canvas');
       canvas.width=gif.width;canvas.height=gif.height;canvas.setAttribute('role','img');canvas.setAttribute('aria-label',x.name);
       canvas.dataset.original='true';canvas.dataset.source=detailAsset('media',x.id);
       const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable.');
       panel.replaceChildren(canvas);
       let bitmap;
       gifPlayer=makeGifClock({
-        delays:gif.frames.map(f=>f.delay),rate:preferences.gifRate,loop:preferences.gifLoop,autoplay:preferences.gifDetail,
-        draw:i=>{const pixels=compositor.render(i);ctx.putImageData(bitmap??=new ImageData(pixels,gif.width,gif.height),0,0)},
+        delays:gif.delays??gif.frames.map(f=>f.delay),rate:preferences.gifRate,loop:preferences.gifLoop,autoplay:preferences.gifDetail,
+        draw:render?i=>render(ctx,i,()=>gifPlayer?.playing):i=>{const pixels=compositor.render(i);ctx.putImageData(bitmap??=new ImageData(pixels,gif.width,gif.height),0,0)},
         onChange:state=>{if(valid())setGifState(state)},onError:fallback
       });
       syncGifVisibility();applyZoom(zoomValue);
     }catch(e){fallback(e)}
   })();
 }
-function insertActive(x,preview=[]){
-  const panel=$('media');stopGif();clearPanel(panel);panel.dataset.itemId=x.id;
-  for(const node of preview)panel.append(node);
-  const existing=panel.querySelector('img');
-  if(x.ext==='gif'){if(preferences.gifEngine!=='basic'&&typeof ImageData!=='undefined')startGif(x,existing);else nativeGif(x,preferences.gifDetail);return}
-  if(imageExts.has(x.ext)){
+function showOriginal(x,panel,existing){
     if(existing?.dataset.original==='true'&&(!existing.complete||existing.naturalWidth)){
       existing.alt=x.name;
       existing.onerror=()=>{if(existing.parentNode===panel)existing.replaceWith(placeholder(x,'Could not load original image.'))};
@@ -1587,6 +1600,17 @@ function insertActive(x,preview=[]){
     };
     original.onerror=()=>{if(original.parentNode===panel)panel.replaceChildren(placeholder(x,'Could not load original image.'))};
     panel.append(original);original.src=detailAsset('media',x.id);
+}
+function insertActive(x,preview=[]){
+  const panel=$('media');stopGif();clearPanel(panel);panel.dataset.itemId=x.id;
+  for(const node of preview)panel.append(node);
+  const existing=panel.querySelector('img');
+  if(x.ext==='gif'){if(preferences.gifEngine!=='basic'&&typeof ImageData!=='undefined')startGif(x,existing);else nativeGif(x,preferences.gifDetail);return}
+  if(x.ext==='webp'&&preferences.gifEngine!=='basic'&&typeof ImageDecoder!=='undefined'){
+    startGif(x,existing);return;
+  }
+  if(imageExts.has(x.ext)){
+    showOriginal(x,panel,existing);return;
   }else if(videoExts.has(x.ext)){
     if(!viewingTrash()&&nativeVideo.mount(panel,x,preferences,resume=>browserVideo(panel,x,resume)))return;
     browserVideo(panel,x);
@@ -2993,6 +3017,9 @@ $('detail').addEventListener('cancel',e=>{e.preventDefault();if(immersive)fullsc
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('zoom').onclick=$('focus-zoom').onclick=()=>{setZoom(!zoomed);revealFocus()};
 $('fullscreen').onclick=requestFullscreen;$('exit-immersive').onclick=()=>fullscreenControl.leave();
+$('animation-frame').oninput=e=>{
+  if(gifPlayer&&gifState)gifStep(Number(e.target.value)-gifState.index);
+};
 $('gif-toggle').onclick=toggleGif;$('gif-prev').onclick=()=>gifStep(-1);$('gif-next').onclick=()=>gifStep(1);
 $('gif-rate').onchange=e=>setGifRate(e.target.value);$('gif-loop').onclick=()=>setGifLoop(!preferences.gifLoop);
 $('fit-toggle').onclick=$('focus-fit').onclick=toggleFit;

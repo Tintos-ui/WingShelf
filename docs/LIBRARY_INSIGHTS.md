@@ -1,4 +1,4 @@
-# Library Insights · Android
+# Library Insights and Media Organization · Android
 
 Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. An on-device library includes its local originals. A connected Eagle view analyzes the authorized live catalog. An offline Eagle view covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 
@@ -6,9 +6,17 @@ Open the navigation drawer in the gallery and choose **Library Insights**. The h
 
 Open **Filters → File properties** and select **Missing source link**, **Missing description** or both. Both requires both fields to be blank. Add a tag, folder or media type to narrow the results. Remove either condition using its chip. Whitespace counts as blank. An unavailable field in a partial snapshot is excluded. Results describe the catalog fields and do not check whether links work.
 
-In an on-device library, save the filter as a collection or open the corresponding Insights group and save its rule. Reopen after editing to see remaining work. Filtered selections clear on metadata refresh so hidden rows cannot carry over into another batch.
+In an on-device library, save the filter as a collection or open the corresponding Media Organization group and save its rule. Reopen after editing to see remaining work. Filtered selections clear on metadata refresh so hidden rows cannot carry over into another batch.
 
 Live results cover the authorized catalog and offline results cover the downloaded subset. Update Connect if it cannot confirm these conditions. Saving these rules is limited to on-device libraries because older paired viewers can ignore newer rules.
+
+## Compare animated images
+
+Choose **Media Organization** in the drawer for missing metadata, duplicate review and local color scans. **Library Insights** retains catalog counts, website groups, offline coverage and storage. Paired Eagle views can preview authorized groups. Color scans require local previews. Reference search and Compare & pick require an on-device library.
+
+On a device with WebCodecs, use **Select & manage**, choose a single local GIF or WebP, then **More selection actions → Find similar images → Compare animation frames**. This explicit action reads local originals, including outside the current filter. It searches up to 12 GIF or WebP candidates at a time. Continue with **Scan next**. Close to cancel. Static WebP, missing media and oversized animations are skipped. Limits per file are 8 MiB, 2,097,152 pixels, 720 frames and 96 million canvas pixels across the sequence.
+
+Eight evenly timed samples include held frames. The comparison tests circular offsets and requires at least three consecutive similar samples including two distinct patterns. The count describes overlap with the original search selection. It is neither an identity nor a confidence probability. Cuts, crops, speed changes and lighting differences can hide matches. Repeated layouts can look alike. Review suggestions manually. No automatic grouping, tagging, transfer or deletion.
 
 ## Find similar images
 
@@ -54,7 +62,7 @@ In an on-device library, choose a host under **Source websites** to open a tempo
 
 ## Color and visual similarity (v0.10.5 Beta)
 
-Open an on-device library or a downloaded offline subset, then choose **Library Insights → Color & visual similarity**. Select a range and tap **Scan**. The live desktop view cannot start this scan. **Cancel scan**, closing Insights or changing libraries discards results. Scanning makes no edits.
+Open an on-device library or a downloaded offline subset, then choose **Media Organization → Color & visual similarity**. Select a range and tap **Scan**. The live desktop view cannot start this scan. **Cancel scan**, closing Insights or changing libraries discards results. Scanning makes no edits.
 
 - Each range includes up to 120 still previews in catalog order, images first and then GIF posters. Only items in the same range are compared. Videos, unavailable posters and previews larger than 2 MiB are skipped. No original is requested by the viewer. Android may generate a bounded local poster from an on-device original.
 - Tap a dominant color to open a temporary gallery. The most frequent color family on a 9 × 9 sample represents the preview. The result may differ from the subject color or another animation frame.

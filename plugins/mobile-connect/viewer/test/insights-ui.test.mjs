@@ -767,3 +767,17 @@ test('tag limit leaves removal available and the other mode independent',async t
  assert.equal($('filter-tags').children[0].disabled,false);
  await delay(150);
 });
+
+test('organization and health share scope but expose different actions',async t=>{
+ const {$,open}=await setup(t,true,true);
+ await open();
+ assert.equal($('insights-review').hidden,true);
+ assert.equal($('insights-overview').hidden,false);
+ $('insights-close').click();
+ $('open-sidebar').click();
+ await $('open-organization').click();
+ assert.equal($('insights-title').textContent,'Media Organization');
+ assert.equal($('insights-review').hidden,false);
+ assert.equal($('insights-overview').hidden,true);
+ assert.equal($('insights-device').hidden,true);
+});

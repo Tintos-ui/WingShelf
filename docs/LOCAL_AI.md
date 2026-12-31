@@ -31,3 +31,7 @@ An error pauses the queue. Completed suggestions stay available in the dialog wh
 - Test Lab uses synthetic media and a simulated provider. Loopback HTTP tests cover redirects, oversize responses, revocation and retry. Before distribution check the paired route with a synthetic picture and real local model. Verify offline recovery and resource use. Keep real user content out of test logs.
 
 See the [implementation plan](superpowers/plans/2026-12-31-local-ai.md) and [evidence map](../test-lab/versions/0.10.7.json).
+
+## Independent connection proposal
+
+See the [separate security review plan](superpowers/plans/2026-12-31-independent-ai.md). Independent PC pairing and sending phone previews are proposals only. An installed model with a digest does not establish offline inference. The existing cloud-disabled gate still applies.

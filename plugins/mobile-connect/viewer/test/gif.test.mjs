@@ -117,3 +117,38 @@ test('feed cycle notifications include the final frame hold and exclude paused t
   clock.setLoop(false);time=950;run();assert.equal(loops,2);
   clock.dispose();
 });
+
+test('WebP timing, static distinction and bounded frame rectangles',async()=>{
+  const {webpTimeline}=await import('../public/gif.mjs');
+  const chunk=(name,data)=>{const h=Buffer.alloc(8);h.write(name);h.writeUInt32LE(data.length,4);return Buffer.concat([h,data,Buffer.alloc(data.length%2)])};
+  const file=(...chunks)=>chunk('RIFF',Buffer.concat([Buffer.from('WEBP'),...chunks]));
+  const header=Buffer.alloc(10);header[0]=2;header[4]=9;header[7]=9;
+  const frame=(delay,x=0)=>{const f=Buffer.alloc(16);f[12]=delay;f[0]=x;return chunk('ANMF',Buffer.concat([f,chunk('VP8L',Buffer.alloc(5))]))};
+  const animation=()=>[chunk('VP8X',header),chunk('ANIM',Buffer.alloc(6))];
+  assert.equal(webpTimeline(file(chunk('VP8 ',Buffer.alloc(16)))),null);
+  const good=file(...animation(),frame(70),frame(180));
+  assert.deepEqual(webpTimeline(good),{width:10,height:10,delays:[70,180]});
+  assert.throws(()=>webpTimeline(good.subarray(0,-1)));
+  assert.throws(()=>webpTimeline(file(...animation(),frame(70,6),frame(180))));
+  header.fill(255,4);assert.throws(()=>webpTimeline(file(...animation(),frame(1),frame(2))));
+});
+
+test('a manual WebP seek drops a stale frame and releases both decoded frames',async()=>{
+  const {webpFrames}=await import('../public/gif.mjs');
+  const draws=[],released=[],jobs=[];
+  class Stub{
+    tracks={ready:Promise.resolve(),selectedTrack:{animated:true,frameCount:3}};
+    decode({frameIndex:i}){return new Promise(resolve=>jobs.push(()=>resolve({image:{
+      displayWidth:4,displayHeight:4,i,close(){released.push(i)}
+    }})))}
+    close(){released.push('decoder')}
+  }
+  const ctrl=new AbortController(),canvas={clearRect(){},drawImage(frame){draws.push(frame.i)}};
+  const draw=await webpFrames([], {width:4,height:4,delays:[100,200,300]},ctrl.signal,assert.fail,Stub);
+  draw(canvas,0);draw(canvas,1);draw(canvas,2);
+  jobs.shift()();await Promise.resolve();
+  jobs.shift()();await Promise.resolve();
+  ctrl.abort();
+  assert.deepEqual(draws,[2]);
+  assert.deepEqual(released,[0,2,'decoder']);
+});

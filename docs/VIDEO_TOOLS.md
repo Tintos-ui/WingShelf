@@ -77,3 +77,7 @@ only on the same original. Retry after an unsupported format, return to the
 gallery and compare original bytes. Host timing tests and the synthetic
 Android scenario cover different parts of this plan. Physical export,
 interruption and playback in another app need separate evidence.
+
+## Animated WebP in the viewer
+
+Precise playback uses the platform ImageDecoder on supported secure origins. A WebP animation needs a valid animation header and multiple frames. Pause, step, scrub, change speed or loop in the viewer. Feed playback uses the same clock when supported. A static WebP stays an image. Without a supported decoder, the original browser playback has no frame seeking. The scrubber changes the displayed frame only. This does not rewrite WebP files or export a new animation.

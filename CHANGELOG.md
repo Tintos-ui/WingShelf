@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.29 · Unreleased
+
+- Browse Media Organization separately from storage and coverage.
+- Step through animated WebP in compatible viewers. Compare sampled local GIF and WebP frames by explicit selection.
+
 ## v0.10.28 · Unreleased
 
 - Adjust GIF start and end separately and preview up to 60 seconds.

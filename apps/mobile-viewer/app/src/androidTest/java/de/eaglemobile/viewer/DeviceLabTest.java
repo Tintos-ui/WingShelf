@@ -2273,6 +2273,10 @@ public final class DeviceLabTest {
                     capture("insights-storage");
                     device.pressBack();
                     waitForPage(scenario, "return to insights", ready);
+                    tapWebAction(scenario,"#insights-close");
+                    tapWebAction(scenario,"#open-sidebar");
+                    tapWebAction(scenario,"#open-organization");
+                    waitForPage(scenario,"organization actions",ready+" && !document.querySelector('#insights-review').hidden");
                     tapWebAction(scenario, "#insights-suggestions [data-key=untagged]");
                     waitForPage(scenario, "one untagged import", "document.querySelectorAll('#gallery .tile-hit').length===1 && " +
                         "document.querySelector('#gallery [data-item-id]')?.dataset.itemId===" + JSONObject.quote(receipt.itemId));

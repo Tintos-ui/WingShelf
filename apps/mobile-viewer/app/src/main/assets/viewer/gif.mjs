@@ -260,3 +260,74 @@ export function animationPreviews({document,blocked,limit=4,Observer=globalThis.
     return true;
   },refresh};
 }
+
+// Inspect the container before allocating a canvas. The platform decoder handles
+// VP8/VP8L, blending and disposal. Static WebP keeps its ordinary image path.
+export function webpTimeline(input,limits=gifLimits){
+  const b=input instanceof Uint8Array?input:new Uint8Array(input);
+  const fail=()=>{throw Error('Invalid or oversized WebP animation.')};
+  const tag=p=>String.fromCharCode(...b.subarray(p,p+4));
+  const u24=p=>b[p]+256*b[p+1]+65536*b[p+2];
+  const u32=p=>u24(p)+16777216*b[p+3];
+  if(b.length<20||b.length>limits.bytes||tag(0)!=='RIFF'||tag(8)!=='WEBP'||u32(4)!==b.length-8)fail();
+  if(tag(12)!=='VP8X')return null;
+  if(u32(16)!==10||b.length<30)fail();
+  if(!(b[20]&2))return null;
+  const width=u24(24)+1,height=u24(27)+1,pixels=width*height,delays=[];
+  if(width>16384||height>16384||pixels>limits.pixels)fail();
+  let animation=false,chunks=0;
+  for(let p=30;p<b.length;){
+    if(p+8>b.length||++chunks>limits.frames*2+32)fail();
+    const kind=tag(p),len=u32(p+4),q=p+8;
+    p=q+len+(len%2);
+    if(p>b.length||kind==='VP8X')fail();
+    if(kind==='ANIM'){
+      if(animation||len!==6)fail();
+      animation=true;
+    }
+    if(kind!=='ANMF')continue;
+    if(!animation||len<24||u24(q)*2+u24(q+6)+1>width||u24(q+3)*2+u24(q+9)+1>height)fail();
+    const delay=u24(q+12);
+    delays.push(delay<11?100:delay);
+    if(delays.length>limits.frames||delays.length*pixels>limits.work)fail();
+  }
+  if(!delays.length)fail();
+  return delays.length===1?null:{width,height,delays};
+}
+
+// One outstanding decode, one replaceable target. Closing the decoder discards
+// queued work when a slide disappears. Never keep decoded frames in JS.
+export async function webpFrames(bytes,info,signal,onError,Decoder=globalThis.ImageDecoder){
+  if(!Decoder)throw Error('WebP frame controls need ImageDecoder.');
+  signal.throwIfAborted();
+  const decoder=new Decoder({type:'image/webp',data:bytes,preferAnimation:true});
+  let closed=false,pending=false,wanted=null;
+  function close(){
+    if(closed)return;
+    closed=true;wanted=null;signal.removeEventListener('abort',close);decoder.close();
+  }
+  signal.addEventListener('abort',close,{once:true});
+  try{
+    await decoder.tracks.ready;
+    signal.throwIfAborted();
+    const track=decoder.tracks.selectedTrack;
+    if(!track?.animated||track.frameCount!==info.delays.length)throw Error('Unsupported WebP frame sequence.');
+  }catch(e){close();throw e}
+  async function paint(ctx,playing){
+    pending=true;
+    try{
+      while(!closed&&wanted!==null){
+        const frameIndex=wanted;wanted=null;
+        const {image}=await decoder.decode({frameIndex});
+        try{
+          if(closed)break;
+          if(wanted!==null&&!playing())continue;
+          if(image.displayWidth!==info.width||image.displayHeight!==info.height)throw Error('WebP canvas mismatch.');
+          ctx.clearRect(0,0,info.width,info.height);
+          ctx.drawImage(image,0,0);
+        }finally{image.close()}
+      }
+    }catch(e){if(!closed){close();onError(e)}}finally{pending=false}
+  }
+  return (ctx,index,playing=()=>false)=>{if(!closed){wanted=index;if(!pending)void paint(ctx,playing)}};
+}

@@ -1,7 +1,7 @@
 import {uniqueIds,shuffleIds} from './gallery-order.mjs';
 import {imageExts,videoExts,mediaAsset} from './navigation.mjs';
 import {applyVideoPreferences} from './preferences.mjs';
-import {fetchGif,parseGif,makeGifCompositor,makeGifClock} from './gif.mjs';
+import {fetchGif,webpTimeline,webpFrames,parseGif,makeGifCompositor,makeGifClock} from './gif.mjs';
 
 const settingsKey='eagle-mobile-viewer.feed.v1';
 const pinKey=settingsKey+':pin';
@@ -224,11 +224,20 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     return stop;
   }
   function gif(card){
+    const webp=card.row.ext==='webp';
     const preferences=getPreferences(),button=make('button','feed-gif-toggle');
     button.type='button';
     function native(playing){
       clearCard(card);
       card.mode='active';
+      if(webp){
+        image(card,playing,()=>unavailable(card));
+        if(!playing){
+          button.textContent='Show original';
+          button.onclick=()=>native(true);card.node.append(button);
+        }
+        arm();return;
+      }
       image(card,playing,()=>{
         if(playing)unavailable(card);
         else card.node.firstElementChild?.replaceWith(make('span','feed-message','Still preview unavailable. Tap to show playback controls.'));
@@ -244,25 +253,29 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     card.stop=()=>{abort.abort();player?.dispose()};
     const fallback=()=>{if(!abort.signal.aborted)native(preferences.gifDetail)};
     // Use the same limits, frame clock and native fallback as the detail viewer.
-    fetchGif(mediaAsset(card.row,'media'),{signal:abort.signal}).then(bytes=>{
+    fetchGif(mediaAsset(card.row,'media'),{signal:abort.signal}).then(async bytes=>{
       if(abort.signal.aborted)return;
-      const gif=parseGif(bytes),compositor=makeGifCompositor(gif),canvas=make('canvas');
+      const gif=webp?webpTimeline(bytes):parseGif(bytes);
+      if(!gif){native(true);return}
+      const render=webp?await webpFrames(bytes,gif,abort.signal,fallback):null;
+      if(abort.signal.aborted)return;
+      const compositor=webp?null:makeGifCompositor(gif),canvas=make('canvas');
       canvas.width=gif.width;canvas.height=gif.height;
       canvas.setAttribute('role','img');
       canvas.setAttribute('aria-label',card.row.name||'GIF');
       const ctx=canvas.getContext('2d');
       let bitmap;
       player=makeGifClock({
-        delays:gif.frames.map(frame=>frame.delay),rate:preferences.gifRate,
+        delays:gif.delays??gif.frames.map(frame=>frame.delay),rate:preferences.gifRate,
         loop:auto&&cycles>0||preferences.gifLoop,autoplay:preferences.gifDetail,
         onCycle:()=>{if(auto&&cycles&&++card.count>=cycles)advance(card)},
-        draw:i=>{const pixels=compositor.render(i);ctx.putImageData(bitmap??=new ImageData(pixels,gif.width,gif.height),0,0)},
-        onChange:state=>{button.textContent=state.playing?'Pause GIF':'Play GIF'},
+        draw:render?i=>render(ctx,i,()=>player?.playing):i=>{const pixels=compositor.render(i);ctx.putImageData(bitmap??=new ImageData(pixels,gif.width,gif.height),0,0)},
+        onChange:state=>{button.textContent=(state.playing?'Pause ':'Play ')+(webp?'WebP':'GIF')},
         onError:fallback
       });
       button.onclick=()=>player.toggle();
       card.node.append(canvas);
-      if(gif.frames.length>1){
+      if((gif.delays??gif.frames).length>1){
         card.gifLoop=loop=>player.setLoop(loop);
         card.node.append(button);
         arm();
@@ -278,7 +291,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     // Keep an already decoded neighbor visible while the browser promotes it
     // to the original. Do not fetch an extra animation or video off screen.
     const poster=card.mode==='poster'&&selected&&card.node.querySelector('img');
-    if(poster&&imageExts.has(card.row.ext)&&card.row.ext!=='gif'){
+    if(poster&&imageExts.has(card.row.ext)&&!['gif','webp'].includes(card.row.ext)){
       card.mode='active';
       poster.onerror=()=>{if(poster.parentNode===card.node)unavailable(card)};
       poster.dataset.original='true';
@@ -300,7 +313,7 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     if(!selected)return;
     const {ext}=card.row;
     if(videoExts.has(ext))video(card);
-    else if(ext==='gif')gif(card);
+    else if(ext==='gif'||(ext==='webp'&&typeof ImageDecoder!=='undefined'))gif(card);
     else if(imageExts.has(ext))image(card,true,()=>unavailable(card));
     else unavailable(card);
   }

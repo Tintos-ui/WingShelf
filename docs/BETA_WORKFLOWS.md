@@ -1,4 +1,6 @@
-# From public Beta 0.10.5 to candidate 0.10.28
+# From public Beta 0.10.5 to candidate 0.10.29
+
+Check [animation samples](LIBRARY_INSIGHTS.md#compare-animated-images) against an unrelated control. Confirm canceled searches leave selections unchanged. Check WebP stepping, static display and basic playback on the actual WebView.
 
 Check both GIF trim edges and 60-second output, queue controls after choosing multiple local tracks and Back from library options via the switcher. Verify Firefox handoff separately with the [capture matrix](CAPTURE_HANDOFF.md).
 

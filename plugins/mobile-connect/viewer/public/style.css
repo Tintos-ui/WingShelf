@@ -1019,3 +1019,6 @@ body.native-playing #detail .details{background:var(--bg)}
 #tag-scope{min-width:0;max-width:65%}
 
 #feed-nav-toggle{min-height:44px;padding:12px 0;cursor:pointer}
+
+.gif-controls:has(#animation-frame:not([hidden])){padding-top:46px}
+#animation-frame{position:absolute;left:5%;top:0;width:90%;height:44px;margin:0;touch-action:pan-y}

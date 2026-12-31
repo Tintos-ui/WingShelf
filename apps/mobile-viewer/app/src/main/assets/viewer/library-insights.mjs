@@ -363,3 +363,77 @@ export async function referenceSearch(reference,ids,read,signal){
     }finally{running=false}
   }};
 }
+
+// Sample equal time intervals, including the last hold. Try every circular
+// phase but require a contiguous run and more than one detailed pattern.
+export function sampleIndices(delays,count=8){
+  if(!delays.length||delays.some(d=>!Number.isFinite(d)||d<=0)||!Number.isInteger(count)||count<1||count>8)
+    throw Error('Invalid animation timing.');
+  const total=delays.reduce((sum,d)=>sum+d,0);
+  let i=0,end=delays[0];
+  return Array.from({length:count},(_,n)=>{
+    while(i<delays.length-1&&end<=(n+0.5)*total/count)end+=delays[++i];
+    return i;
+  });
+}
+export function motionScore(left,right){
+  const n=left.length;
+  if(n<3||n>8||n!==right.length)return null;
+  const a=left.map(pattern),b=right.map(pattern);
+  const dot=(u,v)=>u.values.reduce((sum,x,i)=>sum+x*v.values[i],0);
+  let best=null;
+  for(let shift=0;shift<n;shift++){
+    let run=0;
+    for(let k=0;k<n*2-1;k++){
+      const i=k%n,j=(i+shift)%n,x=a[i],y=b[j];
+      if(!x||!y||x.color!==y.color||dot(x,y)<.94){run=0;continue}
+      run=Math.min(n,run+1);
+      if(run<3||run<=(best?.matches??0))continue;
+      for(let d=1;d<run;d++){
+        if(dot(x,a[(i-d+n)%n])<.96&&dot(y,b[(j-d+n)%n])<.96){
+          best={matches:run,phase:shift};break;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+export async function animationSearch(reference,ids,read,signal){
+  check(signal);
+  if(!validId(reference)||!ids.includes(reference))throw Error('Choose a local GIF or animated WebP.');
+  const queue=[...new Set(ids.filter(id=>id!==reference&&validId(id)))];
+  if(!queue.length)throw Error('No other GIF or WebP candidates in this library.');
+  const anchor=await read(reference,signal);
+  check(signal);
+  if(!anchor||!motionScore(anchor,anchor))throw Error('Need several distinct, detailed frames. Try another animation.');
+  const best=[];
+  let checked=0,unavailable=0,matches=0,busy=false;
+  return {async next(progress=()=>{}){
+    if(busy)throw Error('Search in progress.');
+    busy=true;
+    try{
+      check(signal);
+      const end=Math.min(checked+12,queue.length);
+      while(checked<end){
+        const id=queue[checked];
+        let frames;
+        try{frames=await read(id,signal)}catch{/* Missing, unsupported or oversized. */}
+        check(signal);
+        const score=frames&&motionScore(anchor,frames);
+        if(!frames)unavailable++;
+        if(score){
+          matches++;
+          best.push({id,score:score.matches});
+          best.sort((a,b)=>b.score-a.score);
+          if(best.length>99)best.pop();
+        }
+        progress(++checked,queue.length);
+        await new Promise(resolve=>setTimeout(resolve,0));
+        check(signal);
+      }
+      return {checked,unavailable,matches,total:queue.length,ids:[reference,...best.map(x=>x.id)],
+        evidence:new Map(best.map(x=>[x.id,x.score]))};
+    }finally{busy=false}
+  }};
+}

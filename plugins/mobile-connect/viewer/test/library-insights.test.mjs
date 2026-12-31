@@ -352,3 +352,40 @@ test('reference index only enumerates active local images and GIFs',()=>{
  assert.deepEqual(api('/api/local-visual-ids'),['pic','anim']);
  assert.throws(()=>createOfflineApi({items,folders:[]})('/api/local-visual-ids'));
 });
+
+test('animation search keeps phase and partial overlap, rejects flat, static and unrelated red scenes',async()=>{
+ const {motionScore,sampleIndices}=await import('../public/library-insights.mjs');
+ const x=referenceGrid('x'),y=referenceGrid('y'),flat=referenceGrid('none');
+ const mirror=p=>Uint8ClampedArray.from(p,(_,i)=>p[(80-Math.floor(i/4))*4+i%4]);
+ const reel=[x,y,mirror(x),mirror(y),x,y,mirror(x),mirror(y)];
+ assert.deepEqual(sampleIndices([5,800,10],4),[1,1,1,1]);
+ assert.equal(motionScore(reel,reel.slice(3).concat(reel.slice(0,3))).matches,8);
+ assert.equal(motionScore(reel,[flat,flat,x,y,mirror(x),flat,flat,flat]).matches,3);
+ for(const other of [[x],Array(8).fill(x),Array(8).fill(flat),[x,mirror(x),x,mirror(x),x,mirror(x),x,mirror(x)]])
+   assert.equal(motionScore(reel,other),null);
+});
+
+test('animation search bounds reads and ranking across a large local catalog and stops on abort',async()=>{
+ const {animationSearch}=await import('../public/library-insights.mjs');
+ const ids=Array.from({length:50000},(_,i)=>'A'+i);
+ const x=referenceGrid('x'),y=referenceGrid('y'),flat=referenceGrid('none');
+ const controller=new AbortController();
+ let reads=0;
+ const scan=await animationSearch('A0',ids,async id=>{
+   reads++;
+   if(id==='A126')controller.abort();
+   if(id==='A3')throw Error('missing');
+   return id==='A0'?[x,y,x,y,x,y,x,y]:id==='A123'?[y,x,y,x,y,x,y,x]:Array(8).fill(flat);
+ },controller.signal);
+ for(let i=1;i<=10;i++){
+   const result=await scan.next();
+   assert.equal(result.checked,i*12);
+   assert.equal(result.matches,0);assert.equal(result.unavailable,1);
+ }
+ assert.equal(reads,121);
+ await assert.rejects(scan.next(),{name:'AbortError'});
+ assert.equal(reads,127);
+ const second=await animationSearch('A0',ids.slice(0,15),async id=>id==='A0'||id==='A13'?[y,x,y,x,y,x,y,x]:null,new AbortController().signal);
+ await second.next();const result=await second.next();
+ assert.deepEqual(result.ids,['A0','A13']);assert.equal(result.evidence.get('A13'),8);
+});

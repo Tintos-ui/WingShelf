@@ -2,6 +2,11 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.29 · Unreleased
+
+- Browse Media Organization separately from storage and coverage.
+- Step through animated WebP in compatible viewers. Compare sampled local GIF and WebP frames by explicit selection.
+
 ## v0.10.28 · Unreleased
 
 - Adjust GIF start and end separately and preview up to 60 seconds.
