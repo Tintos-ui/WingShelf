@@ -212,13 +212,19 @@ final class LocalLibrary {
     }
 
     private static void apply(JSONObject doc, JSONObject row, JSONObject patch) throws Exception {
+        apply(doc,row,patch,null,null);
+    }
+
+    // Batch callers reuse indexes from the same unpublished document.
+    static void apply(JSONObject doc, JSONObject row, JSONObject patch,
+                      Map<String,String> tagNames, Map<String,String> parents) throws Exception {
         for (String field : EditJournal.FIELDS) {
             if (!patch.has(field)) continue;
             Object value = patch.get(field);
             InlineEdit.validateType(field,value,true);
             if ("tags".equals(field)) {
                 JSONArray catalog = doc.getJSONArray("savedTags"), tags = new JSONArray();
-                Map<String,String> names = LocalLibraryOrganization.tagMap(catalog);
+                Map<String,String> names = tagNames==null?LocalLibraryOrganization.tagMap(catalog):tagNames;
                 for (String tag : LocalLibraryOrganization.names((JSONArray)value,500)) {
                     String key = TagLibrary.key(tag);
                     if (!names.containsKey(key)) { names.put(key,tag); catalog.put(tag); }
@@ -226,7 +232,7 @@ final class LocalLibrary {
                 }
                 value = tags;
             } else if ("folders".equals(field)) {
-                Map<String,String> folders = OfflineStore.parents(doc);
+                Map<String,String> folders = parents==null?OfflineStore.parents(doc):parents;
                 JSONArray selected = (JSONArray)value;
                 for (int i = 0; i < selected.length(); ++i)
                     require(folders.containsKey(selected.getString(i)), "Selected folder does not exist in this library.");

@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.14 · Unreleased
+
+In an on-device library, undo the last batch of tag additions, folder assignments, ratings, names, descriptions or source links. Review the affected count and library before restoring. Matching selections leave the catalog unchanged.
+
 ## v0.10.13 · Unreleased
 
 - [Open available libraries](docs/MULTI_LIBRARY.md) from the picker in one tap. Keep management on the row menu and show storage warnings on the connection screen.

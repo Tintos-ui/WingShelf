@@ -1486,6 +1486,47 @@ public final class DeviceLabTest {
                     assertNotNull(copy);assertEquals(150,copy.getWidth());assertEquals(240,copy.getHeight());copy.recycle();
                 }
 
+                // Use the WebView selection and apply controls, then the native review dialog.
+                java.util.Map<String,JSONObject> prior=LocalTrashStore.rows(LocalLibrary.document(localStore));
+                tapWebAction(scenario,"#gallery-menu-open");
+                tapWebAction(scenario,"#edit-gallery");
+                tapWebAction(scenario,"#selection-more");
+                tapWebAction(scenario,"#select-all");
+                waitForPage(scenario,"both selected","document.querySelector('#selection-count').textContent==='2 selected'");
+                tapWebAction(scenario,"#bulk-metadata-open");
+                waitForPage(scenario,"review five stars","(()=>{const f=document.querySelector('#bulk-field');if(!f.closest('dialog').open)return false;f.value='rating';f.dispatchEvent(new Event('change'));return document.querySelector('#bulk-rating').value==='5'})()");
+                tapWebAction(scenario,"#bulk-metadata-apply");
+                waitForPage(scenario,"batch saved","!document.querySelector('#bulk-metadata-dialog').open&&!document.querySelector('#undo-batch').hidden");
+                localStore=new OfflineStore(directory("offline"),local.deviceId);
+                String reviewedVersion=localStore.current.file.getName();
+                for(JSONObject item:LocalTrashStore.rows(LocalLibrary.document(localStore)).values())assertEquals(5,item.getInt("rating"));
+                tapWebAction(scenario,"#selection-done");
+                for(int attempt=0;attempt<2;attempt++){
+                    tapWebAction(scenario,"#gallery-menu-open");
+                    tapWebAction(scenario,"#undo-batch");
+                    assertTrue(device.wait(Until.hasObject(By.text("Undo last batch?")),5000));
+                    if(attempt==0){
+                        capture("batch-undo");
+                        device.pressBack();
+                        assertTrue(device.wait(Until.gone(By.text("Undo last batch?")),5000));
+                        assertEquals(reviewedVersion,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+                    }else{
+                        UiObject2 undoButton=device.wait(Until.findObject(By.res("android","button1").enabled(true)),5000);
+                        assertNotNull(undoButton);undoButton.click();
+                    }
+                }
+                long undoDeadline=SystemClock.elapsedRealtime()+8000;
+                do{
+                    SystemClock.sleep(150);
+                    localStore=new OfflineStore(directory("offline"),local.deviceId);
+                }while(reviewedVersion.equals(localStore.current.file.getName())&&SystemClock.elapsedRealtime()<undoDeadline);
+                assertFalse(reviewedVersion.equals(localStore.current.file.getName()));
+                waitForPage(scenario,"receipt consumed","document.querySelector('#undo-batch').hidden&&!document.querySelector('#gallery-dialog').open");
+                java.util.Map<String,JSONObject> restoredRatings=LocalTrashStore.rows(LocalLibrary.document(localStore));
+                assertEquals(prior.keySet(),restoredRatings.keySet());
+                for(String key:prior.keySet())assertEquals(prior.get(key).getInt("rating"),restoredRatings.get(key).getInt("rating"));
+                assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
+
                 // Re-import the same bytes via the standalone library writer.
                 // Recreate before opening to avoid a stale WebView or snapshot.
                 OfflineStore.Ref clip=old.current.ref("CLIP","media");

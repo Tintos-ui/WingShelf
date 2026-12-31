@@ -1,5 +1,11 @@
 # Organizing an on-device library
 
+## Undo a batch
+
+In Gallery actions, choose **Select & manage**, select up to 100 items, then open **Edit metadata**. Review and apply one change. To restore the previous values, open Gallery actions → **Undo last batch**. Check the library, field and number of changed items. Choose **Undo** to confirm or go back to keep the changes and the option to undo.
+
+Only the last successful local batch can be undone. A new catalog change, switching libraries or recreating the Android activity ends this option. An unchanged selection keeps the previous option. Restoring updates modification times and removes tag names added by the batch. Media files stay intact. This action is unavailable in paired Eagle libraries and the standalone web browser.
+
 ## Saved searches
 
 Open **Saved searches → Manage** in the drawer. Find a collection by name or by a rule such as **Not Color**. Tap the name to open it or **Feed** to play it. Pinning still adds it to Quick access.

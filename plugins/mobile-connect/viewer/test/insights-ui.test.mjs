@@ -385,3 +385,25 @@ test('open a source host as a temporary gallery without navigating to the source
  await until(()=>ids().join()==='LOCAL');
  assert(!calls.some(c=>String(c.url).includes('example.test')));
 });
+
+test('undo offers only the current local batch when idle and sends no prior values',async t=>{
+  const {$,update}=await setup(t,true,true);
+  const undo=$('undo-batch');
+  assert(undo.hidden);
+  const batchUndo={count:2,version:'snapshot-01.json'};
+  await update({batchUndo});
+  assert(!undo.hidden);
+  undo.click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'undo-batch',libraryKey:'demo',version:batchUndo.version});
+  for(const key of ['metadataBusy','syncing','inlineBusy']){
+    await update({[key]:true});
+    assert(undo.hidden);
+    await update({[key]:false});
+  }
+  await update({metadataVersion:'new'});
+  assert(undo.hidden);
+  await update({metadataVersion:batchUndo.version,batchUndo:{...batchUndo,count:0}});
+  assert(undo.hidden);
+  await update({batchUndo,standalone:false});
+  assert(undo.hidden);
+});

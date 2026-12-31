@@ -434,7 +434,22 @@ function updateNativeDetail(){
   $('detail-offline-action').hidden=standalone()||Boolean(x?.localRestoredOnly);
   nativeLink($('detail-offline-action'),has?'remove-items':'add-items',x?[x.id]:[],has?'Remove Download':'Save offline',has?canRemove():canDownload());
 }
+function updateBatchUndo(){
+  const link=$('undo-batch'),receipt=nativeStatus?.batchUndo;
+  link.hidden=!(standalone()&&nativeStatus.bulkMetadata&&nativeStatus.editing&&
+    !nativeStatus.syncing&&!nativeStatus.inlineBusy&&!nativeStatus.metadataBusy&&
+    receipt?.count>0&&receipt.version===nativeStatus.metadataVersion);
+  link.onclick=null;
+  if(link.hidden)return;
+  const libraryKey=nativeStatus.libraryKey,version=receipt.version;
+  actionIcon(link,'organize','Undo last batch · '+receipt.count+(receipt.count===1?' item…':' items…'));
+  link.onclick=()=>{
+    pendingNativeAction={kind:'undo-batch',libraryKey,version};
+    closeActionMenus();
+  };
+}
 function updateNativeUI(){
+  updateBatchUndo();
   $('local-ai').hidden=!nativeStatus?.localAI;
   if(nativeStatus?.localAI)nativeLink($('local-ai'),'local-ai',[],'Local AI · Models and chat');
   $('media-diagnostics').hidden=!nativeStatus?.mediaDiagnostics;
@@ -1340,8 +1355,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.13':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.13':data.offline?'Offline library · v0.10.13':data.paired?'Paired device · v0.10.13':testMode?'Password-free test mode · v0.10.13':'Device settings · v0.10.13';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.14':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.14':data.offline?'Offline library · v0.10.14':data.paired?'Paired device · v0.10.14':testMode?'Password-free test mode · v0.10.14':'Device settings · v0.10.14';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

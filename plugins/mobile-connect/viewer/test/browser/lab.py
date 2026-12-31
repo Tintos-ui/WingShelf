@@ -563,6 +563,7 @@ def media(ui, check):
         expect(ui.locate("#detail")).to_be_hidden()
     ui.step("selection and reset only active settings tab")
     ui.tap("#gallery-menu-open")
+    expect(ui.locate("#undo-batch")).to_be_hidden()
     ui.tap("#edit-gallery")
     ui.tap("#selection-more")
     ui.tap("#select-all")

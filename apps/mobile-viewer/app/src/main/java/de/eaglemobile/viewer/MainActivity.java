@@ -63,6 +63,7 @@ public final class MainActivity extends Activity {
     private SurfaceView scanSurface;
     private volatile String screen="";private String message="";
     private volatile boolean online=false;
+    private volatile BulkMetadata.Undo batchUndo;
     private boolean foreground=false, checking=false, pairing=false, loaded=false, retryPage=false, destroyed=false;
     private volatile int generation=0;
     private int scanGeneration=0;
@@ -478,7 +479,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStart(){super.onStart();schedule.opened();}
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){openAfterSwitch=null;closeLocalAI();foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
-    @Override protected void onDestroy(){closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
+    @Override protected void onDestroy(){batchUndo=null;closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -545,6 +546,9 @@ public final class MainActivity extends Activity {
             status.put("metadataInspector",true).put("libraryInsights",true).put("standalone",bound.local())
                   .put("mediaHealth",bound.local()).put("mediaDiagnostics",true).put("mediaTools",local&&snapshot!=null).put("bulkMetadata",bound.local());
             EditJournal j=editJournal;
+            BulkMetadata.Undo undo=batchUndo;
+            if(bound.local()&&local&&undo!=null&&undo.matches(off)&&snapshot!=null&&undo.version.equals(snapshot.file.getName()))
+                status.put("batchUndo",new JSONObject().put("version",undo.version).put("count",undo.count()));
             status.put("libraryKey",bound.deviceId).put("libraryName",bound.displayName()).put("legacyLibrary",bound.legacy).put("tagOrganization",tagOrganizationSupported).put("inlineEditing",true).put("videoFrames",true).put("editing",canEdit()).put("metadataBusy",metadataBusy).put("inlineBusy",metadataWriting||catalogLoading).put("metadataVersion",snapshot==null?"":snapshot.file.getName()).put("editRevision",j==null?0:j.revision).put("edits",j==null?new JSONObject():j.overlays());
             if(connection!=bound)return OfflineResources.error(403,"Blocked");
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(status.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -653,6 +657,7 @@ public final class MainActivity extends Activity {
                     VideoTools.show(this,offlineStore,standalone(),id,syncExecutor,this::refreshDeviceGallery);
                 return;
             }
+            if("undo-batch".equals(action)){confirmBatchUndo(request);return;}
             if("bulk-metadata".equals(action)&&standalone()){editLocalBatch(request,action);return;}
             if("storage-overview".equals(action)){showStorageOverview(true);return;}
             if("sync-settings".equals(action)){openSync();return;}if("libraries".equals(action)){showLibraries();return;}if("local-trash".equals(action)){handleLocalTrash(request);return;}if("trash-command".equals(action)){organizationResult(action,false,"Update WingShelf Connect to use the protected local Trash.");return;}if(Arrays.asList("searches-save","favorites-save","folder-appearance-save","tag-command","tag-preview","bulk-tags","trash-command").contains(action)){handleOrganization(request,action);return;}
@@ -919,19 +924,59 @@ public final class MainActivity extends Activity {
             });
         }catch(Exception e){metadataBusy=false;metadataWriting=false;organizationResult(kind,false,e.getMessage());}
     }
+    private boolean undoAvailable(BulkMetadata.Undo undo){
+        return foreground&&"viewer".equals(screen)&&offlineView&&standalone()&&canEdit()
+                &&undo!=null&&undo==batchUndo&&undo.matches(offlineStore);
+    }
+    private void confirmBatchUndo(JSONObject request){
+        BulkMetadata.Undo undo=batchUndo;
+        if(!undoAvailable(undo)||!undo.library.equals(request.optString("libraryKey"))
+                ||!undo.version.equals(request.optString("version"))){
+            Toast.makeText(this,"Batch no longer available.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if(!readyForChange())return;
+        Connection bound=connection;OfflineStore off=offlineStore;int epoch=generation;
+        String field="annotation".equals(undo.field)?"description":"url".equals(undo.field)?"source URL":undo.field;
+        new AlertDialog.Builder(this).setTitle("Undo last batch?")
+                .setMessage("Restore previous "+field+" for "+undo.count()+(undo.count()==1?" item in ":" items in ")
+                        +bound.displayName()+"? Media files stay unchanged.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Undo",(d,w)->{
+                    if(!currentLibrary(bound,epoch)||!undoAvailable(undo)||off!=offlineStore){
+                        Toast.makeText(this,"Library changed. Undo unavailable.",Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if(!readyForChange())return;
+                    deviceWriting(true);
+                    syncExecutor.execute(()->{
+                        boolean restored=false;
+                        try{undo.restore(off);restored=true;}catch(Exception ignored){}
+                        final boolean saved=restored;
+                        ui.post(()->{
+                            if(!currentLibrary(bound,epoch))return;
+                            if(saved)batchUndo=null;
+                            deviceWriting(false);
+                            if(saved)refreshDeviceGallery();
+                            Toast.makeText(this,saved?"Batch undone.":"Could not undo. Reopen the library and check storage.",Toast.LENGTH_LONG).show();
+                        });
+                    });
+                }).show();
+    }
     private void editLocalBatch(JSONObject request,String kind){
         Connection bound=connection;OfflineStore off=offlineStore;int epoch=generation;
         if(!standalone()||!canEdit()||!readyForChange()){organizationResult(kind,false,"Wait until the library is ready.");return;}
         deviceWriting(true);
         syncExecutor.execute(()->{
-            String error=null;
+            String error=null;BulkMetadata.Undo prepared=null;
             try{
-                if("bulk-metadata".equals(kind))BulkMetadata.apply(off,request);
+                if("bulk-metadata".equals(kind))prepared=BulkMetadata.applyReviewed(off,request);
                 else LocalLibrary.command(off,request.getJSONObject("command"),false);
             }catch(Exception e){error=e.getMessage()==null?"Could not save changes.":e.getMessage();}
-            final String result=error;
-            ui.post(()->{if(!currentLibrary(bound,epoch))return;deviceWriting(false);
-                organizationResult(kind,result==null,result==null?"Saved on this device.":result);
+            final String result=error;final BulkMetadata.Undo committed=prepared;
+            ui.post(()->{if(!currentLibrary(bound,epoch))return;
+                if(result==null)batchUndo=committed;
+                deviceWriting(false);
+                organizationResult(kind,result==null,result!=null?result:committed==null?"Saved on this device.":"Saved. Undo from Gallery actions.");
                 if(result==null)refreshDeviceGallery();
             });
         });
@@ -1173,6 +1218,7 @@ public final class MainActivity extends Activity {
         catch(Exception e){libraryError();}
     }
     private void activateLibrary(Connection next){
+        batchUndo=null;
         openAfterSwitch=null;returnFromLocalActions=false;
         if(imports!=null){imports.cancel();imports=null;}
         Connection previous=connection;

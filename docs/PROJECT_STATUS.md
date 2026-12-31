@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.14 in development
+
+Build 916 adds [one-step batch undo](ORGANIZATION_TOOLS.md) to the Android local editor. The [cumulative lab plan](../test-lab/versions/0.10.14.json) uses synthetic data. Real-device acceptance remains separate.
+
 ## v0.10.13 in development
 
 Build 915 covers [library selection and accessible settings](MULTI_LIBRARY.md). The [cumulative plan](../test-lab/versions/0.10.13.json) includes the Android feedback response. Physical vibration, screen reader usability and real Eagle switching remain separate checks.

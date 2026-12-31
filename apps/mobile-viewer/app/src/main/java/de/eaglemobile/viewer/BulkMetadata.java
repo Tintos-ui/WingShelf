@@ -13,7 +13,53 @@ import org.json.JSONObject;
 final class BulkMetadata {
     private BulkMetadata() {}
 
-    static int apply(OfflineStore store, JSONObject action) throws Exception {
+    /** No history file. The viewer cannot supply the values to restore. */
+    static final class Undo {
+        final String library,version,field;
+        private final Map<String,Object> before;
+        private final int tagCount;
+        private Undo(OfflineStore store,String field,Map<String,Object> before,int tagCount){
+            library=store.deviceId;
+            version=store.current.file.getName();
+            this.field=field;
+            this.before=before;
+            this.tagCount=tagCount;
+        }
+
+        int count(){return before.size();}
+        boolean matches(OfflineStore store){
+            OfflineStore.Snapshot snapshot=store==null?null:store.current;
+            return snapshot!=null&&snapshot.localLibrary&&library.equals(store.deviceId)
+                    &&version.equals(snapshot.file.getName());
+        }
+
+        void restore(OfflineStore store)throws Exception{
+            synchronized(store){
+                if(!matches(store))throw new IOException("The library has changed. Undo is unavailable.");
+                JSONObject doc=LocalLibrary.document(store);
+                Map<String,JSONObject> rows=LocalTrashStore.rows(doc);
+                for(Map.Entry<String,Object> entry:before.entrySet()){
+                    JSONObject row=rows.get(entry.getKey());
+                    if(row==null)throw new IOException("A changed item is missing.");
+                    row.put(field,entry.getValue());
+                    row.put("modifiedAt",System.currentTimeMillis());
+                }
+                if("tags".equals(field)){
+                    // Adding tags can only append to the catalog. No other commit is allowed.
+                    JSONArray tags=doc.getJSONArray("savedTags");
+                    if(tags.length()<tagCount)throw new IOException("Tag catalog changed.");
+                    while(tags.length()>tagCount)tags.remove(tags.length()-1);
+                }
+                LocalLibrary.save(store,doc);
+            }
+        }
+    }
+
+    static int apply(OfflineStore store,JSONObject action)throws Exception{
+        return applyReviewed(store,action).count();
+    }
+
+    static Undo applyReviewed(OfflineStore store, JSONObject action) throws Exception {
         synchronized (store) {
             JSONObject doc = LocalLibrary.document(store);
             if (!"bulk-metadata".equals(action.opt("kind")) ||
@@ -28,6 +74,7 @@ final class BulkMetadata {
             Object value = action.get("value");
             boolean folder = "folders".equals(field);
             boolean rename = "name".equals(field), tag = "tags".equals(field);
+            Map<String,String> parents=folder?OfflineStore.parents(doc):null;
             if (rename) {
                 if (!"sequence".equals(mode) || !(value instanceof JSONArray)
                         || ((JSONArray)value).length()!=selection.length())
@@ -45,7 +92,7 @@ final class BulkMetadata {
                     throw new IOException("Choose at least one tag.");
             } else if (folder) {
                 if (!("add".equals(mode) || "remove".equals(mode)) ||
-                    !(value instanceof String) || !OfflineStore.parents(doc).containsKey((String)value))
+                    !(value instanceof String) || !parents.containsKey((String)value))
                     throw new IOException("Choose an existing folder.");
             } else {
                 if (!"replace".equals(mode) || !Arrays.asList("annotation","url","rating").contains(field))
@@ -55,10 +102,13 @@ final class BulkMetadata {
                 InlineEdit.validateType(field,value,true);
             }
             Map<String,JSONObject> rows = LocalTrashStore.rows(doc);
-            Map<String,JSONObject> patches = new LinkedHashMap<>();
+            int tagCount=doc.getJSONArray("savedTags").length();
+            Map<String,String> tagNames=tag?LocalLibraryOrganization.tagMap(doc.getJSONArray("savedTags")):null;
+            Map<String,Object> previous=new LinkedHashMap<>();
+            Set<String> seen=new LinkedHashSet<>();
             for (int i=0; i<selection.length(); ++i) {
                 Object id = selection.get(i);
-                if (!(id instanceof String) || !rows.containsKey(id) || patches.containsKey(id))
+                if (!(id instanceof String) || !rows.containsKey(id) || !seen.add((String)id))
                     throw new IOException("Selection is unavailable or contains repeated items.");
                 Object desired = value;
                 if (rename) {
@@ -77,9 +127,16 @@ final class BulkMetadata {
                     else assigned.remove(value);
                     desired = new JSONArray(assigned);
                 }
-                patches.put((String)id,new JSONObject().put(field,desired));
+                JSONObject row=rows.get(id);
+                Object prior=row.opt(field),modified=row.opt("modifiedAt");
+                LocalLibrary.apply(doc,row,new JSONObject().put(field,desired),tagNames,parents);
+                if(prior!=null&&prior.toString().equals(row.get(field).toString()))
+                    row.put("modifiedAt",modified);
+                else previous.put((String)id,prior);
             }
-            return LocalLibrary.editMany(store,patches);
+            if(previous.isEmpty())throw new IOException("No changes. All selected items already match.");
+            LocalLibrary.save(store,doc);
+            return new Undo(store,field,previous,tagCount);
         }
     }
 }

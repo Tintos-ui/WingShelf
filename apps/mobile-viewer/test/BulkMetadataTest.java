@@ -42,6 +42,43 @@ public final class BulkMetadataTest {
                     ids.put(LocalLibrary.add(store,input,file,"",patch).getString("id"));
                 }
             }
+            String first=ids.getString(0),second=ids.getString(1);
+            String title=store.row(first).getString("name");
+            reject(store,request(store,new JSONArray(),"rating","replace",2));
+            reject(store,request(store,ids,"rating","replace",0));
+            for(String field:new String[]{"name","tags","annotation","url","rating","folders"}){
+                String mode=field.equals("name")?"sequence":field.equals("tags")||field.equals("folders")?"add":"replace";
+                Object value=field.equals("name")?new JSONArray().put("A").put("B"):
+                    field.equals("tags")?new JSONArray().put("Nature"):field.equals("folders")?shared:
+                    field.equals("rating")?3:field.equals("url")?"https://demo.example/":"Text";
+                String old=store.row(first).get(field).toString();
+                String tags=store.document().getJSONArray("savedTags").toString();
+                BulkMetadata.Undo undo=BulkMetadata.applyReviewed(store,request(store,ids,field,mode,value));
+                assert undo.count()==2&&undo.matches(store);
+                assert !old.equals(store.row(first).get(field).toString());
+                OfflineStore other=LocalLibrary.storage(root,LocalLibrary.create(root,"Other","").deviceId);
+                assert !undo.matches(other);
+                try{undo.restore(other);throw new AssertionError("Wrong library accepted");}catch(java.io.IOException expected){}
+                undo.restore(store);
+                assert !undo.matches(store);
+                assert old.equals(store.row(first).get(field).toString());
+                assert tags.equals(store.document().getJSONArray("savedTags").toString());
+                try{undo.restore(store);throw new AssertionError("Replayed");}catch(java.io.IOException expected){}
+            }
+            assert title.equals(store.row(first).getString("name"));
+            LocalLibrary.edit(store,first,new JSONObject().put("rating",3));
+            BulkMetadata.Undo partial=BulkMetadata.applyReviewed(store,request(store,ids,"rating","replace",3));
+            assert partial.count()==1;
+            partial.restore(store);
+            assert store.row(first).getInt("rating")==3&&store.row(second).getInt("rating")==0;
+            BulkMetadata.Undo expired=BulkMetadata.applyReviewed(store,request(store,ids,"rating","replace",1));
+            OfflineStore writer=LocalLibrary.storage(root,library.deviceId);
+            LocalLibrary.edit(writer,first,new JSONObject().put("rating",4));
+            try{expired.restore(store);throw new AssertionError("Disk conflict ignored");}catch(java.io.IOException expected){}
+            assert LocalLibrary.storage(root,library.deviceId).row(first).getInt("rating")==4;
+            store=writer;
+            assert !expired.matches(store);
+            BulkMetadata.apply(store,request(store,ids,"rating","replace",0));
             JSONObject stale=request(store,ids,"rating","replace",1);
             assert BulkMetadata.apply(store,request(store,ids,"folders","add",shared))==2;
             reject(store,stale);
