@@ -1,0 +1,73 @@
+name: Firefox Android preflight
+on:
+  push:
+    branches: ['lab/firefox-android']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    name: Firefox Android · browser installation only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12.8'
+      - name: Prepare disposable emulator and build debug client
+        run: |
+          mkdir -p test-lab-results/device
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -w /dev/kvm
+          curl --max-time 180 --retry 1 --proto '=https' --fail --silent --show-error -o "$RUNNER_TEMP/firefox.apk" 'https://archive.mozilla.org/pub/fenix/releases/153.0/android/fenix-153.0-android-x86_64/fenix-153.0.multi.android-x86_64.apk'
+          echo "498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
+          cd apps/mobile-viewer
+          bash gradlew --no-daemon :app:assembleDebug
+      - name: Use an AVD manager that understands Android 17 minor versions
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools"
+          grep '^Pkg.Revision' "$tools/latest/source.properties"
+          if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*22\.0([.]0)?$' "$tools/latest/source.properties"; then
+            "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+            test -x "$tools/22.0/bin/avdmanager"
+            # The emulator action prepends latest/bin to PATH. Keep the runner's
+            # original installation outside the SDK during the device job.
+            mv "$tools/latest" "$RUNNER_TEMP/runner-command-line-tools"
+            ln -s "$tools/22.0" "$tools/latest"
+          fi
+          grep '^Pkg.Revision' "$tools/latest/source.properties" | tee test-lab-results/device/avd-tools.log
+      - name: Exercise the installed APK on a clean emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Use Android 17 QPR2 after a boot-time input service failure on 37.0.
+          api-level: '37.0'
+          system-image-api-level: '37.2'
+          target: google_apis_ps16k
+          arch: x86_64
+          avd-name: WingShelf_A56
+          profile: pixel_6
+          pre-emulator-launch-script: bash scripts/ci/a56-display.sh
+          ram-size: 4096M
+          disable-animations: true
+          # Match Chromium's Android 17 QPR2 image, emulator 37.1.11 and Lavapipe.
+          # The hosted runner checks software playback, not Samsung hardware.
+          emulator-build: 15917651
+          emulator-boot-timeout: 240
+          emulator-options: -no-window -gpu lavapipe -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/spikes/firefox-android.sh
