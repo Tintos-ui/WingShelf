@@ -214,6 +214,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
             prior_beta = ("v0.10.4", "906")
         if int(current) >= 908:
             prior_beta = ("v0.10.5", "907")
+        if int(current) >= 924:
+            prior_beta = ("v0.10.21", "923")
         require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
         if current == "901":

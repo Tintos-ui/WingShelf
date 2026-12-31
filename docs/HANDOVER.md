@@ -4,7 +4,7 @@ Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_
 
 ## v0.10.22 development
 
-Review the [plan](superpowers/plans/2026-12-31-reference-similarity.md), [lab evidence](../test-lab/versions/0.10.22.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from 811, 907 and 923 and inspect reference-match.png. Keep perceptual candidates separate from exact duplicates.
+Review the [plan](superpowers/plans/2026-12-31-reference-similarity.md), [lab evidence](../test-lab/versions/0.10.22.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from Stable 811 and both independent fixtures for the published Beta and development build 923 and inspect reference-match.png. Keep perceptual candidates separate from exact duplicates.
 
 ## v0.10.21 development
 

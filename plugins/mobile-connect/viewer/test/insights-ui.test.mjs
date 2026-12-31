@@ -565,7 +565,7 @@ test('one local reference reaches Compare & pick and opens picks without changin
  globalThis.fetch=async(url,options)=>{
    if(!url.startsWith('/api/poster/'))return original(url,options);
    calls.push({url,options});
-   return new Response(new Uint8Array([1]),{headers:{'Content-Type':'image/png','Content-Length':'1'}});
+   return new Response(new Uint8Array([1]),{headers:{'X-WingShelf-Preview-Type':'image/png','X-WingShelf-Preview-Bytes':'1'}});
  };
  globalThis.createImageBitmap=async()=>({close(){}});
  t.after(()=>{if(decoder)globalThis.createImageBitmap=decoder;else delete globalThis.createImageBitmap});

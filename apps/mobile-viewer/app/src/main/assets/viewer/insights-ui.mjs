@@ -57,8 +57,8 @@ async function localPoster(id,signal) {
   const response=await fetch('/api/poster/'+encodeURIComponent(id),{
     signal,cache:'no-store',redirect:'error',credentials:'omit',mode:'same-origin'
   });
-  const length=Number(response.headers.get('content-length'));
-  if(!response.ok||!/^image\/(png|jpeg|webp)$/i.test(response.headers.get('content-type'))||
+  const length=Number(response.headers.get('x-wingshelf-preview-bytes')??response.headers.get('content-length'));
+  if(!response.ok||!/^image\/(png|jpeg|webp)$/i.test(response.headers.get('x-wingshelf-preview-type')??response.headers.get('content-type'))||
      !Number.isSafeInteger(length)||length<1||length>2*1024*1024){
     await response.body?.cancel();
     return null;

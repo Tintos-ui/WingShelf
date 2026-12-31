@@ -72,16 +72,21 @@ final class OfflineResources {
                 return error(415,"Preview unavailable");
             Map<String,String> headers=headers();
             headers.put("Content-Length",Integer.toString(bytes.size()));
-            // WebView can decode an <img> from the native MIME field alone.
-            // The same-origin Fetch API checks the HTTP header before reading bytes.
             String type=alpha?"image/png":"image/jpeg";
-            headers.put("Content-Type",type);
+            previewHeaders(headers,type,bytes.size());
             return new WebResourceResponse(type,null,200,"OK",headers,
                     new ByteArrayInputStream(head?new byte[0]:bytes.toByteArray()));
         } finally {
             if(frame!=null)frame.recycle();
             PREVIEW_SLOTS.release();
         }
+    }
+
+    // WebView may consume standard entity headers while adapting an intercepted
+    // stream. Supply the same validated metadata for the bounded JS reader.
+    private static void previewHeaders(Map<String,String> headers,String type,long size){
+        headers.put("X-WingShelf-Preview-Type",type);
+        headers.put("X-WingShelf-Preview-Bytes",Long.toString(size));
     }
 
     static WebResourceResponse serveFile(OfflineStore store,OfflineStore.Snapshot snapshot,String variant,String id,WebResourceRequest request){
@@ -106,9 +111,9 @@ final class OfflineResources {
             if(MediaFormats.BINARY.equals(ref.type))return error(415,"Use Open with");
             String range=null;for(Map.Entry<String,String> h:request.getRequestHeaders().entrySet())if("Range".equalsIgnoreCase(h.getKey()))range=h.getValue();
             ByteRange r=ByteRange.parse(range,ref.size);Map<String,String> h=headers();h.put("Accept-Ranges","bytes");
-            // Upgraded libraries can retain a stored poster or fall back to a thumb.
-            if("poster".equals(variant))h.put("Content-Type",ref.type);
             if(r==null){h.put("Content-Range","bytes */"+ref.size);return new WebResourceResponse(ref.type,null,416,"Range Not Satisfiable",h,new ByteArrayInputStream(new byte[0]));}
+            // Upgraded libraries can retain a stored poster or fall back to a thumb.
+            if("poster".equals(variant))previewHeaders(h,ref.type,r.length());
             h.put("Content-Length",Long.toString(r.length()));if(r.partial)h.put("Content-Range","bytes "+r.start+"-"+r.end+"/"+ref.size);
             return new WebResourceResponse(ref.type,null,r.partial?206:200,r.partial?"Partial Content":"OK",h,"HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):r.open(store.target(ref)));
         }catch(Exception e){return error(404,"Offline file unavailable");}

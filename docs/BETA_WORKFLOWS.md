@@ -1,6 +1,6 @@
 # From public Beta 0.10.5 to candidate 0.10.22
 
-[0.10.5](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) introduced capture review, editing, Media Feed and library tools. The following changes are cumulative development work. See the [version history](../CHANGELOG.md) for details.
+[0.10.5](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) introduced capture review, editing, Media Feed and library tools. The [published 0.10.21 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.21) includes these workflows except reference search, which is under development in 0.10.22. See the [version history](../CHANGELOG.md) for details.
 
 | Workflow | Changes since 0.10.5 |
 | --- | --- |

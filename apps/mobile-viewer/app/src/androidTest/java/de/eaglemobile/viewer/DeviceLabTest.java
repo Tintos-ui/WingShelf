@@ -1917,7 +1917,7 @@ public final class DeviceLabTest {
                 waitForPage(scenario,"read generated and stored preview headers","(()=>{"+
                         "if(!window.previewTypes)window.previewTypes=Promise.all(['"+referenceId+"','"+similarId+"','"+controlId+"'].map(async id=>{"+
                         "const response=await fetch('/api/poster/'+id,{credentials:'omit',mode:'same-origin',cache:'no-store',redirect:'error'});"+
-                        "const type=response.headers.get('content-type'),size=Number(response.headers.get('content-length'));"+
+                        "const type=response.headers.get('x-wingshelf-preview-type'),size=Number(response.headers.get('x-wingshelf-preview-bytes'));"+
                         "const blob=await response.blob();return response.ok&&['image/jpeg','image/png'].includes(type)&&size>0&&size===blob.size"+
                         "})).then(results=>window.previewReady=results.every(Boolean));return window.previewReady===true})()");
                 String referenceTile="#gallery [data-item-id='"+referenceId+"'] .tile-hit";

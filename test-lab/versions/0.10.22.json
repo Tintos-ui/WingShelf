@@ -1,6 +1,6 @@
 {
   "version": "0.10.22",
-  "from": "v0.10.5",
+  "from": "v0.10.21",
   "developmentFrom": "eebff0664d5960da14223300c2f19a09715496f9",
   "deviceStages": [
     {
