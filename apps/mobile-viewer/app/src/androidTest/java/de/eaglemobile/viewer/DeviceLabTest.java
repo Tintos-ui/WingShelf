@@ -2306,7 +2306,10 @@ public final class DeviceLabTest {
                 tapNativeText("Align bottom");
                 assertTrue(device.wait(Until.hasObject(By.text("4:5 · 148 × 185 px · Bottom")),5000));
                 capture("crop-position");
-                tapNativeText("Preview");
+                UiObject2 previewCrop=device.wait(Until.findObject(By.res("android","button1").enabled(true)),5000);
+                assertNotNull("Crop dialog positive action",previewCrop);
+                assertTrue("Expected Preview", "Preview".equalsIgnoreCase(previewCrop.getText()));
+                previewCrop.click();
                 assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 148 × 185")),5000));
                 tapNativeText("Save PNG copy to library");
                 waitForPage(scenario,"image copy in gallery","document.querySelectorAll('#gallery .tile-hit').length===2");
