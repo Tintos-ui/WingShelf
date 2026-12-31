@@ -1797,7 +1797,7 @@ public final class DeviceLabTest {
                         String quantity=Intent.ACTION_SEND_MULTIPLE.equals(shared.getAction())?"2 files":
                                 shared.getType().startsWith("video")?"1 video":"1 image";
                         assertTrue(device.wait(Until.hasObject(By.textStartsWith(quantity+" selected")),15000));
-                        tapNativeText("Cancel");
+                        device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000).click();
                         assertTrue(device.wait(Until.gone(By.text("Import into Field notes?")),10000));
                         InstrumentationRegistry.getInstrumentation().waitForIdleSync();
                         assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
@@ -2205,7 +2205,7 @@ public final class DeviceLabTest {
             try(ActivityScenario<MainActivity> fresh=ActivityScenario.launch(start)){
                 assertTrue(device.wait(Until.hasObject(By.text("Collect in library")),15000));
                 assertTrue(device.hasObject(By.textStartsWith("Field notes  ·  ")));
-                tapNativeText("Cancel");
+                device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000).click();
                 assertTrue(device.wait(Until.gone(By.text("Collect in library")),10000));
                 assertTrue(previous.samePairing(registry.load()));
             }
