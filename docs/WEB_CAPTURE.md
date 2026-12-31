@@ -36,10 +36,14 @@ The HTML reader considers up to 15,000 tags, 1,500 media tags and 256 responsive
 
 The Android share target works without an extension. [WingShelf Web Capture](../apps/browser-capture/) is a separate experimental Manifest V3 extension supplied as source. It is not included in the APK or published in a browser store. For developer testing, load the folder as an unpacked extension in a compatible browser or load its manifest as a temporary extension.
 
-Open the extension on a public HTTPS page. Choose **Type** and a minimum **Long edge** in pixels. Unknown dimensions appear only under **Any size**. Image thumbnails use already decoded page images when canvas access permits. A blank thumbnail does not mean the file is unavailable.
+Open the extension on a public HTTPS page. Choose **Type** and a minimum **Long edge** in pixels. Unknown dimensions appear only under **Any size**. Capture 0.10.6 shows up to twelve cards per page. Tap a thumbnail to select it or **View** to enlarge it and inspect the address. Previews use already decoded images, video frames or an already loaded matching poster when canvas access permits. **No preview** often means cross-origin protection. No remote thumbnails are requested.
+
+Choose **Pick on page** to start a fresh selection. Tap a visible image or video in the top document and reopen the extension within one minute on the same page. A single selected source is checked for review. The choice expires in the isolated document and is discarded on navigation. Cancel with the on-page button or Escape. If the page reloads, the browser discards the script context, or the media is inside a frame, use the grid or share a permitted public link. The action uses [activeTab and scripting](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/scripting/executeScript). Firefox Android lacks [extension context menus](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/menus).
+
+Video candidates include video elements, source children, direct file links and selected media metadata. **Alt** means a different source from the playing one. It is never automatically picked. Re-scan after a dynamic post loads. A blob or embedded stream can be detected even when there is no importable file. For those posts use a permitted saved file or share the public page for review. No stream reconstruction or authentication transfer is attempted.
 
 - **Scroll & collect** advances the active page by most of one screen. Scrolling can trigger the site's normal lazy loading. Choose **Scan again** if it takes longer. The popup retains up to 80 distinct media links from the same page and the page address itself. Closing it clears the list.
-- Select up to 12 links across filters. **Select visible** fills the remaining slots from the filtered results. Review every selected title and URL, including query strings, and the shared source path. You can include the page description. Very long URLs may require smaller batches.
+- Select up to 12 links across filters. **Select this page** fills the remaining slots from the current grid page. At capacity up to twelve video links can displace unselected image results. Review every selected title and URL, including query strings, and the shared source path. You can include the page description. Very long URLs may require smaller batches.
 - **Open in WingShelf** targets the Android package. Use a build supporting batch review. Older versions may receive only the first link. Choose the local destination when prompted. Each link needs its own **Load preview** and **Save to**. **Skip this link** advances without saving. **Retry preview** repeats a failed request. **Cancel** while loading or closing the sheet ends the remaining batch. Already saved files remain.
 - If the browser does not open the app, select one link and use **Share link** where available, or copy the URL into Web capture. Older Android builds accept a single text link. For a downloaded file, use Android file sharing instead.
 
@@ -56,6 +60,8 @@ Run from the repository root with Node, Python 3.12 and Playwright with Chromium
 ```sh
 node --test plugins/mobile-connect/viewer/test/browser-capture.test.mjs
 python apps/browser-capture/test_popup.py
+# With Firefox, Chromium and Pillow installed
+python apps/browser-capture/test_gallery.py
 python apps/browser-capture/package_xpi.py ../capture-test.xpi
 ```
 

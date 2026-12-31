@@ -67,6 +67,8 @@ with sync_playwright() as playwright:
     page.evaluate("window.denied=true")
     page.locator("#scan").click()
     page.locator("#status").filter(has_text="Retry").wait_for()
+    assert page.locator("#open").is_hidden() and page.locator("#open").get_attribute("href") is None
+    assert page.locator("#share").is_hidden()
     page.evaluate("window.denied=false")
     page.locator("#scan").click()
     page.locator("#status").filter(has_text="2 media").wait_for()

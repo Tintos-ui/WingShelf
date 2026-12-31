@@ -92,3 +92,27 @@ test('decoded items enrich earlier metadata even at capacity and survive lazy ev
   assert.ok(matches(decoded[2],'Video',720))
   assert.deepEqual(merge(decoded,first),decoded)
 })
+
+test('dynamic reels distinguish video files from streams and embedded player metadata',()=>{
+ const href='https://gallery.example/reel/12'
+ const nodes=[{tagName:'VIDEO',currentSrc:'blob:https://gallery.example/id',poster:'/poster.jpg'},
+   {tagName:'VIDEO',src:'/show.m3u8?x=1'}, {tagName:'SOURCE',src:'/index.mpd'},
+   {tagName:'META',getAttribute:()=> 'og:video',content:'/embed/123'},
+   {tagName:'A',href:'/watch.mp4?x=2'}, {tagName:'A',href:'/other'}, {tagName:'A',href:'http://host.example/x.mp4'},
+   {tagName:'VIDEO',src:'/chunk.m4s'}, {tagName:'VIDEO',src:'/file.mp4?bytestart=30&byteend=60'}]
+ const doc={baseURI:href,title:'Reel',querySelectorAll:()=>nodes}
+ const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+ const first=scan(doc,{href})
+ assert.deepEqual(first.map(x=>x.url),[href,'https://gallery.example/watch.mp4?x=2'])
+ assert.ok(first[0].blockedVideo)
+ nodes.push({tagName:'SOURCE',src:'/new.webm'}, {tagName:'META',getAttribute:()=> 'og:video:secure_url',content:'/preview.mp4'})
+ assert.deepEqual(scan(doc,{href}).slice(-2).map(x=>x.kind),['Video','Video'])
+})
+
+test('late reel links at capacity preserve selection and picked photos', async()=>{
+  const {merge} = await import('../../../../apps/browser-capture/capture.mjs')
+  const previous = [{kind:'Page',url:'https://a.example/'}, ...Array.from({length:80},(_,i)=>({kind:'Image',url:'https://a.example/'+i,picked:i===79}))]
+  const next = merge(previous,[previous[0],{kind:'Video',url:'https://a.example/new.mp4'}],new Set([previous[79].url]))
+  assert.equal(next.length,81)
+  assert.deepEqual(next.slice(-3).map(x=>x.url),['https://a.example/78','https://a.example/79','https://a.example/new.mp4'])
+})
