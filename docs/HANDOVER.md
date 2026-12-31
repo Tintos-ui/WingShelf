@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.39 · Unreleased
+
+- Video tools distinguishes an unsaved GIF preview from a saved copy. Stop or discard and retry with the range intact. **Save & open GIF** opens the new on-device item. Downloaded Eagle clips still export to Files.
+
 ## v0.10.38 · Unreleased
 
 - JPEG copies now report rendering, preview readiness, destination selection and writing separately. Cancelling Files returns to the editor without writing the copy.

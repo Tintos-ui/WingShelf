@@ -37,15 +37,21 @@ Use **Delete marker** to remove an entry.
 1. Use separate Start and End sliders to select 0.1 to 60 seconds. The highlighted band shows the range. The frame slider inspects the clip independently. Longer selections disable GIF creation.
 2. Choose Compact (240 px, 6 fps), Balanced (360 px, 10 fps) or Detailed
    (480 px, 12 fps). The maximum is 720 frames per loop. Allow extra storage and processing time at high quality. Check the estimate before starting. Actual size depends on content. Smaller inputs keep their size.
-3. Choose **Create GIF preview**. The frame counter tracks progress. Tap the
-   preview to replay. Choose **Save GIF to library** or **Export GIF…** above
-   the timeline. The saved GIF loops without sound.
+3. Choose **Create GIF preview**. The frame counter tracks progress.
+   **Stop rendering** stops at a frame boundary. **Discard GIF preview**
+   removes a finished preview. **Retry GIF preview** keeps the range and quality.
+4. **GIF ready · Not saved** means the copy is still temporary. Tap to replay.
+   **Save & open GIF** writes one new item in the current on-device library
+   and opens it. A temporary gallery can show it outside a startup filter.
+   For a downloaded Eagle video, **Export GIF…** writes through Android Files.
+   Cancelling Files keeps the preview ready for another destination.
+   The saved GIF loops without sound.
 
 ### Fine timing and GIF loops
 
 In build 913, seek near a cut and enable **Fine timing**. The same slider now covers up to two seconds around that position. Its label shows the window. Use the 10 ms steps to move past either edge, tap a thumbnail to jump farther, or switch off fine timing for the whole video. Mark the start and end as before. Positions are requested times. Several steps can show the same decoded frame. Check both sides of a cut before exporting.
 
-Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. Check the planned frame count and loop time before creating the preview. Reverse uses the forward samples in reverse order. Ping-pong fits both directions into one loop, so movement is faster with fewer samples per direction. It uses an even number of frames without repeating the turning points. A two-frame loop simply alternates. The frame budget remains 144 and GIF delays round to hundredths of a second. Changing direction discards the previous temporary GIF. Frame extraction, storyboards and MP4 trim keep their original order.
+Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. Check the planned frame count and loop time before creating the preview. Reverse uses the forward samples in reverse order. Ping-pong fits both directions into one loop, so movement is faster with fewer samples per direction. It uses an even number of frames without repeating the turning points. A two-frame loop simply alternates. The frame budget is up to 720 and GIF delays round to hundredths of a second. Changing direction discards the previous temporary GIF. Frame extraction, storyboards and MP4 trim keep their original order.
 
 ### Other copies
 
@@ -61,7 +67,7 @@ Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. 
   export. Subtitles and metadata tracks are omitted.
 
 On-device libraries receive new items. Downloaded Eagle originals export via
-Android Files. ZIP always uses Android Files. Cancel during processing to
+Android Files. ZIP always uses Android Files. Use Back during rendering to
 close the editor and discard temporary output. Reopen and select again to
 retry. The editor checks library and file identity before export. It never
 sends copies to Eagle. Playback, rotation and timing depend on device codecs.

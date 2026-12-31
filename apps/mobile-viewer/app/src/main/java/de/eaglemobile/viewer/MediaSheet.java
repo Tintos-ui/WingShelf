@@ -102,11 +102,10 @@ abstract class MediaSheet {
             try(InputStream input=new BufferedInputStream(new FileInputStream(file))){
                 requireActive();
                 if(!standalone)throw new IOException();
-                LocalLibrary.add(store,input,name,mime,meta,size,reviewedDigest);
+                JSONObject row=LocalLibrary.add(store,input,name,mime,meta,size,reviewedDigest);
                 ui(()->{
                     dialog.dismiss();
-                    Toast.makeText(owner,"Saved to "+destination,Toast.LENGTH_SHORT).show();
-                    saved.run();
+                    localCopySaved(file,row.optString("id"));
                 });
             }catch(Exception e){
                 ui(()->{
@@ -117,6 +116,10 @@ abstract class MediaSheet {
                 });
             }
         });
+    }
+    void localCopySaved(File file,String itemId){
+        Toast.makeText(owner,"Saved to "+destination,Toast.LENGTH_SHORT).show();
+        saved.run();
     }
     void previewChanged(){message.setText(R.string.capture_changed);}
 }

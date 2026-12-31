@@ -2518,6 +2518,64 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.gone(By.textStartsWith("Fine timing · ")),5000));
                 device.pressBack();
                 waitForPage(scenario,"leave long clip","!document.querySelector('#detail').open");
+                // Same local clip, narrow range. Dropping a rendered preview must not import it.
+                OfflineStore gifBefore=new OfflineStore(directory("offline"),local.deviceId);
+                byte[] sourceVideo=Files.readAllBytes(gifBefore.target(gifBefore.current.ref(longer,"media")).toPath());
+                tapWebAction(scenario,timingTile);
+                waitForPage(scenario,"GIF from local clip","document.querySelector('#media-tools')?.offsetWidth>0");
+                tapWebAction(scenario,"#media-tools");
+                assertTrue(device.wait(Until.hasObject(By.desc("Selected video frame")),30000));
+                tapNativeText("Range…");
+                device.wait(Until.findObject(By.desc("Start in seconds")),5000).setText("0.2");
+                device.findObject(By.desc("End in seconds (exclusive)")).setText("0.8");
+                device.findObject(By.res("android","button1")).click();
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("0.200 – 0.800 s")),5000));
+                // Dispatch both native actions on one UI turn so a fast render cannot race Stop.
+                // The retries, discard and final save below are real UiAutomator taps.
+                scenario.onActivity(a->{
+                    for(String action:new String[]{"Create GIF preview","Stop rendering"}){
+                        java.util.ArrayList<View> views=new java.util.ArrayList<>();
+                        for(View root:android.view.inspector.WindowInspector.getGlobalWindowViews())
+                            root.findViewsWithText(views,action,View.FIND_VIEWS_WITH_TEXT);
+                        views.removeIf(v->!(v instanceof android.widget.Button)||!v.isEnabled()
+                            ||!action.contentEquals(((android.widget.Button)v).getText()));
+                        assertEquals(action,1,views.size());
+                        assertTrue(views.get(0).performClick());
+                    }
+                });
+                assertTrue(device.wait(Until.hasObject(By.text("Rendering stopped. Nothing saved.")),15000));
+                assertEquals(gifBefore.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+                tapNativeText("Retry GIF preview");
+                for(int attempt=0;attempt<2;attempt++){
+                    assertTrue(device.wait(Until.hasObject(By.textStartsWith("GIF ready · Not saved")),30000));
+                    assertTrue(device.hasObject(By.desc("GIF preview. Tap to replay.")));
+                    assertTrue(device.hasObject(By.text("Save & open GIF").enabled(true)));
+                    if(attempt==0){
+                        tapNativeText("Discard GIF preview");
+                        assertTrue(device.wait(Until.hasObject(By.text("Retry GIF preview").enabled(true)),5000));
+                        assertEquals(gifBefore.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+                        File[] abandoned=new File(app.getCacheDir(),"media-tools").listFiles((dir,name)->name.endsWith(".gif"));
+                        assertNotNull(abandoned);assertEquals(0,abandoned.length);
+                        tapNativeText("Retry GIF preview");
+                    }
+                }
+                capture("gif-ready");
+                tapNativeText("Save & open GIF");
+                assertTrue(device.wait(Until.gone(By.text("Save & open GIF")),15000));
+                OfflineStore gifAfter=new OfflineStore(directory("offline"),local.deviceId);
+                java.util.Set<String> addedGif=new java.util.HashSet<>(gifAfter.current.index.keySet());
+                addedGif.removeAll(gifBefore.current.index.keySet());
+                assertEquals(gifBefore.current.count+1,gifAfter.current.count);assertEquals(1,addedGif.size());
+                String newGif=addedGif.iterator().next();
+                File savedGif=gifAfter.target(gifAfter.current.ref(newGif,"media"));
+                assertEquals(6,new GifFrames(Files.readAllBytes(savedGif.toPath())).frames.size());
+                assertTrue(android.graphics.ImageDecoder.decodeDrawable(android.graphics.ImageDecoder.createSource(savedGif))
+                    instanceof android.graphics.drawable.AnimatedImageDrawable);
+                assertArrayEquals(sourceVideo,Files.readAllBytes(gifAfter.target(gifAfter.current.ref(longer,"media")).toPath()));
+                waitForPage(scenario,"opened exact saved GIF","document.querySelector('#detail').open && document.querySelector('#media')?.dataset.itemId==="+JSONObject.quote(newGif));
+                capture("gif-saved");
+                device.pressBack();
+                waitForPage(scenario,"leave saved GIF","!document.querySelector('#detail').open");
                 retryVideoCapture(scenario,local);
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);

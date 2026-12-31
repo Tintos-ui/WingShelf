@@ -36,7 +36,8 @@ final class VideoTools extends MediaSheet {
     private final Button backStep,nextStep;
     private final TextView estimate;
     private VideoSelection window;
-    private final Button create,saveGif;
+    private final Button create,saveGif,gifAction;
+    private volatile boolean stopGif;
 
     private int duration,at,start,end;
     private volatile int generation;
@@ -58,7 +59,18 @@ final class VideoTools extends MediaSheet {
         preview.getLayoutParams().height=dp(170);
         preview.setContentDescription("Loading video frame");
         preview.setOnClickListener(v->{if(gif!=null)preview.restart();});
-        saveGif=button(local?"Save GIF to library":"Export GIF…",()->{if(gif!=null)send(gif,true);});
+        saveGif=button(local?"Save & open GIF":"Export GIF…",()->{if(gif!=null)send(gif,true);});
+        saveGif.setMinHeight(dp(52));
+        gifAction=add(new Button(a));
+        gifAction.setAllCaps(false);gifAction.setMinHeight(dp(48));
+        gifAction.setVisibility(View.GONE);
+        gifAction.setOnClickListener(v->{
+            if(busy){
+                stopGif=true;gifAction.setEnabled(false);message.setText("Stopping GIF render …");
+            }else if(gif!=null){
+                resetGif();retryGif("Preview discarded. Nothing saved.");
+            }else if(selection().canGif())produce(true);
+        });
         saveGif.setVisibility(View.GONE);
         range=label("");
         left=edge(true);
@@ -494,7 +506,15 @@ final class VideoTools extends MediaSheet {
         }
         return image;
     }
+    private void retryGif(String status){
+        message.setText(status);
+        gifAction.setText("Retry GIF preview");
+        gifAction.setVisibility(View.VISIBLE);
+        gifAction.setEnabled(selection().canGif());
+    }
     private void resetGif(){
+        gifAction.setVisibility(View.GONE);
+        if(pending==gif)pending=null;
         if(gif!=null){gif.delete();gif=null;}
         preview.clearAnimationPreview();saveGif.setVisibility(View.GONE);
     }
@@ -554,6 +574,13 @@ final class VideoTools extends MediaSheet {
         message.setText(animated?"Encoding GIF …":"Extracting frame …");
         ((ScrollView)body.getParent()).smoothScrollTo(0,0);
         working(true,false);
+        if(animated){
+            dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).setText("Close editor");
+            stopGif=false;
+            gifAction.setText("Stop rendering");
+            gifAction.setVisibility(View.VISIBLE);
+            gifAction.setEnabled(true);
+        }
         io.execute(()->{
             File temp=null;
             MediaMetadataRetriever r=new MediaMetadataRetriever();
@@ -562,9 +589,9 @@ final class VideoTools extends MediaSheet {
                 r.setDataSource(source().getAbsolutePath());
                 temp=scratch(animated?".gif":".jpg");
                 if(animated){
-                    encode(r,temp,clip,sides[q],()->closed||owner.isDestroyed(),next->{
+                    encode(r,temp,clip,sides[q],()->stopGif||closed||owner.isDestroyed(),next->{
                         if(next==1||next%4==0||next==clip.count)
-                            ui(()->message.setText(owner.getString(R.string.gif_progress,next,clip.count)));
+                            ui(()->{if(!stopGif)message.setText(owner.getString(R.string.gif_progress,next,clip.count));});
                     });
                 }else try(BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
                     Bitmap bitmap=extract(r,time,2560);
@@ -581,18 +608,32 @@ final class VideoTools extends MediaSheet {
                     if(closed||owner.isDestroyed()||owner.isFinishing()){result.delete();return;}
                     working(false,false);
                     if(animated){
+                        if(stopGif){result.delete();retryGif("Rendering stopped. Nothing saved.");return;}
                         gif=result;saveGif.setVisibility(View.VISIBLE);
+                        gifAction.setText("Discard GIF preview");
                         if(drawable!=null||movie!=null)preview.play(movie,drawable);
-                        message.setText(String.format(Locale.ROOT,"GIF · %.1f MB · %s",gif.length()/1048576d,
-                                drawable==null&&movie==null?"Preview unavailable":"Tap to replay"));
+                        message.setText("GIF ready · Not saved\n"+(standalone?"Save to "+destination:"Choose a file in Android Files")+
+                            " · "+android.text.format.Formatter.formatFileSize(owner,gif.length())+
+                            (drawable==null&&movie==null?" · Preview unavailable":" · Tap to replay"));
                         ((ScrollView)body.getParent()).smoothScrollTo(0,0);
                     }else send(result,false);
                 });
                 temp=null;
             }catch(Exception e){
-                ui(()->{working(false,false);message.setText("GIF space".equals(e.getMessage())?"Not enough free space. Free storage or reduce quality.":owner.getString(R.string.clip_error));});
+                ui(()->{
+                    working(false,false);
+                    if(!animated){message.setText(R.string.clip_error);return;}
+                    retryGif(stopGif?"Rendering stopped. Nothing saved.":"GIF space".equals(e.getMessage())
+                        ?"Not enough free space. Free storage or reduce quality.":owner.getString(R.string.clip_error));
+                });
             }finally{if(temp!=null)temp.delete();releaseReader(r);}
         });
+    }
+    @Override void localCopySaved(File file,String itemId){
+        if(file==gif&&owner instanceof MainActivity){
+            Toast.makeText(owner,"GIF saved to "+destination,Toast.LENGTH_SHORT).show();
+            ((MainActivity)owner).showSavedGif(store,itemId);
+        }else super.localCopySaved(file,itemId);
     }
     private void send(File file,boolean animated){
         String suffix=animated?"clip "+start+"-"+end+".gif":"frame "+at+".jpg";
@@ -608,6 +649,7 @@ final class VideoTools extends MediaSheet {
                 .setType(type).putExtra(Intent.EXTRA_TITLE,filename);
         try{
             working(true,false);
+            if(file==gif)message.setText("Choose where to save the GIF in Files.");
             pickers.put(owner,new WeakReference<>(this));owner.startActivityForResult(intent,EXPORT);
         }catch(Exception e){
             pickers.remove(owner);working(false,false);message.setText(R.string.picker_error);
@@ -624,7 +666,10 @@ final class VideoTools extends MediaSheet {
     }
     private void export(Uri uri){
         if(uri==null||!"content".equals(uri.getScheme())){
-            working(false,false);message.setText(R.string.export_cancel);return;
+            working(false,false);
+            if(pending!=null&&pending==gif)message.setText("Export cancelled. GIF not saved. Tap Export GIF to retry.");
+            else message.setText(R.string.export_cancel);
+            return;
         }
         final File file=pending;
         working(true,true);message.setText(R.string.export_working);
@@ -636,7 +681,11 @@ final class VideoTools extends MediaSheet {
                     byte[] b=new byte[32768];int n;
                     while((n=in.read(b))!=-1)out.write(b,0,n);
                 }
-                ui(()->{working(false,false);message.setText(R.string.export_done);});
+                ui(()->{
+                    working(false,false);
+                    if(file==gif){resetGif();message.setText("GIF saved in Files.");}
+                    else message.setText(R.string.export_done);
+                });
             }catch(Exception e){ui(()->{working(false,false);message.setText(R.string.export_error);});}
         });
     }

@@ -277,6 +277,13 @@ public final class MainActivity extends Activity {
         pendingShare=null;pendingIsShare=false;
         activateLibrary(created);
     }
+    // Consume the new item only while synchronously rebuilding this exact local gallery.
+    private String openingGif;
+    void showSavedGif(OfflineStore origin,String itemId){
+        if(destroyed||!standalone()||offlineStore!=origin||!offlineView||!"viewer".equals(screen))return;
+        openingGif=itemId.matches("[a-f0-9]{32}")?itemId:null;
+        try{refreshDeviceGallery();}finally{openingGif=null;}
+    }
     void refreshDeviceGallery(){
         if(destroyed||!standalone())return;
         if(offlineStore!=null&&offlineStore.missingOriginals()>0){activateLibrary(connection);return;}
@@ -1728,7 +1735,8 @@ public final class MainActivity extends Activity {
     private void loadViewer(){
         if(connection==null||web==null)return;Connection c=connection;int id=generation;WebView currentWeb=web;
         retryPage=false;loaded=true;
-        if(offlineView){currentWeb.loadUrl(OfflineResources.origin(c.deviceId)+"/?native=1");return;}
+        if(offlineView){currentWeb.loadUrl(OfflineResources.origin(c.deviceId)+"/?native=1"+
+                (c.local()&&openingGif!=null?"#saved-gif="+openingGif:""));return;}
         CookieManager.getInstance().setCookie(c.base,"eagle_device="+c.token+"; Path=/; HttpOnly; SameSite=Strict",ok->{
             if(id!=generation||destroyed||web!=currentWeb)return;
             if(!ok){loaded=false;showConnection("Could not establish secure app access. Reconnect.");return;}

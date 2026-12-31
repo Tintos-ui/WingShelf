@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.38
+# From public Beta 0.10.5 to candidate 0.10.39
+
+## v0.10.39 · Unreleased
+
+- Video tools distinguishes an unsaved GIF preview from a saved copy. Stop or discard and retry with the range intact. **Save & open GIF** opens the new on-device item. Downloaded Eagle clips still export to Files.
 
 ## v0.10.38 · Unreleased
 

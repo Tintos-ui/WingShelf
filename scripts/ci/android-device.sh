@@ -276,6 +276,7 @@ run_extra() {
       capture labels-combine
       capture saved-combination
       if (( current >= 939 )); then capture jpeg-review; fi
+      if (( current >= 941 )); then capture gif-ready; capture gif-saved; fi
     fi
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == localAiConnected ]]; then capture local-ai; fi

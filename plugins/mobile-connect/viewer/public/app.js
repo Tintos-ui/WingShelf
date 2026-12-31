@@ -1440,8 +1440,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.38':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.38':data.offline?'Offline library · v0.10.38':data.paired?'Paired device · v0.10.38':testMode?'Password-free test mode · v0.10.38':'Device settings · v0.10.38';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.39':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.39':data.offline?'Offline library · v0.10.39':data.paired?'Paired device · v0.10.39':testMode?'Password-free test mode · v0.10.39':'Device settings · v0.10.39';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -3232,6 +3232,21 @@ $('reset-settings').onclick=()=>changePreferences(Object.fromEntries(settingKeys
 (async()=>{
   try{
     const session=await api('/api/session');updateSessionMode(session);
-    if(session.authenticated){await refreshNativeStatus();await initialize()}else showLogin();
+    if(!session.authenticated){showLogin();return}
+    const saved=offlineMode&&/^#saved-gif=([a-f0-9]{32})$/.exec(location.hash);
+    if(saved)history.replaceState(null,'',location.pathname+location.search);
+    await refreshNativeStatus();await initialize();
+    if(saved&&standalone()&&!$('detail').open&&!selectionView){
+      const id=saved[1];
+      // A startup filter or sort can hide the new item. Preserve that scope for Back.
+      if(!items.some(row=>row.id===id)){
+        const g=generation;
+        const [row]=await rowsForIds([id]);
+        if(g!==generation||$('detail').open||selectionView||row?.id!==id||row.ext!=='gif')return;
+        await enterTemporaryGallery([id],'Saved GIF');
+      }
+      const i=items.findIndex(row=>row.id===id&&row.ext==='gif');
+      if(i>=0&&!$('detail').open){openDetail(i);viewerStatus('GIF saved to this library',4000)}
+    }
   }catch(e){$('boot').hidden=false;$('boot').textContent=e.message+' — Reload the page.'}
 })();
