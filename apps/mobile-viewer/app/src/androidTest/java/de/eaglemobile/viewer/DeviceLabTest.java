@@ -1872,7 +1872,11 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.text("Unlink Nova · Star")),10000));
                 tapNativeText("New label");
                 tapNativeText("Cancel");
-                tapNativeText("Done");
+                UiObject2 finishLabels=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
+                assertNotNull("Missing label dialog close action",finishLabels);
+                assertTrue("Unexpected label dialog action","Done".equalsIgnoreCase(finishLabels.getText()));
+                finishLabels.click();
+                assertTrue(device.wait(Until.gone(By.text("Unlink Nova · Star")),5000));
                 scenario.recreate();
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
