@@ -233,6 +233,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
                 require(screenshot(path / f"{stage}.png").size==(1080,2340),f"Missing {stage} evidence")
         if int(current)>=939:
             prior_beta=("v0.10.35","937")
+            if int(current)>=942:
+                prior_beta=("v0.10.38","940")
             require(screenshot(path / "jpeg-review.png").size==(1080,2340),"Missing JPEG review")
         require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
