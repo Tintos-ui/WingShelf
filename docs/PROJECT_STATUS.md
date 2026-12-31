@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.22 in development
+
+Build 924 adds [reference search](LIBRARY_INSIGHTS.md#find-similar-images) across ranges of local previews. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.22.json). Physical acceptance remains pending.
+
 ## v0.10.21 in development
 
 Build 923 adds [offline coverage](LIBRARY_INSIGHTS.md#offline-coverage) and an optional local text report. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.21.json). Downloads still require explicit selection. No change to pairing or sync rules.

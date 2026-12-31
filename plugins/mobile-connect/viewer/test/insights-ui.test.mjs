@@ -15,12 +15,12 @@ async function until(check) {
   }
   assert.fail('Timed out waiting for gallery');
 }
-async function setup(t,offline=false,standalone=false) {
+async function setup(t,offline=false,standalone=false,thirdImage=false) {
   const local = {id:'LOCAL',name:'Pines',annotation:'Green',url:'https://example.test/forest',
     tags:['Forest'],folders:['B'],ext:'jpg',width:320,height:240,size:1000,rating:3,importedAt:2};
   const other = {...local,id:'OTHER',name:'Dunes',tags:[],folders:[],annotation:'',url:'',ext:'gif',importedAt:1};
   const snapshot = {folders:[{id:'A',name:'Nature'},{id:'B',name:'Alpine',parentId:'A'}],
-    items:standalone?[local,other,{...other,id:'V',ext:'mp4'}]:offline?[local]:[local,other],
+    items:standalone?[local,other,{...other,id:'V',ext:thirdImage?'jpg':'mp4',name:thirdImage?'Hills':other.name}]:offline?[local]:[local,other],
     localLibrary:standalone,savedTags:['Forest','Water']};
   const api = createOfflineApi(snapshot), document = createDom(html);
   const state = {ready:true,online:!offline,ids:['LOCAL'],libraryKey:'demo',libraryName:'Sketchbook',
@@ -556,4 +556,74 @@ test('offline report does not extrapolate live coverage or include library ident
  assert.match($('coverage-report').value,/Downloaded subset/);
  assert.doesNotMatch($('coverage-report').value,/private|Sketchbook|Not downloaded|LOCAL|demo/);
  assert.match($('coverage-note').textContent,/live catalog/);
+});
+
+test('one local reference reaches Compare & pick and opens picks without changing the source selection',async t=>{
+ const {$,ids,calls,update}=await setup(t,true,true,true);
+ await update({offlineIndexReady:true});
+ const original=globalThis.fetch,create=document.createElement,decoder=globalThis.createImageBitmap;
+ globalThis.fetch=async(url,options)=>{
+   if(!url.startsWith('/api/poster/'))return original(url,options);
+   calls.push({url,options});
+   return new Response(new Uint8Array([1]),{headers:{'Content-Type':'image/png','Content-Length':'1'}});
+ };
+ globalThis.createImageBitmap=async()=>({close(){}});
+ t.after(()=>{if(decoder)globalThis.createImageBitmap=decoder;else delete globalThis.createImageBitmap});
+ document.createElement=tag=>{
+   const node=create(tag);
+   const data=Uint8ClampedArray.from(Array.from({length:81},(_,i)=>[65+20*(i%9),15+5*(i%9),15,255]).flat());
+   if(tag==='canvas')node.getContext=()=>({drawImage(){},getImageData:()=>({data})});
+   return node;
+ };
+ $('edit-gallery').click();$('selection-more').click();
+ $('gallery').querySelector('[data-item-id="LOCAL"]').querySelector('.tile-hit').click();
+ const toggleOther=()=>$('gallery').querySelector('[data-item-id="OTHER"]').querySelector('.tile-hit').click();
+ toggleOther();await $('shortlist-open').click();
+ assert($('shortlist-next').disabled);
+ $('shortlist-cancel').click();toggleOther();
+ assert.equal($('shortlist-open').textContent,'Find similar images');
+ await $('shortlist-open').click();
+ assert.deepEqual(calls.filter(x=>x.url.startsWith('/api/poster/')).map(x=>x.url),['/api/poster/LOCAL','/api/poster/OTHER','/api/poster/V']);
+ assert($('reference-more').hidden);
+ assert(!$('reference-review').hidden);
+ await $('reference-review').click();
+ assert.match($('shortlist-left').textContent,/Pines/);
+ assert.match($('shortlist-right').textContent,/Dunes/);
+ assert(!$('shortlist-next').disabled);
+ $('shortlist-next').click();
+ assert.match($('shortlist-right').textContent,/Hills/);
+ $('shortlist-prev').click();
+ $('shortlist-pick-right').click();$('shortlist-apply').click();
+ await until(()=>ids().join()==='OTHER');
+ assert($('review-collect').hidden);
+ window.eagleMobileBack();
+ await until(()=>ids().length===3);
+ assert.equal($('selection-count').textContent,'1 selected');
+ assert.equal($('gallery').querySelector('[data-item-id="LOCAL"]').querySelector('.tile-hit').getAttribute('aria-pressed'),'true');
+ assert.equal(window.eagleMobileTakeAction(),null);
+});
+
+test('reference search aborts when Back or library switch interrupts a pending local poster',async t=>{
+ const {$,update}=await setup(t,true,true);
+ await update({offlineIndexReady:true});
+ $('edit-gallery').click();$('gallery').querySelector('[data-item-id="LOCAL"]').querySelector('.tile-hit').click();
+ const original=globalThis.fetch;
+ let release,signal;
+ globalThis.fetch=(url,options)=>{
+   if(!url.startsWith('/api/poster/'))return original(url,options);
+   signal=options.signal;
+   return new Promise(resolve=>{release=()=>resolve(new Response(null,{status:404}))});
+ };
+ for(const switchLibrary of [false,true]){
+   release=null;
+   const pending=$('shortlist-open').click();
+   await until(()=>release);
+   if(switchLibrary)await update({libraryKey:'other'});
+   else window.eagleMobileBack();
+   assert(signal.aborted);
+   release();await pending;
+   assert(!$('shortlist').open);
+   assert.equal($('shortlist-count').textContent,'');
+   assert($('reference-review').hidden);
+ }
 });

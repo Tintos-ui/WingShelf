@@ -1,5 +1,5 @@
 import {mediaAsset} from './navigation.mjs';
-import {offlineCoverage,loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
+import {referenceSearch,offlineCoverage,loadInsights, scanLimit, scanPreviews, previewRange} from './library-insights.mjs';
 import {normalizeFilter,hasTag} from './search.mjs';
 
 // Only offer dynamic collections when the saved-search schema can faithfully
@@ -400,7 +400,9 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
 
 // A temporary selection, never a catalog mutation. Reuse the gallery's local
 // snapshot, including its revision and hidden-item checks, even in Insights.
-export function createShortlist({$,el,api,selection,replace}){
+export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,allowed,showPicks}){
+  const search=$('reference-search'),more=$('reference-more'),review=$('reference-review');
+  const note=$('shortlist-note'),originalNote=note.textContent;
   const dialog=$('shortlist'),open=$('shortlist-open'),undo=$('shortlist-undo');
   const apply=$('shortlist-apply'),status=$('shortlist-count'),controls=$('shortlist-controls');
   const sides=['left','right'],card=side=>$('shortlist-'+side),pick=side=>$('shortlist-pick-'+side);
@@ -411,6 +413,8 @@ export function createShortlist({$,el,api,selection,replace}){
       now.ids.every((id,i)=>scope.ids[i]===id);
   }
   function close(){
+    session?.task?.abort();
+    search.hidden=more.hidden=review.hidden=true;
     session=null;
     for(const side of sides)card(side).replaceChildren();
     controls.hidden=true;
@@ -426,7 +430,9 @@ export function createShortlist({$,el,api,selection,replace}){
     if(history&&!current(history.after)){history=null;undo.hidden=true}
     if(session&&!current(session.scope))close();
     open.hidden=!available;
-    open.disabled=count<2||count>100;
+    const single=count===1&&available&&canSearch();
+    open.textContent=single?'Find similar images':'Compare & pick (2–100)';
+    open.disabled=!single&&(count<2||count>100);
   }
   function render(){
     const {rows,ref,index,picks}=session;
@@ -449,9 +455,14 @@ export function createShortlist({$,el,api,selection,replace}){
         el('span','',row.rating?row.rating+' / 5':'Unrated'));
     }
     status.textContent=picks.size+' of '+rows.length+' picked. Reference '+(ref+1)+' · Candidate '+(index+1)+'.';
+    $('shortlist-prev').disabled=$('shortlist-next').disabled=rows.length===2;
+    if(session.task){
+      apply.disabled=!picks.size;
+      apply.textContent=picks.size?'View '+picks.size+' picked':'View picked items';
+      return;
+    }
     apply.disabled=!picks.size||picks.size===rows.length;
     apply.textContent=picks.size?'Select '+picks.size+' picked':'Select picked items';
-    $('shortlist-prev').disabled=$('shortlist-next').disabled=rows.length===2;
   }
   function step(delta){
     if(!session?.rows)return;
@@ -474,34 +485,88 @@ export function createShortlist({$,el,api,selection,replace}){
   };
   $('shortlist-cancel').onclick=close;
   dialog.onclose=()=>{if(!dialog.open)close()};
-  open.onclick=async()=>{
-    const scope=selection();
-    if(!scope||session||scope.ids.length<2||scope.ids.length>100)return;
-    const s=session={scope,picks:new Set(),ref:0,index:1};
-    controls.hidden=true;
-    status.textContent='Reading selected items…';
-    dialog.showModal();
+  function live(s){
+    if(session!==s||!dialog.open)return false;
+    if(current(s.scope)&&(!s.task||canSearch()))return true;
+    close();
+    return false;
+  }
+  async function scanMore(s){
+    if(!s||!s.task||s.scanning||!live(s))return;
+    s.scanning=true;
+    more.hidden=review.hidden=true;
+    status.textContent='Reading local previews…';
     try{
-      const {items}=await api('/api/items-by-id?ids='+scope.ids.join(','));
-      if(s!==session)return;
-      if(!current(scope))return close();
-      if(items.length!==scope.ids.length||items.some((row,i)=>row.id!==scope.ids[i]))
-        throw Error('Selection unavailable');
+      if(!s.scan){
+        const ids=await api('/api/local-visual-ids');
+        if(!live(s))return;
+        s.scan=await referenceSearch(s.scope.ids[0],ids.filter(allowed),localPoster,s.task.signal);
+      }
+      const result=await s.scan.next((done,total)=>{
+        if(session===s)status.textContent='Checking '+number(done)+' of '+number(total)+'…';
+      });
+      if(!live(s))return;
+      s.ids=result.ids;
+      const {checked,total,unavailable,matches}=result;
+      status.textContent=number(checked)+' of '+number(total)+' checked · '+number(unavailable)+
+        ' unavailable or low detail. '+(matches?number(matches)+(matches===1?' possible match.':' possible matches.'):'No matches so far.')+
+        (matches>99?' Showing the closest 99.':'');
+      more.hidden=checked===total;
+      more.textContent='Scan next '+number(Math.min(total-checked,2*scanLimit));
+      review.hidden=!matches;
+      review.textContent='Compare & pick ('+number(s.ids.length)+')';
+    }catch(e){
+      if(live(s))status.textContent=e.message||'Search unavailable. Try again.';
+    }finally{s.scanning=false}
+  }
+  async function compare(s){
+    if(!s||!live(s)||s.scanning||!s.ids||s.ids.length<2)return;
+    search.hidden=true;
+    $('shortlist-title').textContent='Compare & pick';
+    note.textContent=s.task?'Visual suggestions only. Picks open in a temporary gallery. Back restores the original selection.':originalNote;
+    status.textContent='Reading selected items…';
+    try{
+      const {items}=await api('/api/items-by-id?ids='+s.ids.join(','));
+      if(!live(s))return;
+      if(items.length!==s.ids.length||items.some((row,i)=>row.id!==s.ids[i]||row.isDeleted||
+          (s.task&&!allowed(row.id))))throw Error('Selection unavailable');
       s.rows=items;
       controls.hidden=false;
       render();
+      if(s.task)pick('left').focus();
     }catch{
-      if(s!==session)return;
+      if(session!==s)return;
       controls.hidden=true;
       s.rows=null;
       status.textContent='Cannot review these items. Close and reselect them.';
     }
+  }
+  more.onclick=()=>scanMore(session);
+  review.onclick=()=>compare(session);
+  open.onclick=async()=>{
+    const scope=selection();
+    if(!scope||session||!scope.ids.length||scope.ids.length>100)return;
+    const single=scope.ids.length===1;
+    if(single&&!canSearch())return;
+    const s=session={scope,picks:new Set(),ref:0,index:1,ids:scope.ids};
+    controls.hidden=true;
+    search.hidden=!single;
+    $('shortlist-title').textContent=single?'Find similar images':'Compare & pick';
+    dialog.showModal();
+    if(!single)return compare(s);
+    s.task=new AbortController();
+    return scanMore(s);
   };
   apply.onclick=()=>{
-    if(!session?.rows||apply.disabled)return;
+    if(!session?.rows||apply.disabled||!live(session))return;
     const {scope,picks}=session;
-    if(!current(scope))return reset();
-    const ids=scope.ids.filter(id=>picks.has(id));
+    const ids=session.ids.filter(id=>picks.has(id));
+    if(session.task){
+      if(!ids.length||!ids.every(allowed))return reset();
+      reset();
+      showPicks(ids);
+      return;
+    }
     history={before:scope.ids,after:{key:scope.key,ids}};
     close();
     undo.hidden=false;

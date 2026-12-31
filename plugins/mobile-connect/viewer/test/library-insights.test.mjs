@@ -302,3 +302,53 @@ test('large offline coverage retains only catalog IDs and stable category order'
  assert.equal(plan.missing.count,25000);
  assert.equal(plan.missing.ids.at(-1),'id49999');
 });
+
+function referenceGrid(axis,shift=0){
+ return Uint8ClampedArray.from(Array.from({length:81},(_,i)=>{
+   const step=axis==='x'?i%9:axis==='y'?Math.floor(i/9):0;
+   return [60+step*20+shift,15+step*3,15+step*3,255];
+ }).flat());
+}
+test('reference scan crosses ranges, ranks across continuations and rejects unrelated same-color patterns',async()=>{
+ const {referenceSearch}=await import('../public/library-insights.mjs');
+ const ids=Array.from({length:50000},(_,i)=>'R'+i);
+ const calls=[],signal=new AbortController().signal;
+ const task=await referenceSearch('R0',ids,async id=>{
+  calls.push(id);
+  if(id==='R30')throw Error('unavailable');
+  if(id==='R0'||id==='R412')return referenceGrid('x');
+  if(id==='R179'){const grid=referenceGrid('x',2);grid[0]+=10;return grid}
+  return referenceGrid('y');
+ },signal);
+ const first=await task.next();
+ assert.deepEqual(first.ids,['R0','R179']);
+ assert.equal(first.unavailable,1);
+ assert.equal(first.checked,240);
+ assert.equal(first.total,49999);
+ assert.equal(calls.length,241);
+ const more=await task.next();
+ assert.deepEqual(more.ids,['R0','R412','R179']);
+ assert.equal(more.checked,480);
+ assert.equal(new Set(calls).size,481);
+});
+test('reference search bounds results, handles low detail and aborts in flight',async()=>{
+ const {referenceSearch}=await import('../public/library-insights.mjs');
+ const ids=Array.from({length:600},(_,i)=>'P'+i);
+ const c=new AbortController(),flat=referenceGrid('flat'),sample=referenceGrid('x');
+ await assert.rejects(referenceSearch('P0',ids,async()=>flat,c.signal),/detail/);
+ await assert.rejects(referenceSearch('outside',ids,async()=>sample,c.signal),/available/);
+ const task=await referenceSearch('P0',ids,async()=>sample,c.signal);
+ const result=await task.next();
+ assert.equal(result.ids.length,100);
+ assert.equal(result.matches,240);
+ let reads=0;
+ const abort=await referenceSearch('P0',ids,async()=>{if(++reads===4)c.abort();return sample},c.signal);
+ await assert.rejects(abort.next(),{name:'AbortError'});
+ assert.equal(reads,4);
+});
+test('reference index only enumerates active local images and GIFs',()=>{
+ const items=[{id:'pic',ext:'jpg'},{id:'clip',ext:'mp4'},{id:'gone',ext:'png',isDeleted:true},{id:'anim',ext:'gif'}];
+ const api=createOfflineApi({items,folders:[],localLibrary:true});
+ assert.deepEqual(api('/api/local-visual-ids'),['pic','anim']);
+ assert.throws(()=>createOfflineApi({items,folders:[]})('/api/local-visual-ids'));
+});

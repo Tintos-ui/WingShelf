@@ -1010,3 +1010,6 @@ body.native-playing #detail .details{background:var(--bg)}
 #coverage-report{display:block;width:100%;margin:10px 0;padding:10px;resize:vertical;font:inherit;font-size:.9rem;line-height:1.4;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;user-select:text}
 #coverage-select{min-height:44px}
 #coverage-details :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#reference-search:not([hidden]){display:grid;gap:12px}
+#shortlist-count{overflow-wrap:anywhere}

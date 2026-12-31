@@ -2,6 +2,14 @@
 
 Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. An on-device library includes its local originals. A connected Eagle view analyzes the authorized live catalog. An offline Eagle view covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 
+## Find similar images
+
+In an on-device library, open **Select & manage**, select one still or GIF and choose **More selection actions → Find similar images**. The search uses that preview as a fixed reference across the active library, including items outside the current filter. The existing visual groups compare only within each range of 120.
+
+The first step checks up to 240 other previews. Choose **Scan next** to extend the search, or open **Compare & pick** to review up to 99 of the strongest matches so far. View your picks in a temporary gallery and use Back to return. Closing the search cancels remaining work. The search never moves files, edits metadata or writes to Eagle.
+
+The score compares a small brightness pattern and color. Recompression or resizing can preserve a match. Cropping, rotation and poster choice can hide one. Flat, transparent or unavailable previews may be skipped. GIFs use posters only. Similarity cannot establish byte identity or decide which original to keep.
+
 ## Offline coverage
 
 Open **Library Insights** from the live Eagle gallery. **In offline index** counts visible items with an ID in the selected library’s local index. **Not downloaded** shows the remainder. If several media types are missing, open a type to narrow the list. These groups cover the whole authorized catalog even when the gallery has filters. Hidden Trash entries and local IDs outside that catalog do not contribute.

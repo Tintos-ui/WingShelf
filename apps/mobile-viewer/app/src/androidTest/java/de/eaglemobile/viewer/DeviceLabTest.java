@@ -30,6 +30,7 @@ import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -1485,6 +1486,23 @@ public final class DeviceLabTest {
         assertTrue(found);
     }
 
+    // Comparable vertical stripes in PNG and resized JPEG, plus a same-color
+    // horizontal distractor. No source media or network is involved.
+    private String stripedStudy(OfflineStore store,int side,boolean horizontal,boolean jpeg)throws Exception{
+        Bitmap image=Bitmap.createBitmap(side,side,Bitmap.Config.ARGB_8888);
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        try{
+            for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+                int band=(horizontal?y:x)*9/side;
+                image.setPixel(x,y,band%2==0?Color.rgb(215,68,42):Color.rgb(90,25,15));
+            }
+            assertTrue(image.compress(jpeg?Bitmap.CompressFormat.JPEG:Bitmap.CompressFormat.PNG,85,out));
+        }finally{image.recycle();}
+        return LocalLibrary.add(store,new ByteArrayInputStream(out.toByteArray()),
+                horizontal?"Other.png":jpeg?"Study resized.jpg":"Study reference.png",
+                jpeg?"image/jpeg":"image/png",null).getString("id");
+    }
+
     @Test public void standaloneOffline() throws Exception {
         Connection.Store registry = new Connection.Store(app);
         Connection previous = registry.load();
@@ -1863,6 +1881,10 @@ public final class DeviceLabTest {
                 String gifId=LocalLibrary.add(localStore,new java.io.ByteArrayInputStream(animationBytes),
                         "Two colors.gif","image/gif",null,gifBytes.size()).getString("id");
                 String longer=variableClip(localStore,old.target(clip));
+                String referenceId=stripedStudy(localStore,180,false,false);
+                String similarId=stripedStudy(localStore,90,false,true);
+                stripedStudy(localStore,90,true,false);
+                String scanVersion=localStore.current.file.getName();
                 scenario.recreate();
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
@@ -1877,6 +1899,26 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario,"discard video picks","!document.querySelector('#shortlist').open&&document.querySelector('#selection-count').textContent==='2 selected'");
                 tapWebAction(scenario,"#selection-done");
+                String referenceTile="#gallery [data-item-id='"+referenceId+"'] .tile-hit";
+                waitForPage(scenario,"choose visual reference","(()=>{const click=s=>document.querySelector(s).click();"+
+                        "click('#edit-gallery');click('#selection-more');click("+JSONObject.quote(referenceTile)+");return true})()");
+                tapWebAction(scenario,"#shortlist-open");
+                waitForPage(scenario,"one visual candidate","document.querySelector('#shortlist').open&&"+
+                        "!document.querySelector('#reference-review').hidden&&document.querySelector('#reference-review').textContent.includes('(2)')");
+                tapWebAction(scenario,"#reference-review");
+                waitForPage(scenario,"reference and resized copy","document.querySelector('#shortlist-left img')?.src.endsWith('/"+referenceId+"')&&"+
+                        "document.querySelector('#shortlist-right img')?.src.endsWith('/"+similarId+"')&&"+
+                        "Array.from(document.querySelectorAll('#shortlist img')).every(i=>i.naturalWidth>0)");
+                waitForWebFrame(scenario,"visual comparison");
+                capture("reference-match");
+                tapWebAction(scenario,"#shortlist-pick-right");
+                tapWebAction(scenario,"#shortlist-apply");
+                waitForPage(scenario,"view picked result","document.querySelectorAll('#gallery .tile-hit').length===1&&"+
+                        "document.querySelector('#gallery [data-item-id]')?.dataset.itemId==='"+similarId+"'");
+                device.pressBack();
+                waitForPage(scenario,"restore reference selection","document.querySelector("+JSONObject.quote(referenceTile)+")?.getAttribute('aria-pressed')==='true'");
+                tapWebAction(scenario,"#selection-done");
+                assertEquals(scanVersion,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
                 reviewImageSearch(scenario,gifId,true);
                 assertArrayEquals(animationBytes,Files.readAllBytes(localStore.target(localStore.current.ref(gifId,"media")).toPath()));
                 directVideo(scenario,clipId,"local import");

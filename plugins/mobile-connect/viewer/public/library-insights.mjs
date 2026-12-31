@@ -257,7 +257,7 @@ function descriptor(pixels) {
       bits.push(difference>0);
     }
   }
-  return {color,bits:edges>=8&&visible>=16?bits:null};
+  return {color,light,bits:edges>=8&&visible>=16?bits:null};
 }
 function resembles(left,right) {
   if(left.color!==right.color)return false;
@@ -315,4 +315,60 @@ export function offlineCoverage(data,state,offline){
   });
   if(saved.count+missing.count!==data.total)return null;
   return {saved,missing,byType};
+}
+
+// Compare spatial contrast, independent of overall exposure. Color alone
+// cannot qualify an item. Keep the existing within-range grouping separate.
+function pattern(pixels){
+  const sample=descriptor(pixels);
+  if(!sample?.bits)return null;
+  const mean=sample.light.reduce((sum,n)=>sum+n,0)/sample.light.length;
+  const centered=sample.light.map(n=>n-mean);
+  const scale=Math.hypot(...centered);
+  if(scale<45)return null;
+  return {color:sample.color,values:centered.map(n=>n/scale)};
+}
+
+export async function referenceSearch(reference,ids,read,signal){
+  check(signal);
+  if(!validId(reference)||!ids.includes(reference))throw Error('Select an available local image or GIF.');
+  const queue=[...new Set(ids.filter(id=>id!==reference&&validId(id)))];
+  if(!queue.length)throw Error('No other local images or GIFs to compare.');
+  async function sample(id){
+    check(signal);
+    let pixels;
+    try{pixels=await read(id,signal)}catch{/* Missing or unsupported preview. */}
+    check(signal);
+    return pattern(pixels);
+  }
+  const anchor=await sample(reference);
+  if(!anchor)throw Error('Preview unavailable or too little detail. Try a different image.');
+  const best=[];
+  let checked=0,unavailable=0,matches=0,running=false;
+  return {async next(progress=()=>{}){
+    if(running)throw Error('Search in progress.');
+    running=true;
+    try{
+      check(signal);
+      const end=Math.min(queue.length,checked+2*scanLimit);
+      while(checked<end){
+        const id=queue[checked],other=await sample(id);
+        checked++;
+        if(!other)unavailable++;
+        else if(other.color===anchor.color){
+          const score=anchor.values.reduce((sum,v,i)=>sum+v*other.values[i],0);
+          if(score>=0.94){
+            matches++;
+            best.push({id,score});
+            best.sort((a,b)=>b.score-a.score);
+            if(best.length>99)best.pop();
+          }
+        }
+        if(checked%12===0||checked===end)progress(checked,queue.length);
+        if(checked%24===0)await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      check(signal);
+      return {ids:[reference,...best.map(row=>row.id)],checked,total:queue.length,unavailable,matches};
+    }finally{running=false}
+  }};
 }

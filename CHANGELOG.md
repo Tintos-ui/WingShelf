@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.22 · Unreleased
+
+- Find visually similar images across preview ranges from one on-device reference. Review ranked matches in Compare & pick without modifying originals.
+
 ## v0.10.21 · Unreleased
 
 [Offline coverage](docs/LIBRARY_INSIGHTS.md#offline-coverage) compares the authorized live catalog with the phone index. Preview items still missing by type. Select a local report of app build, Android API, scope and counts for troubleshooting.
