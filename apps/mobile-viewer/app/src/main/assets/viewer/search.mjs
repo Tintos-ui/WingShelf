@@ -101,3 +101,42 @@ export function normalizeSearches(raw){
  }
  return out;
 }
+
+// Human-readable rules also form the local saved-search index. No item queries.
+export function describeSearch({filter:f,sort},folders=new Map(),sorts=new Map()){
+ const parts=[];
+ if(f.q)parts.push('Text “'+f.q+'”');
+ if(f.folder)parts.push('Folder '+(folders.get(f.folder)||f.folder));
+ if(f.type!=='all')parts.push({image:'Images',gif:'GIFs',video:'Videos',other:'Other'}[f.type]);
+ if(f.include.length)parts.push((f.match==='any'?'Any':'All')+' tags · '+f.include.join(', '));
+ for(const tag of f.exclude)parts.push('Not '+tag);
+ if(f.untagged)parts.push('Untagged');
+ if(f.uncategorized)parts.push('No folders');
+ if(f.offlineOnly)parts.push('Offline only');
+ for(const [key,label] of [['extension','Format'],['orientation','Shape'],['minWidth','Width ≥'],['maxWidth','Width ≤'],
+   ['minHeight','Height ≥'],['maxHeight','Height ≤'],['minRating','Stars ≥'],['maxRating','Stars ≤'],
+   ['minSize','MiB ≥'],['maxSize','MiB ≤'],['from','Imported from'],['to','Imported through']]){
+  if(f[key]!=='')parts.push(label+' '+f[key]);
+ }
+ return [...(parts.length?parts:['All media']),sorts.get(sort)||sort].join(' · ');
+}
+
+export function changeSearch(profiles,original,name,rules){
+ const index=profiles.findIndex(p=>p.id===original.id);
+ if(index<0||JSON.stringify(profiles[index])!==JSON.stringify(original))throw Error('Search changed. Reopen it to review.');
+ if(name===null)return profiles.filter((_,i)=>i!==index);
+ if(!name.trim()||name.length>100)throw Error('Enter a search name (1–100 characters).');
+ const updated={...original,name:name.trim()};
+ if(rules){updated.filter=rules.filter;updated.sort=rules.sort}
+ return profiles.map((p,i)=>i===index?updated:p);
+}
+
+// Best-effort detection of intervening changes in another browser tab.
+// localStorage has no atomic compare-and-set operation.
+export function storeSearches(storage,revision,profiles){
+ const key='ws-saved-searches';
+ if(storage.getItem(key)!==revision)throw Error('Saved searches changed. Reopen the list and try again.');
+ const raw=JSON.stringify(profiles);
+ storage.setItem(key,raw);
+ return raw;
+}

@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.12 development
+
+Review the [saved search plan](superpowers/plans/2026-12-31-smart-organize.md) and [cumulative checks](../test-lab/versions/0.10.12.json). Check upgrades from 811, 907 and 913. Inspect saved-rules, saved-replace and long-window. The longer clip repeats a synthetic keyframe at alternating intervals to test timing controls. It cannot prove motion accuracy. Recheck the preceding public Beta and rerun all gates if that reference changes.
+
 ## v0.10.11 development
 
 Review the [editor plan](superpowers/plans/2026-12-31-precision.md) and [cumulative checks](../test-lab/versions/0.10.11.json). Check upgrades from 811, 907 and 912. Inspect fine-timing, loop-options and video-tools captures. The two-second emulator fixture exercises nudging and animated output. Verify narrowing on a longer clip, actual decoded direction, screen reader feedback and local save on hardware. Repeat all gates if the preceding public Beta changes.

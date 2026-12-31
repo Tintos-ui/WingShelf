@@ -247,6 +247,7 @@ run_extra() {
       for name in feed-image feed-gif feed-video feed-landscape; do capture "$name"; done
     fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; fi
+    if [[ "$stage" == standaloneOffline ]] && (( current >= 914 )); then capture long-window; fi
     if [[ "$stage" == videoToolsOffline ]]; then
       capture video-tools
       if (( current >= 913 )); then capture fine-timing; capture loop-options; fi

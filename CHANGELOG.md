@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.12 · Unreleased
+
+- [Find and revise saved searches](docs/ORGANIZATION_TOOLS.md#saved-searches) by name, folder, tag or property. Review old and current rules before replacing filters and sort. Keep pins and Feed entry points.
+- Confirm deletion and use Back to discard edits before leaving the list. New Android clients reject stale or wrong-library saves. The browser checks for intervening changes before writing.
+
 ## v0.10.11 · Unreleased
 
 - [Fine timing](docs/VIDEO_TOOLS.md#fine-timing-and-gif-loops) narrows the scrubber to two seconds and changes nudges to 10 ms. Older decode requests can no longer replace the preview during a new drag.

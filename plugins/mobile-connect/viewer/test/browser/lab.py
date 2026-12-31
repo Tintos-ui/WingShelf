@@ -93,7 +93,7 @@ class Viewer:
                 "counts": {"Nature": 3, "Color": 1, "Motion": 2}, "recent": ["Motion"],
                 "canManage": True, "globalAllowed": True, "batchMerge": True,
                 "trashManage": True, "folderManage": True,
-            }, "searches": [], "favorites": [],
+            }, "searches": [], "searchRevision":"initial", "favorites": [],
         }
         self.width, self.height = VIEWS.get(self.name, VIEWS["portrait"])
         self.ctx = browser.new_context(
@@ -344,14 +344,48 @@ def search_history(ui, check):
     action = ui.page.evaluate("window.testAction")
     require(action["kind"] == "searches-save" and action["searches"][0]["filter"]["exclude"] == ["Color"],
             "Saved profile lost the exclusion")
+    require(action["searchRevision"]=="initial" and action["libraryKey"]=="lab","Missing scope")
+    ui.organization["searchRevision"]="second"
     ui.organization["searches"] = action["searches"]
     ui.page.evaluate("window.eagleMobileOrganizationResult({kind:'searches-save',ok:true})")
     expect(ui.locate("#saved-list")).to_contain_text("Nature without Color")
+    ui.step("Review saved rules and dismiss without writing")
+    ui.locate("#saved-find").fill("absent")
+    expect(ui.locate("#saved-list")).to_contain_text("No matching")
+    ui.locate("#saved-find").fill("not color")
+    expect(ui.locate(".saved-summary")).to_contain_text("Stars ≥ 4")
+    ui.reach(".saved-row-actions .quiet:last-child")
+    ui.screenshot("saved-rules")
+    ui.page.evaluate("window.testAction=null")
+    ui.tap(".saved-row-actions .quiet:last-child")
+    ui.tap("#saved-list .danger-action")
+    expect(ui.locate("#saved-list")).to_contain_text("Media stays")
+    require(ui.page.evaluate("window.eagleMobileBack()"), "Edit Back ignored")
+    expect(ui.locate("#saved-find")).to_have_value("not color")
+    require(ui.page.evaluate("window.eagleMobileBack()"), "Search Back ignored")
+    expect(ui.locate("#saved-find")).to_have_value("")
+    require(ui.page.evaluate("window.testAction===null"), "Cancelled edit wrote data")
     ui.tap("#saved-close")
     ui.tap("#filter-open")
     ui.tap("#clear")
     ui.tap("#filter-done")
     ui.items(ACTIVE)
+    ui.step("Preview replacing a compound rule and preserve its ID")
+    ui.tap("#filter-open")
+    ui.tap("#filter-saved-open")
+    ui.locate("#saved-list").get_by_role("button", name="Edit search · Nature without Color").focus()
+    ui.page.keyboard.press("Enter")
+    ui.locate("#saved-list input[type=checkbox]").check()
+    ui.reach("#saved-list .inline-save")
+    ui.screenshot("saved-replace")
+    ui.tap("#saved-list .inline-save")
+    edited=ui.page.evaluate("window.testAction")
+    require(edited["kind"]=="searches-save" and edited["searchRevision"]=="second" and len(edited["searches"])==1 and
+            edited["searches"][0]["id"]==action["searches"][0]["id"] and
+            edited["searches"][0]["filter"]["exclude"]==[], "Replacement lost identity or filters")
+    ui.page.evaluate("window.eagleMobileOrganizationResult({kind:'searches-save',ok:false,error:'Test write failed'})")
+    expect(ui.locate("#saved-feedback")).to_contain_text("Test write failed")
+    ui.tap("#saved-close")
     ui.tap("#open-sidebar")
     ui.locate("#saved-nav").get_by_role("button", name="Nature without Color").tap()
     ui.items(["FOREST"])

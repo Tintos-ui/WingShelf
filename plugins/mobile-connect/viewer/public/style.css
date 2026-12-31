@@ -733,8 +733,6 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
 .saved-row-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .saved-row-actions>a[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accentbg)}
 .saved-row-actions>*{min-height:44px}
-.saved-rename{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
-.saved-rename input{flex:1 0 100%;width:100%}
 #manager-batch #manager-unassign{color:#ffb1b1}
 #manager-batch #manager-show{color:var(--accent)}
 @media(min-width:380px){#manager-batch{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -989,3 +987,9 @@ body.native-playing #detail .details{background:var(--bg)}
 .tone-bars i{flex:1;background:#9bceff}
 #wall-tones[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
 #wall-slider:focus-visible{outline-offset:-2px}
+#saved-tools:not([hidden]){display:grid;gap:8px}
+#saved-tools input,#saved-list input:not([type=checkbox]){width:100%;min-width:0}
+#saved-list{overflow-wrap:anywhere}
+#saved-list .saved-choice{display:flex;align-items:center;gap:10px;min-height:48px}
+#saved-list .saved-choice input{width:22px;height:22px;flex:none}
+.saved-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}

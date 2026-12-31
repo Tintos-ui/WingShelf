@@ -1211,6 +1211,38 @@ public final class DeviceLabTest {
     }
 
     /** A disposable MediaStore source and a real picker request, after the paired offline checks. */
+    // Repeat the synthetic IDR sample with alternating 100/200 ms gaps.
+    // Exercise window bounds, not perceptual motion or exact frame identity.
+    private String variableClip(OfflineStore store,File source)throws Exception{
+        File file=File.createTempFile("timing-", ".mp4",app.getCacheDir());
+        android.media.MediaExtractor input=new android.media.MediaExtractor();
+        try{
+            input.setDataSource(source.getPath());
+            int track=0;
+            while(track<input.getTrackCount()&&!input.getTrackFormat(track).getString("mime").startsWith("video/"))track++;
+            input.selectTrack(track);
+            assertTrue((input.getSampleFlags()&android.media.MediaExtractor.SAMPLE_FLAG_SYNC)!=0);
+            java.nio.ByteBuffer frame=java.nio.ByteBuffer.allocateDirect(1024*1024);
+            int size=input.readSampleData(frame,0);
+            assertTrue(size>0);
+            android.media.MediaMuxer mux=new android.media.MediaMuxer(file.getPath(),
+                android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            try{
+                int out=mux.addTrack(input.getTrackFormat(track));
+                mux.start();
+                android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
+                for(int i=0;i<40;i++){
+                    info.set(0,size,300000L*(i/2)+100000L*(i%2),android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME);
+                    frame.rewind();mux.writeSampleData(out,frame,info);
+                }
+                mux.stop();
+            }finally{mux.release();}
+            try(InputStream data=Files.newInputStream(file.toPath())){
+                return LocalLibrary.add(store,data,"Window test.mp4","video/mp4",null,file.length()).getString("id");
+            }
+        }finally{input.release();file.delete();}
+    }
+
     @Test public void standaloneOffline() throws Exception {
         Connection.Store registry = new Connection.Store(app);
         Connection previous = registry.load();
@@ -1439,6 +1471,7 @@ public final class DeviceLabTest {
                 try(InputStream video=Files.newInputStream(old.target(clip).toPath())){
                     clipId=LocalLibrary.add(localStore,video,"Synthetic clip.mp4","video/mp4",null,clip.size).getString("id");
                 }
+                String longer=variableClip(localStore,old.target(clip));
                 scenario.recreate();
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
@@ -1461,6 +1494,25 @@ public final class DeviceLabTest {
                 waitForPage(scenario,"leave local video","!document.querySelector('#detail').open");
                 assertArrayEquals(Files.readAllBytes(old.target(clip).toPath()),
                     Files.readAllBytes(localStore.target(localStore.current.ref(clipId,"media")).toPath()));
+
+                String timingTile="#gallery [data-item-id='"+longer+"'] .tile-hit";
+                waitForPage(scenario,"variable clip available","document.querySelector("+JSONObject.quote(timingTile)+")?.offsetWidth>0");
+                tapWebAction(scenario,timingTile);
+                waitForPage(scenario,"variable clip tools","document.querySelector('#media-tools')?.offsetWidth>0");
+                tapWebAction(scenario,"#media-tools");
+                assertTrue(device.wait(Until.hasObject(By.desc("Selected video frame")),30000));
+                assertTrue(device.wait(Until.hasObject(By.desc("Seek to 0.000 s")),30000));
+                tapNativeText("Fine timing");
+                assertTrue(device.wait(Until.hasObject(By.text("Fine timing · 0.000–2.000 s")),5000));
+                UiObject2 last=device.wait(Until.findObject(By.desc(java.util.regex.Pattern.compile("Seek to [56][.][0-9]{3} s")).enabled(true)),15000);
+                assertNotNull(last);last.click();
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Fine timing · 3.")),5000)
+                        ||device.hasObject(By.textStartsWith("Fine timing · 4.")));
+                capture("long-window");
+                device.pressBack();
+                assertTrue(device.wait(Until.gone(By.textStartsWith("Fine timing · ")),5000));
+                device.pressBack();
+                waitForPage(scenario,"leave long clip","!document.querySelector('#detail').open");
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
                 assertNotNull(appMenu);

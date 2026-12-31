@@ -12,7 +12,7 @@ import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {nativeVideoBridge,videoProblem} from './native-video.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
-import {validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
+import {storeSearches,describeSearch,changeSearch,validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
 import {createMetadataInspector} from './metadata-inspector.mjs';
 import {createInsights,collectionFilter} from './insights-ui.mjs';
 import {createOfflineApi} from './offline-api.mjs';
@@ -30,6 +30,7 @@ const viewerRows=()=>trashDeck??items;
 const viewerTotal=()=>trashDeck?.length??total;
 const detailAsset=(variant,id)=>viewingTrash()?'/api/trash/'+variant+'/'+id:variant==='item'?'/api/item/'+id:mediaAsset(viewerRows().find(x=>x.id===id)||{id},variant);
 const managerCollapsed=new Set();
+let searchRevision=null,searchesLoaded=false;
 let searchExtras=normalizeFilter(),organization={groups:[],counts:{},recent:[]},profiles=[],orgPending=false,orgEpoch=0;
 const expandedGroups=new Set();
 let generation=0,detailGen=0,viewerEpoch=0,loadingPromise=null,searchTimer=null;
@@ -604,7 +605,7 @@ function showLogin(){
   cancelPendingSearch();loadingPromise=null;
   closeDetail(false);closeConnection();closeSettings();closeActionMenus();closeSidebar();mediaWall.close();discardFeed();
   $('app').hidden=true;$('gallery').replaceChildren();$('tags').replaceChildren();$('folders').replaceChildren();
-  items=[];folders=[];tags=[];total=0;folder=query='';type='all';searchExtras=normalizeFilter();profiles=[];organization={groups:[],counts:{}};
+  items=[];folders=[];tags=[];total=0;folder=query='';type='all';searchExtras=normalizeFilter();profiles=[];searchRevision=null;searchesLoaded=false;orgEpoch++;organization={groups:[],counts:{}};
   resetGalleryMode();viewIds=null;galleryBusy=false;orderReady=false;shuffled=false;
   $('search').value='';syncSearchField();
   $('boot').hidden=true;$('login').hidden=false;$('password').value='';setPasswordVisible(false);$('password').focus();
@@ -1328,8 +1329,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.11':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.11':data.offline?'Offline library · v0.10.11':data.paired?'Paired device · v0.10.11':testMode?'Password-free test mode · v0.10.11':'Device settings · v0.10.11';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.12':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.12':data.offline?'Offline library · v0.10.12':data.paired?'Paired device · v0.10.12':testMode?'Password-free test mode · v0.10.12':'Device settings · v0.10.12';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -1875,10 +1876,29 @@ function renderFilterTags(){
  }
 }
 function orgAction(node,request){
- if(!nativeMode){node.removeAttribute('href');node.onclick=e=>{e.preventDefault();try{const action=request();if(action?.kind==='searches-save'){const next=normalizeSearches(action.searches);storage.setItem('ws-saved-searches',JSON.stringify(next));profiles=next;renderSaved();$('saved-feedback').textContent='Saved on this device.'}else setStatus('Connect through the Android app.')}catch(err){$('saved-feedback').textContent=err.message}};return}
+ if(!nativeMode){node.removeAttribute('href');node.tabIndex=0;node.setAttribute('role','button');
+  node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();node.click()}};
+  node.onclick=e=>{
+   e.preventDefault();
+   try{
+    const action=request();
+    if(action?.kind!=='searches-save'){setStatus('Connect through the Android app.');return}
+    const next=normalizeSearches(action.searches);
+    if(!searchesLoaded||next.length!==action.searches.length)throw Error('Cannot save this list. Reopen saved searches.');
+    searchRevision=storeSearches(storage,searchRevision,next);
+    profiles=next;renderSaved();$('saved-feedback').textContent='Saved on this device.';
+   }catch(err){$('saved-feedback').textContent=err.message}
+  };
+  return;
+ }
  node.href='eaglemobile://viewer/action';node.onclick=e=>{
   if(orgPending){e.preventDefault();return}
-  try{const action=request();if(!action){e.preventDefault();return}pendingNativeAction=action;orgPending=true;$('saved-feedback').textContent='Saving…';$('bulk-tags-feedback').textContent='Working…';$('manager-status').textContent=$('bulk-metadata-feedback').textContent='Working…'}
+  try{const action=request();if(!action){e.preventDefault();return}
+   if(action.kind==='searches-save'){
+    if(!searchesLoaded)throw Error('Reopen saved searches to load the current list.');
+    if(searchRevision!==null){action.searchRevision=searchRevision;action.libraryKey=nativeStatus?.libraryKey}
+   }
+   pendingNativeAction=action;orgPending=true;$('saved-feedback').textContent='Saving…';$('bulk-tags-feedback').textContent='Working…';$('manager-status').textContent=$('bulk-metadata-feedback').textContent='Working…'}
   catch(err){e.preventDefault();$('merge-feedback').textContent=err.message;$('manager-status').textContent=err.message;$('saved-feedback').textContent=err.message;$('bulk-tags-feedback').textContent=err.message;$('bulk-metadata-feedback').textContent=err.message}
  };
 }
@@ -1888,12 +1908,28 @@ async function refreshOrganization(force=false){
   if(nativeMode){
    const r=await fetch('/__eagle_mobile/organization'+(force?'?refresh=1':''));if(!r.ok)throw Error('Tag catalog unavailable');
    const data=await r.json();if(epoch!==orgEpoch)return;
-   organization={...orgDefault(),...data.organization};profiles=normalizeSearches(data.searches);decorations=normalizeDecorations(data.folderDecorations);
-  }else {profiles=normalizeSearches(JSON.parse(storage?.getItem('ws-saved-searches')||'[]'));decorations=normalizeDecorations(JSON.parse(storage?.getItem('ws-folder-appearance')||'{}'))}
+   organization={...orgDefault(),...data.organization};profiles=normalizeSearches(data.searches);
+   searchRevision=data.searchRevision??null;
+   searchesLoaded=Array.isArray(data.searches)&&profiles.length===data.searches.length;
+   decorations=normalizeDecorations(data.folderDecorations);
+  }else {
+   searchesLoaded=false;
+   const raw=storage.getItem('ws-saved-searches'),rows=JSON.parse(raw??'[]');
+   profiles=normalizeSearches(rows);
+   searchRevision=raw;
+   searchesLoaded=Array.isArray(rows)&&profiles.length===rows.length;
+   decorations=normalizeDecorations(JSON.parse(storage.getItem('ws-folder-appearance')||'{}'));
+  }
  }catch{}
- if(epoch===orgEpoch&&before!==JSON.stringify([organization,profiles,decorations])){renderFilters();updateNativeUI();if($('folder-manager-dialog').open)renderFolderManager();if($('saved-dialog').open)renderSaved();if($('tag-manager-dialog').open){renderManager();if(managerTab==='merge')renderMerge()}}
+ if(epoch===orgEpoch&&before!==JSON.stringify([organization,profiles,decorations])){renderFilters();updateNativeUI();if($('folder-manager-dialog').open)renderFolderManager();if($('saved-dialog').open&&!$('saved-tools').hidden)renderSaved();if($('tag-manager-dialog').open){renderManager();if(managerTab==='merge')renderMerge()}}
 }
 function organizationResult(result){
+ if(result.kind==='searches-save'&&result.ok){
+  searchesLoaded=false;
+  $('saved-name').value='';
+  $('saved-find').value='';
+  if($('saved-dialog').open)renderSaved();
+ }
  orgPending=false;const msg=result.error||result.message||(result.ok?'Saved.':'Operation failed.');
  for(const id of ['saved-feedback','manager-status','bulk-tags-feedback','bulk-metadata-feedback'])$(id).textContent=msg;
  if(result.kind==='bulk-metadata'){
@@ -1964,21 +2000,78 @@ function renderSavedNav(){
  }
  if(!profiles.length)root.append(el('small','muted','No saved searches'));
 }
-function renderSaved(){renderSavedNav();
+function currentSearchRules(){
+ if(selectionView&&!selectionView.rule)throw Error('Return to the library to save a search.');
+ applyPendingSearch();
+ const filter=collectionFilter(activeFilter(),selectionView?.rule);
+ // Older paired viewers cannot restore these fields.
+ if((filter.orientation?.includes(':')||filter.maxWidth||filter.maxHeight)&&!standalone())throw Error('Save exact ratios and pixel limits in an on-device library. Older paired viewers may ignore this filter.');
+ encodeFilter(filter);
+ return {filter,sort:selectionView&&selectionView.sort!=='selection'?selectionView.sort:preferences.sort};
+}
+function editSearch(profile,describe){
+ const list=$('saved-list'),library=nativeStatus?.libraryKey;
+ const name=el('input');name.value=profile.name;name.maxLength=100;
+ name.setAttribute('aria-label','Search name');
+ const choice=el('input');choice.type='checkbox';
+ const replace=el('label','saved-choice');replace.append(choice,el('span','','Use current filters and sort'));
+ const save=el('a','inline-save','Save changes'),cancel=el('button','quiet','Cancel');
+ const remove=el('button','quiet danger-action','Delete…');
+ let rules;
+ const preview=el('p','muted');
+ try{
+  rules=currentSearchRules();
+  preview.textContent=describe(rules);
+  if(JSON.stringify(rules.filter)===JSON.stringify(profile.filter)&&rules.sort===profile.sort){
+   choice.disabled=true;preview.textContent='Current rules already match.';
+  }
+ }catch(error){choice.disabled=true;preview.textContent=error.message}
+ const request=(nextName,nextRules)=>{
+  if(nativeStatus?.libraryKey!==library||!$('saved-dialog').open)throw Error('Reopen this library.');
+  return {kind:'searches-save',searches:changeSearch(profiles,profile,nextName,nextRules)};
+ };
+ orgAction(save,()=>{
+  if(choice.checked&&(!rules||JSON.stringify(currentSearchRules())!==JSON.stringify(rules)))throw Error('Filters changed. Reopen the search.');
+  return request(name.value,choice.checked?rules:null);
+ });
+ cancel.onclick=savedBack;
+ const actions=el('div','saved-row-actions');
+ actions.append(save,cancel,remove);
+ remove.onclick=()=>{
+  const confirm=el('a','offline-action danger-action','Delete search');
+  orgAction(confirm,()=>request(null));
+  const undo=el('button','quiet','Keep search');undo.onclick=()=>{actions.replaceChildren(save,cancel,remove);remove.focus()};
+  actions.replaceChildren(el('p','','Delete “'+profile.name+'”? Media stays in the library.'),undo,confirm);
+  undo.focus();
+ };
+ $('saved-feedback').textContent='';
+ $('saved-tools').hidden=true;
+ list.replaceChildren(el('strong','','Edit saved search'),name,el('strong','','Saved rules'),el('p','muted',describe(profile)),replace,preview,actions);
+ name.focus();
+}
+function savedBack(){
+ if(!$('saved-dialog').open)return false;
+ if($('saved-tools').hidden||$('saved-find').value){
+  if(!$('saved-tools').hidden)$('saved-find').value='';
+  renderSaved();$('saved-find').focus();return true;
+ }
+ return false;
+}
+function renderSaved(){
+ renderSavedNav();$('saved-tools').hidden=false;
  const list=$('saved-list');list.replaceChildren();
+ const names=new Map(folders.map(f=>[f.id,f.name])),sorts=new Map(sortOptions);
+ const describe=p=>describeSearch(p,names,sorts);
+ const q=($('saved-find').value||'').trim().toLowerCase();
  for(const profile of [...profiles].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name))){
+  const summary=describe(profile);
+  if(q&&!(profile.name+' '+summary).toLowerCase().includes(q))continue;
   const row=el('div','org-row'),load=el('button','org-row-name',profile.name);load.onclick=()=>loadProfile(profile);
-  const actions=el('div','saved-row-actions'),pin=el('a','offline-action'),rename=el('button','quiet','Rename'),remove=el('a','offline-action danger-action','Delete');
+  const actions=el('div','saved-row-actions'),pin=el('a','offline-action'),edit=el('button','quiet','Edit');
+  edit.setAttribute('aria-label','Edit search · '+profile.name);
+  edit.onclick=()=>editSearch(profile,describe);
   const pinLabel=profile.favorite?'Unpin from Quick access':'Pin to Quick access';pin.append(icon('star'));pin.setAttribute('aria-label',pinLabel+' · '+profile.name);pin.title=pinLabel;pin.setAttribute('aria-pressed',String(profile.favorite));
   orgAction(pin,()=>({kind:'searches-save',searches:profiles.map(p=>p.id===profile.id?{...p,favorite:!p.favorite}:p)}));
-  orgAction(remove,()=>({kind:'searches-save',searches:profiles.filter(p=>p.id!==profile.id)}));remove.setAttribute('aria-label','Delete saved search '+profile.name);
-  rename.onclick=()=>{
-   const editor=el('div','saved-rename'),input=el('input');input.value=profile.name;input.maxLength=100;input.setAttribute('aria-label','New name for '+profile.name);
-   const save=el('a','inline-save','Save'),cancel=el('button','quiet','Cancel');
-   cancel.onclick=()=>renderSaved();
-   orgAction(save,()=>{const name=input.value.trim();if(!name||name.length>100)throw Error('Enter a search name (1–100 characters).');return {kind:'searches-save',searches:profiles.map(p=>p.id===profile.id?{...p,name}:p)}});
-   editor.append(input,save,cancel);row.replaceChildren(editor);input.focus();
-  };
   const feed=el('button','quiet saved-feed','Feed');
   feed.setAttribute('aria-label','Open feed · '+profile.name);
   const library=nativeStatus?.libraryKey;
@@ -1989,15 +2082,21 @@ function renderSaved(){renderSavedNav();
     await pending;
     if(epoch===generation&&!document.hidden&&available())return openMediaFeed();
   };
-  actions.append(feed,pin,rename,remove);row.classList.add('saved-row');row.append(load,actions);list.append(row);
+  actions.append(feed,pin,edit);row.classList.add('saved-row');
+  row.append(load,el('small','muted saved-summary',summary),actions);list.append(row);
  }
- if(!profiles.length)list.append(el('p','muted','No saved searches yet.'));
+ if(!list.children.length)list.append(el('p','muted',profiles.length?'No matching searches':'No saved searches yet.'));
 }
-function openSaved(){openActionMenu('saved-dialog');$('saved-name').value='';$('saved-feedback').textContent='';renderSaved();refreshOrganization()}
-orgAction($('saved-add'),()=>{const name=$('saved-name').value.trim();if(!name)throw Error('Enter a search name.');if(selectionView&&!selectionView.rule)throw Error('Return to the library to save a search.');if(profiles.length>=50)throw Error('Maximum 50 saved searches.');applyPendingSearch();const filter=collectionFilter(activeFilter(),selectionView?.rule);
- // A paired library can reopen with an older Connect viewer which drops unknown shapes.
- if((filter.orientation?.includes(':')||filter.maxWidth||filter.maxHeight)&&!standalone())throw Error('Save exact ratios and pixel limits in an on-device library. Older paired viewers may ignore this filter.');
- encodeFilter(filter);return {kind:'searches-save',searches:[...profiles,{id:crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,filter,sort:selectionView&&selectionView.sort!=='selection'?selectionView.sort:preferences.sort,favorite:false}]}});
+function openSaved(){openActionMenu('saved-dialog');$('saved-name').value='';$('saved-find').value='';$('saved-feedback').textContent='';renderSaved();refreshOrganization()}
+$('saved-find').oninput=renderSaved;
+$('saved-dialog').addEventListener('cancel',e=>{if(savedBack())e.preventDefault()});
+orgAction($('saved-add'),()=>{
+ const name=$('saved-name').value.trim();
+ if(!name)throw Error('Enter a search name.');
+ if(profiles.length>=50)throw Error('Maximum 50 saved searches.');
+ const rules=currentSearchRules();
+ return {kind:'searches-save',searches:[...profiles,{id:crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,...rules,favorite:false}]};
+});
 let managerEdit=null,members=new Set(),bulkTags=new Set();
 function canOrganize(){return nativeMode&&nativeStatus?.editing&&(standalone()||nativeStatus.online&&!offlineMode)}
 function managerWritable(){return Boolean(canOrganize()&&organization.canManage)}
@@ -2764,7 +2863,7 @@ if(nativeMode){
   document.body.classList.add('native-app');
   $('offline-only').onclick=()=>{nativeRefreshPending=false;updateFilter({offlineOnly:!offlineOnly})};
   window.eagleMobileBack=()=>mobileBack({
-    closePrompt:()=>mediaFeed.back()||cancelFeedRequest()||closeHelp()||closeMetadataPicker()||closeAppearance()||($('folder-edit-dialog').open?(finishFolderEditor(),true):false)||managerBack()||closeActionMenus(),
+    closePrompt:()=>mediaFeed.back()||cancelFeedRequest()||closeHelp()||closeMetadataPicker()||closeAppearance()||($('folder-edit-dialog').open?(finishFolderEditor(),true):false)||managerBack()||savedBack()||closeActionMenus(),
     closeSettings:()=>{if(!$('settings-dialog').open)return false;closeSettings();return true},
     closeConnection:()=>{if(!$('connection-dialog').open)return false;closeConnection();return true},
     wallBack:()=>{const consumed=mediaWall.back();if(consumed&&!mediaWall.opened&&nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}return consumed},

@@ -29,7 +29,27 @@ final class OrganizationStore {
     JSONObject catalog()throws Exception{return new JSONObject(read("catalog.json",MAX,"{}"));}
     void saveCatalog(JSONObject data)throws Exception{if(data.optJSONArray("groups")==null||data.optJSONObject("counts")==null)throw new IOException("Invalid desktop tag catalog.");write("catalog.json",data.toString(),MAX);}
     JSONArray searches()throws Exception{return new JSONArray(read("searches.json",SEARCH_MAX,"[]"));}
+    // Hash the exact bytes read for the list. Older Connect viewers omit both fields.
+    private String revision(String raw)throws Exception{
+        return Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(raw.getBytes(StandardCharsets.UTF_8)));
+    }
+    JSONObject searchSnapshot()throws Exception{
+        String raw=read("searches.json",SEARCH_MAX,"[]");
+        return new JSONObject().put("searches",new JSONArray(raw)).put("searchRevision",revision(raw));
+    }
+    private static final Object SEARCH_LOCK=new Object();
+    void saveSearches(JSONArray data,String library,String expected)throws Exception{
+        synchronized(SEARCH_LOCK){
+            if(!root.getName().equals(library)||!revision(read("searches.json",SEARCH_MAX,"[]")).equals(expected))
+                throw new IOException("Saved searches changed. Reopen the list and try again.");
+            writeSearches(data);
+        }
+    }
     void saveSearches(JSONArray data)throws Exception{
+        synchronized(SEARCH_LOCK){writeSearches(data);}
+    }
+    private void writeSearches(JSONArray data)throws Exception{
         if(data.length()>50)throw new IOException("Maximum 50 saved searches.");
         Set<String> ids=new HashSet<>();
         for(int i=0;i<data.length();i++){

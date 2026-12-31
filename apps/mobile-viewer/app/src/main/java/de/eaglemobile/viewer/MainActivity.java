@@ -804,7 +804,7 @@ public final class MainActivity extends Activity {
                 store.saveCatalog(fresh);org=fresh;
             }catch(Exception e){org.put("stale",true);}
             org.put("canManage",org.optBoolean("canManage")&&(bound.local()||online)&&canEdit()&&tagOrganizationSupported&&!org.optBoolean("stale"));
-            JSONObject data=new JSONObject().put("organization",org).put("searches",store.searches()).put("favorites",store.favorites()).put("folderDecorations",store.folderDecorations());
+            JSONObject data=store.searchSnapshot().put("organization",org).put("favorites",store.favorites()).put("folderDecorations",store.folderDecorations());
             return new WebResourceResponse("application/json","utf-8",200,"OK",OfflineResources.headers(),new java.io.ByteArrayInputStream(data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         }catch(Exception e){return OfflineResources.error(500,"Organization unavailable");}
     }
@@ -816,7 +816,15 @@ public final class MainActivity extends Activity {
         if(connection==null||offlineStore==null){organizationResult(kind,false,"Library unavailable.");return;}
         if("favorites-save".equals(kind)){try{organizationStore(connection).saveFavorites(request.getJSONArray("favorites"));organizationResult(kind,true,"Favorites saved on this device.");}catch(Exception e){organizationResult(kind,false,e.getMessage());}return;}
         if("searches-save".equals(kind)){
-            try{organizationStore(connection).saveSearches(request.getJSONArray("searches"));organizationResult(kind,true,"Saved on this device.");}catch(Exception e){organizationResult(kind,false,e.getMessage());}return;
+            try{
+                OrganizationStore store=organizationStore(connection);
+                JSONArray searches=request.getJSONArray("searches");
+                if(request.has("searchRevision")||request.has("libraryKey"))
+                    store.saveSearches(searches,request.getString("libraryKey"),request.getString("searchRevision"));
+                else store.saveSearches(searches);
+                organizationResult(kind,true,"Saved on this device.");
+            }catch(Exception e){organizationResult(kind,false,e.getMessage());}
+            return;
         }
         if("folder-appearance-save".equals(kind)){
             try{organizationStore(connection).saveFolderAppearance(request.getString("id"),request.getJSONObject("appearance"));organizationResult(kind,true,"Folder appearance saved on this device.");}

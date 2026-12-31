@@ -41,7 +41,7 @@ async function setup(t,offline=false,standalone=false) {
       calls.push({url,options});
       if (url === '/__eagle_mobile/status') return Response.json(state);
       if (url.startsWith('/__eagle_mobile/organization')) return Response.json(standalone?
-        {organization:{canManage:true,folderManage:true,globalAllowed:true}}:{});
+        {organization:{canManage:true,folderManage:true,globalAllowed:true},searches:[]}:{searches:[]});
       if (url === deviceRoute) return Response.json(await responses.device);
       if (url === '/api/offline/snapshot') return Response.json(snapshot);
       if (url === '/api/insights' && responses.catalog) return Response.json(await responses.catalog);

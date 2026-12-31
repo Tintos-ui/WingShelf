@@ -233,3 +233,36 @@ test('invalid maximum dimensions never silently widen an incoming query',()=>{
   assert.equal(readFilter(new URLSearchParams({[key]:''}))[key],'');
  }
 });
+
+import {describeSearch,changeSearch} from '../public/search.mjs';
+test('search rule review includes negative tags, bounds, folder and sort without changing the filter',()=>{
+ const filter=normalizeFilter({folder:'A',q:'tide',include:['Sky','Lake'],match:'any',exclude:['Rain'],minRating:0,maxWidth:1080,offlineOnly:true});
+ const label=describeSearch({filter,sort:'name-asc'},new Map([['A','Coast']]),new Map([['name-asc','Name A–Z']]));
+ for(const part of ['Coast','tide','Any','Sky','Lake','Not Rain','Stars ≥ 0','Width ≤ 1080','Offline only','Name A–Z'])assert.ok(label.includes(part),part);
+ assert.ok(describeSearch({filter,sort:'custom'}).includes('A'));
+ assert.equal(filter.folder,'A');
+});
+test('in-place revision keeps identity, pin, other searches and guards stale changes',()=>{
+ const saved={name:'Colors',id:'a',favorite:true,filter:normalizeFilter({include:['Red']}),sort:'name-asc'};
+ const others={...saved,id:'b'},all=[saved,others],rules={filter:normalizeFilter({exclude:['Gray']}),sort:'rating-asc'};
+ const renamed=changeSearch(all,saved,' Hues ');
+ assert.deepEqual(renamed,[{...saved,name:'Hues'},others]);
+ assert.deepEqual(changeSearch(all,saved,'Hues',rules),[{...saved,...rules,name:'Hues'},others]);
+ assert.throws(()=>changeSearch(renamed,saved,'Hues',rules));
+ assert.throws(()=>changeSearch(all,saved,'  '));
+ assert.deepEqual(changeSearch(all,saved,null),[others]);
+ assert.equal(all[0],saved);
+});
+
+import {storeSearches} from '../public/search.mjs';
+test('a stale browser list cannot overwrite a newer save or unreadable state',()=>{
+ let data=null;
+ const storage={getItem:()=>data,setItem:(key,value)=>{data=value}};
+ const initial=storeSearches(storage,null,[{id:'a',name:'First'}]);
+ const newer=storeSearches(storage,initial,[{id:'a',name:'First'},{id:'b',name:'Second'}]);
+ assert.throws(()=>storeSearches(storage,initial,[]));
+ assert.equal(data,newer);
+ storage.getItem=()=>{throw Error('unavailable')};
+ assert.throws(()=>storeSearches(storage,newer,[]));
+ assert.equal(data,newer);
+});

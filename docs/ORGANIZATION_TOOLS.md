@@ -1,5 +1,15 @@
 # Organizing an on-device library
 
+## Saved searches
+
+Open **Saved searches → Manage** in the drawer. Find a collection by name or by a rule such as **Not Color**. Tap the name to open it or **Feed** to play it. Pinning still adds it to Quick access.
+
+To revise a collection, first set the desired gallery filters and sort. In **Manage**, choose **Edit** on the existing search. Review the saved rules and the current gallery below them. Editing the name alone retains the previous rules. Select **Use current filters and sort** to replace them, then choose **Save changes**. The search keeps its identity and pin. Paired libraries still restrict exact ratios and upper pixel limits for older viewers.
+
+**Delete…** requires confirmation and removes only the saved search. Back discards an open edit, then clears a search within the list, then returns to the gallery. If another change is reported, reopen the list and review the newer rules. Current Android and Connect builds check the library and saved list revision together. Older viewers omit these fields. Browser-only storage checks for changes before saving, but simultaneous writes in different tabs cannot be made atomic.
+
+## Organizing selections
+
 Open **Library Insights** for the import inbox. Review up to 50 of the latest items with import timestamps. Use **Missing tags or folder** for a broader review, or choose the separate missing description, source, folder or tag lists. These are views of the current catalog. No additional queue or Eagle upload is created.
 
 Choose **Organize** in a review gallery, or **Select & manage** in Gallery actions. Select up to 100 items and open **Edit metadata**.
