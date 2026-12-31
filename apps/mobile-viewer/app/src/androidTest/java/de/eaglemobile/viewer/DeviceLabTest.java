@@ -2048,7 +2048,7 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#open-sidebar");
                 tapWebAction(scenario,"#device-ai");
                 tapNativeText("Pair test runner");
-                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Pairing rejected")),20000));
+                assertTrue(device.wait(Until.hasObject(By.textContains("Pairing rejected or connection lost. No fallback.")),20000));
                 tapNativeText("Pair test runner");
                 tapNativeText("Confirm test peer");
                 tapNativeText("Cancel transfer");
