@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; media-src blob:; base-uri 'none'; form-action 'none'">
+<title>Auto Tagger · sample studio</title>
+<style>
+*{box-sizing:border-box}body{background:#101620;color:#f4f7fa;max-width:740px;padding:14px;margin:auto;font:16px/1.45 system-ui}
+h1,h2,p{margin:6px 0 12px}h1{font-size:26px}h2{font-size:18px}small,p{color:#bbc9da}
+strong{color:#87ecd3}article,details,fieldset{margin:12px 0;border:1px solid #354355;border-radius:14px;padding:12px;background:#192331;min-width:0}
+button,select,input,textarea,summary,label{font:inherit;min-height:46px}button,select,input,textarea{background:#253347;border:1px solid #47617d;color:inherit;border-radius:10px;padding:9px;max-width:100%}
+input:not([type=checkbox]),textarea{width:100%}input[type=checkbox]{width:21px;accent-color:#69e0c5}label,summary{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+button{font-weight:650;margin:4px 4px 0 0}button.primary{color:#0c2020;background:#83e6cb}button:disabled{opacity:.52}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));gap:5px}.frames{display:flex;gap:6px;overflow:auto;padding:4px 0}
+figure{margin:0;text-align:center;flex:none}canvas{width:90px;height:74px;object-fit:contain;background:#111923;border-radius:8px}figcaption{font-size:13px}
+:focus-visible{outline:3px solid #ffc763}#notice{color:#ffcd88}#dock{background:#101620;padding:8px 0;position:sticky;bottom:0}
+</style>
+<strong>LAB · SAMPLE DATA ONLY</strong>
+<h1>Auto Tagger</h1>
+<p>Try six generated files. No PC, model or library access. Edits disappear on exit.</p>
+<fieldset id="setup"><legend>1 · Select samples</legend>
+<div id="choices" class="grid"></div><button id="all">Select six</button>
+<details><summary>Preset and capture quality</summary>
+<label>Motion samples <select id="frames"><option>1</option><option selected>3</option><option>5</option></select></label>
+<label>Longest edge <select id="side"><option>64</option><option selected>96</option><option>160</option></select> px</label>
+<label>Parallel decoders <select id="parallel"><option>1</option><option>2</option></select></label>
+<label><input type="checkbox" id="tags" checked>Tags</label>
+<label>Tags <select id="mode"><option value="merge">Merge</option><option value="replace">Replace all</option></select></label>
+<label>Allowed tags, comma separated<input id="vocabulary" maxlength="1024" placeholder="Leave blank for all"></label>
+<label>Skip tags<input id="skip" maxlength="1024"></label>
+<label><input type="checkbox" id="title">Suggest title</label>
+<label><input type="checkbox" id="description">Suggest description</label>
+<button id="export">Show preset JSON</button><textarea id="json" maxlength="4096" aria-label="Preset JSON"></textarea>
+<button id="import">Use pasted preset</button></details>
+<button id="preview" class="primary">Preview selection</button></fieldset>
+<p id="notice" role="alert"></p><div id="cards"></div>
+<div id="dock"><div role="status" id="status">No samples selected</div><div id="actions"></div></div>
+<script type="module" src="./ui.mjs"></script></html>

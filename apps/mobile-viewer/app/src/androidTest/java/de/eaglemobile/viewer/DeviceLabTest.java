@@ -1875,6 +1875,19 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario,"gallery after isolated test",gallery+" && document.hasFocus()");
                 assertEquals(sentBefore+1,DeviceAiStatus.dispatches.get());
+                tapWebAction(scenario,"#open-sidebar");
+                waitForPage(scenario,"sample tagger entry","!document.querySelector('#tagger-lab').hidden");
+                tapWebAction(scenario,"#tagger-lab");
+                tapNativeText("Select six");
+                tapNativeText("Preview selection");
+                assertTrue("Missing sample review",device.wait(Until.hasObject(By.textStartsWith("6 / 6 processed")),30000));
+                for(String name:new String[]{"A.png","B.jpg","pulse.gif","loop.webp","avc.mp4","vp9.webm"}){
+                    assertFalse("Decoder error for "+name,device.hasObject(By.text(name+" · error")));
+                }
+                tapNativeText("Measure 6 locally");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("A.png · review")),10000));
+                device.pressBack();
+                waitForPage(scenario,"gallery after scratch catalog",gallery+" && document.hasFocus()");
                 OfflineStore reopenedSample=new OfflineStore(directory("offline"),local.deviceId);
                 assertEquals(1,reopenedSample.current.count);
                 assertArrayEquals(original,Files.readAllBytes(reopenedSample.target(reopenedSample.current.ref(id,"media")).toPath()));
