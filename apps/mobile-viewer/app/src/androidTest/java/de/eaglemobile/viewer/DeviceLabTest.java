@@ -1342,6 +1342,13 @@ public final class DeviceLabTest {
                 assertTrue(Math.max(copy.getWidth(),copy.getHeight())<=1024);
                 copy.recycle();
             }
+            // The monitor sees startActivity before ImageSearch dismisses its dialog.
+            // Wait until Back will actually reach the viewer window.
+            assertTrue(device.wait(Until.gone(By.desc("JPEG to share")),5000));
+            instrumentation.waitForIdleSync();
+            waitForPage(scenario,"viewer regained focus after chooser",
+                    "document.hasFocus()&&document.querySelector('#detail').open");
+            waitForWebFrame(scenario,"image search dismissed");
             device.pressBack();
             waitForPage(scenario,"leave image search","!document.querySelector('#detail').open");
         }finally{instrumentation.removeMonitor(monitor);}
