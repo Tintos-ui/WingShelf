@@ -17,6 +17,7 @@ import static de.eaglemobile.viewer.LocalLibrary.require;
  */
 final class LocalLibraryArchive {
     private LocalLibraryArchive() {}
+    private static final String WITH_LABELS="wingshelf-library/2";
     private static final String SCHEMA = "wingshelf-library/1";
     private static final List<String> TEXT_FIELDS = Arrays.asList("name","url","annotation");
 
@@ -115,6 +116,9 @@ final class LocalLibraryArchive {
     }
 
     static void export(File files, Connection c, OutputStream out) throws Exception {
+        export(files,c,out,null);
+    }
+    static void export(File files,Connection c,OutputStream out,People.Backup labels)throws Exception{
         require(c != null && c.local() && out != null, "Select a local library and a backup destination.");
         OfflineStore active = LocalLibrary.storage(files,c.deviceId);
         LocalTrashStore trash = new LocalTrashStore(new File(files,"trash"),c.deviceId);
@@ -124,6 +128,11 @@ final class LocalLibraryArchive {
                 "Reopen your library and check Trash before exporting.");
         JSONObject catalog = fields(doc,"description","coverId","groups","folders","merged","savedTags")
                 .put("format",SCHEMA).put("name",c.displayName()).put("items",backupRows(doc,false));
+        if(labels!=null){
+            labels.check(active,trash.storage);
+            People.portable(labels.rows,null);
+            catalog.put("format",WITH_LABELS).put("manualLabels",labels.rows);
+        }
         JSONObject deleted = new JSONObject().put("items",backupRows(trash.storage.document(),true));
         JSONObject settings = settings(org);
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
@@ -140,6 +149,7 @@ final class LocalLibraryArchive {
             active.requireCurrent(active.current);
             trash.storage.requireCurrent(trash.storage.current);
             require(settings.toString().equals(settings(org).toString()),"Organization changed. Retry backup.");
+            if(labels!=null)labels.check(active,trash.storage);
             zip.putNextEntry(new ZipEntry("complete.sha256"));
             zip.write(ImportQueue.digest(sha).getBytes(StandardCharsets.US_ASCII));
             zip.closeEntry();
@@ -165,7 +175,10 @@ final class LocalLibraryArchive {
     private static JSONObject readJson(ZipInputStream zip, String path, MessageDigest sha) throws Exception {
         byte[] data = read(zip,path,OfflineStore.MAX_JSON);
         sha.update(data);
-        String json = new String(data,StandardCharsets.UTF_8);
+        return parseJson(data);
+    }
+    private static JSONObject parseJson(byte[] data)throws Exception{
+        String json=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString();
         // Keep the Android recursive JSON parser away from adversarial nesting.
         boolean quoted=false;
         int depth=0;
@@ -221,13 +234,50 @@ final class LocalLibraryArchive {
     }
 
     static Connection restore(File files, InputStream input) throws Exception {
+        return restore(files,input,null,false);
+    }
+
+    static final class Review {
+        final String fingerprint;
+        final int count,links;
+        final boolean labelled;
+        Review(JSONObject raw,String fingerprint)throws Exception{
+            this.fingerprint=fingerprint;
+            labelled=WITH_LABELS.equals(raw.getString("format"));
+            require(labelled||SCHEMA.equals(raw.getString("format")),"Unsupported WingShelf backup.");
+            require(labelled==raw.has("manualLabels"),"Inconsistent label format.");
+            List<People.Group> groups=labelled?People.portable(raw.getJSONArray("manualLabels"),null):Collections.emptyList();
+            count=groups.size();
+            int total=0;
+            for(People.Group g:groups)total+=g.links.size();
+            links=total;
+        }
+    }
+    static Review review(InputStream input)throws Exception{
+        require(input!=null,"Choose a backup file.");
+        MessageDigest sha=MessageDigest.getInstance("SHA-256");
+        try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(input))){
+            JSONObject raw=readJson(zip,"catalog.json",sha);
+            return new Review(raw,ImportQueue.digest(sha));
+        }
+    }
+    static Connection restore(File files,InputStream input,Review review,boolean include)throws Exception{
         require(input != null, "Choose a backup file.");
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         Connection c = null;
         List<File> owned = new ArrayList<>();
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(input,65536))) {
-            JSONObject raw = readJson(zip,"catalog.json",sha);
-            require(SCHEMA.equals(raw.getString("format")), "Unsupported WingShelf backup.");
+            byte[] rawCatalogBytes=read(zip,"catalog.json",OfflineStore.MAX_JSON);
+            sha.update(rawCatalogBytes);
+            JSONObject raw=parseJson(rawCatalogBytes);
+            Review actual=new Review(raw,"");
+            if(review==null)require(!actual.labelled&&!include,"Review this backup before restoring.");
+            else {
+                MessageDigest hash=MessageDigest.getInstance("SHA-256");
+                hash.update(rawCatalogBytes);
+                require(review.fingerprint.equals(ImportQueue.digest(hash))&&(!include||actual.labelled),
+                        "Backup changed. Review it again.");
+            }
             c = LocalLibrary.identity(raw.getString("name"));
             JSONObject doc = fields(raw,"description","coverId","groups","folders","merged","savedTags")
                     .put("schema",1).put("deviceId",c.deviceId).put("localLibrary",true)
@@ -269,6 +319,7 @@ final class LocalLibraryArchive {
                         .put("items",deleted).put("hidden",hidden).put("localTrash",true));
             }
             active.commit(doc);
+            if(actual.labelled)People.restoreNew(active,trash.storage,raw.getJSONArray("manualLabels"),include);
             return c; // Registered by the caller only after the archive closes successfully.
         } catch (Exception failed) {
             for (File root : owned) discard(root);

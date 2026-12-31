@@ -334,8 +334,9 @@ public final class MainActivity extends Activity {
         if(MediaHealth.result(this,requestCode,resultCode,data))return;
         if(DeviceLibraries.handles(requestCode)){
             String scope=pickerScope;pickerScope=null;
-            if(resultCode!=RESULT_OK||data==null)return;
+            if(resultCode!=RESULT_OK||data==null){deviceLibraries.cancelBackup();return;}
             if(!(connection==null?"new":connection.deviceId).equals(scope)){
+                deviceLibraries.cancelBackup();
                 Toast.makeText(this,"Library changed. Select again.",Toast.LENGTH_LONG).show();return;
             }
             if(requestCode==DeviceLibraries.MEDIA)receiveImports(data,false);else deviceLibraries.result(requestCode,data);return;

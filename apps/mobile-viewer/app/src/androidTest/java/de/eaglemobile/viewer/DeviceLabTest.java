@@ -1617,7 +1617,81 @@ public final class DeviceLabTest {
                 jpeg?"image/jpeg":"image/png",null).getString("id");
     }
 
+    // The OS picker alone is substituted. Provider reads, dialogs and storage are real.
+    private byte[] labelBackupFlow(byte[] source,Connection.Store registry)throws Exception{
+        android.content.ContentValues fields=new android.content.ContentValues();
+        fields.put(MediaStore.MediaColumns.DISPLAY_NAME,"WingShelf-lab-"+System.nanoTime()+".zip");
+        fields.put(MediaStore.MediaColumns.MIME_TYPE,"application/zip");
+        fields.put(MediaStore.MediaColumns.IS_PENDING,1);
+        ContentResolver resolver=app.getContentResolver();
+        Uri target=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,fields);
+        assertNotNull(target);
+        Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        Instrumentation.ActivityMonitor picker=new Instrumentation.ActivityMonitor(){
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent){
+                if(!(source==null?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).equals(intent.getAction()))return null;
+                return new Instrumentation.ActivityResult(Activity.RESULT_OK,new Intent().setData(target));
+            }
+        };
+        instrumentation.addMonitor(picker);
+        try{
+            if(source!=null)try(OutputStream stream=resolver.openOutputStream(target,"wt")){stream.write(source);}
+            int before=registry.list().size();
+            String title=source==null?"Export library backup?":"Restore as a new library?";
+            String action=source==null?"Export backup":"Restore backup";
+            for(int attempt=0;attempt<2;attempt++){
+                tapNativeText(action);
+                assertTrue(title,device.wait(Until.hasObject(By.text(title)),15000));
+                assertTrue(device.hasObject(By.textContains("2 labels, 2 links")));
+                if(attempt==1)capture(source==null?"labels-export":"labels-restore");
+                UiObject2 press=device.wait(Until.findObject(By.res("android",attempt==0?"button2":"button3").enabled(true)),5000);
+                assertNotNull(press);
+                if(attempt==1)assertTrue("Include labels".equalsIgnoreCase(press.getText()));
+                press.click();
+                assertTrue(device.wait(Until.gone(By.text(title)),5000));
+                if(attempt==0)assertEquals(before,registry.list().size());
+            }
+            long deadline=SystemClock.elapsedRealtime()+20000;
+            if(source!=null){
+                while(registry.list().size()==before&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(200);
+                assertEquals(before+1,registry.list().size());
+                Connection restored=registry.load();
+                assertTrue(restored.local());
+                People p=People.open(LocalLibrary.storage(app.getFilesDir(),restored.deviceId));
+                assertEquals(1,p.find("Star").size());
+                assertEquals(1,p.find("Mica").size());
+                assertEquals(1,p.assigned().size());
+                return null;
+            }
+            while(SystemClock.elapsedRealtime()<deadline){
+                try(InputStream in=resolver.openInputStream(target)){
+                    byte[] archive=labelBytes(in);
+                    if(archive.length>22&&archive[archive.length-22]==80&&archive[archive.length-21]==75){
+                        assertEquals(2,LocalLibraryArchive.review(new ByteArrayInputStream(archive)).links);
+                        return archive;
+                    }
+                }
+                SystemClock.sleep(200);
+            }
+            throw new AssertionError("Backup was not written");
+        }finally{
+            instrumentation.removeMonitor(picker);
+            resolver.delete(target,null,null);
+        }
+    }
+
+    private byte[] labelBytes(InputStream stream)throws Exception{
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        byte[] block=new byte[4096];
+        for(int n;(n=stream.read(block))!=-1;){
+            assertTrue(bytes.size()+n<1024*1024);
+            bytes.write(block,0,n);
+        }
+        return bytes.toByteArray();
+    }
+
     @Test public void standaloneOffline() throws Exception {
+        byte[] backup;
         Connection.Store registry = new Connection.Store(app);
         Connection previous = registry.load();
         assertNotNull(previous);
@@ -1901,6 +1975,13 @@ public final class DeviceLabTest {
                 waitForPage(scenario,"alias result","!document.querySelector('#return-gallery').hidden && document.querySelectorAll('#gallery .tile-hit').length===1");
                 tapWebAction(scenario,"#return-gallery");
                 waitForPage(scenario,"leave name results",gallery+" && document.querySelector('#return-gallery').hidden");
+                device.wait(Until.findObject(By.desc("App menu")),10000).click();
+                tapNativeText("Library & backup");
+                assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));
+                backup=labelBackupFlow(null,registry);
+                assertTrue(device.wait(Until.gone(By.text("Exporting library")),5000));
+                device.pressBack();
+                waitForPage(scenario,"leave label export",gallery+" && document.hasFocus()");
                 assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
                 tapWebAction(scenario,"#open-sidebar");
                 waitForPage(scenario,"Local AI status entry", "!document.querySelector('#device-ai').hidden");
@@ -2289,6 +2370,14 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.gone(By.text("Collect in library")),10000));
                 assertTrue(previous.samePairing(registry.load()));
             }
+        }
+        try(ActivityScenario<MainActivity> last=ActivityScenario.launch(MainActivity.class)){
+            waitForLibrary(last,previous,false);
+            tapNativeText("Manage libraries  ›");
+            labelBackupFlow(backup,registry);
+        }finally{
+            registry.select(previous.deviceId);
+            assertTrue(previous.samePairing(registry.load()));
         }
     }
 

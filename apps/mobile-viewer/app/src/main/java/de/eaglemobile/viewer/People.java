@@ -136,4 +136,90 @@ final class People {
     void clear()throws Exception{save(new ArrayList<>());}
     boolean canUndo(){return previous!=null;}
     void undo()throws Exception{if(previous==null)throw new IOException();save(previous);previous=null;}
+    static People open(OfflineStore active)throws Exception{
+        if(active.current==null||!active.current.localLibrary)throw new IOException("Open a local library.");
+        return new People(new File(active.root,"people/labels.json"),active.deviceId);
+    }
+
+    // A portable row has no device identity, local database key or derived data.
+    // Only the new library gets fresh group IDs after the originals are verified.
+    static final class Backup {
+        final JSONArray rows=new JSONArray();
+        final byte[] baseline;
+        final File activeFile,trashFile;
+        int skipped,links;
+        Backup(People db,OfflineStore active,OfflineStore trash){
+            baseline=db.disk;
+            activeFile=active.current.file;
+            trashFile=trash==null||trash.current==null?null:trash.current.file;
+        }
+        void check(OfflineStore active,OfflineStore trash)throws Exception{
+            if(!activeFile.equals(active.current.file)||
+                !Objects.equals(trashFile,trash.current==null?null:trash.current.file)||
+                !Arrays.equals(baseline,open(active).disk))
+                throw new IOException("Library or labels changed. Review the backup again.");
+        }
+    }
+    private static void collect(OfflineStore store,Map<String,String> map)throws Exception{
+        if(store==null||store.current==null)return;
+        JSONArray items=store.document().getJSONArray("items");
+        for(int i=0;i<items.length();i++){
+            JSONObject row=items.getJSONObject(i);
+            String id=row.getString("id"),digest=row.getString("sha256");
+            OfflineStore.Ref ref=store.current.ref(id,"media");
+            if(ref==null||!Connection.secret(digest)||map.put(id+":"+ref.revision,id+":"+digest)!=null)
+                throw new IOException("Check local originals before backup.");
+        }
+    }
+    static Backup backup(OfflineStore active,OfflineStore trash)throws Exception{
+        People db=open(active);
+        if(trash!=null&&!active.deviceId.equals(trash.deviceId))throw new IOException("Foreign Trash.");
+        Backup result=new Backup(db,active,trash);
+        if(db.groups.isEmpty())return result;
+        Map<String,String> mapped=new HashMap<>();
+        collect(active,mapped);collect(trash,mapped);
+        for(Group g:db.groups){
+            JSONArray links=new JSONArray();
+            for(String pair:g.links){
+                String exact=mapped.get(pair);
+                if(exact==null){result.skipped++;continue;}
+                links.put(exact);result.links++;
+            }
+            result.rows.put(new JSONObject().put("name",g.name).put("aliases",g.names()).put("links",links));
+        }
+        return result;
+    }
+    static List<Group> portable(JSONArray rows,Set<String> eligible)throws Exception{
+        if(rows.length()>1000||rows.toString().getBytes(StandardCharsets.UTF_8).length>LIMIT)
+            throw new IOException("Oversized label metadata.");
+        List<Group> result=new ArrayList<>();
+        for(int i=0;i<rows.length();i++){
+            JSONObject obj=rows.getJSONObject(i);
+            if(obj.length()!=3||!(obj.get("name") instanceof String)||!(obj.get("aliases") instanceof String))
+                throw new IOException("Invalid label metadata.");
+            JSONArray values=obj.getJSONArray("links");
+            Set<String> links=new LinkedHashSet<>();
+            for(int j=0;j<values.length();j++){
+                if(!(values.get(j) instanceof String))throw new IOException("Invalid label reference.");
+                String pair=values.getString(j);
+                if(!links.add(pair)||!pair.matches("[A-Za-z0-9_-]{1,100}:[a-f0-9]{64}")||
+                        (eligible!=null&&!eligible.contains(pair)))
+                    throw new IOException("Label reference does not match the archive.");
+            }
+            result.add(new Group(UUID.randomUUID().toString(),obj.getString("name"),
+                    aliases(obj.getString("aliases")),links));
+        }
+        validate(result);
+        return result;
+    }
+    static void restoreNew(OfflineStore active,OfflineStore trash,JSONArray rows,boolean include)throws Exception{
+        People people=open(active);
+        if(people.disk!=null||!active.deviceId.equals(trash.deviceId))throw new IOException("Expected fresh local storage.");
+        Map<String,String> mapped=new HashMap<>();
+        collect(active,mapped);collect(trash,mapped);
+        for(Map.Entry<String,String> e:mapped.entrySet())
+            if(!e.getKey().equals(e.getValue()))throw new IOException("Original revision mismatch.");
+        List<Group> checked=portable(rows,mapped.keySet());
+        if(include)people.save(checked);
+    }
 }

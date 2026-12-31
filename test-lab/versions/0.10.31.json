@@ -1,0 +1,143 @@
+{
+  "version": "0.10.31",
+  "from": "v0.10.29",
+  "developmentFrom": "13a6677223f80ff72f6a3c9d3697c873ba96c63d",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "longGifOffline",
+      "check": "long-gif-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Manual People and Characters for local libraries",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleTest"
+      ],
+      "device": "Create a name and alias, switch libraries and reopen offline. Verify no tags changed.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open local details",
+            "expected": "Link a name",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Change library",
+            "expected": "Private overlay scoped to library",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Alias and singleton",
+            "expected": "Search by alias",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale write or revision",
+            "expected": "Old state rejected",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Corrupt storage or undo",
+            "expected": "Keep prior state",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open Media Organization",
+            "expected": "Review linked items",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review and restore portable manual labels",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleBackupTest"
+      ],
+      "device": "Export with and without labels. Restore as a copy and verify alias, Trash and scope after restart.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Export with names",
+            "expected": "Confirm two links",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Legacy backup",
+            "expected": "Restore without labels",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Review and opt out",
+            "expected": "Create a clean copy",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Changed revision",
+            "expected": "Do not assign a stale reference",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Truncated archive",
+            "expected": "Remove staged library only",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Cancel then restore",
+            "expected": "Explicit choice creates one library",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    }
+  ]
+}

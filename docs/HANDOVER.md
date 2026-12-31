@@ -1,6 +1,13 @@
 # Handover and session workflow
 
-## v0.10.30 · Unreleased
+## v0.10.31 · Unreleased
+
+- In **Library & backup → Export backup**, choose **Include labels** to save private names, aliases and exact item links in a plain ZIP alongside originals and local Trash. Only choose a trusted destination. Missing or changed links are counted and omitted. **Without labels** preserves format 1 for older readers.
+- **Restore backup** always creates a new local library. Check counts and choose whether to include names. A labelled ZIP requires 0.10.31 or newer. Build 932 kept labels on the original device, so older backups cannot recover them. Deleting an app label does not erase earlier ZIPs.
+- No automatic transfers, Eagle changes, embeddings or recognition. A checksum catches corruption but does not authenticate the author. Use only trusted archives. Physical check pending for Android document providers, cancellation and reopening both libraries offline.
+
+
+## v0.10.30 · Build 932
 
 - In a local library, open an item and choose **People & Characters**. Create a name with optional aliases or link several names. Open **Media Organization → People & Characters** to search, edit or browse unassigned items. Undo the last change before closing the sheet.
 - Manual links stay on this device and use original file revisions. They are excluded from library transfers and Eagle. No face recognition, automatic naming, model or network. The separate Auto Tagger experiment runs only in debug builds.

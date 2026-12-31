@@ -130,7 +130,7 @@ final class PeopleSheet {
         for(String k:keys.values())if(assigned.contains(k))count++;
         status=text(count+" of "+keys.size()+" items linked · This library on this device only");
         if(pair==null){
-            text("Open an item and choose People & Characters to link names. Labels stay outside tags and library exports.");
+            text("Open an item and choose People & Characters to link names. Separate from tags. Choose Include labels during backup to keep names.");
             button(panel,"Unassigned ("+(keys.size()-count)+")",()->gallery(assigned,true));
         }else button(panel,"New label",()->edit(null));
         if(db.canUndo())button(panel,"Undo last change",()->run(db::undo));

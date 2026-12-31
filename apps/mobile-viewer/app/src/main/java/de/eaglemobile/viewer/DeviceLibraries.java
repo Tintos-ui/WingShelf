@@ -18,6 +18,9 @@ import static de.eaglemobile.viewer.MainActivity.*;
 /** Local media and archives enter only through an explicit picker or a reviewed share. */
 final class DeviceLibraries {
     static final int EXPORT=3920, RESTORE=3921, MEDIA=3922, ORIGINAL=3923;
+    private People.Backup pendingLabels;
+    private boolean pendingExport;
+    void cancelBackup(){pendingLabels=null;pendingExport=false;}
     private String pendingOriginal;
     private String pendingSnapshot;
     static boolean handles(int code){return code>=EXPORT&&code<=ORIGINAL;}
@@ -163,11 +166,55 @@ final class DeviceLibraries {
     }
     private void export(){
         if(!a.libraryReady())return;
-        new AlertDialog.Builder(a).setTitle("Export library backup?")
-            .setMessage("This ZIP contains original files, metadata and local Trash in plain form. Choose a private destination. Pairing credentials are excluded.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Choose location",(d,w)->a.pickDeviceFile(
-                new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WingShelf-"+System.currentTimeMillis()+".zip"),EXPORT)).show();
+        Connection owner=a.activeLibrary();
+        if(owner==null||!owner.local())return;
+        task("Checking backup contents",()->{
+            OfflineStore store=LocalLibrary.storage(a.getFilesDir(),owner.deviceId);
+            OfflineStore trash=new LocalTrashStore(new File(a.getFilesDir(),"trash"),owner.deviceId).storage;
+            try{return People.backup(store,trash);}
+            catch(Exception unreadable){return null;}
+        },labels->{
+            String reminder="Original files, metadata and local Trash will be saved in plain form. Choose a private destination. Pairing credentials are excluded.";
+            boolean available=labels!=null&&labels.rows.length()>0;
+            String details=available?"\n\nPeople & Characters · "+labels.rows.length()+" labels, "+labels.links+
+                " links including Trash. Names and aliases are private. Including them requires WingShelf 0.10.31 or later to restore.":"";
+            if(labels==null)details="\n\nPeople & Characters could not be verified. This backup will exclude all labels. The original data will stay on this device.";
+            else if(labels.skipped>0)details+="\n"+labels.skipped+" missing or changed links will be skipped. Labels are kept.";
+            AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Export library backup?")
+                .setMessage(reminder+details).setNegativeButton("Cancel",null)
+                .setPositiveButton(available||labels==null?"Without labels":"Choose location",(d,w)->pickBackup(owner,null));
+            if(available)b.setNeutralButton("Include labels",(d,w)->pickBackup(owner,labels));
+            b.show();
+        });
+    }
+    private void pickBackup(Connection owner,People.Backup labels){
+        if(a.activeLibrary()!=owner||!a.libraryReady())return;
+        pendingExport=true;pendingLabels=labels;
+        a.pickDeviceFile(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/zip").putExtra(Intent.EXTRA_TITLE,"WingShelf-"+System.currentTimeMillis()+".zip"),EXPORT);
+    }
+    private void reviewRestore(Uri uri){
+        task("Reading backup details",()->{
+            try(InputStream in=a.getContentResolver().openInputStream(uri)){
+                return LocalLibraryArchive.review(in);
+            }
+        },review->{
+            String summary=review.labelled?"People & Characters · "+review.count+" labels, "+review.links+
+                " links. Choose whether to restore these private names and aliases.":"This older format has no People & Characters data.";
+            AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Restore as a new library?")
+                .setMessage(summary+"\n\nOnly use trusted backups. Originals and links are verified during restore. Existing libraries and Eagle links are unchanged.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton(review.labelled?"Without labels":"Restore",(d,w)->restoreCopy(uri,review,false));
+            if(review.labelled)b.setNeutralButton("Include labels",(d,w)->restoreCopy(uri,review,true));
+            b.show();
+        });
+    }
+    private void restoreCopy(Uri uri,LocalLibraryArchive.Review review,boolean include){
+        task("Restoring backup",()->{
+            try(InputStream in=a.getContentResolver().openInputStream(uri)){
+                return LocalLibraryArchive.restore(a.getFilesDir(),in,review,include);
+            }
+        },c->a.activateCreated(c,null));
     }
     void exportOriginal(String id,String name,String type){
         if(!a.libraryReady() || !a.activeLibrary().local())return;
@@ -179,7 +226,7 @@ final class DeviceLibraries {
     void result(int code,Intent data){
         if(code==MEDIA){receive(data,false);return;}
         Uri uri=data.getData();
-        if(!allowed(uri)){notice("Choose an external file provider.");return;}
+        if(!allowed(uri)){if(code==EXPORT)cancelBackup();notice("Choose an external file provider.");return;}
         if(code==ORIGINAL){
             String id=pendingOriginal;pendingOriginal=null;
             String version=pendingSnapshot;pendingSnapshot=null;
@@ -195,19 +242,16 @@ final class DeviceLibraries {
             return;
         }
         if(code==RESTORE){
-            new AlertDialog.Builder(a).setTitle("Restore as a new library?").setMessage("Existing libraries and Eagle links will be kept separate.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->task("Restoring backup",()->{
-                    try(InputStream in=a.getContentResolver().openInputStream(uri)){
-                        if(in==null)throw new IOException("Cannot open this backup.");
-                        return LocalLibrary.restore(a.getFilesDir(),in);
-                    }
-                },c->a.activateCreated(c,null))).show();
+            reviewRestore(uri);
         }else if(code==EXPORT){
+            if(!pendingExport){notice("Review the backup again.");return;}
+            People.Backup labels=pendingLabels;
+            cancelBackup();
             Connection owner=a.activeLibrary();
             task("Exporting library",()->{
                 try(OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){
                     if(out==null)throw new IOException("Cannot write to this destination.");
-                    LocalLibrary.export(a.getFilesDir(),owner,out);
+                    LocalLibraryArchive.export(a.getFilesDir(),owner,out,labels);
                 }
                 return true;
             },unused->notice("Backup exported."));
