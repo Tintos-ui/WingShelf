@@ -989,19 +989,19 @@ public final class DeviceLabTest {
             tapNativeText("2. Missing permission");
             assertFalse(device.hasObject(By.text("Play from here · mute video")));
             tapNativeText("Move up");
-            assertTrue(device.wait(Until.hasObject(By.text("Music playlist")),5000));
+            assertTrue(device.wait(Until.hasObject(By.res("android","button2")),5000));
             assertEquals(missing.getString(1),new JSONArray(prefs.getString("tracks","[]")).getString(0));
             tapNativeText("1. Missing permission");
             tapNativeText("Remove from playlist");
-            assertTrue(device.wait(Until.hasObject(By.text("Music playlist")),5000));
+            assertTrue(device.wait(Until.hasObject(By.res("android","button2")),5000));
             JSONArray remaining=new JSONArray(prefs.getString("tracks","[]"));
             assertEquals(1,remaining.length());assertEquals(missing.getString(0),remaining.getString(0));
             device.pressBack();
-            assertTrue(device.wait(Until.gone(By.text("Music playlist")),5000));
+            assertTrue(device.wait(Until.gone(By.res("android","button2")),5000));
             tapWebAction(scenario,"#feed-music");
             tapNativeText("Play");
             device.pressBack();
-            assertTrue(device.wait(Until.gone(By.text("Music playlist")),5000));
+            assertTrue(device.wait(Until.gone(By.res("android","button2")),5000));
             checkMusic(scenario,false);
         }finally{prefs.edit().remove("tracks").apply();}
     }
@@ -1184,9 +1184,12 @@ public final class DeviceLabTest {
                 tapWebAction(scenario, "#feed-more");
                 tapWebAction(scenario, "#feed-music");
                 assertTrue("Native music chooser unavailable", device.wait(
-                        Until.hasObject(By.text("Music playlist")), 8000));
+                        Until.hasObject(By.res("android","button2")), 8000));
+                UiObject2 addMusic=device.wait(Until.findObject(By.res("android","button1")),5000);
+                assertNotNull(addMusic);
+                assertTrue("Add music".equalsIgnoreCase(addMusic.getText()));
                 device.pressBack();
-                assertTrue(device.wait(Until.gone(By.text("Music playlist")), 5000));
+                assertTrue(device.wait(Until.gone(By.res("android","button2")), 5000));
                 if(!live)repairMusic(scenario);
                 tapWebAction(scenario, "#feed-done");
                 Uri syntheticTone=live?null:tone();
