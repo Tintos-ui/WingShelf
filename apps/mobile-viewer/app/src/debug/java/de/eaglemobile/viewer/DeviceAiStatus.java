@@ -6,7 +6,6 @@ import android.graphics.Bitmap;
 import android.os.*;
 import android.widget.*;
 import java.nio.ByteBuffer;
-import java.util.Arrays;
 
 /** Debug-only consent rehearsal. There is deliberately no file or endpoint parameter. */
 final class DeviceAiStatus {
@@ -19,6 +18,7 @@ final class DeviceAiStatus {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private ServiceConnection bound;
     private int epoch;
+    private AiReviewGrant grant;
     static final java.util.concurrent.atomic.AtomicInteger dispatches=new java.util.concurrent.atomic.AtomicInteger();
 
     DeviceAiStatus(MainActivity activity){
@@ -39,6 +39,7 @@ final class DeviceAiStatus {
     void close(){cancel();dialog.dismiss();}
     private void cancel(){
         epoch++;
+        if(grant!=null){grant.cancel();grant=null;}
         ui.removeCallbacksAndMessages(null);
         if(bound!=null){owner.unbindService(bound);bound=null;}
     }
@@ -65,54 +66,109 @@ final class DeviceAiStatus {
     }
     private void home(String status){
         cancel();
-        page(status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No network or AI model.");
+        page(library.displayName()+" · "+status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No network or AI model.");
         action("Review sample",this::review);
     }
     private void review(){
         cancel();
+        final int ticket=epoch;
         byte[] reviewed=SampleService.sample();
-        page("Sample.rgba · 2 × 1 · 8 bytes\nOnly these two pixels will go to the test process on this device. No edits or saved results.");
+        grant=new AiReviewGrant(library,reviewed,SystemClock.elapsedRealtime());
+        page("Checking the isolated test service… No pixels sent.");
+        action("Disconnect",()->home("Disconnected."));
+        String failed="Test unavailable. No fallback connection.";
+        Runnable timeout=()->{if(active(ticket))home(failed);};
+        ui.postDelayed(timeout,10000);
+        ServiceConnection link=new ServiceConnection(){
+            public void onServiceConnected(ComponentName name,IBinder binder){
+                if(!active(ticket))return;
+                if(!name.equals(new ComponentName(owner,SampleService.class))||!binder.isBinderAlive()){
+                    home(failed);return;
+                }
+                Messenger service=new Messenger(binder);
+                Messenger client=new Messenger(new Handler(Looper.getMainLooper(),r->{
+                    if(!active(ticket))return true;
+                    try{
+                        String nonce=r.getData().getString("grant");
+                        if(Build.VERSION.SDK_INT<35||!android.os.Process.isIsolatedUid(r.sendingUid))throw new IllegalStateException();
+                        if(r.what==SampleService.READY){
+                            grant.verify(owner.activeLibrary(),r.sendingUid,nonce,SystemClock.elapsedRealtime());
+                            ui.removeCallbacks(timeout);
+                            ui.postDelayed(timeout,60000);
+                            showSample(reviewed,service,inbox,r.sendingUid,ticket,failed);
+                        }else if(r.what==SampleService.RESULT){
+                            grant.accept(owner.activeLibrary(),r.sendingUid,nonce,r.getData().getByteArray("rgba"),SystemClock.elapsedRealtime());
+                            String tags=r.getData().getString("tags");
+                            if(!"red, blue".equals(tags))throw new IllegalStateException();
+                            suggestions(tags);
+                        }else throw new IllegalStateException();
+                    }catch(RuntimeException invalid){home(failed);}
+                    return true;
+                }));
+                inbox=client;
+                Message hello=Message.obtain(null,SampleService.HELLO);
+                hello.replyTo=client;
+                hello.getData().putString("grant",grant.nonce);
+                try{service.send(hello);}catch(RemoteException e){home(failed);}
+            }
+            private Messenger inbox;
+            public void onServiceDisconnected(ComponentName name){if(active(ticket))home(failed);}
+            public void onBindingDied(ComponentName name){onServiceDisconnected(name);}
+            public void onNullBinding(ComponentName name){onServiceDisconnected(name);}
+        };
+        try{
+            if(owner.bindService(new Intent(owner,SampleService.class),link,Context.BIND_AUTO_CREATE))bound=link;
+            else{owner.unbindService(link);home(failed);}
+        }catch(SecurityException|IllegalArgumentException e){home(failed);}
+    }
+    private void showSample(byte[] bytes,Messenger service,Messenger client,int uid,int ticket,String failed){
+        page("Sample.rgba · 2 × 1 · 8 bytes\nAndroid test service connected · "+library.displayName()+
+            "\nOnly these generated pixels will be sent once. No PC, AI model or library writes.");
         Bitmap pixels=Bitmap.createBitmap(2,1,Bitmap.Config.ARGB_8888);
-        pixels.copyPixelsFromBuffer(ByteBuffer.wrap(reviewed));
+        pixels.copyPixelsFromBuffer(ByteBuffer.wrap(bytes));
         ImageView preview=new ImageView(owner);
         preview.setImageBitmap(pixels);
         preview.setContentDescription("Red and blue test pixels");
         panel.addView(preview,-1,owner.dp(88));
-        action("Run sample once",()->start(reviewed));
+        action("Run sample once",()->{
+            page("Preparing the isolated sample test…");
+            action("Cancel test",()->home("Test cancelled. Results discarded."));
+            ui.postDelayed(()->{
+                if(!active(ticket))return;
+                try{
+                    Message m=Message.obtain(null,SampleService.SAMPLE);
+                    m.replyTo=client;
+                    m.getData().putString("grant",grant.nonce);
+                    m.getData().putByteArray("rgba",bytes);
+                    grant.send(owner.activeLibrary(),uid,grant.nonce,bytes,SystemClock.elapsedRealtime());
+                    dispatches.incrementAndGet();
+                    service.send(m);
+                }catch(RemoteException|IllegalStateException e){home(failed);}
+            },3500);
+        });
         action("Cancel review",()->home("Review cancelled. Nothing sent."));
     }
-    private void start(byte[] reviewed){
+    private void suggestions(String tags){
         cancel();
-        final int ticket=epoch;
-        page("Preparing the isolated sample test…");
-        action("Cancel test",()->home("Test cancelled. Results discarded."));
-        String failed="Test unavailable. No fallback connection.";
-        ui.postDelayed(()->{if(active(ticket))home(failed);},10000);
-        // Rehearse revocation before dispatch without slowing any production code.
-        ui.postDelayed(()->{
-            if(!active(ticket))return;
-            ServiceConnection link=new ServiceConnection(){
-                public void onServiceConnected(ComponentName name,IBinder binder){
-                    if(!active(ticket))return;
-                    Message m=Message.obtain(null,1,ticket,0);
-                    m.getData().putByteArray("rgba",reviewed);
-                    m.replyTo=new Messenger(new Handler(Looper.getMainLooper(),r->{
-                        if(active(ticket)){
-                            boolean ok=r.what==2&&r.arg1==ticket&&r.sendingUid==r.arg2
-                                &&r.sendingUid!=android.os.Process.myUid()
-                                &&Arrays.equals(reviewed,r.getData().getByteArray("rgba"));
-                            home(ok?"Verified 8 bytes in a separate Android process.":failed);
-                        }
-                        return true;
-                    }));
-                    try{dispatches.incrementAndGet();new Messenger(binder).send(m);}catch(RemoteException e){home(failed);}
-                }
-                public void onServiceDisconnected(ComponentName name){if(active(ticket))home(failed);}
-            };
-            try{
-                if(owner.bindService(new Intent(owner,SampleService.class),link,Context.BIND_AUTO_CREATE))bound=link;
-                else{owner.unbindService(link);home(failed);}
-            }catch(SecurityException|IllegalArgumentException e){home(failed);}
-        },3500);
+        page("Verified 8 bytes in a separate Android process.\nColor probe · No model. Edit the sample only. Existing tag: Sample.");
+        EditText edit=new EditText(owner);
+        edit.setText(tags);
+        edit.setContentDescription("Sample tags to merge");
+        edit.setSingleLine(true);
+        edit.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(120)});
+        panel.addView(edit);
+        action("Merge into sample",()->{
+            java.util.Set<String> merged=new java.util.LinkedHashSet<>();
+            merged.add("Sample");
+            for(String raw:edit.getText().toString().split(",")){
+                String tag=raw.trim();
+                if(!tag.isEmpty())merged.add(tag);
+            }
+            if(merged.size()==1){edit.setError("Add a new tag");return;}
+            cancel();
+            page("Temporary tags: "+String.join(", ",merged)+"\nNo library changes.");
+            action("Undo sample merge",()->suggestions(tags));
+        });
+        action("Discard suggestions",()->home("Suggestions discarded."));
     }
 }

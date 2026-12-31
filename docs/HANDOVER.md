@@ -1,6 +1,12 @@
 # Handover and session workflow
 
-## v0.10.31 · Unreleased
+## v0.10.32 · Unreleased
+
+- Open **Local AI** in the gallery menu. Paired PC libraries use the same model and chat dialog as Settings → Privacy. Check the current library and local-only requirements before choosing a model. No background discovery.
+- On-device libraries show the active scope and unavailable pairing status. No phone files are sent. Independent PC pairing is unfinished.
+- Debug builds only can review generated pixels with an isolated Android service, edit temporary color tags and undo. No model or library write. Test both menu routes and Back on hardware.
+
+## v0.10.31 · [Public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.31)
 
 - In **Library & backup → Export backup**, choose **Include labels** to save private names, aliases and exact item links in a plain ZIP alongside originals and local Trash. Only choose a trusted destination. Missing or changed links are counted and omitted. **Without labels** preserves format 1 for older readers.
 - **Restore backup** always creates a new local library. Check counts and choose whether to include names. A labelled ZIP requires 0.10.31 or newer. Build 932 kept labels on the original device, so older backups cannot recover them. Deleting an app label does not erase earlier ZIPs.

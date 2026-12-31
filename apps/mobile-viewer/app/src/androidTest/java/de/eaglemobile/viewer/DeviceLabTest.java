@@ -845,6 +845,13 @@ public final class DeviceLabTest {
                 capture("library-picker");
                 entry.click();
                 waitForPage(scenario,"live local AI entry","location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5");
+                tapWebAction(scenario,"#open-sidebar");
+                waitForPage(scenario,"PC library menu","document.querySelector('#device-ai').getAttribute('aria-label')==='Local AI · PC library'");
+                tapWebAction(scenario,"#device-ai");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("PC library only")),10000));
+                capture("pc-ai-access");
+                device.pressBack();
+                waitForPage(scenario,"gallery after PC status","document.querySelectorAll('#gallery .tile-hit').length===5");
                 UiObject2 settings=device.wait(Until.findObject(By.desc("Settings")),10000);
                 assertNotNull(settings);
                 settings.click();
@@ -2004,6 +2011,13 @@ public final class DeviceLabTest {
                 tapNativeText("Review sample");
                 tapNativeText("Run sample once");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Verified 8 bytes")),15000));
+                capture("sample-review");
+                tapNativeText("Merge into sample");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Temporary tags: Sample, red, blue")),5000));
+                tapNativeText("Undo sample merge");
+                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Verified 8 bytes")),5000));
+                tapNativeText("Discard suggestions");
+                assertTrue(device.wait(Until.hasObject(By.textContains("Suggestions discarded")),5000));
                 device.pressBack();
                 waitForPage(scenario,"gallery after isolated test",gallery+" && document.hasFocus()");
                 assertEquals(sentBefore+1,DeviceAiStatus.dispatches.get());

@@ -8,7 +8,7 @@ final class DeviceAiStatus {
     private final AlertDialog dialog;
     DeviceAiStatus(MainActivity owner){
         dialog=new AlertDialog.Builder(owner).setTitle("Local AI · Not paired")
-            .setMessage("This on-device library has no AI connection. Independent PC pairing is unavailable in this version. No files are sent.\n\nFor an authorized PC library, switch to that library and open Settings → Privacy → Local AI.")
+            .setMessage(owner.activeLibrary().displayName()+"\nOn this device · No AI connection. No files are sent.\n\nIndependent pairing requires an authenticated PC and verified local-only execution. Setup is unavailable in this version.\n\nFor an authorized PC library, switch to that library and open Local AI from its gallery menu.")
             .setNegativeButton("Close",null).show();
     }
     void close(){dialog.dismiss();}

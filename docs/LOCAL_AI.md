@@ -2,6 +2,23 @@
 
 This optional feature starts disabled. It uses an existing paired Eagle library and an installed Ollama service on the Connect PC. Use only a trusted private LAN. Existing Connect HTTP traffic including prompts, replies and images is unencrypted. Avoid sensitive content.
 
+## On-device libraries
+
+The gallery entry shows the current local library and its unpaired status.
+A paired Eagle library grants no access to phone files. Independent pairing
+requires authenticated encrypted transport and proof of local-only execution.
+A cloud-enabled shared Ollama daemon remains unsupported. Opening this page
+does not change any settings or contact a server.
+
+In debug builds on API 35 or later, **Review sample** verifies an explicit,
+non-exported isolated Android service before offering two generated pixels.
+The service receives no library identifier. The UI binds a one-use request
+to the active library, isolated UID, challenge and exact reviewed bytes for
+up to one minute. Cancel before dispatch sends no pixels. Results can be
+edited, merged into a temporary example and undone. Leaving the screen
+discards the session. This measures colors only. It establishes neither PC
+enrollment nor model quality. The separate six-file Auto Tagger remains a lab.
+
 ## Reconnecting after cancellation
 
 When the phone disconnects during a library check, Connect releases the request slot. Late completion of the old check cannot send a cancelled prompt. Reconnect to the paired library and request the models again. If the grant has been revoked, enable it again in Connect. Rate limits still apply to cancelled jobs.
@@ -10,7 +27,7 @@ When the phone disconnects during a library check, Connect releases the request 
 
 1. Verify [local-only Ollama](https://docs.ollama.com/cloud) on the PC. Connect requires 127.0.0.1:11434 to report `cloud.disabled: true` at the experimental `/api/status` endpoint. Missing status blocks use. WingShelf never changes settings or downloads models.
 2. In Connect → Devices choose **Allow local AI** for one paired phone. It can see names and digests and use the current eligible local models in this library until revoked or Connect stops. Choose **Stop local AI** or unpair to revoke. Reauthorize after changing the installed set.
-3. On Android open Settings → Privacy → **Local AI · Models and chat**. Find a model and check its name and digest prefix. Only the current message goes to the model. Recent replies stay in the dialog. Clear chat or close it to discard them. Backgrounding closes the dialog.
+3. On Android open **Local AI · PC library** in the gallery menu or Settings → Privacy → **Local AI · Models and chat**. Find a model and check its name and digest prefix. Only the current message goes to the model. Recent replies stay in the dialog. Clear chat or close it to discard them. Backgrounding closes the dialog.
 4. From a connected JPEG or PNG choose **Suggest metadata** and select a vision model. **Load PC image** requests a small file, possibly the original. Review the image and original or thumbnail label. **Analyze this image** allows local inference using those exact PC bytes including embedded metadata. The phone sends the selected item ID and reviewed revision with the model choice. No phone file is uploaded. Select text to copy individual suggestions into the existing editor. Review them before saving. Nothing is applied automatically.
 
 ## Review several PC images

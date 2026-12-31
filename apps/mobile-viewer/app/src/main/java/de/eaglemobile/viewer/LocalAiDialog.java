@@ -69,13 +69,13 @@ final class LocalAiDialog {
     }
     private void home(){
         panel.removeAllViews();scroll.scrollTo(0,0);
-        label("Enable local AI in Connect → Devices for this phone. Use only a trusted network. LAN traffic is unencrypted. Ollama must run on the PC with cloud features disabled.");
+        label("PC library only · Cloud-enabled Ollama is unsupported. No phone files are sent. Use a trusted LAN. Connect traffic is unencrypted.\n\nAllow local AI in Connect → Devices. Find local models checks access for this library. No prompts or images are sent by that check.");
         label(batch!=null?"Review "+batch.size()+" selected PC images. Previews may contain original files and embedded metadata. Choose each image before starting analysis. Closing discards the results.":id==null?"Each message is separate. No automatic context. Closing clears this chat.":
             "Load one PC image up to 512 KiB. This may be the original file with embedded metadata. Nothing is saved to your library.");
         button("Find local models",()->request(new JSONObject().put("op","list"),(data,image)->{
             JSONArray list=data.getJSONArray("models");
             if(list.length()==0||list.length()>256){error("No approved local models. Renew access on the PC.");return;}
-            label("Choose a model for this session");
+            label("Access confirmed for this PC library · "+list.length()+" approved. Select a model to check its capabilities.");
             for(int i=0;i<list.length();i++){
                 JSONObject option=LocalAiRequest.inspect(list.getJSONObject(i));
                 button(source(option),()->inspect(option));
@@ -253,10 +253,11 @@ final class LocalAiDialog {
                     if(!finish(job))return;
                     error(code==401?"Pair this device again.":code==403?"Allow local AI for this device in Connect.":
                         code==409?"Model, library or preview changed. Check again.":
+                        code==503?"Local-only execution could not be verified. Check the PC service and its cloud policy. Cloud-enabled Ollama is unsupported. No cloud fallback.":
                         code==429?"Local AI busy. Try again shortly.":code==422?"Choose another model.":
                         code==413||code==415?"Choose a JPEG or PNG preview up to 512 KiB.":
                         code==404?"Update Connect or choose an available PC preview.":
-                        "Check the PC, local models and cloud-disabled Ollama service.");
+                        "PC service unavailable. Check Connect and local-only model access.");
                 });
             }
         });

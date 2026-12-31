@@ -1,0 +1,92 @@
+{
+  "version": "0.10.32",
+  "from": "v0.10.31",
+  "developmentFrom": "eb981fa099c88e18729d9febf4cb8d67591035a5",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "longGifOffline",
+      "check": "long-gif-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Library-specific Local AI entry and isolated sample review",
+      "tests": [
+        "device:local-ai-connected",
+        "device:standalone-offline",
+        "java:AiReviewGrantTest"
+      ],
+      "device": "Open the gallery menu on a paired PC library and on-device. Check scope and access guidance. In debug only, review synthetic colors, cancel, merge and undo.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open PC gallery menu",
+            "expected": "Same dialog as Privacy",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open local gallery menu",
+            "expected": "Only a synthetic test in debug",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Two concurrent sends",
+            "expected": "One grant spent once",
+            "evidence": "java:AiReviewGrantTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Other library, peer or bytes",
+            "expected": "Deny stale or mismatched input",
+            "evidence": "java:AiReviewGrantTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel before dispatch",
+            "expected": "No pixels sent",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Merge then undo",
+            "expected": "Sample only, no library edits",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    }
+  ]
+}

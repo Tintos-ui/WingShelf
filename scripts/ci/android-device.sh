@@ -282,6 +282,8 @@ run_extra() {
       grep -Eq '^30 180 [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$out/gif-cost.txt"
       grep -Eq '^60 720 [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$out/gif-cost.txt"
     fi
+    if [[ "$stage" == standaloneOffline ]] && (( current >= 934 )); then capture sample-review; fi
+    if [[ "$stage" == localAiConnected ]] && (( current >= 934 )); then capture pc-ai-access; fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; if (( current >= 933 )); then capture labels-export; capture labels-restore; fi; if (( current >= 932 )); then capture people; fi; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 924 )); then capture reference-match; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 925 )); then capture capture-choices; fi
