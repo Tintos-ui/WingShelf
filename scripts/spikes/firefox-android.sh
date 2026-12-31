@@ -16,7 +16,6 @@ adb install "$apk"
 adb install -t apps/mobile-viewer/app/build/outputs/apk/debug/app-debug.apk
 adb shell dumpsys package org.mozilla.firefox | grep -F 'versionName=153.0'
 adb shell dumpsys package de.eaglemobile.viewer | grep -F 'versionName=0.10.29'
-python -u scripts/spikes/files_share.py
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.mozilla.firefox/.App
 sleep 12
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
@@ -27,3 +26,7 @@ import sys
 nodes=[n for n in parse(sys.stdin).iter("node") if n.get("package")=="org.mozilla.firefox"]
 assert nodes, "No visible Firefox activity"
 print("API 37 Firefox app UI visible. No XPI or browser handoff attempted.")'
+status=0
+python -u scripts/spikes/files_share.py || status=1
+python -u scripts/spikes/firefox_share.py || status=1
+exit "$status"

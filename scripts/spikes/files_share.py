@@ -32,6 +32,10 @@ def target(pattern, hold=False, tap=True):
                 if tap:
                     shell('input', 'swipe', *p, *p, '950') if hold else shell('input', 'tap', *p)
                 return node.get('package')
+        if pattern == '^WingShelf$':
+            print('Sharesheet', labels[:40])
+            if any('Sharing' in s or 'Share' in s or 'Apps' in s for s in labels):
+                shell('input swipe 530 1970 530 400 500')
     raise RuntimeError((pattern, labels[:25]))
 
 
@@ -40,6 +44,10 @@ if __name__ == '__main__':
     assert shell('getprop ro.kernel.qemu') == '1' and shell('getprop ro.build.version.sdk') == '37'
     app = 'de.eaglemobile.viewer'
     root = Path('plugins/mobile-connect/viewer/test/fixtures')
+    for action, mime in [('SEND_MULTIPLE','image/jpeg'), ('SEND','video/mp4'), ('SEND','image/jpeg')]:
+        result = shell('cmd package query-activities --brief -a android.intent.action.' + action + ' -t ' + mime + ' -p ' + app)
+        print(action, mime, result)
+        assert app in result
     for files, count in [(('coast.jpg', 'mountain.jpg'), '2 files'), (('clip.mp4',), '1 video')]:
         for name in files:
             path = '/sdcard/Download/' + name
@@ -51,6 +59,10 @@ if __name__ == '__main__':
             target(re.escape(name), hold=i == 0)
         target('^Share$')
         target('^WingShelf$')
+        time.sleep(2)
+        for line in shell('logcat -d -s ActivityTaskManager:I').splitlines():
+            if app in line and 'act=android.intent.action.SEND' in line:
+                print(re.findall(r'(?:act|typ|cmp)=[^ }]+', line))
         if len(files) == 2:
             assert target('^Create library$', tap=False) == app
             shell('input text Fixture')
