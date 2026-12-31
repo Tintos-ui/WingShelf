@@ -1,5 +1,6 @@
 """Run ONLY on the hosted preflight's fresh AVD and generated test files."""
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -39,6 +40,38 @@ def target(pattern, hold=False, tap=True):
     raise RuntimeError((pattern, labels[:25]))
 
 
+def review(count, expected):
+    app = 'de.eaglemobile.viewer'
+    time.sleep(1)
+    assert target('^(Create library|' + count + ' selected)', tap=False) == app
+    if 'Create library' in adb('exec-out', 'cat', '/sdcard/control.xml'):
+        shell('input text Fixture')
+        target('^Create on this device$')
+    assert target(count + ' selected', tap=False) == app
+    print(app, count, 'in review')
+    target('^Import$')
+    for _ in range(12):
+        time.sleep(1)
+        pointers = shell('run-as', app, 'find files/offline -name current').splitlines()
+        for pointer in pointers:
+            assert re.fullmatch(r'files/offline/[A-Za-z0-9_-]+/current', pointer)
+            directory = pointer.removesuffix('current')
+            snapshot = shell('run-as', app, 'cat', pointer)
+            assert re.fullmatch(r'snapshot-[a-f0-9]+[.]json', snapshot)
+            doc = json.loads(shell('run-as', app, 'cat', directory + snapshot))
+            assert doc['localLibrary'] and doc['deviceId'] == directory.split('/')[2]
+            originals = set()
+            for row in doc['items']:
+                ref = row['offlineFiles']['media']
+                name = row['id'] + '-' + ref['revision'] + '.bin'
+                assert re.fullmatch(r'[A-Za-z0-9_-]+[.]bin', name)
+                originals.add(shell('run-as', app, 'sha256sum', directory + 'media/' + name).split()[0])
+            if expected <= originals:
+                print('Committed original hashes match', len(expected), 'of', len(originals))
+                return
+    raise RuntimeError('No current catalog with expected original bytes')
+
+
 if __name__ == '__main__':
     assert os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted'
     assert shell('getprop ro.kernel.qemu') == '1' and shell('getprop ro.build.version.sdk') == '37'
@@ -63,18 +96,4 @@ if __name__ == '__main__':
         for line in shell('logcat -d -s ActivityTaskManager:I').splitlines():
             if app in line and 'act=android.intent.action.SEND' in line:
                 print(re.findall(r'(?:act|typ|cmp)=[^ }]+', line))
-        if len(files) == 2:
-            assert target('^Create library$', tap=False) == app
-            shell('input text Fixture')
-            target('^Create on this device$')
-        assert target(count + ' selected', tap=False) == app
-        print('Android Files to', app, count, 'in review')
-        target('^Import$')
-        for _ in range(12):
-            time.sleep(1)
-            stored = shell('run-as', app, 'find files -type f -exec sha256sum {} \\;')
-            if all(hashlib.sha256((root/name).read_bytes()).hexdigest() in stored for name in files):
-                break
-        else:
-            raise RuntimeError('imported bytes missing')
-        print('Reviewed local copies match fixture hashes', files)
+        review(count, {hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files})

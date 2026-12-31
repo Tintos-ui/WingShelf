@@ -39,3 +39,9 @@ pass this test.
 4. Repeat with the app running and a second empty test library. Check that
    the first library stays unchanged. Score selection, launch, staging and
    import separately. Test Share selection independently for text loss.
+
+The separate Firefox native control serves a fixed JPEG and generated PNG
+over an emulator-only HTTP loopback connection via adb reverse. This tests
+long-press Share image, not Web Capture or a web URL import. It checks the
+receiving process cold and warm. Both controls resolve the active snapshot
+in a single disposable local library and hash the referenced originals.
