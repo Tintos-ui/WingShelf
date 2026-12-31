@@ -69,7 +69,7 @@ final class DeviceAiStatus {
     }
     private void home(String status){
         cancel();
-        page(library.displayName()+" · "+status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No network or AI model.");
+        page(library.displayName()+" · "+status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No AI model. Pairing contacts only the emulator test runner.");
         action("Review sample",this::review);
         if(labEnabled)action("Pair test runner",this::pairRunner);
     }
@@ -77,16 +77,36 @@ final class DeviceAiStatus {
     private void pairRunner(){
         cancel();
         int ticket=epoch;
-        RunnerLink link=new RunnerLink(owner.getFilesDir(),library);
+        page("Enter the disposable test invitation from the runner. No files or model.");
+        EditText entry=new EditText(owner);
+        entry.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        entry.setSaveEnabled(false);
+        entry.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        entry.setContentDescription("Test invitation");
+        panel.addView(entry);
+        action("Check invitation",()->{
+            String code=entry.getText().toString();
+            entry.setText("");
+            if(!code.matches("[0-9]{4,5}:[a-f0-9]{64}:[a-f0-9]{32}")){home("Invalid invitation.");return;}
+            page("Compare the full SHA-256 fingerprint with the test runner before connecting.\n"+code.split(":")[1]);
+            action("Fingerprint matches",()->connectRunner(code));
+            action("Cancel transfer",()->home("Cancelled."));
+        });
+        action("Cancel transfer",()->home("Cancelled."));
+    }
+    private void connectRunner(String invitation){
+        cancel();
+        int ticket=epoch;
+        RunnerLink link=new RunnerLink(library);
         runner=link;
         page("Checking disposable test runner via mutual TLS. No media sent.");
         Runnable abort=()->home("Test permission revoked.");
         action("Cancel transfer",abort);
         Runnable fail=()->ui.post(()->{if(active(ticket))home("Pairing rejected or connection lost. No fallback.");});
         ui.postDelayed(()->{if(active(ticket))home("Test permission expired.");},45000);
-        link.negotiate(()->ui.post(()->{
+        link.negotiate(invitation,()->ui.post(()->{
             if(!active(ticket))return;
-            page("Test runner verified via emulator trust channel. Allow this library only? No model.");
+            page("Test runner verified via invitation and mutual TLS. Allow this library only? No model.");
             action("Confirm test peer",()->{
                 page("Review: two generated pixels, red and blue, RGBA. One transfer for "+library.displayName()+". No library files.");
                 action("Send eight bytes once",()->{

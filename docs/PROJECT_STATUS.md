@@ -1,5 +1,10 @@
 # WingShelf project status
 
+## v0.10.35 · Unreleased
+
+- Apply a gallery search, folder or tag filters first, then open **Media Organization → People & Characters**. Local name, alias and combined results inherit those criteria. Clear them inside the results to widen that view. Return to restore the earlier gallery. Label counts describe the library before filtering.
+- Debug builds exercise one-time enrollment with a synthetic invitation and disposable runner. Independent PC setup and real inference remain unavailable. Check filter restoration on a physical phone separately.
+
 ## v0.10.34 · Unreleased
 
 - In **Media Organization → People & Characters → Combine labels**, choose two manual labels by name or alias. Open their intersection, union or first label without the second. The counts include only available current revisions outside Trash in this on-device library.

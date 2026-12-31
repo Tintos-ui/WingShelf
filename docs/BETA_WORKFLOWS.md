@@ -1,4 +1,9 @@
-# From public Beta 0.10.5 to candidate 0.10.34
+# From public Beta 0.10.5 to candidate 0.10.35
+
+## v0.10.35 · Unreleased
+
+- Apply a gallery search, folder or tag filters first, then open **Media Organization → People & Characters**. Local name, alias and combined results inherit those criteria. Clear them inside the results to widen that view. Return to restore the earlier gallery. Label counts describe the library before filtering.
+- Debug builds exercise one-time enrollment with a synthetic invitation and disposable runner. Independent PC setup and real inference remain unavailable. Check filter restoration on a physical phone separately.
 
 ## v0.10.34 · Unreleased
 

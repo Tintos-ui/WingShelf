@@ -592,6 +592,23 @@ public final class DeviceLabTest {
         journal.stage("MOUNTAIN",new JSONObject().put("rating",2),new JSONObject().put("rating",5));
     }
 
+    // Test driver only. Simulate typing an invitation from the separate runner display.
+    private void enterRunnerInvitation() throws Exception {
+        tapNativeText("Pair test runner");
+        java.nio.file.Path display=directory("bridge-reply").toPath();
+        Files.deleteIfExists(display);
+        Files.write(directory("bridge-offer").toPath(),"ready".getBytes(StandardCharsets.US_ASCII));
+        for(int i=0;i<150&&!Files.exists(display);i++)Thread.sleep(100);
+        String code=new String(Files.readAllBytes(display),StandardCharsets.US_ASCII);
+        Files.delete(display);
+        UiObject2 entry=device.wait(Until.findObject(By.desc("Test invitation")),5000);
+        assertNotNull(entry);
+        entry.setText(code);
+        tapNativeText("Check invitation");
+        assertTrue(device.wait(Until.hasObject(By.textContains(code.split(":")[1])),5000));
+        tapNativeText("Fingerprint matches");
+    }
+
     private void tapNativeText(String text) throws Exception {
         UiObject2 target=device.findObject(By.text(text).enabled(true));
         if(target==null){
@@ -1998,6 +2015,10 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
                 waitForPage(scenario,"gallery with persistent names",gallery);
+                scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                    "(()=>{const q=document.querySelector('#search');q.value='absent937';q.dispatchEvent(new Event('input'))})()",null));
+                String excluded="document.querySelector('#search').value==='absent937' && !document.querySelector('#gallery .tile-hit') && document.querySelector('#status').textContent==='No matching media found.'";
+                waitForPage(scenario,"exclude label by search",excluded);
                 tapWebAction(scenario,"#open-sidebar");
                 waitForPage(scenario,"organization entry","document.querySelector('#open-organization')?.offsetWidth>0");
                 tapWebAction(scenario,"#open-organization");
@@ -2020,8 +2041,12 @@ public final class DeviceLabTest {
                 tapNativeText("Cancel");
                 device.wait(Until.findObject(By.desc("Find a name or alias")),10000).setText("Star");
                 tapNativeText("View Nova · Star");
+                waitForPage(scenario,"alias respects current search","!document.querySelector('#return-gallery').hidden && "+excluded);
+                tapWebAction(scenario,"#search-clear");
                 waitForPage(scenario,"alias result","!document.querySelector('#return-gallery').hidden && document.querySelectorAll('#gallery .tile-hit').length===1");
                 tapWebAction(scenario,"#return-gallery");
+                waitForPage(scenario,"restore original search after label view",excluded+" && document.querySelector('#return-gallery').hidden");
+                tapWebAction(scenario,"#search-clear");
                 waitForPage(scenario,"leave name results",gallery+" && document.querySelector('#return-gallery').hidden");
                 device.wait(Until.findObject(By.desc("App menu")),10000).click();
                 tapNativeText("Library & backup");
@@ -2047,18 +2072,20 @@ public final class DeviceLabTest {
                 assertEquals(local.deviceId,registry.load().deviceId);
                 tapWebAction(scenario,"#open-sidebar");
                 tapWebAction(scenario,"#device-ai");
-                tapNativeText("Pair test runner");
+                enterRunnerInvitation();
                 assertTrue(device.wait(Until.hasObject(By.textContains("Pairing rejected or connection lost. No fallback.")),20000));
-                tapNativeText("Pair test runner");
+                enterRunnerInvitation();
+                assertTrue(device.wait(Until.hasObject(By.textContains("Pairing rejected or connection lost. No fallback.")),20000));
+                enterRunnerInvitation();
                 tapNativeText("Confirm test peer");
                 tapNativeText("Cancel transfer");
-                tapNativeText("Pair test runner");
+                enterRunnerInvitation();
                 tapNativeText("Confirm test peer");
                 tapNativeText("Send eight bytes once");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("TLS 1.3 confirmed")),15000));
                 capture("paired-runner");
                 tapNativeText("Revoke test grant");
-                tapNativeText("Pair test runner");
+                enterRunnerInvitation();
                 tapNativeText("Confirm test peer");
                 tapNativeText("Send eight bytes once");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("TLS 1.3 confirmed")),15000));

@@ -69,3 +69,14 @@ inspect overlap before opening a temporary gallery. **Either or both** counts
 a shared item once. **First without second** depends on selection order.
 Change the second choice or cancel without saving anything. Only visible,
 current item revisions are eligible. No inference, tag edits or Eagle writes.
+
+
+### Search within manual labels
+
+Start with a gallery query or apply a saved search. Open People & Characters
+from Media Organization and choose a name, alias or two-label combination.
+Each temporary range inherits your text, folder, tags, type and metadata
+criteria. Counts in the label picker are library-wide. With no matches,
+clear the search or filters in the temporary gallery. Return to the original
+gallery to restore its filters. Saved searches retain only ordinary criteria.
+Manual links stay local and no label is written to a tag.

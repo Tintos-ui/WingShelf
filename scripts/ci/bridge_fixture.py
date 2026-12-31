@@ -1,5 +1,5 @@
-"""Disposable emulator only. OOB trust via adb, ephemeral loopback TLS. No real model."""
-import base64, hashlib, os, socket, ssl, subprocess, sys, tempfile, time
+"""Disposable emulator only. Simulated manual entry via instrumentation, ephemeral loopback TLS. No real model."""
+import hmac, hashlib, os, socket, ssl, subprocess, sys, tempfile, time
 from pathlib import Path
 
 pkg = 'de.eaglemobile.viewer'
@@ -14,9 +14,9 @@ def read_offer():
     for _ in range(1250):
         result = subprocess.run(['adb','exec-out','run-as',pkg,'cat','files/bridge-offer'],
                                 capture_output=True,timeout=5)
-        if result.stdout.startswith(b'offer '):
+        if result.stdout==b'ready':
             subprocess.run(['adb','shell','run-as',pkg,'rm','files/bridge-offer'],check=True,timeout=5)
-            return base64.b64decode(result.stdout[6:],validate=True)
+            return
         time.sleep(.4)
     raise TimeoutError('offer')
 
@@ -37,29 +37,57 @@ def serve():
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
         peer=certificate(root,'server')
-        wrong=certificate(root,'wrong')
-        for step in range(4):
-            phone=read_offer()
-            check(0<len(phone)<4096 and phone not in seen)
-            seen.add(phone)
+        previous=None
+        for step in range(5):
+            read_offer()
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.minimum_version=ssl.TLSVersion.TLSv1_3
             ctx.load_cert_chain(root/'server.crt',root/'server.key')
-            ctx.verify_mode=ssl.CERT_REQUIRED
-            ctx.load_verify_locations(cadata=phone)
             with socket.socket() as listener:
                 listener.bind(('127.0.0.1',0))
                 listener.listen(1)
-                listener.settimeout(18)
-                write_reply(str(listener.getsockname()[1]).encode()+b' '+base64.b64encode(wrong if step==0 else peer))
-                sock,_=listener.accept()
-                sock.settimeout(20)
-                try:
-                    tls=ctx.wrap_socket(sock,server_side=True)
-                except (ssl.SSLError,ConnectionResetError):
-                    if step!=0:raise
+                listener.settimeout(35)
+                token=os.urandom(16)
+                fingerprint=hashlib.sha256(peer).hexdigest()
+                deadline=time.monotonic()+30
+                # The test instrument stands in for a person reading a separate runner screen.
+                shown='0'*64 if step==0 else fingerprint
+                entered=previous if step==1 else token
+                previous=token
+                write_reply(f"{listener.getsockname()[1]}:{shown}:{entered.hex()}".encode())
+                with listener.accept()[0] as probe:
+                    probe.settimeout(5)
+                    probe.sendall(len(peer).to_bytes(2,'big')+peer)
+                    check(probe.recv(1)==b'')
+                if step==0:
                     print('rejected unexpected server certificate',flush=True)
                     continue
+                # One registration attempt per invitation, then mTLS only.
+                sock,_=listener.accept()
+                sock.settimeout(8)
+                with ctx.wrap_socket(sock,server_side=True) as reg, reg.makefile('rb') as registration:
+                    presented=registration.read(16)
+                    n=int.from_bytes(registration.read(2),'big')
+                    check(0<n<=4096)
+                    phone=registration.read(n)
+                    check(len(phone)==n and phone not in seen)
+                    seen.add(phone)
+                    valid=time.monotonic()<deadline and hmac.compare_digest(presented,token)
+                    if not valid:
+                        check(step==1)
+                        reg.sendall(bytes([0]))
+                        print('rejected invalid invitation',flush=True)
+                        continue
+                    check(step>=2)
+                    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    ctx.minimum_version=ssl.TLSVersion.TLSv1_3
+                    ctx.load_cert_chain(root/'server.crt',root/'server.key')
+                    ctx.verify_mode=ssl.CERT_REQUIRED
+                    ctx.load_verify_locations(cadata=phone)
+                    reg.sendall(bytes([1]))
+                sock,_=listener.accept()
+                sock.settimeout(20)
+                tls=ctx.wrap_socket(sock,server_side=True)
                 with tls, tls.makefile('rb') as stream:
                     check(step>0 and tls.version()=='TLSv1.3' and tls.getpeercert(binary_form=True)==phone)
                     with subprocess.Popen([sys.executable,'-I','-B',str(worker),'normal'],env={},close_fds=True,
@@ -69,7 +97,7 @@ def serve():
                             challenge=os.urandom(32)
                             tls.sendall(b'WS-LAB-1'+challenge)
                             data=stream.read(40)
-                            if step==1:
+                            if step==2:
                                 check(data==b'')
                                 print('cancelled before sample',flush=True)
                                 continue

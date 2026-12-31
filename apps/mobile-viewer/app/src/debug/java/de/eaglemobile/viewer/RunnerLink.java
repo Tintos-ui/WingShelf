@@ -3,10 +3,10 @@ package de.eaglemobile.viewer;
 import android.os.SystemClock;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
-import android.util.Base64;
+
 import java.io.*;
 import java.net.*;
-import java.nio.file.*;
+
 import java.security.*;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -18,7 +18,7 @@ import javax.net.ssl.*;
 
 /** Debug-only, disposable emulator. No address, file or prompt supplied by the caller. */
 final class RunnerLink {
-    private final Path root;
+
     private final Object library;
     private final AiReviewGrant grant;
     private final String alias="ws-fixture-"+UUID.randomUUID();
@@ -28,8 +28,8 @@ final class RunnerLink {
     private final byte[] challenge=new byte[32];
     private DataInputStream input;
 
-    RunnerLink(File files,Object scope){
-        root=files.toPath();library=scope;
+    RunnerLink(Object scope){
+        library=scope;
         grant=new AiReviewGrant(scope,SampleService.sample(),SystemClock.elapsedRealtime());
     }
     private void require(boolean ok)throws IOException{
@@ -47,7 +47,7 @@ final class RunnerLink {
         serial.execute(()->{try{keys().deleteEntry(alias);}catch(Exception ignored){}});
         serial.shutdown();
     }
-    void negotiate(Runnable ready,Runnable failed){
+    void negotiate(String invitation,Runnable ready,Runnable failed){
         serial.execute(()->{
             try{
                 KeyPairGenerator generator=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
@@ -59,22 +59,22 @@ final class RunnerLink {
                 PrivateKey privateKey=generator.generateKeyPair().getPrivate();
                 X509Certificate client=(X509Certificate)keys().getCertificate(alias);
                 client.verify(client.getPublicKey());
-                Path reply=root.resolve("bridge-reply"),draft=root.resolve("bridge-draft");
-                Files.deleteIfExists(reply);
-                Files.write(draft,("offer "+Base64.encodeToString(client.getEncoded(),Base64.NO_WRAP)).getBytes("US-ASCII"));
-                Files.move(draft,root.resolve("bridge-offer"),StandardCopyOption.ATOMIC_MOVE);
-                long deadline=SystemClock.elapsedRealtime()+7500;
-                while(!Files.exists(reply)){
-                    require(SystemClock.elapsedRealtime()<deadline);
-                    Thread.sleep(40);
+                require(invitation.matches("[0-9]{4,5}:[a-f0-9]{64}:[a-f0-9]{32}"));
+                String[] parts=invitation.split(":");
+                int port=Integer.parseInt(parts[0]);
+                require(port>1023&&port<=65535);
+                byte[] pin;
+                // Fetch untrusted public DER first. Send nothing until the exact invitation pin matches.
+                try(Socket probe=new Socket()){
+                    probe.connect(new InetSocketAddress("10.0.2.2",port),4000);
+                    probe.setSoTimeout(4000);
+                    DataInputStream wire=new DataInputStream(probe.getInputStream());
+                    int n=wire.readUnsignedShort();
+                    require(n>0&&n<=4096);
+                    pin=new byte[n];
+                    wire.readFully(pin);
+                    require(Arrays.equals(MessageDigest.getInstance("SHA-256").digest(pin),hex(parts[1])));
                 }
-                require(Files.size(reply)<8192);
-                String[] response=new String(Files.readAllBytes(reply),"US-ASCII").split(" ");
-                Files.delete(reply);
-                require(response.length==2);
-                int port=Integer.parseInt(response[0]);
-                require(port>1023&&port<65536);
-                byte[] pin=Base64.decode(response[1],Base64.NO_WRAP);
                 X509Certificate server=(X509Certificate)CertificateFactory.getInstance("X.509")
                     .generateCertificate(new ByteArrayInputStream(pin));
                 server.checkValidity();
@@ -84,22 +84,20 @@ final class RunnerLink {
                 tm.init(trust);
                 SSLContext ctx=SSLContext.getInstance("TLS");
                 ctx.init(new KeyManager[]{new Identity(alias,privateKey,client)},tm.getTrustManagers(),null);
-                Socket transport=new Socket();
-                SSLSocket tls;
-                try {
-                    transport.connect(new InetSocketAddress("10.0.2.2",port),4000);
-                    tls=(SSLSocket)ctx.getSocketFactory().createSocket(transport,"10.0.2.2",port,true);
-                }catch(Exception e){transport.close();throw e;}
-                socket=tls;
-                if(revoked){tls.close();return;}
-                tls.setEnabledProtocols(new String[]{"TLSv1.3"});
-                SSLParameters options=tls.getSSLParameters();
-                options.setEndpointIdentificationAlgorithm("HTTPS");
-                tls.setSSLParameters(options);
-                tls.setSoTimeout(6000);
-                tls.startHandshake();
-                SSLSession session=tls.getSession();
-                require("TLSv1.3".equals(session.getProtocol())&&Arrays.equals(pin,session.getPeerCertificates()[0].getEncoded()));
+                // Register only the public client certificate over server-authenticated TLS.
+                SSLContext registration=SSLContext.getInstance("TLS");
+                registration.init(new KeyManager[0],tm.getTrustManagers(),null);
+                try(SSLSocket channel=connect(registration,port,pin)){
+                    byte[] cert=client.getEncoded();
+                    require(cert.length<=4096);
+                    DataOutputStream out=new DataOutputStream(channel.getOutputStream());
+                    out.write(hex(parts[2]));
+                    out.writeShort(cert.length);
+                    out.write(cert);
+                    out.flush();
+                    require(channel.getInputStream().read()==1);
+                }
+                SSLSocket tls=connect(ctx,port,pin);
                 input=new DataInputStream(tls.getInputStream());
                 byte[] header=new byte[8];input.readFully(header);
                 require(Arrays.equals(header,"WS-LAB-1".getBytes("US-ASCII")));
@@ -113,6 +111,30 @@ final class RunnerLink {
                 failed.run();
             }
         });
+    }
+    private static byte[] hex(String s){
+        byte[] data=new byte[s.length()/2];
+        for(int i=0;i<data.length;i++)data[i]=(byte)Integer.parseInt(s.substring(2*i,2*i+2),16);
+        return data;
+    }
+    private SSLSocket connect(SSLContext ctx,int port,byte[] pin)throws Exception{
+        Socket transport=new Socket();
+        SSLSocket tls;
+        try {
+            transport.connect(new InetSocketAddress("10.0.2.2",port),4000);
+            tls=(SSLSocket)ctx.getSocketFactory().createSocket(transport,"10.0.2.2",port,true);
+        }catch(Exception e){transport.close();throw e;}
+        socket=tls;
+        if(revoked){tls.close();throw new IOException();}
+        tls.setEnabledProtocols(new String[]{"TLSv1.3"});
+        SSLParameters options=tls.getSSLParameters();
+        options.setEndpointIdentificationAlgorithm("HTTPS");
+        tls.setSSLParameters(options);
+        tls.setSoTimeout(6000);
+        tls.startHandshake();
+        SSLSession session=tls.getSession();
+        require("TLSv1.3".equals(session.getProtocol())&&Arrays.equals(pin,session.getPeerCertificates()[0].getEncoded()));
+        return tls;
     }
     void send(Object scope,Runnable done,Runnable failed){
         serial.execute(()->{

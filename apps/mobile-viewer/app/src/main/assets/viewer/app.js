@@ -575,7 +575,7 @@ if(nativeMode){
        galleryBusy||loadingPromise||!Array.isArray(ids)||!ids.length||ids.length>1000||
        !ids.every(id=>localIds.has(id)&&!trashHidden.has(id)))return false;
     insights.close();cancelPendingSearch();
-    enterTemporaryGallery(ids,'People & Characters',true);
+    enterTemporaryGallery(ids,'People & Characters',true,null,activeFilter());
     return true;
   };
   window.eagleMobileTakeAction=()=>{const result=pendingNativeAction;pendingNativeAction=null;return result};
@@ -1026,7 +1026,7 @@ async function openSelection(){
   }catch(e){if(g===generation)setStatus(e.message)}
   finally{if(g===generation){galleryBusy=false;updateSelectionUI()}}
 }
-async function enterTemporaryGallery(ids,groupName='',fromInsights=false,rule=null){
+async function enterTemporaryGallery(ids,groupName='',fromInsights=false,rule=null,initialFilter=null){
  const previous={items:[...items],total,viewIds,sort:preferences.sort,chosen:new Set(chosen),editMode,scroll:window.scrollY,orderReady,shuffled,orderWarning};
  // Insights covers the full selected catalog, independent of gallery filters.
  if(fromInsights){
@@ -1034,6 +1034,7 @@ async function enterTemporaryGallery(ids,groupName='',fromInsights=false,rule=nu
   offlineOnly=false;
  }
  selectionView={ids,groupName,rule,query:'',folder:'',type:'all',searchExtras:normalizeFilter(),sort:'selection',previous};
+ if(initialFilter)setActiveFilter(initialFilter);
  shuffled=false;editMode=false;chosen.clear();closeSidebar();syncSearchField();renderFilters();
  await reload({keepSelection:true});
 }
@@ -1048,7 +1049,7 @@ function returnGallery(){
     old.items.some(row=>trashHidden.has(row.id)||offlineOnly&&!offlineMode&&!localIds.has(row.id)):offlineOnly;
   if(refresh||preferences.sort!==old.sort){shuffled=false;reload({keepSelection:true});return}
   items=old.items;total=old.total;viewIds=old.viewIds;
-  $('gallery').replaceChildren();renderTiles();$('more').disabled=false;setStatus('');
+  $('gallery').replaceChildren();renderTiles();$('more').disabled=false;setStatus(total?'':'No matching media found.');
   requestAnimationFrame(()=>window.scrollTo(0,old.scroll));
 }
 async function removeFromSelection(){
@@ -1439,8 +1440,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.34':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.34':data.offline?'Offline library · v0.10.34':data.paired?'Paired device · v0.10.34':testMode?'Password-free test mode · v0.10.34':'Device settings · v0.10.34';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.35':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.35':data.offline?'Offline library · v0.10.35':data.paired?'Paired device · v0.10.35':testMode?'Password-free test mode · v0.10.35':'Device settings · v0.10.35';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

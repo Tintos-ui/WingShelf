@@ -101,9 +101,14 @@ server (OpenSSL, libseccomp, ADB). It listens only on runner loopback, reached
 via the emulator alias. No user PC, real service, address input or model needed.
 
 1. The instrumentation-only switch exposes **Pair test runner** for the current
-   device library. Temporary public certificates travel via the trusted emulator
-   harness. The private client key stays in Android Keystore. A deliberately
-   incorrect server certificate must fail before any sample transfer.
+   device library. The test driver types a simulated invitation using an ADB-fed
+   private test file in place of reading a separate screen. The app itself
+   accepts only a typed port, full SHA-256 fingerprint and one-time random
+   128-bit token. It shows the fingerprint before connecting. It fetches
+   public DER from the fixed emulator host, compares the full pin, verifies
+   TLS and the host IP, then registers the public Android Keystore certificate
+   with the token inside TLS. No client certificate file is exchanged through
+   ADB. Wrong pins and stale tokens must fail before sample transfer.
 2. Approve the authenticated test peer, then cancel at review. The server must
    see zero sample bytes. Reconnect and explicitly approve the fixed red/blue
    sample once. Both peers require TLS 1.3 and check exact peer certificates.
@@ -118,3 +123,30 @@ both devices, verified model provenance, and enforceable denial of network
 egress for the actual inference worker. Do not install this test helper as a
 service, expose Ollama, or change the shared daemon. No prompts, chat tests,
 real media or Windows setup are part of this exercise.
+
+
+### Invitation test and production boundaries (0.10.35)
+
+On a disposable GitHub-hosted Linux runner use the repository Test Lab workflow
+and its API 37 stage. Keep the SDK, Python and emulator setup pinned as in that
+workflow. The standalone stage starts scripts/ci/bridge_fixture.py, binds an
+ephemeral loopback socket and invokes DeviceLabTest.enterRunnerInvitation.
+Check bridge.log for wrong pin, stale token, cancellation and two verified
+receipts. Do not deploy this test server. It requires the test harness.
+
+Each invitation permits one registration attempt within 30 seconds. The
+runner consumes it before requiring mutual TLS with the enrolled certificate.
+Each connection uses a fresh phone key. The existing foreground, library,
+reviewed-byte and nonce checks apply. Leaving or revoking ends that session.
+A dropped connection requires fresh consent. There is no persistent trust,
+automatic retry, LAN scanning or model selection in this experiment.
+
+For a real runner, show the invitation only on an authenticated local console.
+Compare the complete fingerprint independently on both displays and approve
+the new phone key at the runner. A stolen invitation could race the legitimate
+phone. Never log it. Require expiring, rate-limited registration, durable
+per-device denial and per-library grants, key rotation with re-enrollment,
+and explicit confirmation before sending reviewed bytes. The emulator input
+channel cannot prove independent human verification. Production stays
+blocked until that ceremony and offline model containment are independently
+tested. Keep the shared daemon unchanged.
