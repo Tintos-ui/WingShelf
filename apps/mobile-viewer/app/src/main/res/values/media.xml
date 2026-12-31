@@ -68,4 +68,9 @@
   <string name="search_frame_preparing">Preparing %1$s</string>
   <string name="search_frame_failed">Could not decode. Still showing %1$s</string>
   <string name="capture_changed">Preview changed. Load the link again.</string>
+  <item type="id" name="image_export_status"/>
+  <string name="jpeg_render">Rendering JPEG …</string>
+  <string name="jpeg_ready">JPEG preview ready.</string>
+  <string name="jpeg_choose">Choose a destination for the JPEG copy.</string>
+  <string name="jpeg_export">Exporting JPEG …</string>
 </resources>

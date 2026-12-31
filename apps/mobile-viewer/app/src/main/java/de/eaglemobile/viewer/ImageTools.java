@@ -44,6 +44,7 @@ final class ImageTools extends MediaSheet {
     private ImageTools(Activity a,OfflineStore store,boolean local,String id,OfflineStore.Ref ref,Executor io,Runnable saved){
         super(a,store,local,io,saved,"Image tools");
         original=ref;this.id=id;
+        message.setId(R.id.image_export_status);
         preview=add(new Preview());preview.getLayoutParams().height=dp(222);
         LinearLayout row=add(new LinearLayout(a));
         rotate=action(row,"Rotate 90°",()->edit.rotate());
@@ -131,7 +132,7 @@ final class ImageTools extends MediaSheet {
         undo.setEnabled(!busy&&!strokes.isEmpty());
         String dimensions=edit.outputWidth(cap)+" × "+edit.outputHeight(cap);
         preview.setContentDescription("Image preview · "+dimensions);
-        message.setText(draw.isChecked() ? owner.getString(R.string.edit_strokes,dimensions,strokes.size())
+        if(!jpegExport)message.setText(draw.isChecked() ? owner.getString(R.string.edit_strokes,dimensions,strokes.size())
                 : owner.getString(R.string.edit_dimensions,dimensions));
         preview.invalidate();
     }
@@ -268,6 +269,7 @@ final class ImageTools extends MediaSheet {
         LinearLayout box=new LinearLayout(owner);box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18),dp(6),dp(18),dp(6));scroll.addView(box);
         ImageView view=new ImageView(owner);view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        message.setText(R.string.jpeg_ready);
         view.setImageBitmap(bitmap);view.setContentDescription("Encoded JPEG preview");
         box.addView(view,new LinearLayout.LayoutParams(-1,dp(190)));
         TextView facts=new TextView(owner);
@@ -286,13 +288,14 @@ final class ImageTools extends MediaSheet {
         Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(mime).putExtra(Intent.EXTRA_TITLE,name);
         try{
+            if(jpegExport)message.setText(R.string.jpeg_choose);
             pickers.put(owner,new WeakReference<>(this));owner.startActivityForResult(intent,EXPORT);
         }catch(Exception e){pickers.remove(owner);finishExport("No document picker available.");}
     }
     private void save(){encode(null);}
     private void encode(ImageEdit.Jpeg spec){
         jpegExport=spec!=null;
-        working(true,false);message.setText(R.string.edit_render);
+        working(true,false);message.setText(jpegExport?R.string.jpeg_render:R.string.edit_render);
         io.execute(()->{
             File temp=null;
             try{
@@ -341,7 +344,7 @@ final class ImageTools extends MediaSheet {
     }
     private void export(Uri uri){
         if(uri==null||!"content".equals(uri.getScheme())){finishExport("Export cancelled.");return;}
-        working(true,true);message.setText(R.string.edit_export);
+        working(true,true);message.setText(jpegExport?R.string.jpeg_export:R.string.edit_export);
         io.execute(()->{
             try{
                 source();
@@ -356,7 +359,7 @@ final class ImageTools extends MediaSheet {
     }
     private void finishExport(String text){
         if(output!=null){output.delete();output=null;}
-        working(false,false);message.setText(text);
+        working(false,false);jpegExport=false;message.setText(text);
     }
     @Override void release(){
         if(child!=null)child.dismiss();

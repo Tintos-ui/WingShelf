@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.38 · Unreleased
+
+- JPEG copies now report rendering, preview readiness, destination selection and writing separately. Cancelling Files returns to the editor without writing the copy.
+
 ## v0.10.37 · Unreleased
 
 - Android **Image tools → Export JPEG copy…** shows the encoded result and exact byte count before opening Files. Set a long edge and quality. Transparency becomes white. The original and library metadata stay unchanged. PNG remains available for transparency.
@@ -191,3 +195,16 @@ Next action or decision needed:
 A new session can recover implementation facts and public decisions directly from GitHub using those links. Do not publish private conversation contents, personal preferences unrelated to the product or real library data. Private decision notes may remain outside GitHub; record only the approved, public-safe outcome in the repository.
 
 Current priorities are in [project status](PROJECT_STATUS.md) and [known issues](KNOWN_ISSUES.md). Proposed direction is in the [roadmap](ROADMAP.md).
+
+### Offline UI timing · Build 940
+
+The API 37 standaloneOffline instrumentation runs many workflows serially.
+The device artifacts record 370.817 s in run 53017151631, 444.933 s in
+53021576083 (added saved combinations and peer reconnect), then 457.860 s
+in 53025539412 (two additional JPEG picker attempts). The latter leaves
+22.14 s against the old 480 s shell watchdog. Build 939 raised this one
+aggregate ceiling to 600 s for runner variance. None of these three runs
+demonstrates an actual timeout. Different workloads and hosts preclude
+attributing the 12.927 s difference to encoding. Build 940 logs the two
+render-to-preview times and combined UI interval in device-37/logcat.log.
+Keep individual deadlines, assertions, completion markers and job limit.

@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.37
+# From public Beta 0.10.5 to candidate 0.10.38
+
+## v0.10.38 · Unreleased
+
+- JPEG copies now report rendering, preview readiness, destination selection and writing separately. Cancelling Files returns to the editor without writing the copy.
 
 ## v0.10.37 · Unreleased
 

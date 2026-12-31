@@ -2225,6 +2225,26 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 150 × 240")),5000));
                 try(ImportLab jpegLab=new ImportLab(scenario,previous,false)){
                     Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+                    long jpegStart=SystemClock.elapsedRealtime();
+                    java.util.List<String> states=new java.util.concurrent.CopyOnWriteArrayList<>();
+                    java.util.List<Long> times=new java.util.concurrent.CopyOnWriteArrayList<>();
+                    scenario.onActivity(a->{
+                        android.widget.TextView status=null;
+                        for(View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+                            android.widget.TextView found=root.findViewById(R.id.image_export_status);
+                            if(found!=null)status=found;
+                        }
+                        assertNotNull("Missing image tools status",status);
+                        // Observe even transient states without sleeps or delaying the encoder.
+                        status.addTextChangedListener(new android.text.TextWatcher(){
+                            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                            public void onTextChanged(CharSequence s,int start,int before,int count){
+                                times.add(SystemClock.elapsedRealtime());
+                                states.add(s.toString());
+                            }
+                            public void afterTextChanged(android.text.Editable s){}
+                        });
+                    });
                     Uri target=jpegLab.fixture(7,"jpg");
                     byte[] priorBytes=jpegLab.bytes(app.getContentResolver().openInputStream(target));
                     java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
@@ -2240,6 +2260,7 @@ public final class DeviceLabTest {
                     instrumentation.addMonitor(picker);
                     try{
                         for(int attempt=0;attempt<2;attempt++){
+                            states.clear();times.clear();
                             tapNativeText("Export JPEG copy…");
                             UiObject2 edge=device.wait(Until.findObject(By.desc("Long edge in pixels (1–240)")),5000);
                             assertNotNull(edge);
@@ -2253,11 +2274,17 @@ public final class DeviceLabTest {
                             device.findObject(By.res("android","button1")).click();
                             assertTrue(device.wait(Until.hasObject(By.textStartsWith("80 × 128 · Quality 78 · ")),10000));
                             assertTrue(device.hasObject(By.desc("Encoded JPEG preview")));
+                            assertEquals(java.util.Arrays.asList("Rendering JPEG …","JPEG preview ready."),states);
+                            android.util.Log.i("WingShelfViewer","JPEG render to preview ms="+(times.get(1)-times.get(0)));
                             if(attempt==0)capture("jpeg-review");
                             device.findObject(By.res("android","button1")).click();
                             assertTrue(device.wait(Until.hasObject(By.text(attempt==0?"Export cancelled.":"JPEG copy exported.")),15000));
+                            assertEquals("Choose a destination for the JPEG copy.",states.get(2));
+                            assertEquals(attempt==1,states.contains("Exporting JPEG …"));
+                            assertFalse(states.contains("Exporting PNG …"));
                             if(attempt==0)assertArrayEquals(priorBytes,jpegLab.bytes(app.getContentResolver().openInputStream(target)));
                         }
+                        android.util.Log.i("WingShelfViewer","JPEG two UI attempts ms="+(SystemClock.elapsedRealtime()-jpegStart));
                         assertEquals(2,requests.get());
                         byte[] jpeg=jpegLab.bytes(app.getContentResolver().openInputStream(target));
                         assertEquals(255,jpeg[0]&255);assertEquals(216,jpeg[1]&255);

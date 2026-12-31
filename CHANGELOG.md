@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.38 · Unreleased
+
+- JPEG copies now report rendering, preview readiness, destination selection and writing separately. Cancelling Files returns to the editor without writing the copy.
+
 ## v0.10.37 · Unreleased
 
 - Android **Image tools → Export JPEG copy…** shows the encoded result and exact byte count before opening Files. Set a long edge and quality. Transparency becomes white. The original and library metadata stay unchanged. PNG remains available for transparency.

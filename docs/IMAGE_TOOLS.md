@@ -23,7 +23,7 @@ Older Android versions may ignore PNG orientation.
    original file's metadata or a separate drawing file. Closing before
    saving discards the edits. The original stays unchanged.
 
-## Export a smaller JPEG · 0.10.37 candidate
+## Export a smaller JPEG · 0.10.38 candidate
 
 Choose **Export JPEG copy…** for a local or downloaded still. Enter the
 long edge in pixels and JPEG quality from 1 to 100 (default 88). The limit
