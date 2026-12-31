@@ -68,7 +68,8 @@ public final class MainActivity extends Activity {
     private volatile String screen="";private String message="";
     private volatile boolean online=false;
     private volatile BulkMetadata.Undo batchUndo;
-    private boolean foreground=false, checking=false, pairing=false, loaded=false, retryPage=false, destroyed=false;
+    private boolean foreground=false, checking=false, pairing=false, loaded=false, retryPage=false;
+    private volatile boolean destroyed=false;
     private volatile int generation=0;
     private int scanGeneration=0;
     private volatile OfflineStore offlineStore;
@@ -265,6 +266,15 @@ public final class MainActivity extends Activity {
     void activateCreated(Connection created,Intent share)throws Exception{
         store.save(created);
         pendingShare=share;pendingIsShare=share!=null;
+        activateLibrary(created);
+    }
+    void registerRestored(Connection expected,Connection created)throws Exception{
+        if(destroyed||Thread.currentThread().isInterrupted())throw new IOException("Restore interrupted.");
+        store.registerRestored(expected,created);
+    }
+    void showRestored(Connection created)throws Exception{
+        if(!created.samePairing(store.load()))return;
+        pendingShare=null;pendingIsShare=false;
         activateLibrary(created);
     }
     void refreshDeviceGallery(){

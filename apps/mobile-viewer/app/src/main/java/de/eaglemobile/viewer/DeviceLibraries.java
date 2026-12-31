@@ -210,11 +210,10 @@ final class DeviceLibraries {
         });
     }
     private void restoreCopy(Uri uri,LocalLibraryArchive.Review review,boolean include){
-        task("Restoring backup",()->{
-            try(InputStream in=a.getContentResolver().openInputStream(uri)){
-                return LocalLibraryArchive.restore(a.getFilesDir(),in,review,include);
-            }
-        },c->a.activateCreated(c,null));
+        Connection expected=a.activeLibrary();
+        task("Restoring backup",()->LocalLibraryArchive.restoreRegistered(a.getFilesDir(),
+            a.getContentResolver().openInputStream(uri),review,include,
+            created->a.registerRestored(expected,created)),a::showRestored);
     }
     void exportOriginal(String id,String name,String type){
         if(!a.libraryReady() || !a.activeLibrary().local())return;

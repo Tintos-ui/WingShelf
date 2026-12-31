@@ -156,6 +156,16 @@ final class Connection {
         List<Connection> list()throws Exception{
             synchronized(LOCK){return read().list();}
         }
+        void registerRestored(Connection expected,Connection created)throws Exception{
+            synchronized(LOCK){
+                LibraryRegistry registry=read();
+                Connection current=registry.active();
+                if(!created.local() || (expected==null ? current!=null : !expected.samePairing(current)))
+                    throw new IOException("Library changed. Review the backup again.");
+                registry.add(created);
+                write(registry);
+            }
+        }
         void save(Connection c)throws Exception{
             synchronized(LOCK){
                 LibraryRegistry registry=read();

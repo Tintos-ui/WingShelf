@@ -262,6 +262,14 @@ final class LocalLibraryArchive {
         }
     }
     static Connection restore(File files,InputStream input,Review review,boolean include)throws Exception{
+        return restoreRegistered(files,input,review,include,created->{});
+    }
+
+    interface Registration { void save(Connection created)throws Exception; }
+
+    // Keep ownership of the fresh directories until both provider close and registration succeed.
+    static Connection restoreRegistered(File files,InputStream input,Review review,boolean include,
+                                        Registration registration)throws Exception{
         require(input != null, "Choose a backup file.");
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         Connection c = null;
@@ -320,7 +328,13 @@ final class LocalLibraryArchive {
             }
             active.commit(doc);
             if(actual.labelled)People.restoreNew(active,trash.storage,raw.getJSONArray("manualLabels"),include);
-            return c; // Registered by the caller only after the archive closes successfully.
+        } catch (Exception failed) {
+            for (File root : owned) discard(root);
+            throw failed;
+        }
+        try {
+            registration.save(c);
+            return c;
         } catch (Exception failed) {
             for (File root : owned) discard(root);
             throw failed;

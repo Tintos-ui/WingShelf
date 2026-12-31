@@ -29,6 +29,26 @@ public final class PeopleBackupTest {
         LocalLibraryArchive.Review checked=LocalLibraryArchive.review(input(zip));
         assert checked.count==2&&checked.links==2;
         refused(()->LocalLibrary.restore(root,input(zip)));
+        int initial=new File(root,"offline").list().length;
+        boolean[] closed={false},called={false};
+        InputStream failingClose=new ByteArrayInputStream(zip){
+            @Override public void close()throws IOException{throw new IOException("Simulated provider failure");}
+        };
+        refused(()->LocalLibraryArchive.restoreRegistered(root,failingClose,checked,true,value->called[0]=true));
+        assert !called[0];
+        InputStream tracked=new ByteArrayInputStream(zip){
+            @Override public void close()throws IOException{closed[0]=true;super.close();}
+        };
+        refused(()->LocalLibraryArchive.restoreRegistered(root,tracked,checked,true,value->{
+            assert closed[0]&&!value.deviceId.equals(c.deviceId);
+            called[0]=true;
+            assert People.open(LocalLibrary.storage(root,value.deviceId)).linked(key);
+            throw new IOException("Simulated registration failure");
+        }));
+        assert called[0]&&new File(root,"offline").list().length==initial;
+        assert People.open(store).linked(key);
+        for(String dir:List.of("offline","organization","trash"))
+            for(String entry:new File(root,dir).list())assert entry.equals(c.deviceId);
         Connection copy=LocalLibraryArchive.restore(root,input(zip),checked,true);
         assert !copy.deviceId.equals(c.deviceId);
         OfflineStore dest=LocalLibrary.storage(root,copy.deviceId);
