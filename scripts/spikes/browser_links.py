@@ -47,6 +47,13 @@ def labels():
     return [n.get('text') for n in snapshot().iter('node') if n.get('text')]
 
 
+def prepare_library():
+    if "Create library" in labels():
+        assert target("^Create library$", tap=False) == APP
+        shell("input text Fixture")
+        target("^Create on this device$")
+
+
 def exercise(mode):
     shell('am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8990/' + mode + ' -p org.mozilla.firefox')
     time.sleep(4)
@@ -58,6 +65,7 @@ def exercise(mode):
     if mode == 'share':
         target('^Share selection$')
         target('^WingShelf$')
+        prepare_library()
         assert target('^Collect links$', tap=False) == APP
         assert '\n'.join(URLS) in labels()
         print('Web Share text retained all three URLs')
@@ -68,6 +76,7 @@ def exercise(mode):
         if any('WingShelf' in label for label in options) and 'Open' in options:
             target('^Open$')
         print(mode, 'after tap', options[:10])
+        prepare_library()
         for i, url in enumerate(URLS):
             assert target('^Web capture .*' + str(i+1) + ' of 3$', tap=False) == APP
             assert url in labels()

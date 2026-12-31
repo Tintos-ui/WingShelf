@@ -68,9 +68,9 @@ def review(count, expected):
         for pointer in pointers:
             assert re.fullmatch(r'files/offline/[A-Za-z0-9_-]+/current', pointer)
             directory = pointer.removesuffix('current')
-            snapshot = shell('run-as', app, 'cat', pointer)
-            assert re.fullmatch(r'snapshot-[a-f0-9]+[.]json', snapshot)
-            doc = json.loads(shell('run-as', app, 'cat', directory + snapshot))
+            index_file = shell('run-as', app, 'cat', pointer)
+            assert re.fullmatch(r'snapshot-[a-f0-9]+[.]json', index_file)
+            doc = json.loads(shell('run-as', app, 'cat', directory + index_file))
             assert doc['localLibrary'] and doc['deviceId'] == directory.split('/')[2]
             originals = set()
             for row in doc['items']:
