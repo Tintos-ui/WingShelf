@@ -43,7 +43,7 @@ final class RunnerLink {
         revoked=true;
         grant.cancel();
         SSLSocket active=socket;
-        if(active!=null)try{active.close();}catch(IOException ignored){}
+        if(active!=null)new Thread(()->{try{active.close();}catch(IOException ignored){}},"fixture-close").start();
         serial.execute(()->{try{keys().deleteEntry(alias);}catch(Exception ignored){}});
         serial.shutdown();
     }
@@ -53,7 +53,9 @@ final class RunnerLink {
                 KeyPairGenerator generator=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
                 generator.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY)
                     .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256).build());
+                    // Conscrypt signs an already hashed TLS transcript via NONEwithECDSA.
+                    // This ephemeral AndroidKeyStore key is exclusive to this one TLS attempt.
+                    .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).build());
                 PrivateKey privateKey=generator.generateKeyPair().getPrivate();
                 X509Certificate client=(X509Certificate)keys().getCertificate(alias);
                 client.verify(client.getPublicKey());
@@ -82,14 +84,18 @@ final class RunnerLink {
                 tm.init(trust);
                 SSLContext ctx=SSLContext.getInstance("TLS");
                 ctx.init(new KeyManager[]{new Identity(alias,privateKey,client)},tm.getTrustManagers(),null);
-                SSLSocket tls=(SSLSocket)ctx.getSocketFactory().createSocket();
+                Socket transport=new Socket();
+                SSLSocket tls;
+                try {
+                    transport.connect(new InetSocketAddress("10.0.2.2",port),4000);
+                    tls=(SSLSocket)ctx.getSocketFactory().createSocket(transport,"10.0.2.2",port,true);
+                }catch(Exception e){transport.close();throw e;}
                 socket=tls;
-                require(!revoked);
+                if(revoked){tls.close();return;}
                 tls.setEnabledProtocols(new String[]{"TLSv1.3"});
                 SSLParameters options=tls.getSSLParameters();
                 options.setEndpointIdentificationAlgorithm("HTTPS");
                 tls.setSSLParameters(options);
-                tls.connect(new InetSocketAddress("10.0.2.2",port),4000);
                 tls.setSoTimeout(6000);
                 tls.startHandshake();
                 SSLSession session=tls.getSession();
@@ -100,7 +106,12 @@ final class RunnerLink {
                 input.readFully(challenge);
                 grant.verify(library,port,grant.nonce,SystemClock.elapsedRealtime());
                 ready.run();
-            }catch(Exception e){failed.run();}
+            }catch(Exception e){
+                Throwable cause=e;
+                for(int i=0;i<6&&cause.getCause()!=null;i++)cause=cause.getCause();
+                android.util.Log.i("WingShelfViewer","Fixture link "+e.getClass().getSimpleName()+" / "+cause.getClass().getSimpleName());
+                failed.run();
+            }
         });
     }
     void send(Object scope,Runnable done,Runnable failed){
