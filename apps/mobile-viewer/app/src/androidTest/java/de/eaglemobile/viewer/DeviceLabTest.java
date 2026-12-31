@@ -942,6 +942,89 @@ public final class DeviceLabTest {
         fail("The immersive feed must own window focus before a playback gesture");
     }
 
+    private void repairMusic(ActivityScenario<MainActivity> scenario)throws Exception{
+        android.content.SharedPreferences prefs=app.getSharedPreferences("feed-playlist",0);
+        assertEquals(0,new JSONArray(prefs.getString("tracks","[]")).length());
+        JSONArray missing=new JSONArray().put("content://missing.invalid/a").put("content://missing.invalid/b");
+        prefs.edit().putString("tracks",missing.toString()).apply();
+        try{
+            tapWebAction(scenario,"#feed-music");
+            tapNativeText("Manage tracks");
+            assertTrue(device.wait(Until.hasObject(By.text("2. Missing permission")),5000));
+            device.waitForIdle(1000);
+            capture("music-repair");
+            tapNativeText("2. Missing permission");
+            assertFalse(device.hasObject(By.text("Play from here · mute video")));
+            tapNativeText("Move up");
+            assertTrue(device.wait(Until.hasObject(By.text("Manage tracks")),5000));
+            assertEquals(missing.getString(1),new JSONArray(prefs.getString("tracks","[]")).getString(0));
+            tapNativeText("1. Missing permission");
+            tapNativeText("Remove from playlist");
+            assertTrue(device.wait(Until.hasObject(By.text("Manage tracks")),5000));
+            JSONArray remaining=new JSONArray(prefs.getString("tracks","[]"));
+            assertEquals(1,remaining.length());assertEquals(missing.getString(0),remaining.getString(0));
+            device.pressBack();
+            assertTrue(device.wait(Until.gone(By.text("Manage tracks")),5000));
+            tapWebAction(scenario,"#feed-music");
+            tapNativeText("Play music · mute video");
+            assertTrue(device.wait(Until.gone(By.text("Play music · mute video")),5000));
+            checkMusic(scenario,false);
+        }finally{prefs.edit().remove("tracks").apply();}
+    }
+
+    // A synthetic MediaStore row owned by this test exercises the actual audio
+    // player independently of third-party picker UI and persisted SAF grants.
+    private Uri tone()throws Exception{
+        android.content.ContentValues values=new android.content.ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME,"WingShelf lab "+System.nanoTime()+".wav");
+        values.put(MediaStore.MediaColumns.MIME_TYPE,"audio/wav");
+        values.put(MediaStore.MediaColumns.IS_PENDING,1);
+        Uri uri=app.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values);
+        assertNotNull(uri);
+        try{
+            int samples=8000*60;
+            java.nio.ByteBuffer b=java.nio.ByteBuffer.allocate(44+2*samples).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            b.putInt(0x46464952).putInt(36+2*samples).putInt(0x45564157).putInt(0x20746d66).putInt(16);
+            b.putShort((short)1).putShort((short)1).putInt(8000).putInt(16000).putShort((short)2).putShort((short)16);
+            b.putInt(0x61746164).putInt(2*samples);
+            for(int i=0;i<samples;i++)b.putShort((short)(256*Math.sin(i*Math.PI/10)));
+            try(OutputStream out=app.getContentResolver().openOutputStream(uri)){out.write(b.array());}
+            values.clear();values.put(MediaStore.MediaColumns.IS_PENDING,0);
+            assertEquals(1,app.getContentResolver().update(uri,values,null,null));
+            return uri;
+        }catch(Exception|AssertionError failure){app.getContentResolver().delete(uri,null,null);throw failure;}
+    }
+
+    private void startTone(ActivityScenario<MainActivity> scenario,Uri uri)throws Exception{
+        java.lang.reflect.Method play=FeedMusic.class.getDeclaredMethod("play",List.class,int.class);
+        play.setAccessible(true);
+        scenario.onActivity(a->{
+            FeedMusic music=((NativeVideo)state(a,"videoPlayer")).music;
+            try{play.invoke(music,Collections.singletonList(uri.toString()),0);}
+            catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
+        });
+        checkMusic(scenario,true);
+    }
+
+    private void checkMusic(ActivityScenario<MainActivity> scenario,boolean playing)throws Exception{
+        java.lang.reflect.Field field=FeedMusic.class.getDeclaredField("player");
+        field.setAccessible(true);
+        AtomicBoolean ok=new AtomicBoolean();
+        long deadline=SystemClock.elapsedRealtime()+10000;
+        do{
+            scenario.onActivity(a->{
+                try{
+                    FeedMusic music=((NativeVideo)state(a,"videoPlayer")).music;
+                    androidx.media3.common.Player player=(androidx.media3.common.Player)field.get(music);
+                    ok.set(playing?player!=null&&player.isPlaying()&&player.getCurrentPosition()>100:player==null);
+                }catch(ReflectiveOperationException error){throw new AssertionError(error);}
+            });
+            if(ok.get())return;
+            SystemClock.sleep(150);
+        }while(SystemClock.elapsedRealtime()<deadline);
+        fail("Expected music playback="+playing);
+    }
+
     private void reviewFeed(boolean live) throws Exception {
         Connection owner = new Connection.Store(app).load();
         assertNotNull(owner);
@@ -1017,9 +1100,16 @@ public final class DeviceLabTest {
                         Until.hasObject(By.text("Choose audio files (replace playlist)")), 8000));
                 device.pressBack();
                 assertTrue(device.wait(Until.gone(By.text("Choose audio files (replace playlist)")), 5000));
+                if(!live)repairMusic(scenario);
                 tapWebAction(scenario, "#feed-done");
+                Uri syntheticTone=live?null:tone();
+                try{
                 if (live) reviewLiveFeed(scenario);
-                else reviewOfflineFeed(scenario, owner);
+                else{
+                    startTone(scenario,syntheticTone);
+                    reviewOfflineFeed(scenario, owner);
+                    checkMusic(scenario,true);
+                }
                 waitForWebFrame(scenario, "before leaving feed");
                 android.util.Log.i("WingShelfLab", "feed return");
                 device.pressBack();
@@ -1027,6 +1117,10 @@ public final class DeviceLabTest {
                     " && !document.querySelector('#feed-dialog').open && !document.querySelector('#feed-stream .feed-item')" +
                     " && !document.querySelector('#detail').open && !document.querySelector('#wall-dialog').open" +
                     " && window.__labFeedGallery===" + FEED_GALLERY);
+                if(!live)checkMusic(scenario,false);
+                }finally{
+                    if(syntheticTone!=null)app.getContentResolver().delete(syntheticTone,null,null);
+                }
                 reviewComparison(scenario,live);
                 android.util.Log.i("TestRunner", "Closing completed WingShelf scenario");
             } catch (Exception | AssertionError failure) {

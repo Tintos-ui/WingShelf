@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.16 development
+
+Read the [playlist plan](superpowers/plans/2026-12-31-feed-playlist.md) and [evidence map](../test-lab/versions/0.10.16.json). Check upgrades from builds 811, 907 and 917. Inspect music-repair.png. The playback fixture uses an app-owned MediaStore URI supplied directly to the player. Verify real picker permissions and route changes separately.
+
 ## v0.10.15 development
 
 See the [implementation plan](superpowers/plans/2026-12-31-gif-search.md) and [evidence map](../test-lab/versions/0.10.15.json). Check upgrades from 811, 907 and 916. Inspect search-frame.png and the intercepted chooser result. Check the Firefox Android handoff separately on hardware.

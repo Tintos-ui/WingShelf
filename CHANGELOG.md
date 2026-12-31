@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.16 · Unreleased
+
+Append audio files without replacing your feed playlist. Open Manage tracks to start from a specific track, move it or remove it. A lost read permission no longer blocks the other tracks.
+
 ## v0.10.15 · Unreleased
 
 Choose a GIF frame in reverse image search. Step through frames or drag the slider to prepare a local JPEG, then decide whether to share it. Large or unsupported animations retain the first-frame option when decodable.

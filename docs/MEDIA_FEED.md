@@ -29,9 +29,13 @@ Use **Filters → Save or load a search** to save the current folder, tags, medi
 
 ## Android music
 
-1. Open **Options → Music playlist → Choose audio files**. Select up to 64 local tracks in the Android document picker. MP3, AAC and FLAC support depends on the container and device. Selection replaces the device playlist. Cancel keeps the saved selection.
+1. Open **Options → Music playlist → Choose audio files**. Select up to 64 local tracks in the Android document picker. MP3, AAC and FLAC support depends on the container and device. Choose **Add audio files** to keep your existing playlist and append new selections in picker order. Duplicate document URIs are skipped. **Choose audio files (replace playlist)** replaces the list. Cancel keeps the saved selection.
 2. Reopen **Music playlist**, set **Shuffle** or **Loop playlist**, and choose **Play music**. Select **Done** to return to swiping. Music continues between cards. Use the same menu to pause, skip to the next track or forget the playlist.
 3. Videos start muted during music. Unmuting a video gives it priority and stops music. Restart music explicitly to mute video again. Audio uses Android focus and pauses on headset disconnect. Backgrounding the activity or leaving the feed releases playback. Returning requires an explicit music restart.
+
+From build 918, open **Manage tracks** and tap a row. **Play from here** starts that track and mutes video. **Move up**, **Move down** and **Remove from playlist** edit the saved order. Edits stop playback. Removing a track leaves its file intact. Names come from the local document provider and are shown only in the native dialog.
+
+A row marked **Missing permission** stays in the playlist until you remove it or select the same document again. Starting playback skips these rows. A file may still be missing or unsupported even with a valid grant. If playback stops, remove that row or start from a different track.
 
 Only document URIs with lasting read permission are saved in private app storage. This is a device preference shared across libraries. No track list, file contents or URIs are sent to the viewer, Eagle or a music service. **Forget playlist** releases saved permissions. For a missing file, revoked grant or unsupported format, select accessible audio again. A browser without the Android player has no music menu.
 
@@ -45,7 +49,7 @@ The feed keeps at most five cards and two neighboring posters. It reuses neighbo
 
 - Start in Gallery actions and check Options, swipe, key navigation and Back in portrait and landscape. Saved searches must resolve only within the current library, both live and offline.
 - With disposable media, exercise repeat off and on, paused clips, GIF cycle timing, browser fallback and unavailable originals. Ensure auto stops in the background, the gallery returns intact and library edits stay unchanged.
-- On Android, pick two synthetic audio tracks. Check cancel, play, next, shuffle, loop, video priority, focus loss, headset disconnect, background and exit. Reopen after restart. Revoke or remove one test file and confirm visible recovery, then forget the playlist. Device playback and focus checks require separate evidence.
+- On Android, pick two synthetic audio tracks. Check cancel, play, next, shuffle, loop, video priority, focus loss, headset disconnect, background and exit. Reopen after restart. Revoke or remove one test file and confirm visible recovery, then forget the playlist. The API 37 test uses missing-grant rows in the menu and a separate, generated WAV supplied directly to the Android player. It checks playback across cards and release on feed exit. Real picker grants, audio focus interruptions, headset routing and audible quality need separate evidence.
 
 ## Published Beta acceptance
 

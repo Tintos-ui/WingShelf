@@ -260,6 +260,7 @@ run_extra() {
       if [[ "$stage" == feedOffline ]]; then capture compare-offline; fi
     fi
     if [[ "$stage" == feedOffline ]]; then capture feed-offline; fi
+    if [[ "$stage" == feedOffline ]] && (( current >= 918 )); then capture music-repair; fi
     if [[ "$stage" == insightsConnected ]]; then
       for name in insights-live insights-history insights-storage insights-untagged; do capture "$name"; done
     fi
