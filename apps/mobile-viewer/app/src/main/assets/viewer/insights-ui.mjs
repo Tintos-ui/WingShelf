@@ -9,6 +9,8 @@ function ruleFor(section,stat){
   if(section==='formats'&&/^[a-z0-9]{1,16}$/i.test(stat.key))return {extension:stat.key};
   if(section==='tags')return {include:[stat.label]};
   if(section==='folders')return {folder:stat.key};
+  if(section==='suggestions'&&stat.key==='source')return {missingSource:true};
+  if(section==='suggestions'&&stat.key==='description')return {missingDescription:true};
   if(section==='suggestions'&&['untagged','uncategorized'].includes(stat.key))return {[stat.key]:true};
   return null;
 }

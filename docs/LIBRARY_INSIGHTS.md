@@ -2,6 +2,14 @@
 
 Open the navigation drawer in the gallery and choose **Library Insights**. The header identifies the selected library. An on-device library includes its local originals. A connected Eagle view analyzes the authorized live catalog. An offline Eagle view covers the downloaded subset. Empty and unavailable results are distinct. A small offline copy can have very different percentages from the live library.
 
+## Find incomplete metadata
+
+Open **Filters → File properties** and select **Missing source link**, **Missing description** or both. Both requires both fields to be blank. Add a tag, folder or media type to narrow the results. Remove either condition using its chip. Whitespace counts as blank. An unavailable field in a partial snapshot is excluded. Results describe the catalog fields and do not check whether links work.
+
+In an on-device library, save the filter as a collection or open the corresponding Insights group and save its rule. Reopen after editing to see remaining work. Filtered selections clear on metadata refresh so hidden rows cannot carry over into another batch.
+
+Live results cover the authorized catalog and offline results cover the downloaded subset. Update Connect if it cannot confirm these conditions. Saving these rules is limited to on-device libraries because older paired viewers can ignore newer rules.
+
 ## Find similar images
 
 In an on-device library, open **Select & manage**, select one still or GIF and choose **More selection actions → Find similar images**. The search uses that preview as a fixed reference across the active library, including items outside the current filter. The existing visual groups compare only within each range of 120.

@@ -1,6 +1,6 @@
 // One filter model for live queries, local snapshots, saved searches and temporary galleries.
 import {imageExts,videoExts} from './navigation.mjs';
-export const filterDefaults=Object.freeze({q:'',folder:'',include:[],exclude:[],match:'all',type:'all',minRating:'',maxRating:'',minSize:'',maxSize:'',from:'',to:'',untagged:false,uncategorized:false,extension:'',orientation:'',minWidth:'',minHeight:'',maxWidth:'',maxHeight:'',offlineOnly:false});
+export const filterDefaults=Object.freeze({q:'',folder:'',include:[],exclude:[],match:'all',type:'all',minRating:'',maxRating:'',minSize:'',maxSize:'',from:'',to:'',untagged:false,missingSource:false,missingDescription:false,uncategorized:false,extension:'',orientation:'',minWidth:'',minHeight:'',maxWidth:'',maxHeight:'',offlineOnly:false});
 // Match names independently of spelling, but never rewrite stored Eagle tags.
 export const tagKey=t=>t.toLowerCase();
 export const hasTag=(names,t)=>Array.from(names).some(n=>tagKey(n)===tagKey(t));
@@ -26,15 +26,18 @@ export function normalizeFilter(v={}){
  const minRating=decimal(v.minRating,0,5),maxRating=decimal(v.maxRating,0,5);
  return {q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
   include,exclude,match:v.match==='any'?'any':'all',type:allowedType.includes(v.type)?v.type:'all',minRating,maxRating,
-  minSize:decimal(v.minSize,0,1e9),maxSize:decimal(v.maxSize,0,1e9),from:date(v.from),to:date(v.to),untagged:v.untagged===true,uncategorized:v.uncategorized===true,extension:typeof v.extension==='string'&&/^[a-z0-9]{1,16}$/i.test(v.extension.trim().replace(/^\./,''))?v.extension.trim().replace(/^\./,'').toLowerCase():'',orientation:aspectPresets.has(v.orientation)||['portrait','landscape','square'].includes(v.orientation)?v.orientation:'',minWidth:decimal(v.minWidth,1,1000000),minHeight:decimal(v.minHeight,1,1000000),maxWidth:decimal(v.maxWidth,1,1000000),maxHeight:decimal(v.maxHeight,1,1000000),offlineOnly:v.offlineOnly===true};
+  minSize:decimal(v.minSize,0,1e9),maxSize:decimal(v.maxSize,0,1e9),from:date(v.from),to:date(v.to),untagged:v.untagged===true,missingSource:v.missingSource===true,missingDescription:v.missingDescription===true,uncategorized:v.uncategorized===true,extension:typeof v.extension==='string'&&/^[a-z0-9]{1,16}$/i.test(v.extension.trim().replace(/^\./,''))?v.extension.trim().replace(/^\./,'').toLowerCase():'',orientation:aspectPresets.has(v.orientation)||['portrait','landscape','square'].includes(v.orientation)?v.orientation:'',minWidth:decimal(v.minWidth,1,1000000),minHeight:decimal(v.minHeight,1,1000000),maxWidth:decimal(v.maxWidth,1,1000000),maxHeight:decimal(v.maxHeight,1,1000000),offlineOnly:v.offlineOnly===true};
 }
 export const validPixelLimit=value=>value===''||(/^\d{1,7}$/.test(value)&&Number(value)>=1&&Number(value)<=1000000);
 export function readFilter(p){
+ for(const key of ['missingSource','missingDescription']){
+  if(p.has(key)&&(p.getAll(key).length!==1||p.get(key)!=='1'))throw Error('Invalid metadata filter.');
+ }
  for(const key of ['maxWidth','maxHeight'])if(p.has(key)&&(!validPixelLimit(p.get(key))||p.getAll(key).length!==1))throw Error('Invalid pixel limit.');
  const include=[...p.getAll('include'),...(p.get('tag')?[p.get('tag')]:[])],exclude=p.getAll('exclude');
  if(include.length>40||exclude.length>40||include.some(t=>!tagValues([t]).length)||exclude.some(t=>!tagValues([t]).length))throw Error('Invalid tag filter.');
  const f=normalizeFilter({q:p.get('q'),folder:p.get('folder'),include,exclude,match:p.get('match'),type:p.get('type'),
- minRating:p.get('minRating'),maxRating:p.get('maxRating'),minSize:p.get('minSize'),maxSize:p.get('maxSize'),from:p.get('from'),to:p.get('to'),untagged:p.get('untagged')==='1',uncategorized:p.get('uncategorized')==='1',extension:p.get('extension'),orientation:p.get('orientation'),minWidth:p.get('minWidth'),minHeight:p.get('minHeight'),maxWidth:p.get('maxWidth'),maxHeight:p.get('maxHeight')});
+ minRating:p.get('minRating'),maxRating:p.get('maxRating'),minSize:p.get('minSize'),maxSize:p.get('maxSize'),from:p.get('from'),to:p.get('to'),untagged:p.get('untagged')==='1',missingSource:p.has('missingSource'),missingDescription:p.has('missingDescription'),uncategorized:p.get('uncategorized')==='1',extension:p.get('extension'),orientation:p.get('orientation'),minWidth:p.get('minWidth'),minHeight:p.get('minHeight'),maxWidth:p.get('maxWidth'),maxHeight:p.get('maxHeight')});
  return f;
 }
 export function filterParams(f,sort='import-desc'){
@@ -42,11 +45,12 @@ export function filterParams(f,sort='import-desc'){
  for(const t of f.include)p.append('include',t);for(const t of f.exclude)p.append('exclude',t);
  if(f.match==='any')p.set('match','any');
  for(const k of ['minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight','maxWidth','maxHeight'])if(f[k]!=='')p.set(k,f[k]);
+ for(const key of ['missingSource','missingDescription'])if(f[key])p.set(key,'1');
  if(f.untagged)p.set('untagged','1');if(f.uncategorized)p.set('uncategorized','1');
  if(p.toString().length>11000)throw Error('The search is too long. Remove some tags or shorten the text.');
  return p;
 }
-export const hasFilter=f=>{f=normalizeFilter(f);return Boolean(f.q||f.folder||f.include.length||f.exclude.length||f.type!=='all'||f.minRating!==''||f.maxRating!==''||f.minSize!==''||f.maxSize!==''||f.from||f.to||f.untagged||f.uncategorized||f.extension||f.orientation||f.minWidth||f.minHeight||f.maxWidth||f.maxHeight||f.offlineOnly)};
+export const hasFilter=f=>{f=normalizeFilter(f);return Boolean(f.q||f.folder||f.include.length||f.exclude.length||f.type!=='all'||f.minRating!==''||f.maxRating!==''||f.minSize!==''||f.maxSize!==''||f.from||f.to||f.untagged||f.missingSource||f.missingDescription||f.uncategorized||f.extension||f.orientation||f.minWidth||f.minHeight||f.maxWidth||f.maxHeight||f.offlineOnly)};
 const kind=e=>e==='gif'?'gif':videoExts.has(e)?'video':imageExts.has(e)?'image':'other';
 export function makePredicate(filter){
  const f=normalizeFilter(filter),q=f.q.trim().toLowerCase(),from=f.from?Date.parse(f.from+'T00:00:00Z'):null,to=f.to?Date.parse(f.to+'T00:00:00Z')+86400000:null;
@@ -58,6 +62,9 @@ export function makePredicate(filter){
   if(f.minSize!==''&&size<Number(f.minSize)*1048576||f.maxSize!==''&&size>Number(f.maxSize)*1048576)return false;
   if(from!==null&&(!imported||imported<from)||to!==null&&(!imported||imported>=to))return false;
   if(f.folder&&!x.folders?.includes(f.folder)||f.type!=='all'&&kind(x.ext)!==f.type)return false;
+  // Absent fields in partial snapshots are unknown, not verified blank.
+  if(f.missingSource&&(typeof x.url!=='string'||x.url.trim()))return false;
+  if(f.missingDescription&&(typeof x.annotation!=='string'||x.annotation.trim()))return false;
   if(f.uncategorized&&Array.isArray(x.folders)&&x.folders.length)return false;
   if(f.extension&&String(x.ext||'').toLowerCase()!==f.extension)return false;
   const w=Number(x.width)||0,h=Number(x.height)||0;
@@ -111,6 +118,8 @@ export function describeSearch({filter:f,sort},folders=new Map(),sorts=new Map()
  if(f.include.length)parts.push((f.match==='any'?'Any':'All')+' tags · '+f.include.join(', '));
  for(const tag of f.exclude)parts.push('Not '+tag);
  if(f.untagged)parts.push('Untagged');
+ if(f.missingSource)parts.push('Missing source link');
+ if(f.missingDescription)parts.push('Missing description');
  if(f.uncategorized)parts.push('No folders');
  if(f.offlineOnly)parts.push('Offline only');
  for(const [key,label] of [['extension','Format'],['orientation','Shape'],['minWidth','Width ≥'],['maxWidth','Width ≤'],

@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.24 development
+
+Review [metadata search](LIBRARY_INSIGHTS.md#find-incomplete-metadata), [test scope](../test-lab/versions/0.10.24.json) and [device checklist](BETA_WORKFLOWS.md).
+
 ## v0.10.23 development
 
 Check the [video review plan](superpowers/plans/2026-12-31-video-links.md), [version evidence](../test-lab/versions/0.10.23.json) and capture-choices.png. Verify upgrades from 811, 923 and 924. Keep the [separate picker](superpowers/plans/2026-12-31-mobile-picker.md) outside the five app release files. See [Firefox update options](WEB_CAPTURE.md#firefox-update-options).

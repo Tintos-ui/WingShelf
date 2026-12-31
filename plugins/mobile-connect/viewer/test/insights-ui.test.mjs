@@ -59,7 +59,7 @@ async function setup(t,offline=false,standalone=false,thirdImage=false) {
   await until(()=>ids().length===snapshot.items.length);
   const update = async changes=>{Object.assign(state,changes);await window.eagleMobileRefreshStatus();};
   const open = ()=>{$('open-sidebar').click();return $('open-insights').click();};
-  return {$,ids,calls,responses,update,open,dialog:$('insights-dialog')};
+  return {$,ids,calls,responses,update,open,snapshot,dialog:$('insights-dialog')};
 }
 
 test('standalone actions, offline editors, dynamic review collection and a version-bound local bulk action',async t=>{
@@ -626,4 +626,29 @@ test('reference search aborts when Back or library switch interrupts a pending l
    assert.equal($('shortlist-count').textContent,'');
    assert($('reference-review').hidden);
  }
+});
+
+test('gap selection drops hidden items after a metadata edit',async t=>{
+ const {$,ids,snapshot}=await setup(t,true,true);
+ const box=$('filter-missingDescription');
+ box.checked=true;box.onchange();
+ await until(()=>ids().length===2);
+ $('edit-gallery').click();
+ await $('select-all').click();
+ assert.equal($('selection-count').textContent,'2 selected');
+ snapshot.items.find(row=>row.id==='OTHER').annotation='Complete';
+ window.eagleMobileOrganizationResult({kind:'bulk-metadata',ok:true});
+ await until(()=>ids().length===1);
+ assert.deepEqual(ids(),['V']);
+ assert.equal($('selection-count').textContent,'0 selected');
+ await $('select-all').click();
+ assert.equal($('selection-count').textContent,'1 selected');
+});
+
+test('unconfirmed metadata filter cannot expose an older server’s full catalog',async t=>{
+ const {$,ids}=await setup(t);
+ const box=$('filter-missingSource');
+ box.checked=true;box.onchange();
+ await until(()=>$('status').textContent.includes('did not confirm'));
+ assert.deepEqual(ids(),[]);
 });

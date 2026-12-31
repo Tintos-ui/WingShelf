@@ -1092,6 +1092,13 @@ public final class DeviceLabTest {
                     tapWebAction(scenario, "#filter-open");
                     tapWebAction(scenario, "#filters [data-type=image]");
                     waitForPage(scenario, "downloaded images", "document.querySelectorAll('#gallery .tile-hit').length===3");
+                    tapWebAction(scenario, "#filter-section-properties");
+                    tapWebAction(scenario, "#filter-missingDescription");
+                    waitForPage(scenario, "all downloaded images have descriptions",
+                            "document.querySelector('#filter-missingDescription').checked&&document.querySelectorAll('#gallery .tile-hit').length===0");
+                    tapWebAction(scenario, "#filter-missingDescription");
+                    waitForPage(scenario, "clear only the metadata condition", "document.querySelectorAll('#gallery .tile-hit').length===3");
+                    tapWebAction(scenario, "#filter-section-properties");
                     // Use the ordinary select change handler. The Android system
                     // picker for an HTML select varies with WebView version.
                     waitForPage(scenario, "name order", "(()=>{const s=document.querySelector('#sort-select');" +

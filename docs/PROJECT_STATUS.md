@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.24 in development
+
+Build 926 adds [metadata gap collections](LIBRARY_INSIGHTS.md#find-incomplete-metadata) to build 925. Physical checks remain pending.
+
 ## v0.10.23 in development
 
 Build 925 includes build 924 and [video link recovery](WEB_CAPTURE.md#video-link-review). The [lab plan](../test-lab/versions/0.10.23.json) separates synthetic evidence from [physical checks](BETA_WORKFLOWS.md). Capture 0.10.6 has its own signing and installation process.

@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.24 · Unreleased
+
+- Filter missing source links and descriptions together or separately. Save local rules from Filters or Insights. Clear filtered selections after metadata changes to protect hidden items from subsequent edits.
+
 ## v0.10.23 · Unreleased
 
 - Find direct video links on crowded pages, distinguish poster images from video links and return to page choices after a redirect. Known stream manifests and partial transfers are excluded.

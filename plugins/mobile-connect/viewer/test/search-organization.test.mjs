@@ -266,3 +266,38 @@ test('a stale browser list cannot overwrite a newer save or unreadable state',()
  assert.throws(()=>storeSearches(storage,newer,[]));
  assert.equal(data,newer);
 });
+
+test('metadata gaps intersect, survive local collections and exclude unknown fields',()=>{
+ const f=normalizeFilter({missingSource:true,missingDescription:true,include:['Nature']});
+ const saved=normalizeSearches([{id:'gaps',name:'Research',filter:f}])[0].filter;
+ const rows=Array.from({length:20000},(_,i)=>({id:String(i),tags:['Nature'],url:i%2?'https://example.test':' ',annotation:i%3?'ok':'\n'}));
+ rows.push({id:'unknown',tags:['Nature']},{id:'other',tags:[],url:'',annotation:''});
+ const query=filterParams(saved);
+ assert.equal(query.get('missingDescription'),'1');
+ assert.deepEqual(readFilter(query),f);
+ const offline=createOfflineApi({items:rows,folders:[]});
+ const ids=offline('/api/item-ids?'+query).ids;
+ assert.equal(ids.length,3334);
+ assert.ok(ids.every(id=>Number(id)%6===0));
+ assert.throws(()=>readFilter(new URLSearchParams('missingSource=0&missingSource=1')),/metadata/i);
+ assert.throws(()=>readFilter(new URLSearchParams('missingDescription=yes')),/metadata/i);
+});
+
+test('paired metadata filters agree with cached gallery and select all, excluding hidden folders',async t=>{
+ const fx=await makeFixture({pairedOnly:true,mobileFactory:root=>new MobilePairing({libraryRoot:root,file:path.join(path.dirname(root),'devices.json')})});
+ t.after(()=>fx.close());
+ fx.items.find(x=>x.id==='CLIP').annotation=' ';
+ fx.items.find(x=>x.id==='FOREST').url='https://example.test';
+ const auth=fx.mobile.pair(fx.mobile.issue().value,'Synthetic');
+ const headers={authorization:'Bearer '+auth.token};
+ const all=await (await fetch(fx.url+'/api/items?limit=100',{headers})).json();
+ const offline=createOfflineApi({items:all.items,folders:[]});
+ for(const [key,expected] of [['missingSource',['MOUNTAIN','COAST','MOTION','CLIP']],['missingDescription',['CLIP']]]){
+  for(const route of ['items','item-ids']){
+   const path='/api/'+route+'?'+filterParams({[key]:true});
+   const live=await (await fetch(fx.url+path,{headers})).json();
+   assert.equal(live.appliedMetadata?.[key],true);
+   for(const data of [live,offline(path)])assert.deepEqual(data.ids??data.items.map(x=>x.id),expected);
+  }
+ }
+});
