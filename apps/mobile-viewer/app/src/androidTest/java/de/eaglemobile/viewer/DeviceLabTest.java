@@ -1095,7 +1095,7 @@ public final class DeviceLabTest {
                     tapWebAction(scenario, "#filter-section-properties");
                     tapWebAction(scenario, "#filter-missingDescription");
                     waitForPage(scenario, "all downloaded images have descriptions",
-                            "document.querySelector('#filter-missingDescription').checked&&document.querySelectorAll('#gallery .tile-hit').length===0");
+                            "document.querySelector('#filter-missingDescription').checked&&document.querySelector('#status').textContent==='No matching media found.'&&document.querySelectorAll('#gallery .tile-hit').length===0");
                     tapWebAction(scenario, "#filter-missingDescription");
                     waitForPage(scenario, "clear only the metadata condition", "document.querySelectorAll('#gallery .tile-hit').length===3");
                     tapWebAction(scenario, "#filter-section-properties");

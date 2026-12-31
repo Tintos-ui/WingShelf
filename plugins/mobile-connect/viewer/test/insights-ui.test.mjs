@@ -652,3 +652,18 @@ test('unconfirmed metadata filter cannot expose an older server’s full catalog
  await until(()=>$('status').textContent.includes('did not confirm'));
  assert.deepEqual(ids(),[]);
 });
+
+for(const [key,label,field] of [['source','Missing source link','missingSource'],['description','Missing description','missingDescription']]){
+ test('save local Insights '+key+' rule from a temporary gallery',async t=>{
+  const {$,open,ids}=await setup(t,true,true);
+  await open();
+  $('insights-suggestions').querySelector('[data-key="'+key+'"]').click();
+  await until(()=>ids().join()==='OTHER,V'&&!$('review-feed').disabled);
+  $('review-collect').click();
+  $('saved-add').click();
+  const save=window.eagleMobileTakeAction();
+  assert.equal(save.kind,'searches-save');
+  assert.equal(save.searches[0].name,label);
+  assert(save.searches[0].filter[field]);
+ });
+}
