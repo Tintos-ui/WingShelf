@@ -144,3 +144,47 @@ test('file property and uncategorized filters compose, persist and match offline
  assert.deepEqual(rows.filter(makePredicate({orientation:'square'})).map(x=>x.id),['S']);
  assert.deepEqual(rows.filter(makePredicate({uncategorized:true})).map(x=>x.id),['P','S','U']);
 });
+
+test('exact aspect presets roundtrip and match only valid catalog dimensions',()=>{
+ const rows=[[1920,1080],[1280,720],[1919,1080],[1080,1920],[0,0],[16.5,9.28125],[-16,-9],[null,9],[100,100]]
+   .map(([width,height],i)=>({id:'I'+i,width,height,ext:'jpg',tags:['Still']}));
+ for(const [orientation,expected] of [['16:9',['I0','I1']],['9:16',['I3']],['square',['I8']]]){
+  const f=normalizeFilter({orientation,include:['Still']});
+  assert.equal(f.orientation,orientation);
+  assert.deepEqual(readFilter(filterParams(f)),f);
+  assert.deepEqual(normalizeSearches([{id:'one',name:'Shape',filter:f}])[0].filter,f);
+  assert.deepEqual(rows.filter(makePredicate(f)).map(x=>x.id),expected);
+  assert.deepEqual(createOfflineApi({items:rows,folders:[]})('/api/item-ids?'+filterParams(f)).ids.sort(),expected);
+ }
+ assert.equal(normalizeFilter({orientation:'0:0'}).orientation,'');
+});
+
+test('paired live aspect search and select-all see the same items as offline',async t=>{
+ const fx=await makeFixture({pairedOnly:true,mobileFactory:root=>new MobilePairing({libraryRoot:root,file:path.join(path.dirname(root),'devices.json')})});
+ t.after(()=>fx.close());
+ const auth=fx.mobile.pair(fx.mobile.issue().value,'Synthetic');
+ const headers={authorization:'Bearer '+auth.token};
+ const filter=filterParams({orientation:'3:4',include:['Nature']});
+ for(const route of ['item-ids','items']){
+  const result=await (await fetch(fx.url+'/api/'+route+'?'+filter,{headers})).json();
+  assert.equal(result.appliedRatio,'3:4');
+  assert.deepEqual(result.ids??result.items.map(x=>x.id),['MOUNTAIN']);
+ }
+});
+
+test('combined filters skip malformed tags and keep exclusions and untagged behavior',()=>{
+ const rows=[
+  {id:'a',tags:['Sky',null,'sky'],rating:4,name:'View'},
+  {id:'b',tags:['sky','City'],rating:4,name:'View'},
+  {id:'c',tags:[null,5],rating:5,name:'View'},
+  {id:'d',tags:['Sky'],rating:1,name:'View'},
+  {id:'e',tags:null,rating:3,name:'View'}
+ ];
+ const ids=filter=>rows.filter(makePredicate({q:'view',minRating:3,...filter})).map(x=>x.id);
+ assert.deepEqual(ids({include:['sky']}),['a','b']);
+ assert.deepEqual(ids({exclude:['sky']}),['c','e']);
+ assert.deepEqual(ids({include:['SKY'],exclude:['city']}),['a']);
+ assert.deepEqual(ids({include:['sky','CITY']}),['b']);
+ assert.deepEqual(ids({untagged:true}),['c','e']);
+ assert.deepEqual(ids({q:'null'}),[]);
+});

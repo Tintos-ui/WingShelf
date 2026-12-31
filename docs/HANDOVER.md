@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.8 development
+
+Review the [filter plan](superpowers/plans/2026-12-31-aspect.md) alongside the [test scope](../test-lab/versions/0.10.8.json). Verify upgrades from Stable 811, public Beta 907 and development 909. Reconcile and rerun if the public Beta changes. Keep paired inference and physical feedback separate.
+
 ## v0.10.7 development
 
 Check the [local AI plan](superpowers/plans/2026-12-31-local-ai.md) and [evidence map](../test-lab/versions/0.10.7.json). Test migration from the public Beta and separately from build 908. If v0.10.6 is published before integration, update the previous Beta reference and repeat the full lab.

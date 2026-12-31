@@ -588,8 +588,9 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         }else c.ordered.delete(cacheKey);
         c.ordered.set(cacheKey,ordered);
         if(c.ordered.size>4)c.ordered.delete(c.ordered.keys().next().value);
-        if(route==='/api/item-ids')return json(res,200,{ids:ordered.map(x=>x.id),...(mobileAuth.device&&u.searchParams.get('restoredSortRows')==='1'?{sortRows:ordered.map(x=>sortProjection(x,sort))}:{})});
-        return json(res,200,{total:ordered.length,items:ordered.slice(offset,offset+limit)});
+        const applied=filter.orientation.includes(':')?{appliedRatio:filter.orientation}:{};
+        if(route==='/api/item-ids')return json(res,200,{...applied,ids:ordered.map(x=>x.id),...(mobileAuth.device&&u.searchParams.get('restoredSortRows')==='1'?{sortRows:ordered.map(x=>sortProjection(x,sort))}:{})});
+        return json(res,200,{...applied,total:ordered.length,items:ordered.slice(offset,offset+limit)});
       }
       const match=route.match(/^\/api\/(item|media|thumb|poster)\/([a-zA-Z0-9_-]{1,100})$/);
       if(!match)fail(404,'Not found.');

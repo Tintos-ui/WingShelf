@@ -51,7 +51,7 @@ test('reject cloud ambiguity, scope loss, stale digest and text-only vision',asy
  state.model={...model,digest:'f'.repeat(64)};
  await assert.rejects(run({op:'chat',...model,text:'hello'}));assert.equal(state.calls.length,0);
 });
-test('abort in flight on revoke and recover, reject redirects and oversize',async t=>{
+test('abort in flight on revoke and recover, reject redirects and oversize',{timeout:10000},async t=>{
  const {ai,state,run}=await fixture(t);await ai.allow('d');
  const started=new Promise(r=>state.hold=r);
  const ask=()=>run({...model,op:'chat',text:'hi'});
@@ -102,7 +102,7 @@ test('real Connect route binds a reviewed preview to an active library and paire
  assert.equal(state.calls.length,2);
 });
 
-test('cancelling preview frees job immediately even during a shared catalog scan',async t=>{
+test('cancelling preview frees job immediately even during a shared catalog scan',{timeout:10000},async t=>{
  const {ai,run}=await fixture(t);await ai.allow('d');
  const controller=new AbortController();
  let release,ready;
@@ -142,14 +142,14 @@ test('compressed byte limit alone does not admit oversized dimensions or animate
  assert.equal(boundedStill(header),false);
 });
 
-test('loopback timeout interrupts a stalled HTTP response and does not leak a job',async t=>{
+test('loopback timeout interrupts a stalled HTTP response and does not leak a job',{timeout:10000},async t=>{
  const {ai,state,run}=await fixture(t);
  await ai.allow('d');
  const started=new Promise(r=>state.hold=r);
  const input={op:'chat',text:'synthetic stall',...model};
  const deadline=AbortSignal.timeout(1000);
  const pending=assert.rejects(ai.run('d',input,async()=>{},deadline));
- await started;
+ await Promise.race([started,pending.then(()=>assert.fail('Timeout before synthetic inference started'))]);
  await pending;
  assert(deadline.aborted);
  state.hold=null;

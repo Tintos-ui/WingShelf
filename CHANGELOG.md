@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.8 · Unreleased
+
+- Filter catalog dimensions by exact aspect ratio under Properties. Save exact ratios in on-device libraries only.
+- Reduce temporary allocations in tag filtering and sync planning.
+
 ## v0.10.7 · Unreleased
 
 - Try [local model selection, single-message chat and reviewed image suggestions](docs/LOCAL_AI.md) with explicit desktop opt-in.

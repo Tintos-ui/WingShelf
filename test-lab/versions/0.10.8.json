@@ -1,0 +1,272 @@
+{
+  "version": "0.10.8",
+  "from": "v0.10.5",
+  "developmentFrom": "21e71b07d0f03170199b1b27f1676a164faa73d6",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Media Wall image comparison",
+      "tests": [
+        "node:media-wall.test.mjs",
+        "node:wall-comparison.test.mjs",
+        "browser:media",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Compare two saved photos offline. Rotate and verify the divider, Back and unchanged selection.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select two photos in Gallery and open Media Wall",
+            "expected": "Compare reveals a movable divider without changing the selection",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open comparison connected",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-connected"
+          },
+          {
+            "scenario": "Open comparison offline",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Try a GIF, video, missing original, or three cards",
+            "expected": "Only two decoded JPEG or PNG originals enable Compare",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Move divider with keys and touch",
+            "expected": "Keep the two sides within bounds without writing metadata",
+            "evidence": "browser:media"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close and reopen after comparing",
+            "expected": "Reset the divider and release media on exit",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Press Back in comparison and return to selection",
+            "expected": "Restore the grid, then leave the wall with both selections intact",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Sampled brightness histograms",
+      "tests": [
+        "node:wall-comparison.test.mjs",
+        "browser:media",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Check graph labels and divider with two offline originals, including a transparent PNG.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Tap Tones",
+            "expected": "Show both sampled graphs",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open comparison connected",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-connected"
+          },
+          {
+            "scenario": "Open comparison offline",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Use black, white and transparent pixels",
+            "expected": "Weight visible pixels only",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt an oversized input",
+            "expected": "Reject oversized samples",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Sample a fully transparent image",
+            "expected": "Report missing data without a false average",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Leave comparison",
+            "expected": "Clear tone charts and retain selection",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Optional local Ollama assistance",
+      "tests": [
+        "node:local-ai.test.mjs",
+        "device:local-ai-connected",
+        "node:ollama.test.mjs",
+        "browser:media",
+        "node:native-import.test.mjs",
+        "node:plugin-ui.test.mjs"
+      ],
+      "device": "Check local-only status, consent, cancellation, offline recovery and synthetic inference with a real paired PC on a trusted LAN.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open Privacy and choose a synthetic local model",
+            "expected": "Text reply and selected preview suggestions are displayed",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use the paired route with only a cookie or another device",
+            "expected": "Reject both before discovery",
+            "evidence": "node:local-ai.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Choose a text-only model for an image",
+            "expected": "No image inference",
+            "evidence": "node:local-ai.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Try a protected item and change a reviewed preview",
+            "expected": "No out-of-scope or stale dispatch",
+            "evidence": "node:local-ai.test.mjs"
+          },
+          {
+            "scenario": "Decline, grant and revoke desktop consent, then restart Connect",
+            "expected": "Local inference works only while granted and sends no credentials to Ollama",
+            "evidence": "node:native-import.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Revoke a running job and reauthorize",
+            "expected": "Discard pending output and allow the next request",
+            "evidence": "node:local-ai.test.mjs"
+          },
+          {
+            "scenario": "Background Android during a stalled synthetic chat and reopen the app",
+            "expected": "The old dialog closes and a subsequent request can complete",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Tap the details and privacy actions",
+            "expected": "Only the photo action includes a selected ID",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Exact aspect presets and large library search",
+      "tests": [
+        "node:search-organization.test.mjs",
+        "browser:search-history",
+        "node:sync.test.mjs"
+      ],
+      "device": "Check 3:4, reset and selection online and offline on a synthetic mixed-size gallery.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose 3:4 in Properties",
+            "expected": "Only matching dimensions remain",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare online IDs with offline search",
+            "expected": "Results agree for the same catalog",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Use near misses and missing dimensions",
+            "expected": "Exclude both",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Try saving an exact ratio while paired",
+            "expected": "Reject shared filters that older viewers could widen",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Simulate a server ignoring ratios and reset",
+            "expected": "Reject the response and recover the full gallery",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Plan sync with overlapping ancestor paths",
+            "expected": "Count each item once per ancestor",
+            "evidence": "node:sync.test.mjs"
+          }
+        ]
+      }
+    }
+  ]
+}

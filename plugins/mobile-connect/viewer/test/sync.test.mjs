@@ -86,3 +86,18 @@ test('individual sync, folder exclusions, duplicate membership and protected sco
  assert.deepEqual(select({items:['2'],excludeItems:['2']}).rows,[]);
  assert.throws(()=>select({items:['../escape']}),{status:400});
 });
+
+test('summary counts each item once per ancestor even for cycles, siblings and unknown folders',()=>{
+ const folders=[{id:'A',parentId:'B'},{id:'B',parentId:'A'},{id:'C',parentId:'A'}];
+ const items=new Map([
+  [0,{folders:['C','A','C','unknown'],size:7,ext:'png'}],
+  [1,{folders:['A','B'],size:4,ext:'jpg'}],
+  [2,{folders:['C'],size:20,ext:'zip'}],
+  [3,{folders:[],size:10,ext:'jpg'}]
+ ]);
+ const snapshot=JSON.stringify(folders);
+ const out=syncCatalog({folders,items},ext=>ext!=='zip');
+ assert.equal(JSON.stringify(folders),snapshot);
+ assert.equal(out.total,3);assert.equal(out.bytes,21);
+ assert.deepEqual(out.folders,folders.map((row,i)=>({...row,count:i===2?1:2,bytes:i===2?7:11})));
+});

@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.8 in development
+
+Build 910 combines exact ratio filters and catalog optimizations with builds 908 and 909. See the [evidence map](../test-lab/versions/0.10.8.json). Public Beta remains 0.10.5.
+
 ## v0.10.7 in development
 
 Build 909 adds [optional local assistance](LOCAL_AI.md). Real paired inference and physical acceptance remain outstanding.

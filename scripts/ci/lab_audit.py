@@ -222,17 +222,17 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
-        if current in ("904", "905", "906", "907", "908", "909"):
+        if current in ("904", "905", "906", "907", "908", "909", "910"):
             feed_evidence(path, api, stages)
-            if current in ("908", "909"):
+            if current in ("908", "909", "910"):
                 for name in ("compare-live", "compare-offline"):
                     require(screenshot(path / f"{name}.png").size == (1080, 2340), "Invalid wall capture")
-        if current in ("905", "906", "907", "908", "909"):
+        if current in ("905", "906", "907", "908", "909", "910"):
             for stage, label in (("standaloneOffline", "standalone-gallery"), ("videoToolsOffline", "video-tools")):
                 require(stage in stages, f"Missing {stage} on API {api}")
                 pic = screenshot(path / f"{label}.png")
                 require(pic.height > pic.width, f"Wrong {label} orientation on API {api}")
-        if current == "909":
+        if current in ("909", "910"):
             require("localAiConnected" in stages, "Missing local AI device check")
             require(screenshot(path / "local-ai.png").size == (1080, 2340), "Invalid local AI review capture")
         if current == "903":

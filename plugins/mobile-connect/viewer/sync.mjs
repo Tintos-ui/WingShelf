@@ -3,16 +3,25 @@ import {stat} from 'node:fs/promises';
 const cap=50_000, planLife=60*60_000;
 const err=(status,message)=>Object.assign(new Error(message),{status});
 export function syncCatalog(c,isSupported){
-  const summary=new Map(c.folders.map(f=>[f.id,{...f,count:0,bytes:0}]));
+  // One marker per folder, reused for each supported row. Keep markers
+  // separate from API data and stop at repeated ancestors, including cycles.
+  const summary=new Map(c.folders.map(f=>[f.id,{row:{...f,count:0,bytes:0},seen:0}]));
   let total=0,bytes=0;
   for(const x of c.items.values()){
     if(!isSupported(x.ext))continue;
-    total++;bytes+=Math.max(0,x.size||0);
-    const ancestors=new Set();
-    for(let id of x.folders){while(summary.has(id)&&!ancestors.has(id)){ancestors.add(id);id=summary.get(id).parentId;}}
-    for(const id of ancestors){const f=summary.get(id);f.count++;f.bytes+=Math.max(0,x.size||0);}
+    const size=Math.max(0,x.size||0);
+    total++;bytes+=size;
+    for(const id of x.folders){
+      let entry=summary.get(id);
+      while(entry&&entry.seen!==total){
+        entry.seen=total;
+        entry.row.count++;
+        entry.row.bytes+=size;
+        entry=summary.get(entry.row.parentId);
+      }
+    }
   }
-  return {folders:[...summary.values()],total,bytes,maxItems:cap};
+  return {folders:Array.from(summary.values(),entry=>entry.row),total,bytes,maxItems:cap};
 }
 const validId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
 function ids(value,max){

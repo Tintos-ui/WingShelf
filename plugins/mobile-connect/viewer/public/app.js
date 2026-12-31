@@ -530,6 +530,11 @@ if(nativeMode){
 async function remoteApi(url,options){
   const r=await fetch(url,options),data=await r.json();
   if(!r.ok){if(r.status===401&&url!=='/api/login')showLogin();throw Error(data.error||'Request failed.')}
+  // Older Connect servers silently discard unknown orientation values.
+  if(url.startsWith('/api/items?')||url.startsWith('/api/item-ids?')){
+    const ratio=new URLSearchParams(url.slice(url.indexOf('?')+1)).get('orientation');
+    if(ratio?.includes(':')&&data.appliedRatio!==ratio)throw Error('Connect did not confirm the exact ratio. Reload or update Connect.');
+  }
   return data;
 }
 async function restoredOverlay(){
@@ -560,16 +565,15 @@ async function api(url,options){
     const u=new URL(url,location.href);
     if(u.pathname==='/api/items'){
       const params=new URLSearchParams(u.search);params.delete('offset');params.delete('limit');
-      const r=await fetch('/api/item-ids?'+params);if(!r.ok)throw Error('Request failed.');
-      const ids=(await r.json()).ids.filter(id=>!trashHidden.has(id)),offset=Math.max(0,Number(u.searchParams.get('offset'))||0),limit=Math.min(100,Math.max(1,Number(u.searchParams.get('limit'))||60));
+      const result=await remoteApi('/api/item-ids?'+params,options);
+      const ids=result.ids.filter(id=>!trashHidden.has(id)),offset=Math.max(0,Number(u.searchParams.get('offset'))||0),limit=Math.min(100,Math.max(1,Number(u.searchParams.get('limit'))||60));
       const page=ids.slice(offset,offset+limit);
       const data=page.length?await api('/api/items-by-id?'+new URLSearchParams({ids:page.join(',')})):{items:[]};
       return {total:ids.length,items:data.items};
     }
     if(u.pathname.startsWith('/api/item/')&&trashHidden.has(u.pathname.split('/').pop()))throw Error('Media is in local Trash or excluded.');
   }
-  const r=await fetch(url,options),data=await r.json();
-  if(!r.ok){if(r.status===401&&url!=='/api/login')showLogin();throw Error(data.error||'Request failed.')}
+  const data=await remoteApi(url,options);
   if(nativeMode&&data?.items&&!url.startsWith('/api/trash'))data.items=data.items.filter(x=>!trashHidden.has(x.id)).map(withEdits);
   if(localTrashEnabled()&&Array.isArray(data?.ids))data.ids=data.ids.filter(id=>!trashHidden.has(id));
   if(nativeMode&&data?.id&&!url.startsWith('/api/trash'))return withEdits(data);
@@ -615,7 +619,7 @@ function renderActiveFilters(){
   if(f.match==='any'&&f.include.length>1)chip('Any tag',()=>setActiveFilter({...activeFilter(),match:'all'}));
   if(f.untagged)chip('Untagged',()=>setActiveFilter({...activeFilter(),untagged:false}));
   if(f.uncategorized)chip('No folders',()=>setActiveFilter({...activeFilter(),uncategorized:false}));
-  for(const [k,l] of [['extension','Format'],['orientation','Orientation'],['minWidth','Width ≥'],['minHeight','Height ≥']])if(f[k])chip(l+' '+f[k],()=>setActiveFilter({...activeFilter(),[k]:''}));
+  for(const [k,l] of [['extension','Format'],['orientation',f.orientation.includes(':')?'Ratio':'Orientation'],['minWidth','Width ≥'],['minHeight','Height ≥']])if(f[k])chip(l+' '+f[k],()=>setActiveFilter({...activeFilter(),[k]:''}));
   for(const [k,l] of [['minRating','Stars ≥'],['maxRating','Stars ≤'],['minSize','MiB ≥'],['maxSize','MiB ≤'],['from','Imported from'],['to','Imported through']])if(f[k]!=='')chip(l+' '+f[k],()=>setActiveFilter({...activeFilter(),[k]:''}));
   if(offlineOnly)chip('Offline only',()=>{offlineOnly=false;nativeRefreshPending=false});
   $('clear').hidden=!hasFilter(f);
@@ -1320,8 +1324,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.7':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.7':data.offline?'Offline library · v0.10.7':data.paired?'Paired device · v0.10.7':testMode?'Password-free test mode · v0.10.7':'Device settings · v0.10.7';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.8':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.8':data.offline?'Offline library · v0.10.8':data.paired?'Paired device · v0.10.8':testMode?'Password-free test mode · v0.10.8':'Device settings · v0.10.8';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -1986,7 +1990,10 @@ function renderSaved(){renderSavedNav();
  if(!profiles.length)list.append(el('p','muted','No saved searches yet.'));
 }
 function openSaved(){openActionMenu('saved-dialog');$('saved-name').value='';$('saved-feedback').textContent='';renderSaved();refreshOrganization()}
-orgAction($('saved-add'),()=>{const name=$('saved-name').value.trim();if(!name)throw Error('Enter a search name.');if(selectionView&&!selectionView.rule)throw Error('Return to the library to save a search.');if(profiles.length>=50)throw Error('Maximum 50 saved searches.');applyPendingSearch();const filter=collectionFilter(activeFilter(),selectionView?.rule);encodeFilter(filter);return {kind:'searches-save',searches:[...profiles,{id:crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,filter,sort:selectionView&&selectionView.sort!=='selection'?selectionView.sort:preferences.sort,favorite:false}]}});
+orgAction($('saved-add'),()=>{const name=$('saved-name').value.trim();if(!name)throw Error('Enter a search name.');if(selectionView&&!selectionView.rule)throw Error('Return to the library to save a search.');if(profiles.length>=50)throw Error('Maximum 50 saved searches.');applyPendingSearch();const filter=collectionFilter(activeFilter(),selectionView?.rule);
+ // A paired library can reopen with an older Connect viewer which drops unknown shapes.
+ if(filter.orientation?.includes(':')&&!standalone())throw Error('Save exact ratios in an on-device library. Older paired viewers may ignore this filter.');
+ encodeFilter(filter);return {kind:'searches-save',searches:[...profiles,{id:crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,filter,sort:selectionView&&selectionView.sort!=='selection'?selectionView.sort:preferences.sort,favorite:false}]}});
 let managerEdit=null,members=new Set(),bulkTags=new Set();
 function canOrganize(){return nativeMode&&nativeStatus?.editing&&(standalone()||nativeStatus.online&&!offlineMode)}
 function managerWritable(){return Boolean(canOrganize()&&organization.canManage)}
