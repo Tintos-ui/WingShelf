@@ -32,7 +32,8 @@ export function canonicalTagName(text,catalog){
  const q=text.trim(),matches=[...new Set(catalog)].filter(t=>tagKey(t)===tagKey(q));
  return matches.includes(q)?q:matches.length===1?matches[0]:matches.length?null:q;
 }
-const tagValues=v=>Array.isArray(v)?uniqueTagNames(v.filter(x=>typeof x==='string'&&x.trim()&&x.length<=256&&!/[\x00-\x1f]/.test(x))).slice(0,40):[];
+export const validFilterTag=x=>typeof x==='string'&&x.trim()&&x.length<=256&&!/[\x00-\x1f]/.test(x);
+const tagValues=v=>Array.isArray(v)?uniqueTagNames(v.filter(validFilterTag)).slice(0,40):[];
 const aspectPresets=new Set(['16:9','9:16','4:3','3:4','3:2','2:3','4:5','5:4']);
 const allowedType=['all','image','gif','video','other'];
 function decimal(v,min,max){if(v===''||v==null)return '';const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max?String(n):''}
@@ -120,6 +121,7 @@ export function makePredicate(filter){
 }
 export function setTag(f,t,mode){
  const g=normalizeFilter(f),key=mode==='exclude'?'exclude':'include',other=key==='include'?'exclude':'include';
+ if(!validFilterTag(t))return g;
  if(hasTag(g[key],t))g[key]=g[key].filter(x=>tagKey(x)!==tagKey(t));
  else if(g[key].length<40){g[key].push(t);g[other]=g[other].filter(x=>tagKey(x)!==tagKey(t));if(key==='include')g.untagged=false}
  return normalizeFilter(g);
@@ -175,4 +177,21 @@ export function storeSearches(storage,revision,profiles){
  const raw=JSON.stringify(profiles);
  storage.setItem(key,raw);
  return raw;
+}
+
+// Scope the picker only. A group is never added to the media query implicitly.
+export function tagPage(names,text,group,index){
+ const q=tagKey(text.trim()),allowed=group&&new Set(group.filter(validFilterTag).map(tagKey));
+ const matches=[],seen=new Set();
+ let exact;
+ for(const name of names){
+  if(!validFilterTag(name))continue;
+  const key=tagKey(name);
+  if(seen.has(key)||!key.includes(q)||(allowed&&!allowed.has(key)))continue;
+  seen.add(key);
+  if(key===q)exact=name;else matches.push(name);
+ }
+ if(exact)matches.unshift(exact);
+ const total=matches.length,page=Math.max(0,Math.min(index,Math.ceil(total/40)-1)),start=page*40;
+ return {names:matches.slice(start,start+40),total,page,start};
 }

@@ -2,7 +2,9 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
-## v0.10.26 in development
+## v0.10.27 in development
+
+Build 929 adds paged tag suggestions and group browsing to Filters.
 
 Build 928 adds [field search and website collections](LIBRARY_INSIGHTS.md#search-a-specific-field). Device acceptance is pending.
 

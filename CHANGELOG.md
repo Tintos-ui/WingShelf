@@ -2,6 +2,11 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.27 · Unreleased
+
+- Keep the current filter when an unsupported legacy tag is selected.
+- Browse tags beyond the first 100 matches. Exact names appear first. Narrow suggestions by group without changing your current results.
+
 ## v0.10.26 · Unreleased
 
 - Search within a title, description, tag, source link or exact website. Save local website collections that include new matches.

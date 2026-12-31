@@ -346,3 +346,27 @@ test('scoped text pages and select all agree in paired and downloaded views',asy
   }
  }
 });
+
+test('browse 20k names beyond the old cutoff, prioritize exact matches and clamp stale pages',async()=>{
+ const {tagPage}=await import('../public/search.mjs');
+ const names=Array.from({length:20000},(_,i)=>'Item '+i);
+ names.push('Item','ITEM');
+ const first=tagPage(names,' item ',null,0);
+ assert.equal(first.total,20001);
+ assert.equal(first.names[0],'Item');
+ assert.equal(first.names.length,40);
+ assert.deepEqual(tagPage(names,'',null,999).names,['Item']);
+ assert.deepEqual(tagPage(names,'item',['ITEM 12','item 7','absent'],7).names,['Item 7','Item 12']);
+ assert.equal(tagPage(names,'',[],0).total,0);
+ assert.equal(tagPage(names,'unknown',null,7).page,0);
+});
+
+test('unsupported legacy tags cannot broaden an untagged filter',async()=>{
+ const {tagPage}=await import('../public/search.mjs');
+ const filter=normalizeFilter({untagged:true,exclude:['Blue']});
+ const invalid=['x'.repeat(257),' ','a\nb'];
+ for(const tag of invalid)assert.deepEqual(setTag(filter,tag,'include'),filter);
+ const valid='x'.repeat(256);
+ assert.deepEqual(tagPage([...invalid,valid],'',null,0).names,[valid]);
+ assert.deepEqual(setTag(filter,valid,'include').include,[valid]);
+});

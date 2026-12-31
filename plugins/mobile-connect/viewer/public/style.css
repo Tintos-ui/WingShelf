@@ -1013,3 +1013,7 @@ body.native-playing #detail .details{background:var(--bg)}
 
 #reference-search:not([hidden]){display:grid;gap:12px}
 #shortlist-count{overflow-wrap:anywhere}
+
+#tag-prev,#tag-next,#filter-tags .tag{min-height:44px}
+#tag-summary{flex:1;min-width:0;overflow-wrap:anywhere}
+#tag-scope{min-width:0;max-width:65%}

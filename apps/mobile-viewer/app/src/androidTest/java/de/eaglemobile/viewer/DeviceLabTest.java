@@ -1134,6 +1134,12 @@ public final class DeviceLabTest {
                     scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
                         "(()=>{const f=document.querySelector('#filter-field');f.value='';f.dispatchEvent(new Event('change'));document.querySelector('#search-clear').click()})()",null));
                     waitForPage(scenario,"clear scoped text only","document.querySelectorAll('#gallery .tile-hit').length===3 && !document.querySelector('#search').value");
+                    scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                        "(()=>{const q=document.querySelector('#filter-tag-search');q.value='missing-fixture-tag';q.dispatchEvent(new Event('input'))})()",null));
+                    waitForPage(scenario,"no matching suggestions preserve gallery","document.querySelector('#tag-summary').textContent==='No matching tags' && document.querySelectorAll('#gallery .tile-hit').length===3");
+                    scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                        "(()=>{const q=document.querySelector('#filter-tag-search');q.value='';q.dispatchEvent(new Event('input'))})()",null));
+                    waitForPage(scenario,"restore offline tag choices","document.querySelectorAll('#filter-tags button').length>0 && document.querySelectorAll('#gallery .tile-hit').length===3");
 
                     tapWebAction(scenario, "#filter-section-properties");
                     tapWebAction(scenario, "#filter-missingDescription");

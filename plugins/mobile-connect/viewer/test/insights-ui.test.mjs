@@ -15,7 +15,7 @@ async function until(check) {
   }
   assert.fail('Timed out waiting for gallery');
 }
-async function setup(t,offline=false,standalone=false,thirdImage=false,twoStills=false) {
+async function setup(t,offline=false,standalone=false,thirdImage=false,twoStills=false,extraTags=[]) {
   const local = {id:'LOCAL',name:'Pines',annotation:'Green',url:'https://example.test/forest',
     tags:['Forest'],folders:['B'],ext:'jpg',width:320,height:240,size:1000,rating:3,importedAt:2};
   const other = {...local,id:'OTHER',name:'Dunes',tags:[],folders:[],annotation:'',url:'',ext:twoStills?'png':'gif',importedAt:1};
@@ -41,7 +41,7 @@ async function setup(t,offline=false,standalone=false,thirdImage=false,twoStills
       calls.push({url,options});
       if (url === '/__eagle_mobile/status') return Response.json(state);
       if (url.startsWith('/__eagle_mobile/organization')) return Response.json(standalone?
-        {organization:{canManage:true,folderManage:true,globalAllowed:true},searches:[]}:{searches:[]});
+        {organization:{canManage:true,folderManage:true,globalAllowed:true,...(extraTags.length?{counts:Object.fromEntries(extraTags.map(t=>[t,1])),groups:[{id:"demo",name:"Trees",tags:["Forest"]}]}:{})},searches:[]}:{searches:[]});
       if (url === deviceRoute) return Response.json(await responses.device);
       if (url === '/api/offline/snapshot') return Response.json(snapshot);
       if (url === '/api/insights' && responses.catalog) return Response.json(await responses.catalog);
@@ -726,4 +726,44 @@ test('scoped text follows typing, switching fields and clearing in a local galle
  $('search-clear').click();
  await until(()=>ids().length===3);
  assert.equal(field.value,'description');
+});
+
+test('tag picker pages, narrows the list without changing the filter and recovers after no results',async t=>{
+ const {$,ids}=await setup(t,true,true,false,false,Array.from({length:120},(_,i)=>'A'+i));
+ $('filter-open').click();
+ await until(()=>$('filter-tags').children.length===40);
+ $('tag-next').click();
+ assert.match($('tag-summary').textContent,/41–80/);
+ $('tag-prev').click();
+ assert.match($('tag-summary').textContent,/1–40/);
+ const group=$('tag-scope');
+ group.value='demo';group.onchange();
+ assert.equal($('filter-tags').children.length,1);
+ assert.equal(ids().length,3);
+ $('filter-tags').children[0].click();
+ await until(()=>ids().length===1);
+ const input=$('filter-tag-search');
+ input.value='missing';input.oninput();
+ assert.match($('tag-summary').textContent,/No matching/);
+ input.value='';input.oninput();
+ assert.equal($('selected-search-tags').children.length,1);
+ $('selected-search-tags').children[0].click();
+ await until(()=>ids().length===3);
+});
+
+test('tag limit leaves removal available and the other mode independent',async t=>{
+ const {$}=await setup(t,true,true,false,false,Array.from({length:41},(_,i)=>'A'+i));
+ $('filter-open').click();
+ await until(()=>$('filter-tags').children.length===40);
+ for(let i=0;i<40;i++)$('filter-tags').children[i].click();
+ assert.match($('tag-summary').textContent,/40 max/);
+ $('tag-next').click();
+ assert.equal($('filter-tags').children[0].disabled,true);
+ const mode=$('filter-tag-mode');
+ mode.value='exclude';mode.onchange();
+ assert.equal($('filter-tags').children[0].disabled,false);
+ mode.value='include';mode.onchange();
+ $('selected-search-tags').children[0].click();
+ assert.equal($('filter-tags').children[0].disabled,false);
+ await delay(150);
 });
