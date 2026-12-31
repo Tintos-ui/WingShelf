@@ -45,4 +45,17 @@ final class ImageEdit {
     }
     int outputWidth(int cap){return scaled(width(),cap);}
     int outputHeight(int cap){return scaled(height(),cap);}
+
+    static final class Jpeg {
+        final int width,height,quality;
+        Jpeg(int w,int h,int q){width=w;height=h;quality=q;}
+    }
+    int maxEdge(){return Math.min(2048,Math.max(width(),height()));}
+    Jpeg jpeg(String edge,String quality){
+        if(!edge.matches("[0-9]{1,4}")||!quality.matches("[0-9]{1,3}"))
+            throw new IllegalArgumentException();
+        int n=Integer.parseInt(edge),q=Integer.parseInt(quality);
+        if(n<1||n>maxEdge()||q<1||q>100)throw new IllegalArgumentException();
+        return new Jpeg(outputWidth(n),outputHeight(n),q);
+    }
 }

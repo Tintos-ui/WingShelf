@@ -32,6 +32,9 @@ final class ImageTools extends MediaSheet {
     private int orientation,cap=2048;
     private File output;
     private String filename;
+    private AlertDialog child;
+    private int jpegQuality=88,jpegEdge;
+    private boolean jpegExport;
 
     static void show(Activity a,OfflineStore store,boolean local,String id,OfflineStore.Ref ref,Executor io,Runnable saved){
         if(!OfflineStore.id(id)||!store.complete(ref)||showing(a)||a.isDestroyed()||a.isFinishing())return;
@@ -60,6 +63,7 @@ final class ImageTools extends MediaSheet {
         draw.setOnCheckedChangeListener((v,checked)->{if(!busy)refresh();});
         undo=button("Undo stroke",()->{if(!strokes.isEmpty())strokes.remove(strokes.size()-1);refresh();});
         button(local?"Save PNG copy to library":"Export PNG copy…",this::save);
+        button("Export JPEG copy…",()->{jpegEdge=0;jpegOptions();});
         button("Reset edits",this::reset);
         label("Still image only. Drawings are flattened in the copy. Undo strokes before changing the crop or orientation.");
         working(true,false);message.setText(R.string.edit_read);
@@ -76,7 +80,7 @@ final class ImageTools extends MediaSheet {
         requireActive();
         OfflineStore.Snapshot current=store.current;
         OfflineStore.Ref ref=current==null?null:current.ref(id,"media");
-        if(ref==null||!ref.name.equals(original.name)||ref.size!=original.size||
+        if(ref==null||!ref.name.equals(original.name)||!original.revision.equals(ref.revision)||ref.size!=original.size||
                 !ref.type.equals(original.type)||!store.complete(ref))throw new IOException();
         return store.target(ref);
     }
@@ -227,31 +231,95 @@ final class ImageTools extends MediaSheet {
         @Override public boolean performClick(){super.performClick();return true;}
     }
 
-    private void save(){
+    private EditText number(LinearLayout box,String name,int value,int digits){
+        TextView label=new TextView(owner);label.setText(name);box.addView(label);
+        EditText input=new EditText(owner);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(digits)});
+        input.setContentDescription(name);
+        input.setText(Integer.toString(value));input.setSelectAllOnFocus(true);
+        box.addView(input);return input;
+    }
+    private void jpegOptions(){
+        ScrollView scroll=new ScrollView(owner);
+        LinearLayout box=new LinearLayout(owner);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20),dp(10),dp(20),0);scroll.addView(box);
+        int max=edit.maxEdge();
+        EditText edge=number(box,"Long edge in pixels (1–"+max+")",Math.min(jpegEdge==0?cap:jpegEdge,max),4);
+        EditText quality=number(box,"JPEG quality (1–100)",jpegQuality,3);
+        TextView info=new TextView(owner);
+        info.setText("Aspect ratio stays fixed. Higher quality usually means a larger file. Transparency becomes white. The copy excludes source metadata.");
+        info.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);box.addView(info);
+        AlertDialog options=new AlertDialog.Builder(owner).setTitle("JPEG copy").setView(scroll)
+            .setNegativeButton("Cancel",null).setPositiveButton("Preview JPEG",null).show();
+        child=options;
+        options.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(busy||closed)return;
+            try{
+                ImageEdit.Jpeg spec=edit.jpeg(edge.getText().toString(),quality.getText().toString());
+                jpegQuality=spec.quality;jpegEdge=Math.max(spec.width,spec.height);options.dismiss();encode(spec);
+            }catch(IllegalArgumentException invalid){
+                info.setText("Enter whole numbers. Long edge 1–"+max+", quality 1–100.");
+            }
+        });
+    }
+    private void reviewJpeg(ImageEdit.Jpeg spec,Bitmap bitmap){
+        ScrollView scroll=new ScrollView(owner);
+        LinearLayout box=new LinearLayout(owner);box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18),dp(6),dp(18),dp(6));scroll.addView(box);
+        ImageView view=new ImageView(owner);view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setImageBitmap(bitmap);view.setContentDescription("Encoded JPEG preview");
+        box.addView(view,new LinearLayout.LayoutParams(-1,dp(190)));
+        TextView facts=new TextView(owner);
+        facts.setText(spec.width+" × "+spec.height+" · Quality "+spec.quality+" · "+output.length()+" bytes"+
+                "\nNew file only. Transparency is white. The original stays in your library.");
+        box.addView(facts);
+        AlertDialog review=new AlertDialog.Builder(owner).setTitle("Review JPEG copy").setView(scroll)
+            .setNegativeButton("Adjust",(d,i)->{finishExport("Adjust JPEG settings.");jpegOptions();})
+            .setPositiveButton("Save file…",(d,i)->pick("image/jpeg",filename.substring(0,filename.length()-4)+".jpg"))
+            .setNeutralButton("Cancel",(d,i)->finishExport("Export cancelled."))
+            .setOnCancelListener(d->finishExport("Export cancelled.")).create();
+        review.setOnDismissListener(d->view.setImageDrawable(null));
+        child=review;review.show();
+    }
+    private void pick(String mime,String name){
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime).putExtra(Intent.EXTRA_TITLE,name);
+        try{
+            pickers.put(owner,new WeakReference<>(this));owner.startActivityForResult(intent,EXPORT);
+        }catch(Exception e){pickers.remove(owner);finishExport("No document picker available.");}
+    }
+    private void save(){encode(null);}
+    private void encode(ImageEdit.Jpeg spec){
+        jpegExport=spec!=null;
         working(true,false);message.setText(R.string.edit_render);
         io.execute(()->{
             File temp=null;
             try{
                 source();
-                temp=scratch(".png");
-                int w=edit.outputWidth(cap),h=edit.outputHeight(cap);
+                temp=scratch(spec==null?".png":".jpg");
+                int w=spec==null?edit.outputWidth(cap):spec.width,h=spec==null?edit.outputHeight(cap):spec.height;
                 Bitmap result=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
                 try(OutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
+                    if(spec!=null)result.eraseColor(Color.WHITE);
                     render(new Canvas(result),new RectF(0,0,w,h));
-                    if(!result.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException();
+                    if(!result.compress(spec==null?Bitmap.CompressFormat.PNG:Bitmap.CompressFormat.JPEG,spec==null?100:spec.quality,out))throw new IOException();
                 }finally{result.recycle();}
                 source();
+                if(temp.length()<1||temp.length()>32L*1024*1024)throw new IOException();
+                BitmapFactory.Options limits=new BitmapFactory.Options();
+                limits.inSampleSize=1;
+                while(Math.max(w,h)/limits.inSampleSize>768)limits.inSampleSize*=2;
+                Bitmap decoded=spec==null?null:BitmapFactory.decodeFile(temp.getPath(),limits);
+                if(spec!=null&&decoded==null)throw new IOException();
                 File copy=temp;
                 owner.runOnUiThread(()->{
                     if(closed||owner.isDestroyed()||owner.isFinishing()){copy.delete();return;}
                     if(output!=null)output.delete();
                     output=copy;
+                    if(spec!=null){reviewJpeg(spec,decoded);return;}
                     if(standalone){saveLocal(copy,filename,"image/png",new JSONObject());return;}
-                    Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                            .setType("image/png").putExtra(Intent.EXTRA_TITLE,filename);
-                    try{
-                        pickers.put(owner,new WeakReference<>(this));owner.startActivityForResult(intent,EXPORT);
-                    }catch(Exception e){pickers.remove(owner);finishExport("No document picker available.");}
+                    pick("image/png",filename);
                 });
                 temp=null;
             }catch(Exception e){
@@ -282,7 +350,7 @@ final class ImageTools extends MediaSheet {
                     byte[] data=new byte[32768];int count;
                     while((count=in.read(data))!=-1)out.write(data,0,count);
                 }
-                ui(()->finishExport("PNG copy exported."));
+                ui(()->finishExport(jpegExport?"JPEG copy exported.":"PNG copy exported."));
             }catch(Exception e){ui(()->finishExport("Export failed. Check the destination."));}
         });
     }
@@ -291,6 +359,7 @@ final class ImageTools extends MediaSheet {
         working(false,false);message.setText(text);
     }
     @Override void release(){
+        if(child!=null)child.dismiss();
         pickers.remove(owner);
         if(output!=null)output.delete();
     }

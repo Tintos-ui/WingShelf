@@ -1,4 +1,4 @@
-# Image tools · v0.10.5 Beta
+# Image tools
 
 Open a saved JPEG or PNG in an on-device library or in **Browse offline
 library**. Select **Image tools** in the detail view. Only a still frame
@@ -22,6 +22,24 @@ Older Android versions may ignore PNG orientation.
    downloaded Eagle item. The copy includes the strokes, without the
    original file's metadata or a separate drawing file. Closing before
    saving discards the edits. The original stays unchanged.
+
+## Export a smaller JPEG · 0.10.37 candidate
+
+Choose **Export JPEG copy…** for a local or downloaded still. Enter the
+long edge in pixels and JPEG quality from 1 to 100 (default 88). The limit
+is the cropped working edge or 2,048 pixels, whichever is smaller. Aspect
+ratio is preserved with rounding to whole pixels. No enlargement is applied.
+
+**Preview JPEG** encodes a temporary file and shows its decoded preview,
+dimensions and exact byte count. The preview uses a sampled decode up to
+about 768 pixels on its long edge. Compression is lossy even at high quality.
+Alpha is flattened against white. Choose PNG instead to preserve transparency.
+
+Use **Adjust** to try a different setting or **Cancel** to discard the preview.
+**Save file…** sends the reviewed file to a separate Android Files destination.
+This leaves the source bytes and catalog metadata untouched. The new file
+contains the rendered pixels without copying source EXIF or catalog fields.
+A provider failure during writing can leave a partial file at the destination.
 
 ## Acceptance scope
 

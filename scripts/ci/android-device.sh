@@ -143,7 +143,7 @@ instrument() {
   # Android shares. Bound the aggregate stage separately on slower runners.
   # Individual UI deadlines and the overall job timeout remain unchanged.
   local watchdog=240s
-  if [[ "$stage" == standaloneOffline ]]; then watchdog=480s; fi
+  if [[ "$stage" == standaloneOffline ]]; then watchdog=600s; fi
   timeout "$watchdog" adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.
@@ -275,6 +275,7 @@ run_extra() {
       capture paired-runner
       capture labels-combine
       capture saved-combination
+      if (( current >= 939 )); then capture jpeg-review; fi
     fi
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == localAiConnected ]]; then capture local-ai; fi

@@ -2223,6 +2223,51 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 240 × 150")),15000));
                 tapNativeText("Rotate 90°");
                 assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 150 × 240")),5000));
+                try(ImportLab jpegLab=new ImportLab(scenario,previous,false)){
+                    Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+                    Uri target=jpegLab.fixture(7,"jpg");
+                    byte[] priorBytes=jpegLab.bytes(app.getContentResolver().openInputStream(target));
+                    java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
+                    Instrumentation.ActivityMonitor picker=new Instrumentation.ActivityMonitor(){
+                        @Override public Instrumentation.ActivityResult onStartActivity(Intent intent){
+                            if(!Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction()))return null;
+                            assertEquals("image/jpeg",intent.getType());
+                            assertTrue(intent.getStringExtra(Intent.EXTRA_TITLE).endsWith(".jpg"));
+                            if(requests.incrementAndGet()==1)return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED,null);
+                            return new Instrumentation.ActivityResult(Activity.RESULT_OK,new Intent().setData(target));
+                        }
+                    };
+                    instrumentation.addMonitor(picker);
+                    try{
+                        for(int attempt=0;attempt<2;attempt++){
+                            tapNativeText("Export JPEG copy…");
+                            UiObject2 edge=device.wait(Until.findObject(By.desc("Long edge in pixels (1–240)")),5000);
+                            assertNotNull(edge);
+                            if(attempt==0){
+                                edge.setText("241");
+                                device.findObject(By.res("android","button1")).click();
+                                assertTrue(device.wait(Until.hasObject(By.textStartsWith("Enter whole numbers.")),5000));
+                            }
+                            edge.setText("128");
+                            device.findObject(By.desc("JPEG quality (1–100)")).setText("78");
+                            device.findObject(By.res("android","button1")).click();
+                            assertTrue(device.wait(Until.hasObject(By.textStartsWith("80 × 128 · Quality 78 · ")),10000));
+                            assertTrue(device.hasObject(By.desc("Encoded JPEG preview")));
+                            if(attempt==0)capture("jpeg-review");
+                            device.findObject(By.res("android","button1")).click();
+                            assertTrue(device.wait(Until.hasObject(By.text(attempt==0?"Export cancelled.":"JPEG copy exported.")),15000));
+                            if(attempt==0)assertArrayEquals(priorBytes,jpegLab.bytes(app.getContentResolver().openInputStream(target)));
+                        }
+                        assertEquals(2,requests.get());
+                        byte[] jpeg=jpegLab.bytes(app.getContentResolver().openInputStream(target));
+                        assertEquals(255,jpeg[0]&255);assertEquals(216,jpeg[1]&255);
+                        Bitmap decoded=BitmapFactory.decodeByteArray(jpeg,0,jpeg.length);
+                        assertNotNull(decoded);assertEquals(80,decoded.getWidth());assertEquals(128,decoded.getHeight());
+                        assertTrue(near(decoded.getPixel(40,64),168,100,145));decoded.recycle();
+                        assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
+                        assertEquals(localStore.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+                    }finally{instrumentation.removeMonitor(picker);}
+                }
                 tapNativeText("Save PNG copy to library");
                 waitForPage(scenario,"image copy in gallery","document.querySelectorAll('#gallery .tile-hit').length===2");
                 localStore=new OfflineStore(directory("offline"),local.deviceId);

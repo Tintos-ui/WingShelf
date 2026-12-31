@@ -1,11 +1,16 @@
 # Changelog
 
+## v0.10.37 · Unreleased
+
+- Android **Image tools → Export JPEG copy…** shows the encoded result and exact byte count before opening Files. Set a long edge and quality. Transparency becomes white. The original and library metadata stay unchanged. PNG remains available for transparency.
+- The independent runner scheduling contract is an isolated study. No new AI service is enabled. Physical document-provider checks remain pending.
+
 ## v0.10.36 · Unreleased
 
 - In **Media Organization → People & Characters → Combine labels**, save a live combination. Reopen from Saved combinations in the same device library. Changes to links and label names are reflected on next open. Removing a label drops dependent rules. Undo restores them together. Current gallery criteria still apply.
 - The isolated Android test runner now supports five-minute peer retention with explicit reconnect, new review and key removal. No PC service or AI model is included in production. Physical acceptance remains pending.
 
-## v0.10.35 · Unreleased
+## v0.10.35 · [Public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.35)
 
 - Apply a gallery search, folder or tag filters first, then open **Media Organization → People & Characters**. Local name, alias and combined results inherit those criteria. Clear them inside the results to widen that view. Return to restore the earlier gallery. Label counts describe the library before filtering.
 - Debug builds exercise one-time enrollment with a synthetic invitation and disposable runner. Independent PC setup and real inference remain unavailable. Check filter restoration on a physical phone separately.
