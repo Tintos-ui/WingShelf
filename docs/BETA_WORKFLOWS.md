@@ -1,5 +1,12 @@
 # From public Beta 0.10.5 to candidate 0.10.29
 
+## v0.10.30 · Unreleased
+
+- In a local library, open an item and choose **People & Characters**. Create a name with optional aliases or link several names. Open **Media Organization → People & Characters** to search, edit or browse unassigned items. Undo the last change before closing the sheet.
+- Manual links stay on this device and use original file revisions. They are excluded from library transfers and Eagle. No face recognition, automatic naming, model or network. The separate Auto Tagger experiment runs only in debug builds.
+- Device check pending. Assign two names, restart offline, find by alias, switch libraries, undo an unlink and check originals and ordinary tags.
+
+
 Check [animation samples](LIBRARY_INSIGHTS.md#compare-animated-images) against an unrelated control. Confirm canceled searches leave selections unchanged. Check WebP stepping, static display and basic playback on the actual WebView.
 
 Check both GIF trim edges and 60-second output, queue controls after choosing multiple local tracks and Back from library options via the switcher. Verify Firefox handoff separately with the [capture matrix](CAPTURE_HANDOFF.md).

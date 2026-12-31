@@ -43,6 +43,8 @@ public final class MainActivity extends Activity {
     private Connection.Store store;
     private volatile Connection connection;
     private LocalAiDialog localAI;
+    private PeopleSheet people;
+    private void closePeople(){if(people!=null){people.close();people=null;}}
     private DeviceAiStatus deviceAI;
     private android.app.Dialog scratchLab;
     private void closeLocalAI(){if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
@@ -480,7 +482,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();schedule.opened();}
     @Override protected void onResume(){super.onResume();foreground=true;if(videoPlayer!=null&&nativeFocus)videoPlayer.music.resumed();autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
-    @Override protected void onPause(){openAfterSwitch=null;closeLocalAI();foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
+    @Override protected void onPause(){openAfterSwitch=null;closePeople();closeLocalAI();foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
     @Override protected void onDestroy(){batchUndo=null;closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -494,7 +496,7 @@ public final class MainActivity extends Activity {
     LinearLayout page(String kind){
         if(!"connection".equals(kind))openAfterSwitch=null;
         if("viewer".equals(kind)||"libraries".equals(kind)||"pair".equals(kind))optionsFromPicker=false;
-        managementEpoch++;releaseCamera();if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
+        managementEpoch++;closePeople();releaseCamera();if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}if(nativeFocus&&web!=null)web.evaluateJavascript("window.eagleMobileExitFocus&&window.eagleMobileExitFocus()",null);endFullscreen();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}screen=kind;root.removeAllViews();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout wrap=new LinearLayout(this);wrap.setGravity(Gravity.CENTER);wrap.setPadding(dp(24),dp(24),dp(24),dp(24));scroll.addView(wrap,new ScrollView.LayoutParams(-1,-1));
         LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),dp(8),dp(6),dp(8));
@@ -629,6 +631,26 @@ public final class MainActivity extends Activity {
             String action=request.optString("kind");
             if("local-import".equals(action)&&standalone()){showImports();return;}
             if("local-actions".equals(action)&&standalone()){openLocalActions();return;}
+            if("people".equals(action)){
+                Connection bound=connection;
+                OfflineStore off=offlineStore;
+                JSONArray ids=request.getJSONArray("ids");
+                if(!foreground||!standalone()||off==null||off.current==null||!off.current.localLibrary||
+                   !bound.deviceId.equals(request.optString("libraryKey"))||ids.length()>1||
+                   localTrash==null||!readyForChange())return;
+                String item=ids.length()==0?null:ids.getString(0);
+                if(item!=null&&!OfflineStore.id(item))return;
+                closePeople();
+                if(videoPlayer!=null)videoPlayer.pause();
+                people=new PeopleSheet(this,off,localTrash.hidden(),item,syncExecutor,
+                    ()->foreground&&connection==bound&&offlineStore==off&&"viewer".equals(screen),
+                    picked->{
+                        if(web!=null&&connection==bound&&offlineStore==off)
+                            web.evaluateJavascript("window.wingShelfPeople("+JSONObject.quote(bound.deviceId)+","+new JSONArray(picked)+")",
+                                result->{if(!"true".equals(result))Toast.makeText(this,"Return to the main gallery and retry.",Toast.LENGTH_LONG).show();});
+                    });
+                return;
+            }
             if(BuildConfig.DEBUG&&"tagger-lab".equals(action)){
                 if(!foreground||connection==null||!readyForChange()||request.getJSONArray("ids").length()!=0)return;
                 closeLocalAI();

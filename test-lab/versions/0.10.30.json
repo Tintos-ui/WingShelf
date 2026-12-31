@@ -1,0 +1,91 @@
+{
+  "version": "0.10.30",
+  "from": "v0.10.29",
+  "developmentFrom": "f373f95a05105f5ccc9e5c3302c2d45541527579",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "longGifOffline",
+      "check": "long-gif-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Manual People and Characters for local libraries",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleTest"
+      ],
+      "device": "Create a name and alias, switch libraries and reopen offline. Verify no tags changed.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open local details",
+            "expected": "Link a name",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Change library",
+            "expected": "Private overlay scoped to library",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Alias and singleton",
+            "expected": "Search by alias",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale write or revision",
+            "expected": "Old state rejected",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Corrupt storage or undo",
+            "expected": "Keep prior state",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open Media Organization",
+            "expected": "Review linked items",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    }
+  ]
+}

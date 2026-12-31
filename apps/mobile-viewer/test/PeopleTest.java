@@ -1,0 +1,46 @@
+package de.eaglemobile.viewer;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+public class PeopleTest {
+    interface Op { void run() throws Exception; }
+    static void refused(Op op)throws Exception{
+        try{op.run();throw new AssertionError("Unexpected acceptance");}
+        catch(IOException|IllegalArgumentException|org.json.JSONException expected){}
+    }
+    public static void main(String[] args)throws Exception{
+        File root=Files.createTempDirectory("people").toFile();
+        File f=new File(root,"a/data");
+        People p=new People(f,"one");
+        p.create("Nova","Star, Sky","x:r1");
+        assert p.find("sKy").size()==1;
+        String a=p.find("nova").get(0).id;
+        p.create("Mica","","x:r1");
+        String b=p.find("mica").get(0).id;
+        assert p.linked("x:r1")&&!p.linked("x:r2");
+        assert new People(f,"one").linked("x:r1");
+        assert !new People(new File(root,"b/data"),"two").linked("x:r1");
+        refused(()->new People(f,"two"));
+        refused(()->p.create("STAR","","y:r1"));
+        refused(()->p.rename(b,"Nova",""));
+        People stale=new People(f,"one");
+        p.toggle(a,"y:r1");
+        refused(()->stale.rename(b,"Other",""));
+        assert new People(f,"one").find("nova").get(0).links.size()==2;
+        p.rename(a,"Vega","Harbor");
+        p.rename(a,"Vega"," Harbor ");
+        assert p.find("sky").isEmpty();
+        p.undo();
+        assert p.find("sky").size()==1;
+        p.toggle(a,"x:r1");assert p.linked("x:r1");
+        p.remove(b);assert !p.linked("x:r1");
+        p.undo();assert p.linked("x:r1");
+        p.clear();assert new People(f,"one").find("").isEmpty();
+        p.undo();assert p.linked("x:r1");
+        Files.write(f.toPath(),new byte[]{1});
+        refused(()->new People(f,"one"));
+        refused(()->p.clear());
+        assert p.linked("x:r1")&&f.length()==1;
+    }
+}

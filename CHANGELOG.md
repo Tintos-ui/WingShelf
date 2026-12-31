@@ -1,8 +1,15 @@
 # Changelog
 
+## v0.10.30 · Unreleased
+
+- In a local library, open an item and choose **People & Characters**. Create a name with optional aliases or link several names. Open **Media Organization → People & Characters** to search, edit or browse unassigned items. Undo the last change before closing the sheet.
+- Manual links stay on this device and use original file revisions. They are excluded from library transfers and Eagle. No face recognition, automatic naming, model or network. The separate Auto Tagger experiment runs only in debug builds.
+- Device check pending. Assign two names, restart offline, find by alias, switch libraries, undo an unlink and check originals and ordinary tags.
+
+
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.10.29 · Unreleased
+## v0.10.29 · [Public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.29)
 
 - Browse Media Organization separately from storage and coverage.
 - Step through animated WebP in compatible viewers. Compare sampled local GIF and WebP frames by explicit selection.

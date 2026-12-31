@@ -212,6 +212,14 @@ final class OfflineStore {
     synchronized void requireCurrent(Snapshot expected)throws IOException{
         if(current!=expected||!latest())throw new StaleCatalog();
     }
+    interface LabelAction {void apply()throws Exception;}
+    synchronized void withLocalLabels(Snapshot expected,LabelAction action)throws Exception{
+        synchronized(LOCAL_PUBLICATION){
+            requireCurrent(expected);
+            if(expected==null||!expected.localLibrary)throw new StaleCatalog();
+            action.apply();
+        }
+    }
     synchronized Snapshot commit(JSONObject doc)throws Exception{
         if(missingOriginals>0)throw new IOException("Repair incomplete originals before editing this library.");
         if(current!=null&&current.localLibrary&&!doc.optBoolean("localLibrary"))

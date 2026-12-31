@@ -67,6 +67,7 @@ public final class LocalLibraryTest {
         OfflineStore stale = LocalLibrary.storage(root,first.deviceId);
         LocalLibrary.add(one,stream(PNG),"new.png","image/png",null);
         reject(() -> LocalLibrary.updateProfile(stale,"Stale",""));
+        reject(()->stale.withLocalLabels(stale.current,()->{throw new AssertionError("Stale label write");}));
         stale.prune(null);
         assert LocalLibrary.storage(root,first.deviceId).current.count==2;
     }

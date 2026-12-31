@@ -419,6 +419,8 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     if (!ok) status.textContent = 'Catalog unavailable. Refresh to try again.';
     if(tools){
       $('insights-overview').hidden=$('insights-coverage').hidden=$('insights-breakdown').hidden=true;
+      $('people-library').hidden=!state.standalone||!state.localTrashReady||!ok;
+      if(!$('people-library').hidden)nativeLink($('people-library'),'people',[],'People & Characters',!state.metadataBusy);
       $('organization-help').textContent=state.standalone?
         'Select one image in the gallery for Find similar images, or 2–100 items for Compare & pick. Use selection actions for tags and bulk rename.':
         offline?'Check downloaded previews only. Compare & pick requires an on-device library.':

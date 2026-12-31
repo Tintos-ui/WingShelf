@@ -175,7 +175,7 @@ const standalone=()=>nativeMode&&nativeStatus?.standalone===true;
 function trashWritable(ids=[]){if(localTrashEnabled()&&ids.length&&ids.every(isRestoredOnly))return Boolean(nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy);if(ids.some(isRestoredOnly))return false;return Boolean(nativeMode&&nativeStatus&&(localTrashEnabled()?nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&(offlineMode||nativeStatus.online&&nativeStatus.editing&&organization.trashManage):!offlineMode&&nativeStatus.online&&nativeStatus.editing&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&organization.trashManage))}
 function makeTrashAction(ids){if(!trashWritable(ids)||galleryBusy||ids.length<1||ids.length>100)throw Error('Select 1–100 available media items.');return localTrashEnabled()?{kind:'local-trash',op:'move',ids,...(ids.every(isRestoredOnly)?{localOnly:true}:{})}:{kind:'trash-command',command:{op:'trash-move',ids}}}
 function nativeLink(node,kind,ids,label,enabled=true,compact=false){
-  const libraries=kind==='libraries',overview=['tagger-lab','device-ai','local-ai','storage-overview','media-health','media-diagnostics'].includes(kind);
+  const libraries=kind==='libraries',overview=['people','tagger-lab','device-ai','local-ai','storage-overview','media-health','media-diagnostics'].includes(kind);
   if(compact)iconButton(node,kind.startsWith('remove')?'removeDownload':'download');
   else if(overview)actionIcon(node,kind==='storage-overview'?'archive':'diagnostics',label);
   else if(kind==='ai-suggest'||kind==='ai-review')actionIcon(node,'organize',label);
@@ -191,7 +191,7 @@ function nativeLink(node,kind,ids,label,enabled=true,compact=false){
     if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}
     if(libraries||kind==='device-ai'||kind==='tagger-lab')closeSidebar();
     if(['local-ai','ai-suggest','media-tools','original-file','media-health','media-diagnostics'].includes(kind)){nativeVideo.pause();$('media').querySelector('video')?.pause()}
-    pendingNativeAction={kind,ids};
+    pendingNativeAction=kind==='people'?{kind,ids,libraryKey:nativeStatus?.libraryKey}:{kind,ids};
   };
   return node;
 }
@@ -407,6 +407,7 @@ window.eagleMobileInlineResult=async result=>{
 function updateNativeDetail(){
   if(!nativeMode)return;
   $('trash-detail-actions').hidden=!viewingTrash()||!localTrashEnabled();
+  $('people-item').hidden=true;
   if(viewingTrash()){for(const id of ['detail-offline','detail-edit-row','trash-item','detail-edit'])$(id).hidden=true;
     $('trash-detail-restore').setAttribute('aria-disabled',String(Boolean(orgPending||nativeStatus?.syncing||nativeStatus?.metadataBusy||!nativeStatus?.localTrashReady)));return}
   const x=items[index],has=localIds.has(x?.id);
@@ -422,6 +423,8 @@ function updateNativeDetail(){
   if(detailRow?.id===x?.id)paintMetadata(withEdits(detailRow));
   $('trash-item').hidden=!x||!trashWritable(x?[x.id]:[]);
   if(x)orgAction($('trash-item'),()=>makeTrashAction([x.id]));
+  $('people-item').hidden=!standalone()||!has||!x||!nativeStatus.localTrashReady;
+  if(!$('people-item').hidden)nativeLink($('people-item'),'people',[x.id],'People & Characters',!nativeStatus.metadataBusy);
   $('ai-suggest').hidden=!nativeStatus?.localAI||!['jpg','jpeg','png'].includes(x?.ext)||x?.localRestoredOnly===true;
   if(!$('ai-suggest').hidden)nativeLink($('ai-suggest'),'ai-suggest',[x.id],'Suggest metadata',nativeStatus.online&&!nativeStatus.syncing);
   $('image-search').hidden=!nativeStatus?.imageSearch||!standalone()||!has||!imageExts.has(x?.ext);
@@ -563,6 +566,14 @@ if(nativeMode){
   window.eagleMobileMetadataChanged=async()=>{await refreshNativeStatus();if($('detail').open&&viewingTrash())metadataRefreshPending=true;
       else if($('detail').open&&items[index]){metadataRefreshPending=true;readFullDetail(items[index]);}else if(mediaFeed.opened)metadataRefreshPending=true;else if(!mediaWall.opened&&!$('app').hidden)refreshMetadataGallery();};
   window.eagleMobileOrganizationResult=organizationResult;
+  window.wingShelfPeople=(library,ids)=>{
+    if(!standalone()||nativeStatus.libraryKey!==library||!$('insights-dialog').open||selectionView||
+       galleryBusy||loadingPromise||!Array.isArray(ids)||!ids.length||ids.length>1000||
+       !ids.every(id=>localIds.has(id)&&!trashHidden.has(id)))return false;
+    insights.close();cancelPendingSearch();
+    enterTemporaryGallery(ids,'People & Characters',true);
+    return true;
+  };
   window.eagleMobileTakeAction=()=>{const result=pendingNativeAction;pendingNativeAction=null;return result};
 }
 
@@ -1408,8 +1419,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.29':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.29':data.offline?'Offline library · v0.10.29':data.paired?'Paired device · v0.10.29':testMode?'Password-free test mode · v0.10.29':'Device settings · v0.10.29';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.30':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.30':data.offline?'Offline library · v0.10.30':data.paired?'Paired device · v0.10.30':testMode?'Password-free test mode · v0.10.30':'Device settings · v0.10.30';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

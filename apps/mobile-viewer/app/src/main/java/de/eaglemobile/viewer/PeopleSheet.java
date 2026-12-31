@@ -1,0 +1,164 @@
+package de.eaglemobile.viewer;
+
+import android.app.AlertDialog;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.io.File;
+import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.function.*;
+
+/** One dialog, one immutable local catalog, no remote provider or metadata bridge. */
+final class PeopleSheet {
+    private final MainActivity owner;
+    private final OfflineStore store;
+    private final OfflineStore.Snapshot snapshot;
+    private final Executor io;
+    private final BooleanSupplier active;
+    private final Consumer<List<String>> show;
+    private final AlertDialog dialog;
+    private final LinearLayout panel;
+    private final ScrollView scroll;
+    private final String item;
+    private final Map<String,String> keys=new LinkedHashMap<>();
+    private People db;
+    private String query="";
+    private int offset;
+    private boolean busy;
+    private TextView status;
+    private String pair;
+
+    PeopleSheet(MainActivity owner,OfflineStore store,Set<String> hidden,String item,Executor io,
+                BooleanSupplier active,Consumer<List<String>> show){
+        this.owner=owner;this.store=store;this.snapshot=store.current;this.item=item;
+        this.io=io;this.active=active;this.show=show;
+        panel=column();scroll=new ScrollView(owner);scroll.addView(panel);
+        int pad=Math.round(18*owner.getResources().getDisplayMetrics().density);
+        panel.setPadding(pad,pad/2,pad,pad);
+        dialog=new AlertDialog.Builder(owner).setTitle("People & Characters").setView(scroll)
+            .setNegativeButton("Done",null).show();
+        // The initial loading panel has no text editor, so Android otherwise blocks the IME.
+        dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        status=text("Opening local labels…");
+        run(()->{
+            for(String id:snapshot.index.keySet()){
+                OfflineStore.Ref ref=snapshot.ref(id,"media");
+                if(ref!=null&&!hidden.contains(id))keys.put(id,id+":"+ref.revision);
+            }
+            pair=keys.get(item);
+            if(item!=null&&pair==null)throw new java.io.IOException();
+            db=new People(new File(store.root,"people/labels.json"),store.deviceId);
+        });
+    }
+    void close(){dialog.dismiss();}
+    private boolean live(){return dialog.isShowing()&&active.getAsBoolean()&&store.current==snapshot;}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(owner);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    private TextView text(String label){
+        TextView v=new TextView(owner);v.setText(label);v.setTextSize(16);
+        v.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);panel.addView(v);return v;
+    }
+    private Button button(LinearLayout at,String label,Runnable action){
+        Button b=new Button(owner);b.setAllCaps(false);b.setText(label);
+        b.setOnClickListener(v->{if(!live()){close();return;}if(!busy)action.run();});
+        at.addView(b);return b;
+    }
+    private EditText field(String hint,String value,int max){
+        EditText t=new EditText(owner);t.setHint(hint);t.setContentDescription(hint);t.setSingleLine();
+        t.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        t.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        t.setText(value);panel.addView(t);return t;
+    }
+    private void run(OfflineStore.LabelAction work){
+        busy=true;
+        dialog.setCancelable(false);dialog.getButton(-2).setEnabled(false);
+        io.execute(()->{
+            String error=null;
+            try{
+                store.withLocalLabels(snapshot,work);
+            }catch(IllegalArgumentException bad){error=db==null?"Invalid label data. No changes made.":bad.getMessage();}
+            catch(Exception failed){error="Labels unavailable or changed. Close and reopen this library. No changes saved.";}
+            String message=error;
+            owner.runOnUiThread(()->{
+                if(!live()){close();return;}
+                busy=false;dialog.setCancelable(true);dialog.getButton(-2).setEnabled(true);
+                if(message==null){query="";offset=0;home();}
+                else status.setText(message);
+            });
+        });
+    }
+    private void reset(){panel.removeAllViews();scroll.scrollTo(0,0);}
+    private void edit(People.Group g){
+        reset();
+        text(g==null?"Link this item to a new label":"Edit this label across this library");
+        EditText name=field("Name",g==null?"":g.name,64);
+        EditText aliases=field("Aliases, separated by commas",g==null?"":g.names(),526);
+        status=text("");
+        button(panel,g==null?"Create and link":"Save label",()->{
+            String n=name.getText().toString(),a=aliases.getText().toString();
+            run(()->{if(g==null)db.create(n,a,pair);else db.rename(g.id,n,a);});
+        });
+        button(panel,"Cancel",this::home);
+        if(g!=null)button(panel,"Remove label…",()->confirm(g));
+    }
+    private void confirm(People.Group group){
+        reset();
+        status=text(group==null?"Remove all names, aliases and links from this library?":"Remove "+group.name+" and all its links?");
+        text("Media and tags stay unchanged.");
+        button(panel,"Cancel",this::home);
+        button(panel,"Confirm removal",()->run(()->{if(group==null)db.clear();else db.remove(group.id);}));
+    }
+    private void gallery(Collection<String> links,boolean inverse){
+        List<String> ids=new ArrayList<>();
+        for(Map.Entry<String,String> row:keys.entrySet())if(links.contains(row.getValue())!=inverse)ids.add(row.getKey());
+        if(ids.isEmpty()){status.setText("No matching items in this library.");return;}
+        if(ids.size()>1000){
+            reset();status=text("Open a range of "+ids.size()+" matching items");
+            for(int i=0;i<ids.size();i+=1000){
+                int start=i,end=Math.min(i+1000,ids.size());
+                button(panel,(start+1)+" – "+end,()->{close();show.accept(ids.subList(start,end));});
+            }
+            button(panel,"Cancel",this::home);return;
+        }
+        close();show.accept(ids);
+    }
+    private void home(){
+        reset();
+        Set<String> assigned=db.assigned();
+        int count=0;
+        for(String k:keys.values())if(assigned.contains(k))count++;
+        status=text(count+" of "+keys.size()+" items linked · This library on this device only");
+        if(pair==null){
+            text("Open an item and choose People & Characters to link names. Labels stay outside tags and library exports.");
+            button(panel,"Unassigned ("+(keys.size()-count)+")",()->gallery(assigned,true));
+        }else button(panel,"New label",()->edit(null));
+        if(db.canUndo())button(panel,"Undo last change",()->run(db::undo));
+        EditText search=field("Find a name or alias",query,64);
+        LinearLayout list=column();panel.addView(list);
+        Runnable refresh=()->{
+            list.removeAllViews();
+            List<People.Group> groups=db.find(query);
+            if(pair!=null)groups.sort(Comparator.comparing(g->!g.links.contains(pair)));
+            if(groups.isEmpty()){
+                TextView empty=new TextView(owner);empty.setText(query.isEmpty()?"No labels yet.":"No matching names.");list.addView(empty);
+            }
+            for(int i=offset;i<Math.min(groups.size(),offset+12);i++){
+                People.Group g=groups.get(i);
+                String label=g.name+(g.aliases.isEmpty()?"":" · "+g.names());
+                if(pair==null)button(list,"View "+label,()->gallery(g.links,false));
+                else button(list,(g.links.contains(pair)?"Unlink ":"Link ")+label,()->run(()->db.toggle(g.id,pair)));
+                button(list,"Edit "+g.name,()->edit(g));
+            }
+            if(offset>0)button(list,"Previous labels",()->{offset-=12;home();});
+            if(offset+12<groups.size())button(list,"More labels",()->{offset+=12;home();});
+        };
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable value){if(!busy){query=value.toString();offset=0;refresh.run();}}
+        });
+        refresh.run();
+        if(pair==null&&!db.find("").isEmpty())button(panel,"Clear labels…",()->confirm(null));
+    }
+}
