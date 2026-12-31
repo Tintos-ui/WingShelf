@@ -93,12 +93,16 @@ abstract class MediaSheet {
         return File.createTempFile("preview-",extension,dir);
     }
     void saveLocal(File file,String name,String mime,JSONObject meta){
+        saveLocal(file,name,mime,meta,null);
+    }
+    void saveLocal(File file,String name,String mime,JSONObject meta,String reviewedDigest){
+        long size=file.length();
         working(true,true);message.setText("Saving to "+destination+" …");
         io.execute(()->{
             try(InputStream input=new BufferedInputStream(new FileInputStream(file))){
                 requireActive();
                 if(!standalone)throw new IOException();
-                LocalLibrary.add(store,input,name,mime,meta);
+                LocalLibrary.add(store,input,name,mime,meta,size,reviewedDigest);
                 ui(()->{
                     dialog.dismiss();
                     Toast.makeText(owner,"Saved to "+destination,Toast.LENGTH_SHORT).show();
@@ -107,10 +111,12 @@ abstract class MediaSheet {
             }catch(Exception e){
                 ui(()->{
                     working(false,false);
+                    if(e instanceof LocalLibrary.ChangedPreview){previewChanged();return;}
                     message.setText(e instanceof LocalLibrary.Duplicate?"This file is already in this library."
                         :"Could not save. Check the library, storage space and media format.");
                 });
             }
         });
     }
+    void previewChanged(){message.setText(R.string.capture_changed);}
 }

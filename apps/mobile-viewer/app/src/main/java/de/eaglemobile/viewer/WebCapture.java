@@ -21,6 +21,7 @@ import org.json.JSONObject;
 /** Explicit two-step import. Opening a link is local until the user requests its preview. */
 final class WebCapture extends MediaSheet {
     private static final class Filing {
+        Transfer transfer;
         LocalLibrary.CaptureFolder selected;
         CaptureSource.Preview parent;
     }
@@ -38,6 +39,7 @@ final class WebCapture extends MediaSheet {
     private CaptureSource.Preview currentChoices;
     private String provenance="";
     private File ready;
+    private String reviewedDigest;
     private String extension="";
     private boolean selecting=true;
 
@@ -107,7 +109,12 @@ final class WebCapture extends MediaSheet {
         }
     }
     static WebCapture review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index){
-        return review(owner,store,io,saved,items,index,new Filing());
+        return review(owner,store,io,saved,items,index,(Transfer)null);
+    }
+    static WebCapture review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index,Transfer transfer){
+        Filing filing=new Filing();
+        filing.transfer=transfer;
+        return review(owner,store,io,saved,items,index,filing);
     }
     private static WebCapture review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index,Filing filing){
         if(owner.isFinishing()||owner.isDestroyed()||showing(owner))return null;
@@ -182,6 +189,7 @@ final class WebCapture extends MediaSheet {
         return title.replaceAll("\\.+$","").trim();
     }
     private void reset(){
+        reviewedDigest=null;
         if(ready!=null){ready.delete();ready=null;}
         image.setImageDrawable(null);
         for(View v:new View[]{image,summary,suggest,title,origin,tags,notes,save})v.setVisibility(View.GONE);
@@ -311,7 +319,18 @@ final class WebCapture extends MediaSheet {
                 suggest.setVisibility(View.GONE);
             }).setNegativeButton("Cancel",null).show();
     }
+    @Override void previewChanged(){
+        reset();
+        loadButton.setText(R.string.capture_retry);
+        super.previewChanged();
+    }
+    interface Transfer {
+        CaptureSource.Preview preview(URI address,File target,java.util.function.BooleanSupplier cancelled,
+                                      java.util.function.IntConsumer progress)throws IOException;
+    }
     private void load(){
+        Transfer transfer=filing.transfer==null?source::preview:filing.transfer;
+        if(busy||closed)return;
         final URI uri;
         try{uri=CaptureSource.checked(link.getText().toString());}
         catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
@@ -325,7 +344,7 @@ final class WebCapture extends MediaSheet {
             try{
                 requireActive();
                 file=scratch(".part");
-                CaptureSource.Preview preview=source.preview(uri,file,()->closed||owner.isDestroyed(),
+                CaptureSource.Preview preview=transfer.preview(uri,file,()->closed||owner.isDestroyed(),
                     bytes->ui(()->message.setText(owner.getString(R.string.capture_progress,uri.getHost(),
                             android.text.format.Formatter.formatFileSize(owner,bytes)))));
                 if(!preview.links.isEmpty()){
@@ -333,14 +352,14 @@ final class WebCapture extends MediaSheet {
                     return;
                 }
                 final String ext;
-                try{ext=ImportQueue.format(file,preview.mime);}
+                try{ext=ImportQueue.format(file,preview.mime);MediaFormats.verifyIncoming(file,ext);}
                 catch(Exception e){throw new CaptureSource.Problem("No complete supported file at this link. Try another media link.");}
                 Bitmap thumbnail=thumbnail(file,ext);
                 requireActive();
                 final File result=file;
                 owner.runOnUiThread(()->{
                     if(closed||owner.isDestroyed()||owner.isFinishing()){result.delete();return;}
-                    working(false,false);ready=result;extension=ext;
+                    working(false,false);ready=result;extension=ext;reviewedDigest=preview.digest;
                     if(origin.length()==0)origin.setText(CaptureSource.publicSource(uri));
                     if(title.length()==0){
                         String path=uri.getPath();
@@ -387,7 +406,7 @@ final class WebCapture extends MediaSheet {
         }catch(Exception ignored){return null;}
     }
     private void save(){
-        if(ready==null)return;
+        if(ready==null||reviewedDigest==null)return;
         try{
             String name=title.getText().toString().trim();
             InlineEdit.validateType("name",name,true);
@@ -397,7 +416,7 @@ final class WebCapture extends MediaSheet {
                     .put("tags",new JSONArray(ImportQueue.tags(tags.getText().toString())))
                     .put("annotation",notes.getText().toString());
             if(filing.selected!=null)filing.selected.assign(data);
-            saveLocal(ready,name+"."+extension,ImportQueue.mimeFor(extension),data);
+            saveLocal(ready,name+"."+extension,ImportQueue.mimeFor(extension),data,reviewedDigest);
         }catch(CaptureSource.Problem e){origin.setError(e.getMessage());}
         catch(Exception e){message.setText(R.string.capture_error);}
     }

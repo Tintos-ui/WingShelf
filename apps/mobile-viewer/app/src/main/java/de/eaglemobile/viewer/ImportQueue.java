@@ -411,6 +411,7 @@ final class ImportQueue {
             cancel.check();
             require(count>0 && (knownSize<0 || count==knownSize),"The selected file is empty or incomplete.");
             String hash=digest(sha),ext=format(part,mime);
+            MediaFormats.verifyIncoming(part,ext);
             String leaf=filename==null?"":filename.replace('\\','/');
             leaf=leaf.substring(leaf.lastIndexOf('/')+1).replaceAll("[\\p{Cc}:*?\"<>|]"," ").trim();
             if(leaf.isEmpty())leaf="Shared media."+ext;

@@ -83,8 +83,9 @@ export function localAI(send=loopback()){
     grants.set(id,grant);
     try{
       const signal=AbortSignal.any([grant.controller.signal,AbortSignal.timeout(5000)]);
-      const models=await localModels(checked(send,check),signal);
-      await check();
+      const guard=()=>interruptible(check,signal);
+      const models=await localModels(checked(send,guard),signal);
+      await guard();
       signal.throwIfAborted();
       if(!models.length)reject(503);
       grant.models=models;
@@ -99,7 +100,7 @@ export function localAI(send=loopback()){
     grant.times.push(now);
     const {op,name,digest,text,id,reviewed,revision}=input??{};
     const signal=AbortSignal.any([disconnected,grant.controller.signal,AbortSignal.timeout(35000)]);
-    const guard=async()=>{signal.throwIfAborted();await check();signal.throwIfAborted()};
+    const guard=async()=>{await interruptible(check,signal);signal.throwIfAborted()};
     const checkImage=op==='suggest'?()=>interruptible(()=>checkItem(id,signal),signal):null;
     const transport=checked(send,guard,checkImage);
     const match=m=>m.name===name&&m.digest===digest;

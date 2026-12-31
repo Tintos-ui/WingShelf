@@ -1380,6 +1380,75 @@ public final class DeviceLabTest {
         }finally{input.release();file.delete();}
     }
 
+    // Substitute only the network transfer. Exercise review, destination,
+    // retry and the real Save action with an unknown-length synthetic response.
+    private void retryVideoCapture(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
+        byte[] bytes;
+        try(InputStream asset=app.getAssets().open("diagnostics/vp9.webm")){
+            ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+            byte[] block=new byte[4096];
+            for(int n;(n=asset.read(block))!=-1;)buffer.write(block,0,n);
+            bytes=buffer.toByteArray();
+        }
+        int before=new OfflineStore(directory("offline"),local.deviceId).current.count;
+        List<CaptureSource.Item> links=CaptureSource.lines("https://album.example/synthetic.webm","");
+        CountDownLatch saved=new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<File> scratch=new java.util.concurrent.atomic.AtomicReference<>();
+        WebCapture[] sheet=new WebCapture[1];
+        java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
+        scenario.onActivity(a->{
+            sheet[0]=WebCapture.review(a,a.activeStorage(),a.deviceExecutor(),()->{
+                a.refreshDeviceGallery();saved.countDown();
+            },links,0,(address,file,cancelled,progress)->{
+                int count=requests.getAndIncrement()==0?bytes.length/2:bytes.length;
+                scratch.set(file);
+                return CaptureSource.read(address,"video/webm",-1,
+                    new java.io.ByteArrayInputStream(bytes,0,count),file,cancelled,progress);
+            });
+            assertNotNull(sheet[0]);
+        });
+        for(int attempt=0;attempt<3;attempt++){
+            tapNativeText(attempt==0?"Load preview":"Retry preview");
+            int expected=attempt+1;
+            long end=SystemClock.elapsedRealtime()+15000;
+            AtomicBoolean done=new AtomicBoolean();
+            do{
+                scenario.onActivity(a->done.set(requests.get()==expected&&!sheet[0].busy));
+                if(done.get())break;
+                SystemClock.sleep(100);
+            }while(SystemClock.elapsedRealtime()<end);
+            assertTrue(done.get());
+            if(attempt==0){
+                assertTrue(device.wait(Until.hasObject(By.text("Retry preview")),5000));
+                assertFalse(scratch.get().exists());
+                continue;
+            }
+            if(attempt==1){
+                try(java.io.RandomAccessFile changed=new java.io.RandomAccessFile(scratch.get(),"rw")){
+                    changed.seek(bytes.length-1);changed.write(bytes[bytes.length-1]^1);
+                }
+            }else{
+                assertTrue(device.wait(Until.hasObject(By.desc("Media preview")),5000));
+                capture("capture-retry");
+            }
+            tapNativeText("Save to "+local.displayName());
+            if(attempt==1){
+                assertTrue(device.wait(Until.hasObject(By.text("Retry preview")),8000));
+                assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.count);
+                assertEquals(1,saved.getCount());
+            }
+        }
+        assertTrue(saved.await(15,TimeUnit.SECONDS));
+        OfflineStore after=new OfflineStore(directory("offline"),local.deviceId);
+        assertEquals(before+1,after.current.count);
+        boolean found=false;
+        for(String key:after.current.index.keySet()){
+            OfflineStore.Ref ref=after.current.ref(key,"media");
+            if("video/webm".equals(ref.type)&&Arrays.equals(bytes,Files.readAllBytes(after.target(ref).toPath())))found=true;
+        }
+        assertTrue(found);
+    }
+
     @Test public void standaloneOffline() throws Exception {
         Connection.Store registry = new Connection.Store(app);
         Connection previous = registry.load();
@@ -1718,6 +1787,7 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.gone(By.textStartsWith("Fine timing · ")),5000));
                 device.pressBack();
                 waitForPage(scenario,"leave long clip","!document.querySelector('#detail').open");
+                retryVideoCapture(scenario,local);
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
                 assertNotNull(appMenu);

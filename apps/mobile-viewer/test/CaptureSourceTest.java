@@ -143,6 +143,12 @@ public final class CaptureSourceTest {
             }catch(InterruptedIOException expected){}
             assert progress.size()==1&&progress.get(0)<content.length;
             progress.clear();
+            try{
+                CaptureSource.read(uri,"video/mp4",content.length,new ByteArrayInputStream(content),file,
+                        ()->progress.contains(content.length),progress::add);
+                throw new AssertionError("Late cancellation ignored");
+            }catch(InterruptedIOException expected){}
+            progress.clear();
             CaptureSource.Preview retry=CaptureSource.read(uri,"video/mp4",content.length,
                     new ByteArrayInputStream(content),file,()->false,progress::add);
             assert retry.mime.equals("video/mp4")&&retry.links.isEmpty();

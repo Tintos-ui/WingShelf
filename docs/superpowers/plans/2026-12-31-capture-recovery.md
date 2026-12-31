@@ -1,0 +1,3 @@
+# Interruptible review and import
+
+Check whether interrupted WebM and Matroska files can enter the local library, whether capture can complete after cancellation and whether disconnects hold the shared local AI slot during an outstanding library check. Reproduce using synthetic inputs. Reject incomplete incoming video before staging or publishing. Keep existing backup checks and prevent a changed preview file from being saved. Release the AI job on cancellation without bypassing a scope check. Exercise recovery on the original synthetic media, compare exported/restored bytes and keep local and paired paths separate.

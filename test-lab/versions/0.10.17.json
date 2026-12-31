@@ -1,0 +1,916 @@
+{
+  "version": "0.10.17",
+  "from": "v0.10.5",
+  "developmentFrom": "0f944b5b6fa6fc07956a2f2bdbeb8a5fd92dd7b6",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Media Wall image comparison",
+      "tests": [
+        "node:media-wall.test.mjs",
+        "node:wall-comparison.test.mjs",
+        "browser:media",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Compare two saved photos offline. Rotate and verify the divider, Back and unchanged selection.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select two photos in Gallery and open Media Wall",
+            "expected": "Compare reveals a movable divider without changing the selection",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open comparison connected",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-connected"
+          },
+          {
+            "scenario": "Open comparison offline",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Try a GIF, video, missing original, or three cards",
+            "expected": "Only two decoded JPEG or PNG originals enable Compare",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Move divider with keys and touch",
+            "expected": "Keep the two sides within bounds without writing metadata",
+            "evidence": "browser:media"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close and reopen after comparing",
+            "expected": "Reset the divider and release media on exit",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Press Back in comparison and return to selection",
+            "expected": "Restore the grid, then leave the wall with both selections intact",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Sampled brightness histograms",
+      "tests": [
+        "node:wall-comparison.test.mjs",
+        "browser:media",
+        "device:feed-connected",
+        "device:feed-offline"
+      ],
+      "device": "Check graph labels and divider with two offline originals, including a transparent PNG.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Tap Tones",
+            "expected": "Show both sampled graphs",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open comparison connected",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-connected"
+          },
+          {
+            "scenario": "Open comparison offline",
+            "expected": "Both originals and two sampled graphs are visible",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Use black, white and transparent pixels",
+            "expected": "Weight visible pixels only",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt an oversized input",
+            "expected": "Reject oversized samples",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Sample a fully transparent image",
+            "expected": "Report missing data without a false average",
+            "evidence": "node:wall-comparison.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Leave comparison",
+            "expected": "Clear tone charts and retain selection",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Optional local Ollama assistance",
+      "tests": [
+        "node:local-ai.test.mjs",
+        "device:local-ai-connected",
+        "node:ollama.test.mjs",
+        "browser:media",
+        "node:native-import.test.mjs",
+        "node:plugin-ui.test.mjs"
+      ],
+      "device": "Check local-only status, consent, cancellation, offline recovery and synthetic inference with a real paired PC on a trusted LAN.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open Privacy and choose a synthetic local model",
+            "expected": "Text reply and selected preview suggestions are displayed",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use the paired route with only a cookie or another device",
+            "expected": "Reject both before discovery",
+            "evidence": "node:local-ai.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Choose a text-only model for an image",
+            "expected": "No image inference",
+            "evidence": "node:local-ai.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Try a protected item and change a reviewed preview",
+            "expected": "No out-of-scope or stale dispatch",
+            "evidence": "node:local-ai.test.mjs"
+          },
+          {
+            "scenario": "Decline, grant and revoke desktop consent, then restart Connect",
+            "expected": "Local inference works only while granted and sends no credentials to Ollama",
+            "evidence": "node:native-import.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Revoke a running job and reauthorize",
+            "expected": "Discard pending output and allow the next request",
+            "evidence": "node:local-ai.test.mjs"
+          },
+          {
+            "scenario": "Background Android during a stalled synthetic chat and reopen the app",
+            "expected": "The old dialog closes and a subsequent request can complete",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Tap the details and privacy actions",
+            "expected": "Only the photo action includes a selected ID",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Exact aspect presets and large library search",
+      "tests": [
+        "node:search-organization.test.mjs",
+        "browser:search-history",
+        "node:sync.test.mjs"
+      ],
+      "device": "Check 3:4, reset and selection online and offline on a synthetic mixed-size gallery.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose 3:4 in Properties",
+            "expected": "Only matching dimensions remain",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare online IDs with offline search",
+            "expected": "Results agree for the same catalog",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Use near misses and missing dimensions",
+            "expected": "Exclude both",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Try saving an exact ratio while paired",
+            "expected": "Reject shared filters that older viewers could widen",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Simulate a server ignoring ratios and reset",
+            "expected": "Reject the response and recover the full gallery",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Plan sync with overlapping ancestor paths",
+            "expected": "Count each item once per ancestor",
+            "evidence": "node:sync.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Maximum pixel dimensions",
+      "tests": [
+        "browser:search-history",
+        "node:search-organization.test.mjs"
+      ],
+      "device": "Combine exact size and orientation on a phone. Check invalid input, clear and select all.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Set an inclusive height ceiling",
+            "expected": "Boundary media match",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare live and offline IDs",
+            "expected": "Same gallery and selection over the same data",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Test missing, negative and fractional sizes",
+            "expected": "Unknown constrained dimensions are excluded",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Use an older server",
+            "expected": "Unacknowledged limits reject the result",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Enter an invalid limit",
+            "expected": "Retain previous limit and show guidance",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Combine minimum, maximum and ratio",
+            "expected": "Only the intersection matches",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Android link list review",
+      "tests": [
+        "device:standalone-offline",
+        "java:CaptureSourceTest"
+      ],
+      "device": "With two public fixture links, try paste and Android share. Review shared tags, load one preview and close without saving the other.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Share two text links and choose the library",
+            "expected": "Editable review opens before the first preview",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare single share, text list and extension",
+            "expected": "Each stops before fetching",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Check 12 links, blank lines, query strings and tags",
+            "expected": "Preserve order and explicit common tags",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Include credentials or a duplicate link",
+            "expected": "Reject the whole list",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Skip the first link and close the last",
+            "expected": "Do not create a library item",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Move between image and video hosts",
+            "expected": "Destination updates for each link",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Responsive page collection",
+      "tests": [
+        "device:standalone-offline",
+        "java:CaptureSourceTest"
+      ],
+      "device": "Check a permitted public page with responsive images. Verify request host and chosen size before saving one variant and skipping another.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select two declared widths from the page result",
+            "expected": "Each selected URL opens for review in order",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare ordinary media, metadata and source sets",
+            "expected": "Keep direct choices before variants",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Try width and density descriptors, commas and quoted attributes",
+            "expected": "Display the page hint and omit query text in labels",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Include private, inline and script content",
+            "expected": "Reject unsupported targets and ignore decoys",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Check empty or overlong selections",
+            "expected": "Reject before starting a review",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Skip one item and close the next",
+            "expected": "No new library item",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "File web captures into a local folder",
+      "tests": [
+        "device:standalone-offline",
+        "java:LocalLibraryTest"
+      ],
+      "device": "Search nested folders. Save into one, reopen the library and verify assignment, common tags and original. Check that a new capture starts without a folder.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose an existing folder",
+            "expected": "Selection remains visible in Web capture",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Add one original with tags and a folder",
+            "expected": "The original and local metadata commit together",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Compare root and nested names",
+            "expected": "Parent context distinguishes choices",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Request a missing folder",
+            "expected": "No new entry is created",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Try adding an existing original to another folder",
+            "expected": "Leave the existing assignment intact",
+            "evidence": "java:LocalLibraryTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Skip to the next review and clear the folder",
+            "expected": "The batch carries the choice until reset",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review source websites in on-device Insights",
+      "tests": [
+        "node:insights-ui.test.mjs",
+        "node:library-insights.test.mjs"
+      ],
+      "device": "Open Source websites and review one host. Check the media subset, return to the library and switch libraries.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open a website group",
+            "expected": "Only matching local IDs appear",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Compare standalone and paired snapshots",
+            "expected": "Host grouping stays local to standalone",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Compare paths, ports, case and subdomains",
+            "expected": "Combine the same host and separate subdomains",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Include credentials, hidden, deleted and malformed records",
+            "expected": "No rejected row contributes a host",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Exceed the host cap",
+            "expected": "Suppress partial results and retain other insights",
+            "evidence": "node:library-insights.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Choose a host on device",
+            "expected": "No navigation to the origin",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Fine video timing and GIF loop direction",
+      "tests": [
+        "java:VideoSelectionTest",
+        "java:VideoGifTest",
+        "device:video-tools-offline"
+      ],
+      "device": "Nudge around a cut, check a range and preview all directions. Export one copy and confirm the source is unchanged.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Fine timing and ping-pong",
+            "expected": "Nudge by 10 ms and decode animated GIF",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Downloaded original offline",
+            "expected": "Preview uses local content",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Reverse and bounce at each rate",
+            "expected": "Source times stay in range and loop duration is preserved",
+            "evidence": "java:VideoGifTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Long clip and short source",
+            "expected": "Seek window stays within source",
+            "evidence": "java:VideoSelectionTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close without export",
+            "expected": "Temporary preview disappears",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Short and long clips",
+            "expected": "Time window contains selected position at both edges",
+            "evidence": "java:VideoSelectionTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review and revise saved searches",
+      "tests": [
+        "java:OrganizationStoreTest",
+        "node:search-organization.test.mjs",
+        "browser:search-history",
+        "device:standalone-offline"
+      ],
+      "device": "Find a pinned search by excluded tag. Compare rules, replace explicitly, reopen from Quick access and verify Feed. Check Back and switching libraries.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Find by excluded tag and edit rules",
+            "expected": "Replacement preserves identity",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Second organization store and changed library",
+            "expected": "Reject stale and wrong-library updates",
+            "evidence": "java:OrganizationStoreTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Compound rules and pinned search",
+            "expected": "Review negative tags, rating zero, dimensions and pin",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale browser snapshot",
+            "expected": "Keep other edits",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Fail the native update",
+            "expected": "Original remains available",
+            "evidence": "browser:search-history"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Back from confirmation, then from search",
+            "expected": "Cancel without write and retain the list",
+            "evidence": "browser:search-history"
+          },
+          {
+            "scenario": "Back from library picker and long video timing",
+            "expected": "Restore gallery and verify two-second window after a jump",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Direct library opening and accessible settings",
+      "tests": [
+        "java:LibraryOpeningTest",
+        "node:preferences.test.mjs",
+        "browser:media",
+        "device:standalone-offline",
+        "device:local-ai-connected"
+      ],
+      "device": "Switch local and paired libraries with and without the PC. Check Back during connection, keyboard navigation and Android touch feedback on and off.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select the active live pairing from management",
+            "expected": "Enter the live gallery directly",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Switch from local to a downloaded paired library",
+            "expected": "Open only the correct snapshot without a second tap",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Local, browser and paired menus",
+            "expected": "Move by visible rows and preserve hidden slots",
+            "evidence": "node:preferences.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Invalid pairing or storage warning",
+            "expected": "Stay on status",
+            "evidence": "java:LibraryOpeningTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Back from picker and backup",
+            "expected": "Return to the gallery",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Keyboard settings and feedback fallback",
+            "expected": "Focus follows tabs and shortcuts. Unsupported feedback is identified",
+            "evidence": "browser:media"
+          },
+          {
+            "scenario": "Android touch test",
+            "expected": "Observe the platform response without claiming a physical vibration",
+            "evidence": "device:local-ai-connected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Undo the latest local metadata batch",
+      "tests": [
+        "java:BulkMetadataTest",
+        "node:insights-ui.test.mjs",
+        "browser:media",
+        "device:standalone-offline"
+      ],
+      "device": "Apply, cancel and confirm Undo in a test library. Check original media, switched libraries and expired undo.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Apply and undo a local batch",
+            "expected": "Original fields and bytes restored",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Paired library",
+            "expected": "No undo entry",
+            "evidence": "browser:media"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Each supported metadata field",
+            "expected": "Restore tags and prior values",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale writer and changed library",
+            "expected": "Refuse restore",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel review",
+            "expected": "No write and can retry",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Busy or unavailable",
+            "expected": "Hide the action",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Select a GIF frame for image search",
+      "tests": [
+        "java:SearchPosterTest",
+        "device:standalone-offline"
+      ],
+      "device": "Check previous, next and slider in GIF search. Review the JPEG. Cancel without sending to a service.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose frame 2 from a local GIF",
+            "expected": "Intercepted JPEG is blue",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Capture 0.10.5 handoff",
+            "expected": "Recover both links and titles locally",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Local tables and offsets",
+            "expected": "Index distinct frames",
+            "evidence": "java:SearchPosterTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Truncation and oversized inputs",
+            "expected": "Reject frame selection",
+            "evidence": "java:SearchPosterTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel preview",
+            "expected": "Chooser stays closed",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Step through GIF",
+            "expected": "Frame count and preview update",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Repair and organize feed music",
+      "tests": [
+        "java:FeedTracksTest",
+        "device:feed-offline"
+      ],
+      "device": "Use the Android picker to add two synthetic tracks, reorder, remove, revoke, switch audio priority and check headset and focus interruptions.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Play synthetic WAV across cards",
+            "expected": "Position advances and feed exit releases player",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Missing permission",
+            "expected": "Cannot start revoked track",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Append, duplicates and capacity",
+            "expected": "Bounded and ordered",
+            "evidence": "java:FeedTracksTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Invalid moves",
+            "expected": "Original queue unchanged",
+            "evidence": "java:FeedTracksTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Remove inaccessible entry",
+            "expected": "Remaining item retained",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Reorder missing entries",
+            "expected": "Move controls update saved order",
+            "evidence": "device:feed-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Recover interrupted imports and local AI",
+      "tests": [
+        "java:MediaFormatsTest",
+        "java:CaptureSourceTest",
+        "node:local-ai.test.mjs",
+        "device:standalone-offline"
+      ],
+      "device": "Check direct WebM retry, cancel and save in the intended local library. Verify paired data unchanged. Disconnect and reconnect local AI.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Retry a direct WebM import",
+            "expected": "Save exactly the reviewed original",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Disconnected AI scope check",
+            "expected": "Another request can proceed",
+            "evidence": "node:local-ai.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Matroska and WebM",
+            "expected": "Complete inputs round-trip through backup",
+            "evidence": "java:MediaFormatsTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Preview bytes changed",
+            "expected": "Reject before publishing",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Interrupted response",
+            "expected": "Do not save the partial file",
+            "evidence": "java:MediaFormatsTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Cancel at final progress",
+            "expected": "No completed preview",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ]
+      }
+    }
+  ]
+}

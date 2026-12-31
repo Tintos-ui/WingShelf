@@ -221,11 +221,16 @@ final class CaptureSource {
         final List<URI> links;
         final String title,description,source;
         final Map<URI,String> variants;
+        final String digest;
         Preview(String mime,List<URI> links){this(mime,links,"","","");}
         Preview(String mime,List<URI> links,String title,String description,String source){
             this(mime,links,title,description,source,Collections.emptyMap());
         }
         Preview(String mime,List<URI> links,String title,String description,String source,Map<URI,String> variants){
+            this(mime,links,title,description,source,variants,null);
+        }
+        private Preview(String mime,List<URI> links,String title,String description,String source,Map<URI,String> variants,String digest){
+            this.digest=digest;
             this.mime=mime;this.links=links;this.title=title;this.description=description;this.source=source;
             this.variants=variants;
         }
@@ -246,6 +251,7 @@ final class CaptureSource {
         if(c!=null)new Thread(c::disconnect,"Cancel web capture").start();
     }
     Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
+        if(cancelled.getAsBoolean())throw new InterruptedIOException();
         URI uri=checked(address.toASCIIString());
         InetAddress[] addresses=InetAddress.getAllByName(uri.getHost());
         if(addresses.length==0)throw new Problem("Could not resolve this site.");
@@ -279,9 +285,12 @@ final class CaptureSource {
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
                         IntConsumer progress)throws IOException{
         boolean html="text/html".equals(mime)||"application/xhtml+xml".equals(mime);
-        if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime))
+        if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime)&&!"video/mkv".equals(mime))
             throw new Problem("Share a supported image or video, or a page linking to one.");
         if(!html&&knownSize>MAX_BYTES)throw new Problem("For files over 128 MB, download in the browser and import from Files.");
+        java.security.MessageDigest digest;
+        try{digest=java.security.MessageDigest.getInstance("SHA-256");}
+        catch(java.security.NoSuchAlgorithmException exception){throw new IOException(exception);}
         int total=0,reported=0;
         byte[] buffer=new byte[32768];
         long deadline=System.nanoTime()+120000000000L;
@@ -291,8 +300,12 @@ final class CaptureSource {
                 if(cancelled.getAsBoolean()||System.nanoTime()>deadline)throw new InterruptedIOException();
                 if(html&&total==MAX_PAGE)break;
                 int n=in.read(buffer,0,html?Math.min(buffer.length,MAX_PAGE-total):buffer.length);
+                if(cancelled.getAsBoolean()||System.nanoTime()>deadline)throw new InterruptedIOException();
                 if(n<0)break;
+                if(n==0)throw new InterruptedIOException();
                 total+=n;
+                if(knownSize>=0&&total>knownSize)throw new Problem("Unexpected response length.");
+                if(!html)digest.update(buffer,0,n);
                 if(total>MAX_BYTES)throw new Problem("File exceeds the 128 MB capture limit.");
                 if(!html&&file.getParentFile().getUsableSpace()<64L*1024*1024+n)
                     throw new Problem("Not enough free storage.");
@@ -303,12 +316,14 @@ final class CaptureSource {
             }
         }
         if(html){
+            if(total<MAX_PAGE&&knownSize>=0&&total!=knownSize)throw new Problem("Incomplete page. Try again.");
             Preview preview=inspect(uri,new String(page.toByteArray(),StandardCharsets.UTF_8),mime);
             if(preview.links.isEmpty())throw new Problem("No public media links found. Share a file or a direct media link.");
             return preview;
         }
         if(total==0||(knownSize>=0&&knownSize!=total))throw new Problem("Incomplete response. Try loading again.");
         if(total!=reported)progress.accept(total);
-        return new Preview(mime,Collections.emptyList());
+        if(cancelled.getAsBoolean()||System.nanoTime()>deadline)throw new InterruptedIOException();
+        return new Preview(mime,Collections.emptyList(),"","","",Collections.emptyMap(),ImportQueue.digest(digest));
     }
 }

@@ -165,3 +165,41 @@ test('limit per-device requests and reject late identity loss',async t=>{
  for(let n=1;n<20;n++)await run({op:'list'});
  await assert.rejects(run({op:'list'}),{status:429});
 });
+
+test('disconnect releases the provider while a library check is outstanding',{timeout:5000},async t=>{
+ const {ai,run,state}=await fixture(t);
+ await ai.allow('d');
+ const controller=new AbortController();
+ let release,entered;
+ const blocked=new Promise(resolve=>release=resolve);
+ const started=new Promise(resolve=>entered=resolve);
+ const first=ai.run('d',{op:'chat',...model,text:'discard'},async()=>{entered();await blocked},controller.signal);
+ const rejected=assert.rejects(first);
+ await started;
+ controller.abort();
+ try{
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.deepEqual((await run({op:'list'})).models,[model]);
+ }finally{release();await rejected}
+ assert.equal(state.calls.length,0);
+});
+
+test('revoking pending model discovery cannot re-enable it on reconnect',{timeout:5000},async t=>{
+ const {ai,run,state}=await fixture(t);
+ for(let i=0;i<12;i++){
+   let release;
+   const blocked=new Promise(resolve=>release=resolve);
+   const pending=ai.allow('d',()=>blocked);
+   let settled=false;
+   const rejected=assert.rejects(pending).then(()=>{settled=true});
+   ai.revoke('d');
+   try{
+     await new Promise(resolve=>setImmediate(resolve));
+     assert(settled);
+     assert(!ai.allowed('d'));
+   }finally{release();await rejected}
+ }
+ assert.deepEqual(state.paths,[]);
+ await ai.allow('d');
+ assert.deepEqual((await run({op:'list'})).models,[model]);
+});

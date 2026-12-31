@@ -13,6 +13,9 @@ import java.util.*;
  */
 final class LocalLibrary {
     private LocalLibrary() {}
+    static final class ChangedPreview extends IOException {
+        ChangedPreview(){super("Preview changed. Load the link again.");}
+    }
     static final long MAX_MEDIA = 2L * 1024 * 1024 * 1024;
 
     static final class CaptureFolder {
@@ -170,12 +173,19 @@ final class LocalLibrary {
 
     static JSONObject add(OfflineStore off, InputStream in, String filename, String mime,
                           JSONObject metadata, long expectedSize) throws Exception {
+        return add(off,in,filename,mime,metadata,expectedSize,null);
+    }
+
+    static JSONObject add(OfflineStore off,InputStream in,String filename,String mime,
+                          JSONObject metadata,long expectedSize,String reviewedDigest)throws Exception {
         require(off != null && off.current != null && off.current.localLibrary, "Choose an on-device library.");
         File incoming = new File(off.root,"incoming");
         Files.createDirectories(incoming.toPath());
         File part = File.createTempFile("local-", ".part", incoming);
         try {
-            String digest = copy(in, part, MAX_MEDIA), ext = MediaFormats.local(part,filename,mime), id = id();
+            String digest = copy(in,part,reviewedDigest==null?MAX_MEDIA:CaptureSource.MAX_BYTES);
+            if(reviewedDigest!=null&&!reviewedDigest.equals(digest))throw new ChangedPreview();
+            String ext=MediaFormats.local(part,filename,mime),id=id();
             require(expectedSize<0 || part.length()==expectedSize, "The provider returned an incomplete file. Try again.");
             JSONObject values = EmbeddedMetadata.inspect(part, "." + ext).getJSONObject("values");
             long now = System.currentTimeMillis();

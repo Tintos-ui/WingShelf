@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.17 · Unreleased
+
+Reject incomplete WebM and Matroska containers at import. Check that saved web media matches the reviewed download and honor cancellation at final progress. Recover the local AI request slot when a phone disconnects during library checks.
+
 ## v0.10.16 · Unreleased
 
 Append audio files without replacing your feed playlist. Open Manage tracks to start from a specific track, move it or remove it. A lost read permission no longer blocks the other tracks.

@@ -40,16 +40,23 @@ final class MediaFormats {
     static String local(File file, String name, String declared) throws Exception {
         String suffix = name==null?"":name.substring(name.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
         if (name==null || name.lastIndexOf('.')<1 || !suffix.matches("[a-z0-9]{1,24}")) suffix="bin";
+        String actual;
         try {
-            String actual=ImportQueue.format(file,declared);
-            if (movie(actual) && movie(suffix)) return suffix;
-            return actual;
+            actual=ImportQueue.format(file,declared);
         } catch (IOException failure) {
             // A broken known media file is never silently downgraded to an attachment.
             if (TYPES.containsKey(suffix) || (declared!=null && TYPES.containsValue(declared))) throw failure;
             return suffix;
         }
+        verifyIncoming(file,actual);
+        return movie(actual)&&movie(suffix)?suffix:actual;
     }
+
+    // Keep historical backup identification separate from new import admission.
+    static void verifyIncoming(File file,String ext)throws IOException{
+        if("webm".equals(ext)||"mkv".equals(ext))MatroskaInput.verify(file,ext);
+    }
+
     static boolean matches(File file,String ext) throws Exception {
         if (BINARY.equals(mime(ext))) return true;
         String detected=ImportQueue.format(file,mime(ext));

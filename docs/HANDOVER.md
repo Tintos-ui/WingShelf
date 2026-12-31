@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.17 development
+
+See the [recovery plan](superpowers/plans/2026-12-31-capture-recovery.md) and [evidence map](../test-lab/versions/0.10.17.json). Check upgrades from 811, 907 and 918. Inspect capture-retry.png and the received original. The device fixture substitutes a local stream for HTTPS. Verify real provider behavior separately.
+
 ## v0.10.16 development
 
 Read the [playlist plan](superpowers/plans/2026-12-31-feed-playlist.md) and [evidence map](../test-lab/versions/0.10.16.json). Check upgrades from builds 811, 907 and 917. Inspect music-repair.png. The playback fixture uses an app-owned MediaStore URI supplied directly to the player. Verify real picker permissions and route changes separately.

@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.17 in development
+
+Build 919 hardens [web capture](WEB_CAPTURE.md) and [local AI recovery](LOCAL_AI.md). The [lab plan](../test-lab/versions/0.10.17.json) uses public-neutral synthetic media and a loopback mock. No change to pairing or backup formats.
+
 ## v0.10.16 in development
 
 Build 918 adds [local playlist management](MEDIA_FEED.md) and recovery from revoked track access. The [cumulative plan](../test-lab/versions/0.10.16.json) uses synthetic media. Physical audio checks remain open.

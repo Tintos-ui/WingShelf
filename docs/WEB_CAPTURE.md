@@ -7,6 +7,10 @@ From a browser, share a link with **WingShelf**. Choose an on-device library or 
 3. Review the still preview when available, file type and size. Edit the title, source, comma-separated tags and description. The source defaults to the original page or media address without query parameters and fragments. Clear the source if its path contains private information.
 4. Choose **Save to** for the selected local library. A matching original is detected within that library. Closing the preview discards the temporary copy. An Eagle transfer is a separate, explicit action.
 
+## Interrupted video downloads
+
+Build 919 checks incoming WebM and Matroska container headers, declared lengths, track containers and media block boundaries with a one-million-element scan limit. It also accepts the video/mkv alias. If the download is incomplete or the temporary copy changes after review, load a fresh preview. The app compares SHA-256 during import before publishing a new local catalog. The check works without a Content-Length header. A structurally valid stream can still be incomplete when its length is unknown. This check cannot guarantee playback or verify the origin of a file. Existing backup identification stays unchanged.
+
 ## Collect links
 
 In build 911, share a text list or open Web capture and choose **Paste a list of links** with the address field empty. Paste up to 12 public HTTPS links, one per line, within 16,384 characters. Remove duplicates, headings and extra text. Optionally enter comma-separated tags. **Review links** validates the whole list locally. It opens the first link for review without fetching anything.
