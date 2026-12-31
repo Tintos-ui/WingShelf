@@ -2,20 +2,26 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
-## v0.10.25 · Unreleased
+## v0.10.26 · Unreleased
+
+- Search within a title, description, tag, source link or exact website. Save local website collections that include new matches.
+
+## v0.10.25 · Beta · 2026-12-31
+
+[Build 927](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.25) includes the changes from v0.10.22 through v0.10.25. [404 automated checks](https://github.com/Tintos-ui/WingShelf/actions/runs/52935290889) passed with synthetic media and a simulated model.
 
 - Review two to four selected PC images in a paired library. Approve previews individually before running local vision suggestions. Cancel or retry unfinished reviews. Copy suggestions manually without automatic metadata writes.
 
-## v0.10.24 · Unreleased
+## v0.10.24 · Included in v0.10.25
 
 - Filter missing source links and descriptions together or separately. Save local rules from Filters or Insights. Clear filtered selections after metadata changes to protect hidden items from subsequent edits.
 
-## v0.10.23 · Unreleased
+## v0.10.23 · Included in v0.10.25
 
 - Find direct video links on crowded pages, distinguish poster images from video links and return to page choices after a redirect. Known stream manifests and partial transfers are excluded.
 - The separate Capture 0.10.6 extension source adds a paged preview grid and temporary on-page selection. Firefox Android handoff and real Instagram compatibility still need testing.
 
-## v0.10.22 · Unreleased
+## v0.10.22 · Included in v0.10.25
 
 - Find visually similar images across preview ranges from one on-device reference. Review ranked matches in Compare & pick without modifying originals.
 

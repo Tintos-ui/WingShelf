@@ -40,9 +40,17 @@ Expand **Library check report** and use **Select report text** to select it for 
 - Downloaded bytes refer to the current local snapshot of the selected library. **Storage overview** uses the existing app-wide accounting, including caches and Trash. Its total can be larger.
 - Eagle import history counts completed receipts from the current pairing on this device. The most recent 20 entries display a title, format and completion time. Drafts, unconfirmed transfers and desktop-only imports are outside this history. A receipt records an import even if the corresponding item was later removed from Eagle.
 
+## Search a specific field
+
+Open **Filters → Search in**, pick **Title**, **Description**, **Tags**, **Source link** or **Exact website**, then type in the existing gallery search box. The first four choices match partial text regardless of case. A tag query must fit within one tag. Use the tag filters for exact assignments. **All fields** retains the original search behavior.
+
+For **Exact website**, enter a hostname such as `example.org`. Matching ignores case, protocol, port and path on the stored HTTP(S) source. A subdomain such as `art.example.org` is a different website. No browser visit or DNS lookup is needed. Use **Source link** for a path or a complete URL.
+
+Clear the text to keep the selected field. Remove the field chip to search all fields with the same text. Reset clears both. On-device libraries can save a field with a query. Live use requires an updated Connect server that acknowledges the field. Offline searches cover the downloaded subset.
+
 ## Source websites
 
-In an on-device library, choose a host under **Source websites** to open a temporary gallery. Use search when there are more than eight hosts. Hosts come from saved HTTP or HTTPS source metadata. Paths, query strings, fragments and ports do not split groups. Subdomains stay separate. Selecting a group never visits the website. No groups are shown for paired catalogs. Above 4,096 distinct hosts the section reports its limit instead of presenting incomplete counts.
+In an on-device library, choose a host under **Source websites** to open a temporary gallery. Save the group as a dynamic collection to include future imports from that hostname. Clear additional text before saving the host rule. Use search when there are more than eight hosts. Hosts come from saved HTTP or HTTPS source metadata. Paths, query strings, fragments and ports do not split groups. Subdomains stay separate. Selecting a group never visits the website. No groups are shown for paired catalogs. Above 4,096 distinct hosts the section reports its limit instead of presenting incomplete counts.
 
 ## Color and visual similarity (v0.10.5 Beta)
 

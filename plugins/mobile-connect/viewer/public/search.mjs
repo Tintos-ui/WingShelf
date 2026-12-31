@@ -1,6 +1,23 @@
 // One filter model for live queries, local snapshots, saved searches and temporary galleries.
 import {imageExts,videoExts} from './navigation.mjs';
-export const filterDefaults=Object.freeze({q:'',folder:'',include:[],exclude:[],match:'all',type:'all',minRating:'',maxRating:'',minSize:'',maxSize:'',from:'',to:'',untagged:false,missingSource:false,missingDescription:false,uncategorized:false,extension:'',orientation:'',minWidth:'',minHeight:'',maxWidth:'',maxHeight:'',offlineOnly:false});
+// Parse metadata only. Never follow a URL or expose its path in Insights.
+export function sourceHost(value){
+  if(typeof value!=='string'||value.length>4096||!/^https?:\/\/[^/?#@\s]+(?:[/?#]|$)/i.test(value)||/[\\\x00-\x20]/.test(value))return '';
+  try{
+    const u=new URL(value);
+    if(u.username||u.password||!u.hostname||u.hostname.length>253)return '';
+    const host=u.hostname.toLowerCase().replace(/\.$/,'');
+    if(host.startsWith('[')&&host.endsWith(']'))return host;
+    return host.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))?host:'';
+  }catch{return ''}
+}
+export const fieldLabels=Object.freeze({title:'Title',description:'Description',tags:'Tags',link:'Source link',website:'Exact website'});
+const validField=field=>typeof field==='string'&&Object.prototype.hasOwnProperty.call(fieldLabels,field);
+function websiteQuery(q){
+ if(!q||/[\\/?#@%\s]/.test(q)||q.includes(':')&&!/^\[[a-f0-9:.]+\]$/i.test(q))return '';
+ return sourceHost('https://'+q);
+}
+export const filterDefaults=Object.freeze({field:'',q:'',folder:'',include:[],exclude:[],match:'all',type:'all',minRating:'',maxRating:'',minSize:'',maxSize:'',from:'',to:'',untagged:false,missingSource:false,missingDescription:false,uncategorized:false,extension:'',orientation:'',minWidth:'',minHeight:'',maxWidth:'',maxHeight:'',offlineOnly:false});
 // Match names independently of spelling, but never rewrite stored Eagle tags.
 export const tagKey=t=>t.toLowerCase();
 export const hasTag=(names,t)=>Array.from(names).some(n=>tagKey(n)===tagKey(t));
@@ -24,25 +41,27 @@ export function normalizeFilter(v={}){
  if(!v||typeof v!=='object')v={};
  const include=tagValues(v.include),exclude=tagValues(v.exclude).filter(t=>!hasTag(include,t));
  const minRating=decimal(v.minRating,0,5),maxRating=decimal(v.maxRating,0,5);
- return {q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
+ return {field:validField(v.field)?v.field:"",q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
   include,exclude,match:v.match==='any'?'any':'all',type:allowedType.includes(v.type)?v.type:'all',minRating,maxRating,
   minSize:decimal(v.minSize,0,1e9),maxSize:decimal(v.maxSize,0,1e9),from:date(v.from),to:date(v.to),untagged:v.untagged===true,missingSource:v.missingSource===true,missingDescription:v.missingDescription===true,uncategorized:v.uncategorized===true,extension:typeof v.extension==='string'&&/^[a-z0-9]{1,16}$/i.test(v.extension.trim().replace(/^\./,''))?v.extension.trim().replace(/^\./,'').toLowerCase():'',orientation:aspectPresets.has(v.orientation)||['portrait','landscape','square'].includes(v.orientation)?v.orientation:'',minWidth:decimal(v.minWidth,1,1000000),minHeight:decimal(v.minHeight,1,1000000),maxWidth:decimal(v.maxWidth,1,1000000),maxHeight:decimal(v.maxHeight,1,1000000),offlineOnly:v.offlineOnly===true};
 }
 export const validPixelLimit=value=>value===''||(/^\d{1,7}$/.test(value)&&Number(value)>=1&&Number(value)<=1000000);
 export function readFilter(p){
+ if(p.has('field')&&(p.getAll('field').length!==1||!validField(p.get('field'))))throw Error('Invalid search field.');
  for(const key of ['missingSource','missingDescription']){
   if(p.has(key)&&(p.getAll(key).length!==1||p.get(key)!=='1'))throw Error('Invalid metadata filter.');
  }
  for(const key of ['maxWidth','maxHeight'])if(p.has(key)&&(!validPixelLimit(p.get(key))||p.getAll(key).length!==1))throw Error('Invalid pixel limit.');
  const include=[...p.getAll('include'),...(p.get('tag')?[p.get('tag')]:[])],exclude=p.getAll('exclude');
  if(include.length>40||exclude.length>40||include.some(t=>!tagValues([t]).length)||exclude.some(t=>!tagValues([t]).length))throw Error('Invalid tag filter.');
- const f=normalizeFilter({q:p.get('q'),folder:p.get('folder'),include,exclude,match:p.get('match'),type:p.get('type'),
+ const f=normalizeFilter({field:p.get('field'),q:p.get('q'),folder:p.get('folder'),include,exclude,match:p.get('match'),type:p.get('type'),
  minRating:p.get('minRating'),maxRating:p.get('maxRating'),minSize:p.get('minSize'),maxSize:p.get('maxSize'),from:p.get('from'),to:p.get('to'),untagged:p.get('untagged')==='1',missingSource:p.has('missingSource'),missingDescription:p.has('missingDescription'),uncategorized:p.get('uncategorized')==='1',extension:p.get('extension'),orientation:p.get('orientation'),minWidth:p.get('minWidth'),minHeight:p.get('minHeight'),maxWidth:p.get('maxWidth'),maxHeight:p.get('maxHeight')});
  return f;
 }
 export function filterParams(f,sort='import-desc'){
  f=normalizeFilter(f);const p=new URLSearchParams({q:f.q,folder:f.folder,type:f.type,sort});
  for(const t of f.include)p.append('include',t);for(const t of f.exclude)p.append('exclude',t);
+ if(f.field&&f.q.trim())p.set('field',f.field);
  if(f.match==='any')p.set('match','any');
  for(const k of ['minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight','maxWidth','maxHeight'])if(f[k]!=='')p.set(k,f[k]);
  for(const key of ['missingSource','missingDescription'])if(f[key])p.set(key,'1');
@@ -50,11 +69,12 @@ export function filterParams(f,sort='import-desc'){
  if(p.toString().length>11000)throw Error('The search is too long. Remove some tags or shorten the text.');
  return p;
 }
-export const hasFilter=f=>{f=normalizeFilter(f);return Boolean(f.q||f.folder||f.include.length||f.exclude.length||f.type!=='all'||f.minRating!==''||f.maxRating!==''||f.minSize!==''||f.maxSize!==''||f.from||f.to||f.untagged||f.missingSource||f.missingDescription||f.uncategorized||f.extension||f.orientation||f.minWidth||f.minHeight||f.maxWidth||f.maxHeight||f.offlineOnly)};
+export const hasFilter=f=>{f=normalizeFilter(f);return Boolean(f.field||f.q||f.folder||f.include.length||f.exclude.length||f.type!=='all'||f.minRating!==''||f.maxRating!==''||f.minSize!==''||f.maxSize!==''||f.from||f.to||f.untagged||f.missingSource||f.missingDescription||f.uncategorized||f.extension||f.orientation||f.minWidth||f.minHeight||f.maxWidth||f.maxHeight||f.offlineOnly)};
 const kind=e=>e==='gif'?'gif':videoExts.has(e)?'video':imageExts.has(e)?'image':'other';
 export function makePredicate(filter){
  const f=normalizeFilter(filter),q=f.q.trim().toLowerCase(),from=f.from?Date.parse(f.from+'T00:00:00Z'):null,to=f.to?Date.parse(f.to+'T00:00:00Z')+86400000:null;
  const include=f.include.map(tagKey),exclude=f.exclude.map(tagKey);
+ const website=f.field==='website'?websiteQuery(q):null;
  const ratio=aspectPresets.has(f.orientation)?f.orientation.split(':').map(Number):null;
  return x=>{
   const rating=Number(x.rating)||0,size=Number(x.size)||0,imported=Number(x.importedAt)||0;
@@ -88,7 +108,14 @@ export function makePredicate(filter){
    if(include.length&&!(f.match==='any'?include.some(t=>keys.has(t)):include.every(t=>keys.has(t))))return false;
    if(exclude.some(t=>keys.has(t)))return false;
   }
-  return !q||[x.name,x.annotation,x.url,...ts].join(' ').toLowerCase().includes(q);
+  if(!q)return true;
+  if(f.field==='website')return !!website&&sourceHost(x.url)===website;
+  if(f.field==='tags')return ts.some(tag=>tag.toLowerCase().includes(q));
+  if(f.field){
+   const value=f.field==='title'?x.name:f.field==='description'?x.annotation:x.url;
+   return typeof value==='string'&&value.toLowerCase().includes(q);
+  }
+  return [x.name,x.annotation,x.url,...ts].join(' ').toLowerCase().includes(q);
  };
 }
 export function setTag(f,t,mode){
@@ -112,7 +139,7 @@ export function normalizeSearches(raw){
 // Human-readable rules also form the local saved-search index. No item queries.
 export function describeSearch({filter:f,sort},folders=new Map(),sorts=new Map()){
  const parts=[];
- if(f.q)parts.push('Text “'+f.q+'”');
+ if(f.q)parts.push((fieldLabels[f.field]||'Text')+' “'+f.q+'”');
  if(f.folder)parts.push('Folder '+(folders.get(f.folder)||f.folder));
  if(f.type!=='all')parts.push({image:'Images',gif:'GIFs',video:'Videos',other:'Other'}[f.type]);
  if(f.include.length)parts.push((f.match==='any'?'Any':'All')+' tags · '+f.include.join(', '));

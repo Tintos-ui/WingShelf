@@ -2,19 +2,25 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
-## v0.10.25 in development
+## v0.10.26 in development
+
+Build 928 adds [field search and website collections](LIBRARY_INSIGHTS.md#search-a-specific-field). Device acceptance is pending.
+
+## v0.10.25 Beta
+
+[Build 927](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.25) shipped on 2026-12-31 at fcef05bda1adc5fe200f333ec4bf6297113a3dff. [Test Lab](https://github.com/Tintos-ui/WingShelf/actions/runs/52935290889) passed 404 checks. All five public files matched the verified signing outputs.
 
 Build 927 adds [reviewed PC image suggestions](LOCAL_AI.md#review-several-pc-images) to build 926. Real local-model acceptance remains open.
 
-## v0.10.24 in development
+## v0.10.24 included in v0.10.25
 
 Build 926 adds [metadata gap collections](LIBRARY_INSIGHTS.md#find-incomplete-metadata) to build 925. Physical checks remain pending.
 
-## v0.10.23 in development
+## v0.10.23 included in v0.10.25
 
 Build 925 includes build 924 and [video link recovery](WEB_CAPTURE.md#video-link-review). The [lab plan](../test-lab/versions/0.10.23.json) separates synthetic evidence from [physical checks](BETA_WORKFLOWS.md). Capture 0.10.6 has its own signing and installation process.
 
-## v0.10.22 in development
+## v0.10.22 included in v0.10.25
 
 Build 924 adds [reference search](LIBRARY_INSIGHTS.md#find-similar-images) across ranges of local previews. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.22.json). Physical acceptance remains pending.
 

@@ -12,7 +12,7 @@ import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {nativeVideoBridge,videoProblem} from './native-video.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
-import {storeSearches,describeSearch,changeSearch,validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
+import {fieldLabels,storeSearches,describeSearch,changeSearch,validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
 import {createMetadataInspector} from './metadata-inspector.mjs';
 import {createShortlist,createInsights,collectionFilter} from './insights-ui.mjs';
 import {createOfflineApi} from './offline-api.mjs';
@@ -568,6 +568,8 @@ async function remoteApi(url,options){
   // Older Connect servers silently discard unknown orientation values.
   if(url.startsWith('/api/items?')||url.startsWith('/api/item-ids?')){
     const query=new URLSearchParams(url.slice(url.indexOf('?')+1)),ratio=query.get('orientation');
+    if(query.has('field')&&data.appliedField!==query.get('field'))
+      throw Error('Connect did not confirm the search field. Reload or update Connect.');
     if(query.has('missingSource')||query.has('missingDescription')){
       for(const key of ['missingSource','missingDescription'])if(data.appliedMetadata?.[key]!==query.has(key))
         throw Error('Connect did not confirm the metadata filters. Reload or update Connect.');
@@ -662,6 +664,7 @@ function renderActiveFilters(){
   for(const t of f.include)chip(t,()=>setActiveFilter({...activeFilter(),include:f.include.filter(x=>x!==t)}));
   for(const t of f.exclude)chip('Not '+t,()=>setActiveFilter({...activeFilter(),exclude:f.exclude.filter(x=>x!==t)}));
   if(f.match==='any'&&f.include.length>1)chip('Any tag',()=>setActiveFilter({...activeFilter(),match:'all'}));
+  if(f.field)chip('Search in '+fieldLabels[f.field],()=>setActiveFilter({...activeFilter(),field:''}));
   if(f.untagged)chip('Untagged',()=>setActiveFilter({...activeFilter(),untagged:false}));
   if(f.missingSource)chip('Missing source link',()=>setActiveFilter({...activeFilter(),missingSource:false}));
   if(f.missingDescription)chip('Missing description',()=>setActiveFilter({...activeFilter(),missingDescription:false}));
@@ -746,8 +749,9 @@ function selectTag(t,mode='include'){
 function syncSearchField(){
   if($('search').value!==activeQuery())$('search').value=activeQuery();
   updateSearchClear();
-  $('search').placeholder=selectionView?'Search this gallery':'Search library';
-  $('search').setAttribute('aria-label',selectionView?'Search temporary gallery':'Search library');
+  const field=activeFilter().field;
+  $('search').placeholder=field==='website'?'example.com':field?'Search in '+fieldLabels[field]:selectionView?'Search this gallery':'Search library';
+  $('search').setAttribute('aria-label',field?'Search in '+fieldLabels[field]:selectionView?'Search temporary gallery':'Search library');
 }
 function renderFilters(){
   $('folders').replaceChildren();
@@ -1399,8 +1403,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.25':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.25':data.offline?'Offline library · v0.10.25':data.paired?'Paired device · v0.10.25':testMode?'Password-free test mode · v0.10.25':'Device settings · v0.10.25';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.26':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.26':data.offline?'Offline library · v0.10.26':data.paired?'Paired device · v0.10.26':testMode?'Password-free test mode · v0.10.26':'Device settings · v0.10.26';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -1931,7 +1935,7 @@ function renderSearchControls(){
  const f=activeFilter();
  const counts=[['tags',f.include.length+f.exclude.length+Number(f.untagged)],['properties',['extension','orientation','minWidth','minHeight','maxWidth','maxHeight','missingSource','missingDescription','uncategorized'].filter(k=>!!f[k]).length],['rating',['minRating','maxRating','minSize','maxSize','from','to'].filter(k=>f[k]!=='').length]];
  for(const [key,n] of counts){const label=$('filter-section-'+key);label.textContent=label.dataset.label+(n?' · '+n:'')}
- for(const k of ['match','minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight','maxWidth','maxHeight'])if(document.activeElement!==$('filter-'+k))$('filter-'+k).value=f[k];
+ for(const k of ['field','match','minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight','maxWidth','maxHeight'])if(document.activeElement!==$('filter-'+k))$('filter-'+k).value=f[k];
  for(const k of ['missingSource','missingDescription'])$('filter-'+k).checked=f[k];
  $('filter-untagged').checked=f.untagged;$('filter-uncategorized').checked=f.uncategorized;
  if($('filter-dialog').open)renderFilterTags();
@@ -2075,6 +2079,8 @@ function currentSearchRules(){
  if(selectionView&&!selectionView.rule)throw Error('Return to the library to save a search.');
  applyPendingSearch();
  const filter=collectionFilter(activeFilter(),selectionView?.rule);
+ if(filter.field&&!filter.q.trim())throw Error('Enter search text before saving a field search.');
+ if(filter.field&&!standalone())throw Error('Save field searches in an on-device library. Older paired viewers may ignore the field.');
  // Older paired viewers cannot restore these fields.
  if((filter.missingSource||filter.missingDescription)&&!standalone())throw Error('Save metadata filters in an on-device library. Older paired viewers may ignore them.');
  if((filter.orientation?.includes(':')||filter.maxWidth||filter.maxHeight)&&!standalone())throw Error('Save exact ratios and pixel limits in an on-device library. Older paired viewers may ignore this filter.');
@@ -2865,7 +2871,7 @@ function renderBulk(){
  for(const t of options){const b=el('button','tag',adding?'+ '+t:'− '+t+' · '+counts.get(tagKey(t)).count+'/'+chosen.size);b.onclick=()=>{if(bulkTags.size<40&&!hasTag(bulkTags,t))bulkTags.add(t);renderBulk()};$('bulk-tags-options').append(b)}
 }
 $('filter-tag-mode').onchange=renderFilterTags;
-for(const k of ['match','minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight'])$('filter-'+k).onchange=()=>updateFilter({[k]:$('filter-'+k).value});
+for(const k of ['field','match','minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight'])$('filter-'+k).onchange=()=>updateFilter({[k]:$('filter-'+k).value});
 for(const key of ['maxWidth','maxHeight']){
  const input=$('filter-'+key),hint=$('filter-bounds-help');
  input.oninput=()=>{hint.textContent=''};

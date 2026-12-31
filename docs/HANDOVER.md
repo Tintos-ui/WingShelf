@@ -2,7 +2,11 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
-## v0.10.25 development
+## v0.10.26 development
+
+Check the [field search plan](superpowers/plans/2026-12-31-search-fields.md), [Test Lab scope](../test-lab/versions/0.10.26.json) and [device checklist](BETA_WORKFLOWS.md). Build 927 is the published Beta baseline.
+
+## v0.10.25 Beta
 
 Check the [queue plan](superpowers/plans/2026-12-31-review-queue.md), [test scope](../test-lab/versions/0.10.25.json) and [physical checklist](BETA_WORKFLOWS.md).
 

@@ -5,6 +5,7 @@ import {normalizeFilter,hasTag} from './search.mjs';
 // Only offer dynamic collections when the saved-search schema can faithfully
 // represent the preview. A duplicate group is a snapshot, not a filter.
 function ruleFor(section,stat){
+  if(section==='sources')return {field:'website',q:stat.key};
   if(section==='types')return {type:stat.key};
   if(section==='formats'&&/^[a-z0-9]{1,16}$/i.test(stat.key))return {extension:stat.key};
   if(section==='tags')return {include:[stat.label]};
@@ -17,6 +18,8 @@ function ruleFor(section,stat){
 export function collectionFilter(current,rule){
   const filter=normalizeFilter(current);
   if(!rule)return filter;
+  if(rule.field==='website'&&(filter.missingSource||filter.q.trim()&&(filter.field!=='website'||filter.q.trim().toLowerCase()!==rule.q)))
+    throw Error('Clear the conflicting text or missing source filter before saving a website.');
   for(const field of ['folder','extension','type']){
     if(rule[field]&&filter[field]&&filter[field]!=='all'&&filter[field]!==rule[field])
       throw Error('Remove the conflicting filter before saving.');

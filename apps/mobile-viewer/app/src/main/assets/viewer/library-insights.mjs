@@ -4,17 +4,8 @@ import {tagKey} from './search.mjs';
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
 const present = value => typeof value === 'string' ? Boolean(value.trim()) : null;
 const list = value => Array.isArray(value) && value.every(v => typeof v === 'string') ? value : null;
-// Parse metadata only. Never follow a URL or expose its path in Insights.
-export function sourceHost(value){
-  if(typeof value!=='string'||value.length>4096||!/^https?:\/\/[^/?#@\s]+(?:[/?#]|$)/i.test(value)||/[\\\x00-\x20]/.test(value))return '';
-  try{
-    const u=new URL(value);
-    if(u.username||u.password||!u.hostname||u.hostname.length>253)return '';
-    const host=u.hostname.toLowerCase().replace(/\.$/,'');
-    if(host.startsWith('[')&&host.endsWith(']'))return host;
-    return host.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))?host:'';
-  }catch{return ''}
-}
+import {sourceHost} from './search.mjs';
+export {sourceHost};
 function unavailable() { throw Error('Catalog unavailable. Refresh the library and try again.'); }
 
 // One compact response keeps all comparisons within the same catalog. Neither

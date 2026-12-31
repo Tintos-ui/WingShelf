@@ -589,6 +589,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         c.ordered.set(cacheKey,ordered);
         if(c.ordered.size>4)c.ordered.delete(c.ordered.keys().next().value);
         const applied=filter.orientation.includes(':')?{appliedRatio:filter.orientation}:{};
+        if(filter.field)applied.appliedField=filter.field;
         if(filter.missingSource||filter.missingDescription)
           applied.appliedMetadata={missingSource:filter.missingSource,missingDescription:filter.missingDescription};
         if(filter.maxWidth||filter.maxHeight)applied.appliedBounds={maxWidth:filter.maxWidth,maxHeight:filter.maxHeight};

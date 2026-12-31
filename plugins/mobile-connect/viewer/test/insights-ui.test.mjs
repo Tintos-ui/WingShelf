@@ -693,3 +693,37 @@ test('PC image review forwards only scoped IDs on explicit action and rejects st
  assert.equal(window.eagleMobileTakeAction(),null);
  assert(!calls.some(c=>c.url.includes('local-ai')));
 });
+
+test('website rule saves only the normalized host without navigating',async t=>{
+ const {$,open,ids,calls}=await setup(t,true,true);
+ await open();
+ $('insights-sources').querySelector('button').click();
+ await until(()=>ids().join()==='LOCAL'&&!$('review-feed').disabled);
+ assert(!$('review-collect').hidden);
+ $('review-collect').click();$('saved-add').click();
+ const save=window.eagleMobileTakeAction();
+ assert.equal(save.searches[0].filter.field,'website');
+ assert.equal(save.searches[0].filter.q,'example.test');
+ assert(!JSON.stringify(save).includes('/forest'));
+ assert(!calls.some(c=>String(c.url).includes('example.test')));
+});
+
+test('unconfirmed search field blocks results on an older Connect server',async t=>{
+ const {$,ids}=await setup(t);
+ const field=$('filter-field');field.value='title';field.onchange();
+ $('search').value='Pines';$('search').oninput();
+ await until(()=>$('status').textContent.includes('did not confirm the search field'));
+ assert.deepEqual(ids(),[]);
+});
+
+test('scoped text follows typing, switching fields and clearing in a local gallery',async t=>{
+ const {$,ids}=await setup(t,true,true);
+ const field=$('filter-field');field.value='title';field.onchange();
+ $('search').value='Green';$('search').oninput();
+ await until(()=>$('status').textContent==='No matching media found.');
+ field.value='description';field.onchange();
+ await until(()=>ids().join()==='LOCAL');
+ $('search-clear').click();
+ await until(()=>ids().length===3);
+ assert.equal(field.value,'description');
+});

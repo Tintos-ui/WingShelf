@@ -1124,6 +1124,17 @@ public final class DeviceLabTest {
                     tapWebAction(scenario, "#filter-open");
                     tapWebAction(scenario, "#filters [data-type=image]");
                     waitForPage(scenario, "downloaded images", "document.querySelectorAll('#gallery .tile-hit').length===3");
+                    scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                        "(()=>{const f=document.querySelector('#filter-field');f.value='description';f.dispatchEvent(new Event('change'));"+
+                        "const q=document.querySelector('#search');q.value='palette';q.dispatchEvent(new Event('input'))})()",null));
+                    waitForPage(scenario,"search descriptions offline","document.querySelectorAll('#gallery .tile-hit').length===1 && !!document.querySelector('#gallery [data-item-id=FOREST]')");
+                    scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                        "(()=>{const f=document.querySelector('#filter-field');f.value='title';f.dispatchEvent(new Event('change'))})()",null));
+                    waitForPage(scenario,"titles exclude description matches","document.querySelector('#status').textContent==='No matching media found.' && document.querySelectorAll('#gallery .tile-hit').length===0");
+                    scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                        "(()=>{const f=document.querySelector('#filter-field');f.value='';f.dispatchEvent(new Event('change'));document.querySelector('#search-clear').click()})()",null));
+                    waitForPage(scenario,"clear scoped text only","document.querySelectorAll('#gallery .tile-hit').length===3 && !document.querySelector('#search').value");
+
                     tapWebAction(scenario, "#filter-section-properties");
                     tapWebAction(scenario, "#filter-missingDescription");
                     waitForPage(scenario, "all downloaded images have descriptions",

@@ -301,3 +301,48 @@ test('paired metadata filters agree with cached gallery and select all, excludin
   }
  }
 });
+
+test('scoped text searches only one field, including each tag separately',()=>{
+ const rows=['name','annotation','url','tags'].map((key,id)=>({id,[key]:key==='tags'?['Deep','Sky']:'Sky'}));
+ for(const [i,field] of ['title','description','link','tags'].entries()){
+  const f=normalizeFilter({field,q:'SKY'});
+  assert.equal(f.field,field);
+  assert.deepEqual(readFilter(filterParams(f)),f);
+  assert.deepEqual(rows.filter(makePredicate(f)).map(x=>x.id),[i]);
+ }
+ assert.equal(rows.filter(makePredicate({q:'sky'})).length,4);
+ assert.equal(rows.filter(makePredicate({field:'tags',q:'Deep Sky'})).length,0);
+ for(const bad of ['field=tags&field=link','field=unknown','field=__proto__'])
+  assert.throws(()=>readFilter(new URLSearchParams(bad)),/field/i);
+});
+
+test('website searches compare the complete normalized host on 20k synthetic items',()=>{
+ const f={q:'EXAMPLE.test.',field:'website',include:['Sky']};
+ const urls=['https://example.test:9443/a','http://EXAMPLE.test./','https://notexample.test','https://example.test.evil.test','https://sub.example.test','https://other.test/?site=example.test','https://a@example.test','file:///example.test',null,'https://example.test@evil.test'];
+ const items=Array.from({length:20000},(_,i)=>({id:String(i),tags:['Sky'],url:urls[i%urls.length]}));
+ const api=createOfflineApi({items,folders:[]}),q=filterParams(f);
+ const ids=api('/api/item-ids?'+q).ids;
+ assert.equal(ids.length,4000);
+ assert.ok(ids.every(id=>Number(id)%10<2));
+ assert.deepEqual(api('/api/items?limit=60&'+q).items.map(x=>x.id),ids.slice(0,60));
+ for(const text of ['https://example.test','example.test/path','a@example.test','example.test:443'])
+  assert.equal(items.filter(makePredicate({...f,q:text})).length,0);
+});
+
+test('scoped text pages and select all agree in paired and downloaded views',async t=>{
+ const fx=await makeFixture({pairedOnly:true,mobileFactory:root=>new MobilePairing({libraryRoot:root,file:path.join(path.dirname(root),'devices.json')})});
+ t.after(()=>fx.close());
+ fx.items.find(x=>x.id==='COAST').url='https://illustration.test/mountain';
+ const auth=fx.mobile.pair(fx.mobile.issue().value,'Synthetic');
+ const headers={authorization:'Bearer '+auth.token};
+ const all=await (await fetch(fx.url+'/api/items?limit=100',{headers})).json();
+ const offline=createOfflineApi({items:all.items,folders:[]});
+ for(const [field,q,expected] of [['title','mountain',['MOUNTAIN']],['link','mountain',['COAST']],['website','illustration.test',['COAST']],['tags','secret',[]],['description','palette',['FOREST']]]){
+  for(const route of ['items','item-ids']){
+   const path='/api/'+route+'?'+filterParams({field,q});
+   const live=await (await fetch(fx.url+path,{headers})).json();
+   assert.equal(live.appliedField,field);
+   for(const data of [live,offline(path)])assert.deepEqual(data.ids??data.items.map(x=>x.id),expected);
+  }
+ }
+});
