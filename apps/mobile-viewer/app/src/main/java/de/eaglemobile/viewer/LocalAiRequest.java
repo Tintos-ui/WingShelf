@@ -25,4 +25,60 @@ final class LocalAiRequest {
         return inspect(model).put("op","suggest").put("id",preview(id).getString("id"))
             .put("revision",revision).put("reviewed",true);
     }
+
+    /** Activity thread only. Unreviewed entries have no authority to start inference. */
+    static final class Queue {
+        private final String[] ids,revisions,results;
+        private final boolean[] skipped;
+        Queue(org.json.JSONArray selection)throws JSONException {
+            int size=selection.length();
+            if(size<2||size>4)throw new IllegalArgumentException();
+            ids=new String[size];revisions=new String[size];results=new String[size];skipped=new boolean[size];
+            java.util.Set<String> seen=new java.util.HashSet<>();
+            for(int i=0;i<size;i++){
+                if(!(selection.get(i) instanceof String))throw new IllegalArgumentException();
+                ids[i]=preview(selection.getString(i)).getString("id");
+                if(!seen.add(ids[i]))throw new IllegalArgumentException();
+            }
+        }
+        int size(){return ids.length;}
+        String id(int i){return ids[i];}
+        String result(int i){return results[i];}
+        int pending(){
+            for(int i=0;i<size();i++)if(!skipped[i]&&results[i]==null&&revisions[i]==null)return i;
+            return -1;
+        }
+        void review(int i,String revision){
+            if(i<0||i!=pending()||!revision.matches("[a-f0-9]{64}"))throw new IllegalStateException();
+            revisions[i]=revision;
+        }
+        void skip(int i){
+            if(i<0||i!=pending())throw new IllegalStateException();
+            omit(i);
+        }
+        void omit(int i){
+            if(results[i]!=null||revisions[i]!=null)throw new IllegalStateException();
+            skipped[i]=true;
+        }
+        boolean approved(int i){return revisions[i]!=null;}
+        int count(){
+            int n=0;
+            for(String revision:revisions)if(revision!=null)n++;
+            return n;
+        }
+        int next(){
+            if(pending()==-1)for(int i=0;i<size();i++)if(revisions[i]!=null)return i;
+            return -1;
+        }
+        JSONObject request(JSONObject model)throws JSONException {
+            int i=next();
+            if(i<0)throw new IllegalStateException();
+            return suggest(model,ids[i],revisions[i]);
+        }
+        void complete(int i,String text){
+            if(i<0||i!=next()||text==null)throw new IllegalStateException();
+            results[i]=text;revisions[i]=null;
+        }
+        void pause(){java.util.Arrays.fill(revisions,null);}
+    }
 }

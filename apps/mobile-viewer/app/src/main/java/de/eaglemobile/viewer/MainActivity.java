@@ -544,7 +544,7 @@ public final class MainActivity extends Activity {
                     .put("offlineIndexReady",off!=null&&bound.deviceId.equals(off.deviceId)
                         &&(snapshot!=null||off.loadWarning.isEmpty())&&off.missingOriginals()==0
                         &&(!local||OfflineStore.sameMedia(displayed,current)));
-            status.put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
+            status.put("aiReview",true).put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
             status.put("imageSearch",bound.local()&&local&&snapshot!=null);
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
             status.put("metadataInspector",true).put("libraryInsights",true).put("standalone",bound.local())
@@ -626,14 +626,18 @@ public final class MainActivity extends Activity {
             String action=request.optString("kind");
             if("local-import".equals(action)&&standalone()){showImports();return;}
             if("local-actions".equals(action)&&standalone()){openLocalActions();return;}
-            if("local-ai".equals(action)||"ai-suggest".equals(action)){
+            if("local-ai".equals(action)||"ai-suggest".equals(action)||"ai-review".equals(action)){
                 if(!foreground||connection==null||standalone()||!readyForChange())return;
                 JSONArray ids=request.getJSONArray("ids");
                 boolean vision="ai-suggest".equals(action);
-                if(ids.length()!=(vision?1:0)||vision&&!OfflineStore.id(ids.getString(0)))return;
+                LocalAiRequest.Queue batch=null;
+                if("ai-review".equals(action)){
+                    if(!importLive(connection)||!connection.deviceId.equals(request.getString("libraryKey")))return;
+                    batch=new LocalAiRequest.Queue(ids);
+                }else if(ids.length()!=(vision?1:0)||vision&&!OfflineStore.id(ids.getString(0)))return;
                 if(videoPlayer!=null)videoPlayer.pause();
                 closeLocalAI();
-                localAI=new LocalAiDialog(this,vision?ids.getString(0):null);
+                localAI=new LocalAiDialog(this,vision?ids.getString(0):null,batch);
                 return;
             }
             if("media-diagnostics".equals(action)&&readyForChange()){
@@ -1224,6 +1228,7 @@ public final class MainActivity extends Activity {
         catch(Exception e){libraryError();}
     }
     private void activateLibrary(Connection next){
+        closeLocalAI();
         batchUndo=null;
         openAfterSwitch=null;returnFromLocalActions=false;
         if(imports!=null){imports.cancel();imports=null;}

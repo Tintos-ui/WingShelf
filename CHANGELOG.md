@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.25 · Unreleased
+
+- Review two to four selected PC images in a paired library. Approve previews individually before running local vision suggestions. Cancel or retry unfinished reviews. Copy suggestions manually without automatic metadata writes.
+
 ## v0.10.24 · Unreleased
 
 - Filter missing source links and descriptions together or separately. Save local rules from Filters or Insights. Clear filtered selections after metadata changes to protect hidden items from subsequent edits.

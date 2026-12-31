@@ -891,6 +891,38 @@ public final class DeviceLabTest {
                 capture("local-ai");
                 device.pressBack();
                 waitForPage(scenario,"no automatic edit","document.querySelector('#detail').open && !document.querySelector('#detail').textContent.includes('Synthetic peaks')");
+                device.pressBack();
+                waitForPage(scenario,"gallery again","!document.querySelector('#detail').open && document.querySelectorAll('#gallery .tile-hit').length===5");
+                tapWebAction(scenario,"#gallery-menu-open");
+                tapWebAction(scenario,"#edit-gallery");
+                tapWebAction(scenario,"[data-item-id=MOUNTAIN] .tile-hit");
+                tapWebAction(scenario,"[data-item-id=COAST] .tile-hit");
+                tapWebAction(scenario,"#selection-more");
+                waitForPage(scenario,"two eligible PC images","!document.querySelector('#ai-review').hidden");
+                tapWebAction(scenario,"#ai-review");
+                tapNativeText("Find local models");
+                tapNativeText("lab:vision · 111111111111");
+                tapNativeText("Review selected images");
+                assertTrue(device.wait(Until.hasObject(By.textContains("Preview 1 of 2")),15000));
+                tapNativeText("Include image");
+                assertTrue(device.wait(Until.hasObject(By.textContains("Preview 2 of 2")),15000));
+                tapNativeText("Include image");
+                assertTrue(device.wait(Until.hasObject(By.textContains("2 approved")),10000));
+                assertFalse(device.hasObject(By.textContains("Synthetic peaks")));
+                tapNativeText("Analyze approved images");
+                assertTrue(device.wait(Until.hasObject(By.textContains("Review suggestions")),20000));
+                assertTrue(device.wait(Until.hasObject(By.textContains("MOUNTAIN · lab:vision")),10000));
+                assertTrue(device.wait(Until.hasObject(By.textContains("COAST · lab:vision")),10000));
+                capture("reviewed-images");
+                waitForPage(scenario,"selection retained without edits","document.querySelector('#selection-count').textContent==='2 selected' && !document.querySelector('#gallery').textContent.includes('Synthetic peaks')");
+                // Rebind the disposable connection through the same teardown used by library switches.
+                scenario.onActivity(a->{
+                    assertNotNull(state(a,"localAI"));
+                    invoke(a,"activateLibrary",new Class<?>[]{Connection.class},a.activeLibrary());
+                    assertNull(state(a,"localAI"));
+                });
+                assertTrue(device.wait(Until.gone(By.textContains("Review suggestions")),5000));
+                waitForLibrary(scenario,owner,true);
             }catch(Exception|AssertionError failure){
                 try{capture("failed");}catch(Exception|AssertionError e){failure.addSuppressed(e);}
                 throw failure;

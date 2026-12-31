@@ -15,10 +15,10 @@ async function until(check) {
   }
   assert.fail('Timed out waiting for gallery');
 }
-async function setup(t,offline=false,standalone=false,thirdImage=false) {
+async function setup(t,offline=false,standalone=false,thirdImage=false,twoStills=false) {
   const local = {id:'LOCAL',name:'Pines',annotation:'Green',url:'https://example.test/forest',
     tags:['Forest'],folders:['B'],ext:'jpg',width:320,height:240,size:1000,rating:3,importedAt:2};
-  const other = {...local,id:'OTHER',name:'Dunes',tags:[],folders:[],annotation:'',url:'',ext:'gif',importedAt:1};
+  const other = {...local,id:'OTHER',name:'Dunes',tags:[],folders:[],annotation:'',url:'',ext:twoStills?'png':'gif',importedAt:1};
   const snapshot = {folders:[{id:'A',name:'Nature'},{id:'B',name:'Alpine',parentId:'A'}],
     items:standalone?[local,other,{...other,id:'V',ext:thirdImage?'jpg':'mp4',name:thirdImage?'Hills':other.name}]:offline?[local]:[local,other],
     localLibrary:standalone,savedTags:['Forest','Water']};
@@ -667,3 +667,29 @@ for(const [key,label,field] of [['source','Missing source link','missingSource']
   assert(save.searches[0].filter[field]);
  });
 }
+
+test('PC image review excludes mixed image and GIF selections',async t=>{
+ const {$,snapshot,update,calls}=await setup(t);
+ await update({localAI:true,aiReview:true});
+ $('edit-gallery').click();await $('select-all').click();
+ assert($('ai-review').hidden);
+ assert.equal(window.eagleMobileTakeAction(),null);
+ assert(!calls.some(c=>c.url.includes('local-ai')));
+});
+
+test('PC image review forwards only scoped IDs on explicit action and rejects stale taps',async t=>{
+ const {$,update,calls}=await setup(t,false,false,false,true);
+ await update({localAI:true,aiReview:true});
+ $('edit-gallery').click();await $('select-all').click();
+ const review=$('ai-review');
+ assert(!review.hidden);
+ assert.equal(window.eagleMobileTakeAction(),null);
+ review.click();
+ assert.deepEqual(window.eagleMobileTakeAction(),{kind:'ai-review',ids:['LOCAL','OTHER'],libraryKey:'demo'});
+ const stale=review.onclick;
+ await update({online:false});
+ assert(review.hidden);
+ stale({preventDefault(){}});
+ assert.equal(window.eagleMobileTakeAction(),null);
+ assert(!calls.some(c=>c.url.includes('local-ai')));
+});

@@ -1,6 +1,6 @@
-# From public Beta 0.10.5 to candidate 0.10.24
+# From public Beta 0.10.5 to candidate 0.10.25
 
-[0.10.5](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) introduced capture review, editing, Media Feed and library tools. The [published 0.10.21 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.21) includes these workflows except metadata gap filters, cross-range reference search and the video link review changes in the cumulative candidate. See the [version history](../CHANGELOG.md) for details.
+[0.10.5](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.5) introduced capture review, editing, Media Feed and library tools. The [published 0.10.21 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.21) includes these workflows except reviewed multi-image suggestions, metadata gap filters, cross-range reference search and the video link review changes in the cumulative candidate. See the [version history](../CHANGELOG.md) for details.
 
 | Workflow | Changes since 0.10.5 |
 | --- | --- |
@@ -10,11 +10,11 @@
 | Find and organize | [Find missing descriptions and sources](LIBRARY_INSIGHTS.md#find-incomplete-metadata), save local rules and clear stale filtered selections after edits. Filter by pixel bounds and exact ratio, review source websites and revise saved searches without losing pins. Undo the last local metadata batch. Rename titles with numbering, affixes or literal replacement and check for collisions beyond the visible selection. |
 | Compare and edit | [Find similar images](LIBRARY_INSIGHTS.md#find-similar-images) from one local preview across ranges. [Shortlist local variants](LIBRARY_INSIGHTS.md#compare-and-pick) against a fixed reference and restore the prior selection. Compare JPEG or PNG images with a divider and sampled tones. Refine a clip in a two-second window with 10 ms nudges. Preview forward, reverse or ping-pong GIF loops. Choose a GIF frame for an explicit reverse-search handoff. |
 | Browse and listen | Open available libraries directly. Navigate Settings and reorder Quick controls by keyboard. Test Android haptic feedback. Append, reorder or remove local tracks and keep listening when one loses permission. |
-| Optional desktop assistance | Opt in to a local model for single-message chat or reviewed image suggestions. Recover the request slot after an interrupted library check. No automatic model installation. |
+| Optional desktop assistance | [Review two to four PC images](LOCAL_AI.md#review-several-pc-images) and approve individual previews before starting a queue. Opt in to a local model for single-message chat or reviewed image suggestions. Recover the request slot after an interrupted library check. No automatic model installation. |
 
 ## Automated evidence
 
-Use the [candidate evidence map](../test-lab/versions/0.10.24.json) with the exact commit's Test Lab audit. Synthetic fixtures exercise single-file export, selection and restore, catalog changes, capture recovery and editor interactions. A loopback mock covers provider behavior. These checks cannot establish real hardware, site or model compatibility.
+Use the [candidate evidence map](../test-lab/versions/0.10.25.json) with the exact commit's Test Lab audit. Synthetic fixtures exercise single-file export, selection and restore, catalog changes, capture recovery and editor interactions. A loopback mock covers provider behavior. These checks cannot establish real hardware, site or model compatibility.
 
 ## Physical Galaxy A56 checklist · pending
 
@@ -23,4 +23,4 @@ Use the [candidate evidence map](../test-lab/versions/0.10.24.json) with the exa
 - Save a local search for both missing fields. Fill a description on one disposable item. Check that it leaves the results and the next bulk selection. Compare live and downloaded items within each scope.
 - Search from one local image for a resized copy beyond 240 previews. Cancel and restart. Open a similar set, pick a variant and restore the selection. Save a filtered search. Rename a subset with one hidden conflict, correct it, undo and reopen. Check titles, originals and the other library.
 - Scrub a longer clip, export a GIF, compare frames and test zoom, haptics and playlist interruptions with a headset.
-- Only with an opted-in PC and an available local model, try synthetic text and an image, reject suggestions and reconnect. Record skipped checks separately.
+- Only with an opted-in PC and an available local model, try synthetic text and images. Select three PC JPEGs, skip one and confirm two. Cancel, reconnect and review the unfinished previews. Check that no edits occurred. Record skipped checks separately.

@@ -13,6 +13,17 @@ When the phone disconnects during a library check, Connect releases the request 
 3. On Android open Settings → Privacy → **Local AI · Models and chat**. Find a model and check its name and digest prefix. Only the current message goes to the model. Recent replies stay in the dialog. Clear chat or close it to discard them. Backgrounding closes the dialog.
 4. From a connected JPEG or PNG choose **Suggest metadata** and select a vision model. **Load PC image** requests a small file, possibly the original. Review the image and original or thumbnail label. **Analyze this image** allows local inference using those exact PC bytes including embedded metadata. The phone sends the selected item ID and reviewed revision with the model choice. No phone file is uploaded. Select text to copy individual suggestions into the existing editor. Review them before saving. Nothing is applied automatically.
 
+## Review several PC images
+
+In a connected Eagle gallery on Android, use **Select & manage** to select two to four loaded JPEG or PNG items. Open **More selection actions → Review with local AI**. Both the Connect viewer and Android app need build 927 or later. Offline copies, restored-only items and on-device libraries are excluded.
+
+1. Choose an authorized local vision model. **Review selected images** requests PC previews in selection order. Each preview can be the original, including embedded metadata. Use a trusted private LAN because the existing connection is unencrypted.
+2. Choose **Include image** or **Skip image** on each preview. Check the approved IDs and model. **Review again** revisits included items. Close and restart to change a skipped choice.
+3. **Analyze approved images** sends one approved ID and its byte revision at a time to Connect. The local model receives the corresponding PC image. The phone never uploads a file. Watch the current ID and remaining count. Cancel stops the queue and discards late replies.
+4. Check the title, description and tags under each ID and model digest. Select and copy text into the existing editor manually. Confirm the destination item before saving. No edit, tag or Eagle write happens in this dialog.
+
+An error pauses the queue. Completed suggestions stay available in the dialog while it remains open. **Retry review** requires fresh approvals for unfinished images. An unavailable preview can be skipped. If the library connection is lost, reopen the selection after reconnecting. Closing or backgrounding clears the dialog. See the [queue plan](superpowers/plans/2026-12-31-review-queue.md) and [build 927 evidence map](../test-lab/versions/0.10.25.json).
+
 ## Limits and evidence
 
 - No automatic context, user-supplied file paths or provider URLs. Trust the local daemon. Checks before and after inference detect model drift but cannot make the daemon immutable.

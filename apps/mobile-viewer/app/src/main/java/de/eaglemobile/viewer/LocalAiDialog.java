@@ -19,6 +19,9 @@ final class LocalAiDialog {
     private final MainActivity owner;
     private final Connection bound;
     private final String id;
+    private LocalAiRequest.Queue batch;
+    private final ScrollView scroll;
+    private String progress="";
     private final LinearLayout panel;
     private final AlertDialog dialog;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -28,7 +31,8 @@ final class LocalAiDialog {
     private String transcript="";
     private String draft="";
 
-    LocalAiDialog(MainActivity activity,String mediaId) {
+    LocalAiDialog(MainActivity activity,String mediaId,LocalAiRequest.Queue selection) {
+        batch=selection;
         owner=activity;
         bound=activity.activeLibrary();
         id=mediaId;
@@ -36,11 +40,11 @@ final class LocalAiDialog {
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad=dp(18);
         panel.setPadding(pad,pad,pad,pad);
-        ScrollView scroll=new ScrollView(owner);
+        scroll=new ScrollView(owner);
         scroll.addView(panel);
         dialog=new AlertDialog.Builder(owner).setTitle("Local AI · "+bound.displayName())
             .setView(scroll).setNegativeButton("Close",null).create();
-        dialog.setOnDismissListener(d->{cancel();worker.shutdownNow();panel.removeAllViews();transcript="";draft="";});
+        dialog.setOnDismissListener(d->{cancel();batch=null;worker.shutdownNow();panel.removeAllViews();scroll.scrollTo(0,0);transcript="";draft="";});
         dialog.show();
         home();
     }
@@ -64,9 +68,9 @@ final class LocalAiDialog {
         panel.addView(b);
     }
     private void home(){
-        panel.removeAllViews();
+        panel.removeAllViews();scroll.scrollTo(0,0);
         label("Enable local AI in Connect → Devices for this phone. Use only a trusted network. LAN traffic is unencrypted. Ollama must run on the PC with cloud features disabled.");
-        label(id==null?"Each message is separate. No automatic context. Closing clears this chat.":
+        label(batch!=null?"Review "+batch.size()+" selected PC images. Previews may contain original files and embedded metadata. Choose each image before starting analysis. Closing discards the results.":id==null?"Each message is separate. No automatic context. Closing clears this chat.":
             "Load one PC image up to 512 KiB. This may be the original file with embedded metadata. Nothing is saved to your library.");
         button("Find local models",()->request(new JSONObject().put("op","list"),(data,image)->{
             JSONArray list=data.getJSONArray("models");
@@ -86,8 +90,9 @@ final class LocalAiDialog {
             model=option;
             boolean vision=data.getBoolean("vision");
             label(source(model)+(vision?" · Text and vision":" · Text only"));
-            if(id==null)chat();
+            if(id==null&&batch==null)chat();
             else if(!vision)label("Choose a vision model for image suggestions.");
+            else if(batch!=null)button("Review selected images",this::loadNext);
             else button("Load PC image",()->request(LocalAiRequest.preview(id),this::preview));
             button("Change model",this::home);
         });
@@ -144,8 +149,71 @@ final class LocalAiDialog {
         }));
         button("Back",this::home);
     }
+    private void loadNext()throws Exception{
+        int i=batch.pending();
+        if(i<0){summary();return;}
+        progress="Preview "+(i+1)+" of "+batch.size()+" · "+batch.id(i);
+        request(LocalAiRequest.preview(batch.id(i)),(data,bitmap)->{
+            String revision=data.getString("revision");
+            label(progress+"\n"+source(model));
+            ImageView image=new ImageView(owner);
+            image.setImageBitmap(bitmap);image.setAdjustViewBounds(true);image.setMaxHeight(dp(210));
+            image.setContentDescription("PC preview "+batch.id(i));panel.addView(image);
+            label("Include this "+(data.getBoolean("original")?"original image":"thumbnail")+
+                " with embedded metadata for local Ollama? Analysis starts only after final confirmation.");
+            button("Include image",()->{batch.review(i,revision);loadNext();});
+            button("Skip image",()->{batch.skip(i);loadNext();});
+        });
+    }
+    private void summary(){
+        panel.removeAllViews();scroll.scrollTo(0,0);
+        progress="";
+        if(batch.count()>0){
+            label("Ready for "+source(model)+" · "+batch.count()+" approved");
+            for(int i=0;i<batch.size();i++)if(batch.approved(i))label("Include · "+batch.id(i));
+            button("Analyze approved images",this::analyzeNext);
+            button("Review again",()->{batch.pause();loadNext();});
+        }else label("Review suggestions · No changes saved");
+        showResults();
+    }
+    private void showResults(){
+        boolean any=false;
+        for(int i=0;i<batch.size();i++)if(batch.result(i)!=null){
+            if(!any)label("Check each suggestion. Select text to copy to the editor.");
+            any=true;
+            label(batch.result(i)).setTextIsSelectable(true);
+        }
+        if(!any&&batch.pending()<0&&batch.count()==0)label("All images skipped.");
+    }
+    private void analyzeNext()throws Exception{
+        int i=batch.next();
+        if(i<0){summary();return;}
+        progress="Analyzing "+batch.id(i)+" · "+batch.count()+" remaining";
+        request(batch.request(model),(data,unused)->{
+            JSONArray tags=data.getJSONArray("tags");
+            StringBuilder text=new StringBuilder(batch.id(i)).append(" · ").append(source(model))
+                .append("\nTitle\n").append(data.optString("title","—"))
+                .append("\nDescription\n").append(data.optString("description","—")).append("\nTags\n");
+            for(int n=0;n<tags.length();n++){
+                if(n>0)text.append(", ");
+                text.append(tags.getString(n));
+            }
+            if(text.length()>16384)throw new IllegalArgumentException();
+            batch.complete(i,text.toString());
+            analyzeNext();
+        });
+    }
     private void error(String message){
-        panel.removeAllViews();label(message);button("Try again",this::home);
+        panel.removeAllViews();scroll.scrollTo(0,0);label(message);
+        if(batch!=null&&!progress.isEmpty()){
+            int failed=batch.pending();
+            label(progress+" · Unfinished images need fresh approval.");
+            batch.pause();progress="";
+            button("Retry review",this::loadNext);
+            if(failed>=0)button("Skip unavailable image",()->{batch.omit(failed);loadNext();});
+            button("Change model",this::home);
+            showResults();
+        }else button("Try again",this::home);
     }
     private interface Result{void show(JSONObject data,Bitmap bitmap)throws Exception;}
     private static Bitmap decode(String encoded){
@@ -166,7 +234,7 @@ final class LocalAiDialog {
         if(!owner.importLive(bound)){error("PC offline. Check the paired library and local network.");return;}
         SyncClient.Cancel job=new SyncClient.Cancel();
         active=job;
-        panel.removeAllViews();label("Waiting for the paired PC…");
+        panel.removeAllViews();scroll.scrollTo(0,0);label(progress.isEmpty()?"Waiting for the paired PC…":progress);
         button("Cancel",()->{cancel();error("Cancelled.");});
         handler.postDelayed(()->{if(active==job){cancel();error("The PC did not respond in time.");}},40000);
         worker.execute(()->{
@@ -198,7 +266,7 @@ final class LocalAiDialog {
         handler.removeCallbacksAndMessages(null);
         active=null;
         if(!owner.importLive(bound)){close();return false;}
-        panel.removeAllViews();
+        panel.removeAllViews();scroll.scrollTo(0,0);
         return true;
     }
 }

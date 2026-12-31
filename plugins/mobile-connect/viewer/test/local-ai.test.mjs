@@ -203,3 +203,23 @@ test('revoking pending model discovery cannot re-enable it on reconnect',{timeou
  await ai.allow('d');
  assert.deepEqual((await run({op:'list'})).models,[model]);
 });
+
+test('sequential reviewed suggestions stop on lost scope and resume only with fresh authorized bytes',async t=>{
+ const {ai,state}=await fixture(t);
+ await ai.allow('d');
+ let online=true;
+ const read=new Map([['A','first'],['B','second']]);
+ const post=input=>ai.run('d',input,async()=>{if(!online)throw Error('offline')},
+  new AbortController().signal,async id=>({bytes:Buffer.from(read.get(id))}));
+ const preview=async id=>({op:'suggest',...model,id,reviewed:true,revision:(await post({op:'preview',id})).revision});
+ const first=await preview('A'),second=await preview('B');
+ assert.equal(state.calls.length,0);
+ await post(first);
+ online=false;
+ await assert.rejects(post(second));
+ online=true;read.set('B','new second');
+ await assert.rejects(post(second));
+ assert.equal(state.calls.length,1);
+ await post(await preview('B'));
+ assert.deepEqual(state.calls.map(c=>c.messages[0].images),['first','new second'].map(s=>[Buffer.from(s).toString('base64')]));
+});
