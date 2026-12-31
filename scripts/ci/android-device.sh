@@ -274,6 +274,7 @@ run_extra() {
       bridge_pid=
       capture paired-runner
       capture labels-combine
+      capture saved-combination
     fi
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == localAiConnected ]]; then capture local-ai; fi

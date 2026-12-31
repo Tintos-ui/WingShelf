@@ -1440,8 +1440,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.35':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.35':data.offline?'Offline library · v0.10.35':data.paired?'Paired device · v0.10.35':testMode?'Password-free test mode · v0.10.35':'Device settings · v0.10.35';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.36':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.36':data.offline?'Offline library · v0.10.36':data.paired?'Paired device · v0.10.36':testMode?'Password-free test mode · v0.10.36':'Device settings · v0.10.36';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

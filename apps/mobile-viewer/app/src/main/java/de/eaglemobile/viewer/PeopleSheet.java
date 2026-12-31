@@ -105,7 +105,7 @@ final class PeopleSheet {
     private void confirm(People.Group group){
         reset();
         status=text(group==null?"Remove all names, aliases and links from this library?":"Remove "+group.name+" and all its links?");
-        text("Media and tags stay unchanged.");
+        text("This also removes saved combinations using these labels. Media and tags stay unchanged.");
         button(panel,"Cancel",this::home);
         button(panel,"Confirm removal",()->run(()->{if(group==null)db.clear();else db.remove(group.id);}));
     }
@@ -162,7 +162,25 @@ final class PeopleSheet {
             for(String ref:keys.values())if(result.contains(ref))count++;
             button(panel,names[mode.ordinal()]+" ("+count+")",()->gallery(result,false));
         }
+        button(panel,"Save combination…",()->{
+            reset();status=text("Save a live rule for "+first.name+" and "+second.name+" on this device. Gallery filters apply when opened.");
+            for(People.Match mode:People.Match.values())
+                button(panel,"Save "+names[mode.ordinal()],()->run(()->db.bookmark(first.id,second.id,mode)));
+            button(panel,"Cancel",()->compare(first,second));
+        });
         button(panel,"Change second label",()->choose(first,"",0));
+        button(panel,"Cancel",this::home);
+    }
+    private void savedRules(){
+        reset();status=text("Live combinations · Current gallery filters apply. Rules stay on this device and are outside backups.");
+        for(People.Rule rule:db.rules()){
+            button(panel,rule.label(db),()->{
+                reset();status=text(rule.label(db));
+                button(panel,"Show matches",()->gallery(db.combine(rule.a,rule.b,rule.match),false));
+                button(panel,"Remove saved combination",()->run(()->db.forget(rule)));
+                button(panel,"Cancel",this::savedRules);
+            });
+        }
         button(panel,"Cancel",this::home);
     }
     private void home(){
@@ -174,6 +192,7 @@ final class PeopleSheet {
         if(pair==null){
             text("Open an item and choose People & Characters to link names. Separate from tags. Choose Include labels during backup to keep names.");
             if(db.find("").size()>1)button(panel,"Combine labels",()->choose(null,query,0));
+            if(!db.rules().isEmpty())button(panel,"Saved combinations ("+db.rules().size()+")",this::savedRules);
             button(panel,"Unassigned ("+(keys.size()-count)+")",()->gallery(assigned,true));
         }else button(panel,"New label",()->edit(null));
         if(db.canUndo())button(panel,"Undo last change",()->run(db::undo));

@@ -117,7 +117,7 @@ via the emulator alias. No user PC, real service, address input or model needed.
    and reconnect with a new key. Inspect bridge.log and paired-runner.png in
    device-37. Never upload key material.
 
-This verifies a disposable exchange, not a persistent pairing ceremony. A real
+The disposable exchange does not establish production enrollment. A real
 runner requires separately reviewed enrollment and key storage, revocation on
 both devices, verified model provenance, and enforceable denial of network
 egress for the actual inference worker. Do not install this test helper as a
@@ -136,10 +136,9 @@ receipts. Do not deploy this test server. It requires the test harness.
 
 Each invitation permits one registration attempt within 30 seconds. The
 runner consumes it before requiring mutual TLS with the enrolled certificate.
-Each connection uses a fresh phone key. The existing foreground, library,
+Each new enrollment uses a fresh phone key. The existing foreground, library,
 reviewed-byte and nonce checks apply. Leaving or revoking ends that session.
-A dropped connection requires fresh consent. There is no persistent trust,
-automatic retry, LAN scanning or model selection in this experiment.
+A dropped connection requires fresh consent. There is no automatic retry, LAN scanning or model selection in this experiment.
 
 For a real runner, show the invitation only on an authenticated local console.
 Compare the complete fingerprint independently on both displays and approve
@@ -150,3 +149,27 @@ and explicit confirmation before sending reviewed bytes. The emulator input
 channel cannot prove independent human verification. Production stays
 blocked until that ceremony and offline model containment are independently
 tested. Keep the shared daemon unchanged.
+
+
+### Short-lived saved peer (debug lab only)
+
+After verifying a receipt, choose **Remember test peer for 5 minutes**.
+This keeps the Android Keystore key and a private no-backup record containing
+the port, server fingerprint, monotonic creation time, boot count and random
+identifier. The alias binds this record to the device library. No invitation
+token, per-transfer grant, private key bytes, model inputs or library name go
+into the record. Only a fixed emulator host and generated sample are accepted.
+
+Reopen Local AI and explicitly reconnect. Changed server certificates fail
+before client authentication. Authenticate again with the existing key and
+review the transfer anew. Revoking the current grant ends only that request.
+**Forget test runner** removes the local binding and key. A fresh invitation
+creates a different key. On expiry or reboot the app refuses reuse. Forget
+the expired record manually. Clearing the disposable emulator removes lab state.
+
+Test scope is activity recreation on one boot. Process death, Windows service
+persistence, remote revocation and independent human fingerprint verification
+remain separate production gates. An interrupted write could leave an unused
+Keystore alias. Production requires key lifecycle cleanup, explicit server-side
+rejection and revocation of previous enrollments, and independent review of
+the isolation boundary before any real file or inference is permitted.

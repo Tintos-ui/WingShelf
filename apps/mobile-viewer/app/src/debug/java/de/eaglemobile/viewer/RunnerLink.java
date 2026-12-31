@@ -21,14 +21,81 @@ final class RunnerLink {
 
     private final Object library;
     private final AiReviewGrant grant;
-    private final String alias="ws-fixture-"+UUID.randomUUID();
+    private String alias;
+    private final android.content.Context app;
+    private final String scope;
+    private String record;
+    private volatile boolean retained;
+    private final boolean reusing;
+    private static final long TTL=300000;
+    private static String hash(String text)throws Exception{
+        byte[] raw=MessageDigest.getInstance("SHA-256").digest(text.getBytes("UTF-8"));
+        StringBuilder out=new StringBuilder();
+        for(byte b:raw)out.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        return out.toString();
+    }
+    private static File file(android.content.Context app,String scope)throws Exception{
+        return new File(app.getNoBackupFilesDir(),"lab-peer-"+hash(scope));
+    }
+    static boolean known(android.content.Context app,String scope){
+        try{return file(app,scope).exists();}catch(Exception error){return false;}
+    }
+    private static String read(android.content.Context app,String scope)throws Exception{
+        File f=file(app,scope);
+        if(!f.isFile()||f.length()>256)throw new IOException();
+        String row=new String(java.nio.file.Files.readAllBytes(f.toPath()),"US-ASCII");
+        if(!row.matches("[0-9]{4,5}:[0-9a-f]{64}:[0-9]{1,17}:[0-9]{1,10}:[0-9a-f-]{36}"))throw new IOException();
+        return row;
+    }
+    private static String keyName(String scope,String row)throws Exception{
+        return "ws-fixture-"+hash(scope+"|"+row);
+    }
+    static boolean validAt(long start,int boot,long now,int currentBoot){
+        return start>=0&&boot>=0&&boot==currentBoot&&now>=start&&now-start<TTL;
+    }
+    private int boot()throws Exception{
+        return android.provider.Settings.Global.getInt(app.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT);
+    }
+    private void valid()throws Exception{
+        String[] fields=record.split(":");
+        require(validAt(Long.parseLong(fields[2]),Integer.parseInt(fields[3]),SystemClock.elapsedRealtime(),boot()));
+        if(reusing)require(read(app,scope).equals(record)&&keys().containsAlias(alias));
+    }
+    static boolean forget(android.content.Context app,String scope){
+        try{
+            File f=file(app,scope);
+            if(!f.exists())return true;
+            String row;
+            try{row=read(app,scope);}catch(IOException malformed){return f.delete();}
+            KeyStore k=keys();
+            String name=keyName(scope,row);
+            k.deleteEntry(name);
+            return !k.containsAlias(name)&&f.delete();
+        }catch(Exception e){return false;}
+    }
+    synchronized boolean remember(){
+        try{
+            valid();
+            require(!reusing&&!known(app,scope)&&keys().containsAlias(alias));
+            File target=file(app,scope);
+            File tmp=File.createTempFile("lab-peer-",".tmp",target.getParentFile());
+            try{
+                java.nio.file.Files.write(tmp.toPath(),record.getBytes("US-ASCII"));
+                java.nio.file.Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                retained=true;
+                return true;
+            }finally{tmp.delete();}
+        }catch(Exception e){return false;}
+    }
     private final ExecutorService serial=Executors.newSingleThreadExecutor();
     private volatile boolean revoked;
     private volatile SSLSocket socket;
     private final byte[] challenge=new byte[32];
     private DataInputStream input;
 
-    RunnerLink(Object scope){
+    RunnerLink(android.content.Context context,Connection scope,boolean reconnect){
+        app=context.getApplicationContext();this.scope=scope.deviceId;
+        reusing=reconnect;retained=reconnect;
         library=scope;
         grant=new AiReviewGrant(scope,SampleService.sample(),SystemClock.elapsedRealtime());
     }
@@ -38,31 +105,44 @@ final class RunnerLink {
     private static KeyStore keys()throws Exception{
         KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);return store;
     }
-    void close(){
+    synchronized void close(){
         if(revoked)return;
         revoked=true;
         grant.cancel();
         SSLSocket active=socket;
         if(active!=null)new Thread(()->{try{active.close();}catch(IOException ignored){}},"fixture-close").start();
-        serial.execute(()->{try{keys().deleteEntry(alias);}catch(Exception ignored){}});
+        serial.execute(()->{try{if(!retained&&alias!=null)keys().deleteEntry(alias);}catch(Exception ignored){}});
         serial.shutdown();
     }
     void negotiate(String invitation,Runnable ready,Runnable failed){
         serial.execute(()->{
             try{
-                KeyPairGenerator generator=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
-                generator.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY)
-                    .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    // Conscrypt signs an already hashed TLS transcript via NONEwithECDSA.
-                    // This ephemeral AndroidKeyStore key is exclusive to this one TLS attempt.
-                    .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).build());
-                PrivateKey privateKey=generator.generateKeyPair().getPrivate();
-                X509Certificate client=(X509Certificate)keys().getCertificate(alias);
-                client.verify(client.getPublicKey());
-                require(invitation.matches("[0-9]{4,5}:[a-f0-9]{64}:[a-f0-9]{32}"));
-                String[] parts=invitation.split(":");
+                require(((Connection)library).local());
+                if(reusing){
+                    require(invitation==null);
+                    record=read(app,scope);
+                }else{
+                    require(invitation.matches("[0-9]{4,5}:[a-f0-9]{64}:[a-f0-9]{32}"));
+                    record=invitation.substring(0,invitation.lastIndexOf(':'))+":"+SystemClock.elapsedRealtime()+":"+boot()+":"+UUID.randomUUID();
+                }
+                alias=keyName(scope,record);
+                valid();
+                String[] parts=record.split(":");
                 int port=Integer.parseInt(parts[0]);
                 require(port>1023&&port<=65535);
+                if(!reusing){
+                    KeyPairGenerator generator=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
+                    generator.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY)
+                        .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                        // Conscrypt signs an already hashed TLS transcript via NONEwithECDSA.
+                        // This ephemeral AndroidKeyStore key is exclusive to the scoped test peer.
+                        .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).build());
+                    generator.generateKeyPair();
+                }
+                PrivateKey privateKey=(PrivateKey)keys().getKey(alias,null);
+                X509Certificate client=(X509Certificate)keys().getCertificate(alias);
+                client.checkValidity();
+                client.verify(client.getPublicKey());
                 byte[] pin;
                 // Fetch untrusted public DER first. Send nothing until the exact invitation pin matches.
                 try(Socket probe=new Socket()){
@@ -84,19 +164,22 @@ final class RunnerLink {
                 tm.init(trust);
                 SSLContext ctx=SSLContext.getInstance("TLS");
                 ctx.init(new KeyManager[]{new Identity(alias,privateKey,client)},tm.getTrustManagers(),null);
-                // Register only the public client certificate over server-authenticated TLS.
-                SSLContext registration=SSLContext.getInstance("TLS");
-                registration.init(new KeyManager[0],tm.getTrustManagers(),null);
-                try(SSLSocket channel=connect(registration,port,pin)){
-                    byte[] cert=client.getEncoded();
-                    require(cert.length<=4096);
-                    DataOutputStream out=new DataOutputStream(channel.getOutputStream());
-                    out.write(hex(parts[2]));
-                    out.writeShort(cert.length);
-                    out.write(cert);
-                    out.flush();
-                    require(channel.getInputStream().read()==1);
+                if(!reusing){
+                    // Register only the public client certificate over server-authenticated TLS.
+                    SSLContext registration=SSLContext.getInstance("TLS");
+                    registration.init(new KeyManager[0],tm.getTrustManagers(),null);
+                    try(SSLSocket channel=connect(registration,port,pin)){
+                        byte[] cert=client.getEncoded();
+                        require(cert.length<=4096);
+                        DataOutputStream out=new DataOutputStream(channel.getOutputStream());
+                        out.write(hex(invitation.split(":")[2]));
+                        out.writeShort(cert.length);
+                        out.write(cert);
+                        out.flush();
+                        require(channel.getInputStream().read()==1);
+                    }
                 }
+                valid();
                 SSLSocket tls=connect(ctx,port,pin);
                 input=new DataInputStream(tls.getInputStream());
                 byte[] header=new byte[8];input.readFully(header);
@@ -141,6 +224,7 @@ final class RunnerLink {
             try{
                 byte[] bytes=SampleService.sample();
                 SSLSocket tls=socket;
+                valid();
                 grant.send(scope,tls.getPort(),grant.nonce,bytes,SystemClock.elapsedRealtime());
                 require(scope==library);
                 OutputStream out=tls.getOutputStream();

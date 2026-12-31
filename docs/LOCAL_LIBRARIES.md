@@ -80,3 +80,19 @@ criteria. Counts in the label picker are library-wide. With no matches,
 clear the search or filters in the temporary gallery. Return to the original
 gallery to restore its filters. Saved searches retain only ordinary criteria.
 Manual links stay local and no label is written to a tag.
+
+
+### Saved combinations on this device
+
+Choose **Combine labels**, select two names or aliases and tap **Save combination…**.
+Pick Both, Either or both, or First without second. Up to 24 live combinations
+share the same library-specific label file and one-step undo. They contain
+only stable label IDs and an operation. Reversed order is distinct only for
+subtraction. Reopen **Saved combinations** to show current results or remove
+a rule. Removing a label removes its rules, even if a new label later uses the
+same spelling. Undo the deletion before another edit or closing the sheet.
+
+Saved Searches keep ordinary gallery criteria. Apply one first, then open
+a saved combination to use both. The label rule does not store your search
+history or matching items. Library backups with names enabled transfer the
+labels and links only. Recreate combinations in the restored library.

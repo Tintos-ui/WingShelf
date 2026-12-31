@@ -37,6 +37,7 @@ def serve():
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
         peer=certificate(root,'server')
+        changed=certificate(root,'changed')
         previous=None
         for step in range(5):
             read_offer()
@@ -85,29 +86,38 @@ def serve():
                     ctx.verify_mode=ssl.CERT_REQUIRED
                     ctx.load_verify_locations(cadata=phone)
                     reg.sendall(bytes([1]))
-                sock,_=listener.accept()
-                sock.settimeout(20)
-                tls=ctx.wrap_socket(sock,server_side=True)
-                with tls, tls.makefile('rb') as stream:
-                    check(step>0 and tls.version()=='TLSv1.3' and tls.getpeercert(binary_form=True)==phone)
-                    with subprocess.Popen([sys.executable,'-I','-B',str(worker),'normal'],env={},close_fds=True,
-                                          stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
-                        try:
-                            check(proc.stdout.read(1)==b'R')
-                            challenge=os.urandom(32)
-                            tls.sendall(b'WS-LAB-1'+challenge)
-                            data=stream.read(40)
-                            if step==2:
-                                check(data==b'')
-                                print('cancelled before sample',flush=True)
-                                continue
-                            check(data==challenge+sample)
-                            response,_=proc.communicate(sample,timeout=4)
-                            check(proc.returncode==0 and response==hashlib.sha256(sample).digest())
-                            tls.sendall(challenge+response)
-                            print('verified 8 bytes via TLS 1.3 and isolated worker',flush=True)
-                        finally:
-                            if proc.poll() is None:proc.kill()
+                for attempt in range(2 if step==3 else 1):
+                    if attempt:
+                        # Probe a different peer, then the original. Never re-register the key.
+                        for cert in (changed,peer):
+                            with listener.accept()[0] as probe:
+                                probe.settimeout(5)
+                                probe.sendall(len(cert).to_bytes(2,'big')+cert)
+                                check(probe.recv(1)==b'')
+                        print("rejected replacement peer before reconnect",flush=True)
+                    sock,_=listener.accept()
+                    sock.settimeout(20)
+                    tls=ctx.wrap_socket(sock,server_side=True)
+                    with tls, tls.makefile('rb') as stream:
+                        check(step>0 and tls.version()=='TLSv1.3' and tls.getpeercert(binary_form=True)==phone)
+                        with subprocess.Popen([sys.executable,'-I','-B',str(worker),'normal'],env={},close_fds=True,
+                                              stdin=subprocess.PIPE,stdout=subprocess.PIPE) as proc:
+                            try:
+                                check(proc.stdout.read(1)==b'R')
+                                challenge=os.urandom(32)
+                                tls.sendall(b'WS-LAB-1'+challenge)
+                                data=stream.read(40)
+                                if step==2:
+                                    check(data==b'')
+                                    print('cancelled before sample',flush=True)
+                                    continue
+                                check(data==challenge+sample)
+                                response,_=proc.communicate(sample,timeout=4)
+                                check(proc.returncode==0 and response==hashlib.sha256(sample).digest())
+                                tls.sendall(challenge+response)
+                                print('verified 8 bytes via TLS 1.3 and isolated worker',flush=True)
+                            finally:
+                                if proc.poll() is None:proc.kill()
 
 if __name__=='__main__':
     serve()

@@ -15,6 +15,38 @@ final class People {
     private final String library;
     private byte[] disk;
     private List<Group> groups,previous;
+    private List<Rule> saved=new ArrayList<>(),priorRules;
+    static final class Rule {
+        final String a,b;
+        final Match match;
+        Rule(String a,String b,Match match){this.a=a;this.b=b;this.match=match;}
+        boolean same(Rule r){
+            return match==r.match&&((a.equals(r.a)&&b.equals(r.b))||
+                (match!=Match.EXCEPT&&a.equals(r.b)&&b.equals(r.a)));
+        }
+        String label(People db){
+            return db.group(a).name+(match==Match.BOTH?" and ":match==Match.EITHER?" or ":" without ")+db.group(b).name;
+        }
+    }
+    private Group group(String id){
+        for(Group g:groups)if(g.id.equals(id))return g;
+        throw new IllegalArgumentException("Label no longer available.");
+    }
+    private void check(Rule rule){
+        if(rule.match==null||group(rule.a)==group(rule.b))throw new IllegalArgumentException("Choose two labels.");
+        for(Rule r:saved)if(r.same(rule))throw new IllegalArgumentException("Already saved.");
+        if(saved.size()>=24)throw new IllegalArgumentException("Remove a saved combination first (24 maximum).");
+    }
+    List<Rule> rules(){return Collections.unmodifiableList(saved);}
+    void bookmark(String a,String b,Match mode)throws Exception{
+        Rule rule=new Rule(a,b,mode);check(rule);
+        List<Rule> next=new ArrayList<>(saved);next.add(rule);save(groups,next);
+    }
+    void forget(Rule r)throws Exception{
+        List<Rule> next=new ArrayList<>(saved);
+        if(!next.remove(r))throw new IOException();
+        save(groups,next);
+    }
     static final class Group {
         final String id,name;
         final List<String> aliases;
@@ -42,6 +74,14 @@ final class People {
             groups.add(new Group(item.getString("id"),item.getString("name"),aliases(item.getString("aliases")),links));
         }
         validate(groups);
+        if(json.has("rules")){
+            JSONArray rules=json.getJSONArray("rules");
+            for(int i=0;i<rules.length();i++){
+                JSONObject row=rules.getJSONObject(i);
+                Rule rule=new Rule(row.getString("a"),row.getString("b"),Match.valueOf(row.getString("mode")));
+                check(rule);saved.add(rule);
+            }
+        }
     }
     private byte[] read()throws IOException{
         if(Files.notExists(file.toPath()))return null;
@@ -75,11 +115,20 @@ final class People {
         }
     }
     private void save(List<Group> next)throws Exception{
+        Set<String> ids=new HashSet<>();
+        for(Group group:next)ids.add(group.id);
+        List<Rule> keep=new ArrayList<>();
+        for(Rule r:saved)if(ids.contains(r.a)&&ids.contains(r.b))keep.add(r);
+        save(next,keep);
+    }
+    private void save(List<Group> next,List<Rule> rules)throws Exception{
         validate(next);
+        JSONArray bookmarks=new JSONArray();
+        for(Rule r:rules)bookmarks.put(new JSONObject().put("a",r.a).put("b",r.b).put("mode",r.match.name()));
         JSONArray list=new JSONArray();
         for(Group g:next)list.put(new JSONObject().put("id",g.id).put("name",g.name)
             .put("aliases",g.names()).put("links",new JSONArray(g.links)));
-        byte[] bytes=new JSONObject().put("version",1).put("library",library).put("groups",list)
+        byte[] bytes=new JSONObject().put("version",1).put("library",library).put("groups",list).put("rules",bookmarks)
             .toString().getBytes(StandardCharsets.UTF_8);
         if(bytes.length>LIMIT)throw new IllegalArgumentException("Label storage limit reached.");
         synchronized(LOCK){
@@ -90,7 +139,7 @@ final class People {
                 try(FileOutputStream out=new FileOutputStream(stage)){out.write(bytes);out.getFD().sync();}
                 Files.move(stage.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
             }finally{stage.delete();}
-            disk=bytes;previous=groups;groups=next;
+            disk=bytes;previous=groups;groups=next;priorRules=saved;saved=rules;
         }
     }
     List<Group> find(String text){
@@ -151,7 +200,7 @@ final class People {
     void remove(String id)throws Exception{change(id,null,null,null);}
     void clear()throws Exception{save(new ArrayList<>());}
     boolean canUndo(){return previous!=null;}
-    void undo()throws Exception{if(previous==null)throw new IOException();save(previous);previous=null;}
+    void undo()throws Exception{if(previous==null)throw new IOException();save(previous,priorRules);previous=null;priorRules=null;}
     static People open(OfflineStore active)throws Exception{
         if(active.current==null||!active.current.localLibrary)throw new IOException("Open a local library.");
         return new People(new File(active.root,"people/labels.json"),active.deviceId);

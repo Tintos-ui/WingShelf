@@ -1,4 +1,9 @@
-# From public Beta 0.10.5 to candidate 0.10.35
+# From public Beta 0.10.5 to candidate 0.10.36
+
+## v0.10.36 · Unreleased
+
+- In **Media Organization → People & Characters → Combine labels**, save a live combination. Reopen from Saved combinations in the same device library. Changes to links and label names are reflected on next open. Removing a label drops dependent rules. Undo restores them together. Current gallery criteria still apply.
+- The isolated Android test runner now supports five-minute peer retention with explicit reconnect, new review and key removal. No PC service or AI model is included in production. Physical acceptance remains pending.
 
 ## v0.10.35 · Unreleased
 

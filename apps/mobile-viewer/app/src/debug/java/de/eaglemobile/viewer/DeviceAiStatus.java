@@ -71,7 +71,13 @@ final class DeviceAiStatus {
         cancel();
         page(library.displayName()+" · "+status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No AI model. Pairing contacts only the emulator test runner.");
         action("Review sample",this::review);
-        if(labEnabled)action("Pair test runner",this::pairRunner);
+        if(labEnabled){
+            if(RunnerLink.known(owner,library.deviceId)){
+                action("Reconnect test runner",()->connectRunner(null));
+                action("Forget test runner",()->home(RunnerLink.forget(owner,library.deviceId)?
+                    "Removed the local key and peer.":"Reset failed. Retry before pairing."));
+            }else action("Pair test runner",this::pairRunner);
+        }
     }
     static boolean labEnabled;
     private void pairRunner(){
@@ -97,7 +103,7 @@ final class DeviceAiStatus {
     private void connectRunner(String invitation){
         cancel();
         int ticket=epoch;
-        RunnerLink link=new RunnerLink(library);
+        RunnerLink link=new RunnerLink(owner,library,invitation==null);
         runner=link;
         page("Checking disposable test runner via mutual TLS. No media sent.");
         Runnable abort=()->home("Test permission revoked.");
@@ -106,7 +112,7 @@ final class DeviceAiStatus {
         ui.postDelayed(()->{if(active(ticket))home("Test permission expired.");},45000);
         link.negotiate(invitation,()->ui.post(()->{
             if(!active(ticket))return;
-            page("Test runner verified via invitation and mutual TLS. Allow this library only? No model.");
+            page("Test peer verified via mutual TLS. Allow this library only? No model.");
             action("Confirm test peer",()->{
                 page("Review: two generated pixels, red and blue, RGBA. One transfer for "+library.displayName()+". No library files.");
                 action("Send eight bytes once",()->{
@@ -115,6 +121,8 @@ final class DeviceAiStatus {
                     link.send(owner.activeLibrary(),()->ui.post(()->{
                         if(!active(ticket))return;
                         page("TLS 1.3 confirmed · isolated test runner returned the exact sample digest. No model.");
+                        if(invitation!=null)action("Remember test peer for 5 minutes",()->home(
+                            link.remember()?"Peer saved for this library. Sending always needs a new review.":"Unable to save this peer."));
                         action("Revoke test grant",abort);
                     }),fail);
                 });
