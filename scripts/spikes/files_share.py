@@ -17,10 +17,22 @@ def shell(*args):
     return adb('shell', *args)
 
 
+def snapshot():
+    for _ in range(3):
+        path = '/sdcard/control-' + str(time.monotonic_ns()) + '.xml'
+        message = shell('uiautomator dump ' + path)
+        if 'dumped to:' in message:
+            try:
+                return ElementTree.fromstring(adb('exec-out', 'cat', path))
+            except ElementTree.ParseError:
+                pass
+        time.sleep(1)
+    raise RuntimeError('UI did not reach idle')
+
+
 def target(pattern, hold=False, tap=True):
     for _ in range(4):
-        shell('uiautomator dump /sdcard/control.xml')
-        nodes = ElementTree.fromstring(adb('exec-out', 'cat', '/sdcard/control.xml'))
+        nodes = snapshot()
         labels = []
         for node in nodes.iter('node'):
             label = node.get('text') or node.get('content-desc')
@@ -44,7 +56,7 @@ def review(count, expected):
     app = 'de.eaglemobile.viewer'
     time.sleep(1)
     assert target('^(Create library|' + count + ' selected)', tap=False) == app
-    if 'Create library' in adb('exec-out', 'cat', '/sdcard/control.xml'):
+    if any(n.get('text') == 'Create library' for n in snapshot().iter('node')):
         shell('input text Fixture')
         target('^Create on this device$')
     assert target(count + ' selected', tap=False) == app

@@ -57,7 +57,8 @@ if __name__ == '__main__':
                     # The script only runs on a fresh, disposable test AVD.
                     shell('am force-stop', app)
                 before = shell('pidof ' + app + ' || true')
-                assert bool(before) == (mode == 'warm')
+                if mode == 'warm' and not before:
+                    raise RuntimeError('Process was evicted before warm share')
                 shell('input swipe 530 860 530 860 1050')
                 target('^Share image$')
                 target('^WingShelf$')

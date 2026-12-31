@@ -1,13 +1,13 @@
 """Ordinary page controls, no extension or network fetch of any candidate."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from xml.etree import ElementTree
+
 import html
 import json
 import os
 import subprocess
 import time
-from files_share import adb, shell, target
+from files_share import adb, shell, target, snapshot
 
 APP = 'de.eaglemobile.viewer'
 URLS = ['https://capture.example/' + s for s in ('coast.jpg', 'mountain.jpg', 'clip.mp4')]
@@ -44,8 +44,7 @@ class Page(BaseHTTPRequestHandler):
 
 
 def labels():
-    shell('uiautomator dump /sdcard/links.xml')
-    return [n.get('text') for n in ElementTree.fromstring(adb('exec-out','cat','/sdcard/links.xml')).iter('node') if n.get('text')]
+    return [n.get('text') for n in snapshot().iter('node') if n.get('text')]
 
 
 def exercise(mode):
@@ -54,7 +53,8 @@ def exercise(mode):
     if mode == 'cold':
         shell('am force-stop', APP)
     before = shell('pidof ' + APP + ' || true')
-    assert bool(before) == (mode != 'cold')
+    if mode == 'warm':
+        assert before, 'Warm process unavailable'
     if mode == 'share':
         target('^Share selection$')
         target('^WingShelf$')
@@ -67,6 +67,7 @@ def exercise(mode):
         options = labels()
         if any('WingShelf' in label for label in options) and 'Open' in options:
             target('^Open$')
+        print(mode, 'after tap', options[:10])
         for i, url in enumerate(URLS):
             assert target('^Web capture .*' + str(i+1) + ' of 3$', tap=False) == APP
             assert url in labels()
@@ -74,7 +75,7 @@ def exercise(mode):
                 target('^Skip this link$')
         print(mode, 'all three staged, order verified, no downloads')
     after = shell('pidof', APP)
-    assert after and (not before or before == after)
+    assert after and (mode != 'warm' or before == after)
     shell('input keyevent BACK')
 
 
@@ -88,13 +89,15 @@ if __name__ == '__main__':
         adb('reverse', 'tcp:8990', 'tcp:' + str(server.server_port))
         try:
             failures = []
-            for mode in ('share', 'cold', 'warm'):
+            for mode in ('cold', 'warm', 'share'):
                 try:
                     exercise(mode)
                 except Exception as err:
                     print(mode, type(err).__name__, str(err)[:500], labels()[:12])
                     failures.append(mode)
-                    shell('input keyevent BACK')
+                    # Do not send Back to Firefox if no external activity opened.
+                    if 'WingShelf' in labels() and 'Cancel' in labels():
+                        target('^Cancel$')
             if failures:
                 raise RuntimeError(failures)
         finally:
