@@ -1635,7 +1635,12 @@ public final class DeviceLabTest {
         };
         instrumentation.addMonitor(picker);
         try{
-            if(source!=null)try(OutputStream stream=resolver.openOutputStream(target,"wt")){stream.write(source);}
+            // A pending MediaStore row may not have backing bytes until opened for writing.
+            // Match CREATE_DOCUMENT by returning an existing, empty file to the exporter.
+            try(OutputStream stream=resolver.openOutputStream(target,"wt")){
+                assertNotNull(stream);
+                if(source!=null)stream.write(source);
+            }
             int before=registry.list().size();
             String title=source==null?"Export library backup?":"Restore as a new library?";
             String action=source==null?"Export backup":"Restore backup";
