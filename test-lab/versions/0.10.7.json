@@ -155,7 +155,9 @@
         "node:local-ai.test.mjs",
         "device:local-ai-connected",
         "node:ollama.test.mjs",
-        "browser:media"
+        "browser:media",
+        "node:native-import.test.mjs",
+        "node:plugin-ui.test.mjs"
       ],
       "device": "Check local-only status, consent, cancellation, offline recovery and synthetic inference with a real paired PC on a trusted LAN.",
       "coverage": {
@@ -185,6 +187,11 @@
             "scenario": "Try a protected item and change a reviewed preview",
             "expected": "No out-of-scope or stale dispatch",
             "evidence": "node:local-ai.test.mjs"
+          },
+          {
+            "scenario": "Decline, grant and revoke desktop consent, then restart Connect",
+            "expected": "Local inference works only while granted and sends no credentials to Ollama",
+            "evidence": "node:native-import.test.mjs"
           }
         ],
         "recovery": [
@@ -192,6 +199,11 @@
             "scenario": "Revoke a running job and reauthorize",
             "expected": "Discard pending output and allow the next request",
             "evidence": "node:local-ai.test.mjs"
+          },
+          {
+            "scenario": "Background Android during a stalled synthetic chat and reopen the app",
+            "expected": "The old dialog closes and a subsequent request can complete",
+            "evidence": "device:local-ai-connected"
           }
         ],
         "interactions": [

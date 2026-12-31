@@ -34,7 +34,7 @@ async function waitFor(ready){
 
 // The plugin UI, controller, pairing store, worker, native bridge and receipt
 // checks are real. Only Eagle's API and the update services are simulated.
-async function fixture(t){
+async function fixture(t,aiPort=0){
   const fx=await makeFixture({liveFolderRows:()=>[{id:'NATURE',name:'Nature'},{id:'LOCKCHILD',name:'Locked'}]});
   const previous=process.env.APPDATA;
   process.env.APPDATA=path.dirname(fx.libraryRoot);
@@ -85,7 +85,16 @@ async function fixture(t){
   for(const name of ['onPluginCreate','onPluginShow','onLibraryChanged','onPluginBeforeExit'])api[name]=fn=>events[name]=fn;
   // Redirect Eagle HTTP traffic to the disposable fixture, without adding a
   // production hook or binding a port normally used by a desktop instance.
-  const redirect=`const send=fetch;globalThis.fetch=(url,options)=>{
+  const redirect=`import http from 'node:http';
+  const request=http.request;
+  http.request=(options,callback)=>{
+    if(options.hostname==='127.0.0.1'&&options.port===11434){
+      if(!${aiPort})throw Error('No provider in this fixture');
+      return request({...options,port:${aiPort}},callback);
+    }
+    return request(options,callback);
+  };
+  const send=fetch;globalThis.fetch=(url,options)=>{
     const dest=new URL(url);
     if(dest.origin!=='http://127.0.0.1:41595')throw Error('Unexpected HTTP host.');
     return send(${JSON.stringify(fx.apiBase)}+dest.pathname+dest.search,options);
@@ -149,7 +158,7 @@ async function fixture(t){
     assert.equal((await send('prepare',data)).state,'ready');
     return data;
   };
-  return {fx, $, api, events, calls, requests, service, faults, start, stop, grant, send, prepare, payload, paired};
+  return {app,confirmAI:ok=>{allow=ok},fx, $, api, events, calls, requests, service, faults, start, stop, grant, send, prepare, payload, paired};
 }
 
 test('Import requires a separate per-library grant and a supported native host',async t=>{
@@ -281,4 +290,46 @@ test('Concurrent work is refused and switching during addFromPath stops the serv
   assert.notEqual((await upload)?.state,'complete');
   assert.equal(settings.load().importLibrary,'');
   assert.equal(calls.length,1);
+});
+
+test('Connect device dashboard gates loopback inference and forgets grants on restart',async t=>{
+  const seen=[],model={name:'test:local',digest:'f'.repeat(64)};
+  const mock=createServer((req,res)=>{
+    seen.push(req.url);
+    assert.equal(req.headers.authorization,undefined);
+    assert.equal(req.headers.cookie,undefined);
+    req.resume();
+    const response={
+      '/api/status':{cloud:{disabled:true}},
+      '/api/tags':{models:[model]},
+      '/api/show':{capabilities:['completion']},
+      '/api/chat':{done:true,message:{content:'Synthetic response'}}
+    }[req.url];
+    res.end(JSON.stringify(response));
+  });
+  mock.listen(0,'127.0.0.1');await once(mock,'listening');
+  t.after(()=>{mock.closeAllConnections();mock.close()});
+  const {app,$,paired,start,stop,service,confirmAI,calls,requests}=await fixture(t,mock.address().port);
+  const ask=()=>fetch(app+'/api/mobile/sync/local-ai',{method:'POST',
+    headers:{authorization:'Bearer '+paired.token,'content-type':'application/json'},
+    body:JSON.stringify({...model,op:'chat',text:'Synthetic'})});
+  const button=text=>$('devices-list').querySelectorAll('button').find(b=>b.textContent===text);
+  await start();
+  $('go-devices').click();
+  confirmAI(false);
+  button('Allow local AI').click();
+  assert.equal((await ask()).status,403);assert.deepEqual(seen,[]);
+  confirmAI(true);
+  button('Allow local AI').click();
+  await waitFor(()=>button('Stop local AI'));
+  assert.equal((await (await ask()).json()).text,'Synthetic response');
+  assert.equal(seen.filter(p=>p==='/api/chat').length,1);
+  button('Stop local AI').click();
+  await waitFor(()=>button('Allow local AI'));
+  assert.equal((await ask()).status,403);
+  button('Allow local AI').click();await waitFor(()=>button('Stop local AI'));
+  await stop();await start();
+  assert.equal((await ask()).status,403);
+  assert.equal(service.state.info.devices.length,1);
+  assert.deepEqual(calls,[]);assert.deepEqual(requests,[]);
 });

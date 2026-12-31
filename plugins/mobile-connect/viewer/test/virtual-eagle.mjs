@@ -101,7 +101,7 @@ function boundImports(fx, isAuthorized, faults) {
 // Only instantiated by the emulator fixture. Never contacts a model or network.
 function syntheticAssistant(){
   const model={name:'lab:vision',digest:'1'.repeat(64)};
-  return localAI(async(url,body)=>{
+  return localAI(async(url,body,signal)=>{
     switch(url.pathname){
       case '/api/status':return {cloud:{disabled:true}};
       case '/api/tags':return {models:[model]};
@@ -110,6 +110,10 @@ function syntheticAssistant(){
         const message=body.messages[0];
         if(message.images?.length===1&&body.format==='json')
           return {done:true,message:{content:JSON.stringify({title:'Synthetic peaks',description:'Two peaks.',tags:['mountains','sky']})}};
+        if(message.content==='lab cancel'&&!message.images){
+          signal.throwIfAborted();
+          return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+        }
         if(message.content==='lab question'&&!message.images)return {done:true,message:{content:'Synthetic answer'}};
       }
     }

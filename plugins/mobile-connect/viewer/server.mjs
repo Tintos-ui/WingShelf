@@ -213,6 +213,17 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
           const input=await body(req,40000),cancel=new AbortController();
           if(res.destroyed)return;
           res.once('close',()=>cancel.abort());
+          async function checkItem(id,signal){
+            await checkAccess();
+            signal.throwIfAborted();
+            const {folders,blocked}=await folderInfo();
+            signal.throwIfAborted();
+            const current=await eagle('item/info',{id});
+            const visible=new Set(folders.map(f=>f.id));
+            if(current?.id!==id||current.isDeleted||!Array.isArray(current.folders)||
+              !current.folders.every(f=>visible.has(f)&&!blocked.has(f)))fail(404,'Item unavailable.');
+            await checkAccess();
+          }
           async function readPreview(id,signal){
             const fresh=await catalog(true);
             if(!['jpg','jpeg','png'].includes(fresh.items.get(id)?.ext))fail(404,'Preview unavailable.');
@@ -234,7 +245,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
             }finally{await handle.close()}
           }
           try{
-            const result=await ai.run(device,input,checkAccess,cancel.signal,readPreview);
+            const result=await ai.run(device,input,checkAccess,cancel.signal,readPreview,checkItem);
             if(!res.destroyed)return json(res,200,result);
             return;
           }catch(e){

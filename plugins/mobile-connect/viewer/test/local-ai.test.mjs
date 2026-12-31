@@ -11,8 +11,9 @@ async function fixture(t){
   const send=x=>res.end(JSON.stringify(x));
   if(req.url==='/api/status')return send({cloud:{disabled:state.disabled}});
   if(req.url==='/api/tags')return send({models:[state.model,{...model,name:'x:cloud'},{...model,name:'remote',remote_host:'elsewhere'}]});
-  if(req.url==='/api/show')return send({capabilities:state.capabilities});
+  if(req.url==='/api/show'){state.onShow?.();return send({capabilities:state.capabilities})}
   const body=JSON.parse(Buffer.concat(parts));state.calls.push(body);
+  state.onChat?.();
   if(state.hold)return state.hold();
   if(state.redirect){res.writeHead(307,{location:'/unexpected'});return res.end()}
   if(state.large)return res.end('x'.repeat(5000000));
@@ -86,11 +87,19 @@ test('real Connect route binds a reviewed preview to an active library and paire
  assert.notEqual((await post({...ask,id:'COAST'})).status,200);
  assert.equal((await post(ask)).status,200);
  assert.deepEqual(state.calls[0].messages[0].images,[preview.poster]);
+ const row=fx.items.find(x=>x.id===id);
+ state.onShow=()=>{row.folders=['LOCKCHILD']};
+ assert.notEqual((await post(ask)).status,200);
+ assert.equal(state.calls.length,1);
+ row.folders=['NATURE'];delete state.onShow;
+ state.onChat=()=>{row.isDeleted=true};
+ assert.notEqual((await post(ask)).status,200);
+ row.isDeleted=false;delete state.onChat;
  await writeFile(fx.paths.get(id),'changed');
  assert.notEqual((await post(ask)).status,200);
  current=false;assert.notEqual((await post({op:'list'})).status,200);
  current=true;fx.mobile.revoke(deviceId);assert.equal((await post({op:'list'})).status,401);
- assert.equal(state.calls.length,1);
+ assert.equal(state.calls.length,2);
 });
 
 test('cancelling preview frees job immediately even during a shared catalog scan',async t=>{
@@ -131,4 +140,28 @@ test('compressed byte limit alone does not admit oversized dimensions or animate
  assert.equal(boundedStill(large),false);
  header.write('acTL',37);
  assert.equal(boundedStill(header),false);
+});
+
+test('loopback timeout interrupts a stalled HTTP response and does not leak a job',async t=>{
+ const {ai,state,run}=await fixture(t);
+ await ai.allow('d');
+ const started=new Promise(r=>state.hold=r);
+ const input={op:'chat',text:'synthetic stall',...model};
+ const deadline=AbortSignal.timeout(1000);
+ const pending=assert.rejects(ai.run('d',input,async()=>{},deadline));
+ await started;
+ await pending;
+ assert(deadline.aborted);
+ state.hold=null;
+ assert.equal((await run(input)).text,'Hello');
+});
+test('limit per-device requests and reject late identity loss',async t=>{
+ const {ai,state,run}=await fixture(t);
+ await ai.allow('d');
+ await assert.rejects(run({...model,op:'chat',text:'hi'},'d',async()=>{
+    if(state.calls.length)throw Error('Scope lost');
+ }));
+ assert.equal(state.calls.length,1);
+ for(let n=1;n<20;n++)await run({op:'list'});
+ await assert.rejects(run({op:'list'}),{status:429});
 });

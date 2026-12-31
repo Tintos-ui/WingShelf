@@ -37,7 +37,7 @@ async function localModels(send,signal){
     &&models.filter(x=>x?.name===m.name).length===1).map(({name,digest})=>({name,digest}));
 }
 
-function checked(send,check){
+function checked(send,check,checkImage){
   return async(url,body,signal)=>{
     signal.throwIfAborted();
     await check();
@@ -45,6 +45,11 @@ function checked(send,check){
     if(remote(status)||status.cloud?.disabled!==true)reject(503);
     await check();
     signal.throwIfAborted();
+    if(url.pathname==='/api/chat'&&checkImage){
+      await checkImage();
+      await check();
+      signal.throwIfAborted();
+    }
     const value=await send(url,body,signal);
     if(remote(value))reject(503);
     return value;
@@ -52,7 +57,7 @@ function checked(send,check){
 }
 
 // Leave shared Eagle requests alone but free this device's slot immediately.
-async function waitForPreview(readPreview,id,signal){
+async function interruptible(action,signal){
   let abort;
   const cancelled=new Promise((_,fail)=>{
     abort=()=>fail(Error('Cancelled'));
@@ -60,7 +65,7 @@ async function waitForPreview(readPreview,id,signal){
   });
   try{
     signal.throwIfAborted();
-    return await Promise.race([readPreview(id,signal),cancelled]);
+    return await Promise.race([action(),cancelled]);
   }finally{signal.removeEventListener('abort',abort)}
 }
 
@@ -85,7 +90,7 @@ export function localAI(send=loopback()){
       grant.models=models;
     }catch(e){if(grants.get(id)===grant)revoke(id);throw e}
   }
-  async function run(device,input,check,disconnected,readPreview){
+  async function run(device,input,check,disconnected,readPreview,checkItem=async()=>{}){
     if(!allowed(device))reject(403);
     if(busy)reject(429);
     const grant=grants.get(device),now=Date.now();
@@ -95,7 +100,8 @@ export function localAI(send=loopback()){
     const {op,name,digest,text,id,reviewed,revision}=input??{};
     const signal=AbortSignal.any([disconnected,grant.controller.signal,AbortSignal.timeout(35000)]);
     const guard=async()=>{signal.throwIfAborted();await check();signal.throwIfAborted()};
-    const transport=checked(send,guard);
+    const checkImage=op==='suggest'?()=>interruptible(()=>checkItem(id,signal),signal):null;
+    const transport=checked(send,guard,checkImage);
     const match=m=>m.name===name&&m.digest===digest;
     busy=true;
     try{
@@ -108,7 +114,7 @@ export function localAI(send=loopback()){
       if(op==='preview'||op==='suggest'){
         if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||'poster' in input)reject(400);
         await guard();
-        const image=await waitForPreview(readPreview,id,signal);
+        const image=await interruptible(()=>readPreview(id,signal),signal);
         bytes=image.bytes;
         const original=image.original===true;
         await guard();
@@ -130,6 +136,7 @@ export function localAI(send=loopback()){
       }else if(op==='suggest'){
         result=await api.ask({model:approved,poster:bytes,reviewed,signal});
       }else reject(400);
+      if(checkImage)await checkImage();
       await guard();
       return result;
     }finally{busy=false}
