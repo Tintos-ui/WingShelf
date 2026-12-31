@@ -128,11 +128,13 @@ final class NativeVideo {
         player.setVolume(muted?0f:1f);
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     static ExoPlayer engine(android.content.Context context){
         DefaultRenderersFactory renderers=new DefaultRenderersFactory(context).setEnableDecoderFallback(true);
         return new ExoPlayer.Builder(context,renderers).build();
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private void open(String id,JSONObject request){
         final int instance=generation;
         final DataSource.Factory data;
@@ -255,6 +257,7 @@ final class NativeVideo {
         texture.setTranslationX(VideoZoom.pan(zoom,width,fitted.width,panX));
         texture.setTranslationY(VideoZoom.pan(zoom,height,fitted.height,panY));
     }
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     int renderedFrames(){
         DecoderCounters counters=player==null?null:player.getVideoDecoderCounters();
         if(counters==null)return 0;

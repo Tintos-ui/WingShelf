@@ -589,6 +589,7 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         c.ordered.set(cacheKey,ordered);
         if(c.ordered.size>4)c.ordered.delete(c.ordered.keys().next().value);
         const applied=filter.orientation.includes(':')?{appliedRatio:filter.orientation}:{};
+        if(filter.maxWidth||filter.maxHeight)applied.appliedBounds={maxWidth:filter.maxWidth,maxHeight:filter.maxHeight};
         if(route==='/api/item-ids')return json(res,200,{...applied,ids:ordered.map(x=>x.id),...(mobileAuth.device&&u.searchParams.get('restoredSortRows')==='1'?{sortRows:ordered.map(x=>sortProjection(x,sort))}:{})});
         return json(res,200,{...applied,total:ordered.length,items:ordered.slice(offset,offset+limit)});
       }

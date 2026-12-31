@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.9 development
+
+Review [link batches](superpowers/plans/2026-12-31-share-list.md), [pixel limits](superpowers/plans/2026-12-31-dimension-bounds.md) and [Media3 contracts](QUALITY.md). Check upgrades from 811, 907 and 910 against the [scope](../test-lab/versions/0.10.9.json). Recheck the preceding public Beta before distribution and rerun the full lab after any change.
+
 ## v0.10.8 development
 
 Review the [filter plan](superpowers/plans/2026-12-31-aspect.md) alongside the [test scope](../test-lab/versions/0.10.8.json). Verify upgrades from Stable 811, public Beta 907 and development 909. Reconcile and rerun if the public Beta changes. Keep paired inference and physical feedback separate.

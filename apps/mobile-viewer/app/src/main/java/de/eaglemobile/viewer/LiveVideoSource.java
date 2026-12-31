@@ -13,6 +13,7 @@ import java.util.function.BooleanSupplier;
 
 /** One authorized original per player. Never resolve a URL supplied by the page
  * or a container. Every new range is authenticated, even after a seek. */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class LiveVideoSource extends BaseDataSource {
     static final class Factory implements DataSource.Factory {
         final Connection bound;

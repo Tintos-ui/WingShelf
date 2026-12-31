@@ -1249,6 +1249,7 @@ public final class DeviceLabTest {
                     .appendQueryParameter("title","Sample clip").build();
                 for(Intent request:new Intent[]{
                     new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,address),
+                    new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,address+"\n"+second),
                     new Intent(Intent.ACTION_VIEW,extension).addCategory(Intent.CATEGORY_BROWSABLE),
                     new Intent(Intent.ACTION_VIEW,batch).addCategory(Intent.CATEGORY_BROWSABLE)
                 }){
@@ -1258,10 +1259,16 @@ public final class DeviceLabTest {
                     assertTrue(device.wait(Until.hasObject(By.text("Collect in library")),15000));
                     UiObject2 destination=device.wait(Until.findObject(By.textStartsWith("Field notes  ·  ")),5000);
                     assertNotNull(destination);destination.click();
+                    boolean sharedList=Intent.ACTION_SEND.equals(request.getAction())&&request.getStringExtra(Intent.EXTRA_TEXT).contains("\n");
+                    if(sharedList){
+                        assertTrue(device.wait(Until.hasObject(By.text("Collect links")),10000));
+                        assertFalse(device.hasObject(By.text("Load preview")));
+                        tapNativeText("Review links");
+                    }
                     assertTrue("Shared address not reviewed",device.wait(Until.hasObject(By.text(address)),15000));
                     assertTrue(device.wait(Until.hasObject(By.text("Request to gallery.example")),10000));
                     assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
-                    if(batch.equals(request.getData())){
+                    if(sharedList||batch.equals(request.getData())){
                         tapNativeText("Skip this link");
                         assertTrue(device.wait(Until.hasObject(By.text(second)),10000));
                         assertTrue(device.wait(Until.hasObject(By.text("Request to video.example")),10000));

@@ -25,6 +25,23 @@ public final class CaptureSourceTest {
         String url="https://photos.example/docs/album?id=42&token=TEMP";
         assert CaptureSource.shared("An album\n"+url+"\nmore text").equals(url);
         assert CaptureSource.shared("not a link").isEmpty();
+        assert !CaptureSource.multiple("A title\n"+url);
+        assert CaptureSource.multiple(url+"\nhttps://example.org/b");
+        assert CaptureSource.multiple(url+" http://example.org/b");
+        assert CaptureSource.multiple("•https://a.example/\n•https://b.example/");
+        String other="https://example.org/clip.mp4?x=1&y=2";
+        List<CaptureSource.Item> shared=CaptureSource.lines(" "+url+"#a \r\n\n"+other+"\n","Trip, Sky");
+        assert shared.size()==2&&shared.get(0).url.equals(url)&&shared.get(1).url.equals(other);
+        for(CaptureSource.Item item:shared)assert item.tags.equals("Trip, Sky")&&item.source.isEmpty()&&item.title.isEmpty();
+        StringBuilder dozen=new StringBuilder();
+        for(int i=0;i<12;i++)dozen.append("https://example.org/").append(i).append('\n');
+        assert CaptureSource.lines(dozen.toString(),"").size()==12;
+        for(String bad:new String[]{"",url+"\nhttp://bad.example",url+"\n"+url+"#same",url+" "+other,
+                url+"\nhttps://user@example.org/a",url+"\nhttps://localhost/a",dozen.toString()+url,
+                url+String.join("",Collections.nCopies(16384," "))}){
+            try{CaptureSource.lines(bad,"");throw new AssertionError("Bad batch accepted");}
+            catch(CaptureSource.Problem expected){}
+        }
         URI uri=CaptureSource.checked(url+"#preview");
         assert url.equals(uri.toString());
         assert CaptureSource.publicSource(uri).equals("https://photos.example/docs/album");

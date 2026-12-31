@@ -165,8 +165,14 @@ test('paired live aspect search and select-all see the same items as offline',as
  const auth=fx.mobile.pair(fx.mobile.issue().value,'Synthetic');
  const headers={authorization:'Bearer '+auth.token};
  const filter=filterParams({orientation:'3:4',include:['Nature']});
+ const all=await (await fetch(fx.url+'/api/items?limit=100',{headers})).json();
+ assert.equal(all.total,all.items.length);
+ assert(all.total>1);
+ const snapshot=createOfflineApi({items:all.items,folders:[]});
  for(const route of ['item-ids','items']){
+  const offline=snapshot('/api/'+route+'?'+filter);
   const result=await (await fetch(fx.url+'/api/'+route+'?'+filter,{headers})).json();
+  assert.deepEqual(result.ids??result.items.map(x=>x.id),offline.ids??offline.items.map(x=>x.id));
   assert.equal(result.appliedRatio,'3:4');
   assert.deepEqual(result.ids??result.items.map(x=>x.id),['MOUNTAIN']);
  }
@@ -187,4 +193,43 @@ test('combined filters skip malformed tags and keep exclusions and untagged beha
  assert.deepEqual(ids({include:['sky','CITY']}),['b']);
  assert.deepEqual(ids({untagged:true}),['c','e']);
  assert.deepEqual(ids({q:'null'}),[]);
+});
+
+test('pixel ceilings are inclusive and never match unknown constrained dimensions',()=>{
+ const f=normalizeFilter({maxWidth:'640',maxHeight:480});
+ assert.equal(f.maxWidth,'640');assert.equal(f.maxHeight,'480');
+ assert.deepEqual(readFilter(filterParams(f)),f);
+ assert.deepEqual(normalizeSearches([{id:'low',name:'Small',filter:f}])[0].filter,f);
+ const rows=[[640,480],[640,481],[641,480],[320,240],[0,100],[null,100],[-1,4],[10.5,5],[10,0],[10,null]]
+  .map(([width,height],i)=>({width,height,id:'I'+i,tags:[],folders:[]}));
+ const ids=f=>rows.filter(makePredicate(f)).map(x=>x.id);
+ assert.deepEqual(ids(f),['I0','I3']);
+ assert.deepEqual(ids({...f,minWidth:640,orientation:'4:3'}),['I0']);
+ assert.deepEqual(ids({...f,minHeight:481}),[]);
+ assert.deepEqual(ids({maxWidth:10}),['I8','I9']);
+});
+
+test('paired dimension ceilings match offline gallery and select all',async t=>{
+ const fx=await makeFixture({pairedOnly:true,mobileFactory:root=>new MobilePairing({libraryRoot:root,file:path.join(path.dirname(root),'devices.json')})});
+ t.after(()=>fx.close());
+ const auth=fx.mobile.pair(fx.mobile.issue().value,'Synthetic');
+ const headers={authorization:'Bearer '+auth.token};
+ const all=await (await fetch(fx.url+'/api/items?limit=100',{headers})).json();
+ assert.equal(all.total,all.items.length);
+ const offline=createOfflineApi({items:all.items,folders:[]});
+ const q=filterParams({maxWidth:480,maxHeight:640,include:['Nature']});
+ for(const route of ['item-ids','items']){
+  const path='/api/'+route+'?'+q;
+  const live=await (await fetch(fx.url+path,{headers})).json();
+  assert.deepEqual(live.appliedBounds,{maxWidth:'480',maxHeight:'640'});
+  for(const data of [live,offline(path)])assert.deepEqual(data.ids??data.items.map(x=>x.id),['MOUNTAIN','FOREST']);
+ }
+});
+
+test('invalid maximum dimensions never silently widen an incoming query',()=>{
+ for(const key of ['maxWidth','maxHeight']){
+  for(const value of ['0','-1','4.5','1000001','a','1e2',' '])
+   assert.throws(()=>readFilter(new URLSearchParams({[key]:value})),/pixel/i);
+  assert.equal(readFilter(new URLSearchParams({[key]:''}))[key],'');
+ }
 });

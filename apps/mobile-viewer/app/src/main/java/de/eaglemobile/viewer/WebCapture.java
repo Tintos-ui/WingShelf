@@ -53,7 +53,16 @@ final class WebCapture extends MediaSheet {
                 }
             }else{
                 CharSequence raw=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-                String link=CaptureSource.shared(raw==null?null:raw.toString());
+                if(raw!=null&&raw.length()>CaptureSource.LIST_LIMIT){
+                    new LinkList(owner,store,io,saved,"",true);
+                    return;
+                }
+                String text=raw==null?"":raw.toString();
+                if(CaptureSource.multiple(text)){
+                    new LinkList(owner,store,io,saved,text,false);
+                    return;
+                }
+                String link=CaptureSource.shared(text);
                 String name=intent.getStringExtra(Intent.EXTRA_SUBJECT);
                 review(owner,store,io,saved,Collections.singletonList(
                         new CaptureSource.Item(link,"",name==null?"":name,"")),0);
@@ -61,6 +70,32 @@ final class WebCapture extends MediaSheet {
             }
         }catch(Exception ignored){/* A broken share still permits manual input. */}
         review(owner,store,io,saved,Collections.singletonList(new CaptureSource.Item("","","","")),0);
+    }
+    private static final class LinkList extends MediaSheet {
+        LinkList(Activity a,OfflineStore storage,Executor executor,Runnable refresh,String initial,boolean overflow){
+            super(a,storage,true,executor,refresh,"Collect links");
+            message.setText(overflow?"Shared text too long. Paste a smaller list.":"One public HTTPS link per line, up to 12. Nothing loads until you request each preview.");
+            EditText list=field("HTTPS links",CaptureSource.LIST_LIMIT+1);
+            list.setSingleLine(false);
+            list.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            list.setMinLines(3);list.setMaxLines(6);
+            list.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            list.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            list.setText(initial);
+            EditText common=field("Shared tags, separated by commas",2049);
+            common.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            button("Review links",()->{
+                try{
+                    String value=common.getText().toString();
+                    if(value.length()>2048)throw new CaptureSource.Problem("Shorten the shared tags.");
+                    ImportQueue.tags(value);
+                    List<CaptureSource.Item> items=CaptureSource.lines(list.getText().toString(),value);
+                    dialog.dismiss();
+                    owner.getWindow().getDecorView().post(()->review(owner,store,io,saved,items,0));
+                }catch(CaptureSource.Problem e){message.setText(e.getMessage());}
+                catch(IOException e){message.setText("Check the shared tags and try again.");}
+            });
+        }
     }
     private static void review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index){
         if(owner.isFinishing()||owner.isDestroyed()||showing(owner))return;
@@ -84,6 +119,14 @@ final class WebCapture extends MediaSheet {
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        Button batchEntry=count==1&&item.url.isEmpty()?button("Paste a list of links",()->{
+            String initial=link.getText().toString();
+            dialog.dismiss();
+            owner.getWindow().getDecorView().post(()->{
+                if(!owner.isFinishing()&&!owner.isDestroyed()&&!showing(owner))
+                    new LinkList(owner,store,io,saved,initial,false);
+            });
+        }):null;
         target=label("");
         loadButton=button("Load preview",this::load);
         choose=button("Choose media link",this::chooseLink);
@@ -97,17 +140,19 @@ final class WebCapture extends MediaSheet {
         tags=field("Tags, separated by commas",2048);notes=field("Description",4096);
         save=button("Save to library",this::save);
         if(!item.source.isEmpty())provenance="Shared source (unverified) · "+item.source;
-        title.setText(clean(item.title));origin.setText(item.source);notes.setText(item.description);
+        tags.setText(item.tags);title.setText(clean(item.title));origin.setText(item.source);notes.setText(item.description);
         link.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
+                if(batchEntry!=null)batchEntry.setVisibility(s.length()==0?View.VISIBLE:View.GONE);
                 reset();
                 loadButton.setText(R.string.capture_load);
                 if(!selecting){
                     page=null;provenance="";
                     choices=Collections.emptyList();choose.setVisibility(View.GONE);
-                    origin.setText("");title.setText("");notes.setText("");tags.setText("");
+                    origin.setText("");title.setText("");notes.setText("");
+                    if(!item.tags.contentEquals(tags.getText()))tags.setText("");
                     message.setText(R.string.capture_check);
                 }
                 try{target.setText(owner.getString(R.string.capture_host,CaptureSource.checked(s.toString()).getHost()));}

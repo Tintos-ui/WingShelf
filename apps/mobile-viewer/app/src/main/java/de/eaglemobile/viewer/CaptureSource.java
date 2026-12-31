@@ -47,10 +47,38 @@ final class CaptureSource {
         throw new Problem("Enter a public HTTPS link without credentials or a custom port.");
     }
     static String publicSource(URI uri){return uri.toASCIIString().split("[?#]",2)[0];}
+    static final int LIST_LIMIT=16384;
+    static boolean multiple(String input){
+        if(input==null||input.length()>LIST_LIMIT)return false;
+        Matcher urls=Pattern.compile("(?i)(?:^|[\\s•·])https?://").matcher(input);
+        return urls.find()&&urls.find();
+    }
+    static List<Item> lines(String text,String tags)throws Problem{
+        if(text==null||text.length()>LIST_LIMIT)throw new Problem("Use up to 16,384 characters.");
+        List<Item> items=new ArrayList<>();
+        Set<String> seen=new HashSet<>();
+        int n=0;
+        for(String raw:text.split("\\r\\n|[\\r\\n]")){
+            n++;
+            String value=raw.trim();
+            if(value.isEmpty())continue;
+            if(items.size()>=12)throw new Problem("Use up to 12 links at a time.");
+            String url;
+            try{url=checked(value).toASCIIString();}
+            catch(Problem e){throw new Problem("Line "+n+" needs one public HTTPS link.");}
+            if(!seen.add(url))throw new Problem("Remove the repeated link on line "+n+".");
+            items.add(new Item(url,"","","",tags));
+        }
+        if(items.isEmpty())throw new Problem("Enter at least one public HTTPS link.");
+        return items;
+    }
     static final class Item {
-        final String url,source,title,description;
+        final String url,source,title,description,tags;
         Item(String url,String source,String title,String description){
-            this.url=url;this.source=source;this.title=title;this.description=description;
+            this(url,source,title,description,"");
+        }
+        Item(String url,String source,String title,String description,String tags){
+            this.url=url;this.source=source;this.title=title;this.description=description;this.tags=tags;
         }
     }
     static List<Item> selection(List<String> urls,List<String> titles,String source,String description)throws Problem{

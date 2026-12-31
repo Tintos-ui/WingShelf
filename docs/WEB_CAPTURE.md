@@ -7,6 +7,12 @@ From a browser, share a link with **WingShelf**. Choose an on-device library or 
 3. Review the still preview when available, file type and size. Edit the title, source, comma-separated tags and description. The source defaults to the original page or media address without query parameters and fragments. Clear the source if its path contains private information.
 4. Choose **Save to** for the selected local library. A matching original is detected within that library. Closing the preview discards the temporary copy. An Eagle transfer is a separate, explicit action.
 
+## Collect links
+
+In build 911, share a text list or open Web capture and choose **Paste a list of links** with the address field empty. Paste up to 12 public HTTPS links, one per line, within 16,384 characters. Remove duplicates, headings and extra text. Optionally enter comma-separated tags. **Review links** validates the whole list locally. It opens the first link for review without fetching anything.
+
+Check the host, request a preview and decide whether to save. Common tags are editable on each preview. Manually replacing a link clears its suggested metadata and edited tags. Unchanged common tags stay in place. **Skip this link** advances and **Close** discards the remaining list. Saved items stay in the chosen library. A shared list may include sensitive query strings. Review them before requesting a preview.
+
 ## Supported sources
 
 - Public HTTPS URLs on the default port. The app checks the host and resolved network addresses before each request. It does not use a browser login or WingShelf pairing credentials. Paste or share only addresses you want the device to request, including their query strings.
@@ -23,7 +29,7 @@ Open the extension on a public HTTPS page. Choose **Type** and a minimum **Long 
 - **Scroll & collect** advances the active page by most of one screen. Scrolling can trigger the site's normal lazy loading. Choose **Scan again** if it takes longer. The popup retains up to 80 distinct media links from the same page and the page address itself. Closing it clears the list.
 - Select up to 12 links across filters. **Select visible** fills the remaining slots from the filtered results. Review every selected title and URL, including query strings, and the shared source path. You can include the page description. Very long URLs may require smaller batches.
 - **Open in WingShelf** targets the Android package. Use a build supporting batch review. Older versions may receive only the first link. Choose the local destination when prompted. Each link needs its own **Load preview** and **Save to**. **Skip this link** advances without saving. **Retry preview** repeats a failed request. **Cancel** while loading or closing the sheet ends the remaining batch. Already saved files remain.
-- If the browser does not open the app, select one link and use **Share link** where available, or copy the URL into Web capture. The Android share target accepts a single text link. For a downloaded file, use Android file sharing instead.
+- If the browser does not open the app, select one link and use **Share link** where available, or copy the URL into Web capture. Older Android builds accept a single text link. For a downloaded file, use Android file sharing instead.
 
 The page can suggest untrusted metadata. After loading a public HTML page and choosing media, **Review page metadata** shows available Open Graph or Twitter titles, page descriptions and the actual page URL without query or fragment. **Use suggestions** edits the preview only. Check each field before saving. The existing metadata inspector compares embedded values from a local original separately. It does not contact the source site.
 

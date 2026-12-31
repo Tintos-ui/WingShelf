@@ -155,6 +155,7 @@ final class MediaDiagnostics implements Application.ActivityLifecycleCallbacks {
         new Probe().play();
     }
 
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private final class Probe implements Player.Listener,AnalyticsListener {
         private ExoPlayer player;
         private long started,first=-1;

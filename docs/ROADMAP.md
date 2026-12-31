@@ -9,11 +9,22 @@ Version ranges indicate planning targets. Release dates and final scope remain o
 Follow the [maintainer policy](DECISIONS.md#maintainer-policy). The historical version sections below preserve design context. Check the active Beta and open issues before selecting work. Group related changes for testing and report completed milestones, material risks and blockers.
 
 1. **Reliability.** Prioritize data loss, pairing, offline recovery and playback regressions. Retest [real Eagle imports](https://github.com/Tintos-ui/WingShelf/issues/15) independently. Review security boundaries and compare catalog latency, peak memory and media responsiveness against the recorded baseline.
-2. **Compare and organize.** Extend Media Wall with a two-image wipe. Evaluate a local histogram on a bounded preview. Reuse the inspector for metadata and saved searches for [shape and tag filters](https://en.eagle.cool/blog/post/how-to-search-for-files-in-eagle). Check live and offline query compatibility before adding ratio presets.
+2. **Compare and organize.** The [Media Wall comparison](IMAGE_TOOLS.md#compare-two-images-in-media-wall) and exact aspect presets are in the [build 910 candidate](../test-lab/versions/0.10.8.json). Verify how real catalog rotation and missing dimensions affect results. Follow up with [pixel ceilings](superpowers/plans/2026-12-31-dimension-bounds.md) in the same Properties panel.
 3. **Mobile workflows.** Revisit capture handoff, precise GIF selection, storyboard exports, annotations and playlist recovery using device feedback. Consolidate duplicate actions and preserve accessible alternatives. Measure resize quality, time and memory before offering larger exports.
 4. **Optional local AI, last.** Keep model discovery, reviewed suggestions and chat isolated behind the existing paired library boundary. Use synthetic fixtures for authorization, cancellation and offline tests. Require a separate review before changing privacy or network boundaries.
 
-Use the [Eagle comparison and analysis guide](https://en.eagle.cool/support/article/how-to-compare-photos-and-view-detailed-information-in-eagle) to research Image Comparison Tool, Histogram and Exif Metadata. Check current plugin popularity, licensing, permissions and mobile relevance before adoption. Compare each user task with shipped features first. Implement original mobile workflows through supported interfaces. Do not copy third-party code, artwork or branding without rights.
+### Desktop workflow comparison
+
+Use the [Eagle comparison guide](https://en.eagle.cool/support/article/how-to-compare-photos-and-view-detailed-information-in-eagle) and [search examples](https://en.eagle.cool/blog/post/how-to-search-for-files-in-eagle) for task definitions. Review plugin demand, licensing and required permissions before choosing another implementation. Use original code and artwork. No marketplace ranking or binary compatibility is assumed.
+
+| Priority | Task | Existing mobile route | Next evidence |
+| --- | --- | --- | --- |
+| 1 | Narrow a large catalog | Filters → Properties, exact proportions in build 910 | Compare live and offline IDs, including select all, missing dimensions, mixed versions and protected folders. Measure the same query on a phone. |
+| 2 | Compare two photos | Media Wall → Compare → Tones | Check transparent PNGs, rotation, full screen, memory and original hashes. The preview samples brightness only. |
+| 3 | Inspect metadata before organizing | [Metadata Inspector](METADATA_INSPECTOR.md) and [Library Insights](LIBRARY_INSIGHTS.md) | Try synthetic EXIF rotation and incomplete fields. Reuse the missing source and description lists. Max rating zero already finds unrated items. |
+| 4 | Collect browser media | [Web Capture](WEB_CAPTURE.md) and explicit Android share | Check one signed Firefox Android handoff, receipt and retry with public fixtures before expanding site coverage. |
+
+Keep measurements from host benchmarks separate from physical results. Validate each change against an existing user action before adding a new command or background process.
 
 ## Feedback after v0.10.4
 

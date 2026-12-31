@@ -2,6 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.9 · Unreleased
+
+- [Review a list of links](docs/WEB_CAPTURE.md#collect-links) from Android Share or paste. Set common tags and decide on each preview separately.
+- Combine minimum and maximum pixel dimensions with exact ratios in Filters → Properties. Use equal minimum and maximum values for an exact dimension.
+- Identify the specific Media3 APIs used for playback, seeking and diagnostics.
+
 ## v0.10.8 · Unreleased
 
 - Filter catalog dimensions by exact aspect ratio under Properties. Save exact ratios in on-device libraries only.
