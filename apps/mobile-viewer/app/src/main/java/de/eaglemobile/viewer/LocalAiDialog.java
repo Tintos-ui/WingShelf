@@ -42,8 +42,10 @@ final class LocalAiDialog {
         panel.setPadding(pad,pad,pad,pad);
         scroll=new ScrollView(owner);
         scroll.addView(panel);
-        dialog=new AlertDialog.Builder(owner).setTitle("Local AI · "+bound.displayName())
-            .setView(scroll).setNegativeButton("Close",null).create();
+        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle("Local AI · "+bound.displayName())
+            .setView(scroll).setNegativeButton("Close",null);
+        if(id==null&&batch==null)builder.setNeutralButton("Libraries",(d,w)->owner.librariesFromAi(bound));
+        dialog=builder.create();
         dialog.setOnDismissListener(d->{cancel();batch=null;worker.shutdownNow();panel.removeAllViews();scroll.scrollTo(0,0);transcript="";draft="";});
         dialog.show();
         home();
@@ -69,6 +71,15 @@ final class LocalAiDialog {
     }
     private void home(){
         panel.removeAllViews();scroll.scrollTo(0,0);
+        if(!owner.importLive(bound)){
+            if(bound.disconnected||owner.authInvalidForAi(bound)){
+                label("Pairing unavailable. Open Libraries to review this connection or pair again. No files or prompts were sent.");
+            }else{
+                label("PC offline or local network unavailable. Reconnect to the paired PC on a trusted LAN. No requests sent.");
+                button("Check connection again",this::home);
+            }
+            return;
+        }
         label("PC library only · Cloud-enabled Ollama is unsupported. No phone files are sent. Use a trusted LAN. Connect traffic is unencrypted.\n\nAllow local AI in Connect → Devices. Find local models checks access for this library. No prompts or images are sent by that check.");
         label(batch!=null?"Review "+batch.size()+" selected PC images. Previews may contain original files and embedded metadata. Choose each image before starting analysis. Closing discards the results.":id==null?"Each message is separate. No automatic context. Closing clears this chat.":
             "Load one PC image up to 512 KiB. This may be the original file with embedded metadata. Nothing is saved to your library.");

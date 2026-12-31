@@ -456,9 +456,11 @@ function updateNativeUI(){
   $('tagger-lab').hidden=!(nativeMode&&nativeStatus?.taggerLab===true);
   if(!$('tagger-lab').hidden)nativeLink($('tagger-lab'),'tagger-lab',[],'Auto Tagger · Lab');
   const deviceLibrary=standalone()&&nativeStatus?.deviceAiStatus===true;
-  $('device-ai').hidden=!deviceLibrary&&!nativeStatus?.localAI;
+  const pcStatus=nativeStatus?.pcAiStatus===true;
+  const pcLabel=pcStatus&&!nativeStatus.localAI?'Pairing unavailable':pcStatus&&!nativeStatus.online?'PC offline':'PC library';
+  $('device-ai').hidden=!deviceLibrary&&!pcStatus&&!nativeStatus?.localAI;
   if(!$('device-ai').hidden)nativeLink($('device-ai'),deviceLibrary?'device-ai':'local-ai',[],
-    deviceLibrary?'Local AI · Not paired':'Local AI · PC library');
+    deviceLibrary?'Local AI · Not paired':'Local AI · '+pcLabel);
   $('local-ai').hidden=!nativeStatus?.localAI;
   if(nativeStatus?.localAI)nativeLink($('local-ai'),'local-ai',[],'Local AI · Models and chat');
   $('media-diagnostics').hidden=!nativeStatus?.mediaDiagnostics;
@@ -1317,7 +1319,7 @@ async function openMediaWall(selected=false){
 }
 
 // Preferences live only in browser storage, never in the app config/password.
-function closeSettings(){if($('settings-dialog').open)$('settings-dialog').close()}
+function closeSettings(){if($('setting-finder').open)$('setting-finder').close();if($('settings-dialog').open)$('settings-dialog').close()}
 function applyPreferences(){
   applyGalleryColumns();
   document.body.classList.toggle('auto-toolbar',preferences.autoToolbar);
@@ -3054,7 +3056,7 @@ if(nativeMode){
   $('offline-only').onclick=()=>{nativeRefreshPending=false;updateFilter({offlineOnly:!offlineOnly})};
   window.eagleMobileBack=()=>mobileBack({
     closePrompt:()=>mediaFeed.back()||cancelFeedRequest()||closeHelp()||closeMetadataPicker()||closeAppearance()||($('folder-edit-dialog').open?(finishFolderEditor(),true):false)||managerBack()||savedBack()||closeActionMenus(),
-    closeSettings:()=>{if(!$('settings-dialog').open)return false;closeSettings();return true},
+    closeSettings:()=>{if($('setting-finder').open){$('setting-finder').close();return true}if(!$('settings-dialog').open)return false;closeSettings();return true},
     closeConnection:()=>{if(!$('connection-dialog').open)return false;closeConnection();return true},
     wallBack:()=>{const consumed=mediaWall.back();if(consumed&&!mediaWall.opened&&nativeRefreshPending&&offlineOnly){nativeRefreshPending=false;reload({keepSelection:true})}return consumed},
     detailBack:()=>{if(!$('detail').open)return false;if(immersive||document.fullscreenElement){fullscreenControl.leave();return true}if(zoomed){setZoom(false);return true}if(inspector.back())return true;closeDetail();return true},
@@ -3146,6 +3148,46 @@ function selectSettingsTab(tab){
  for(const button of settingsTabs)button.tabIndex=button===tab?0:-1;
  $('settings-dialog').querySelector('.settings-body').scrollTop=0;
 }
+// Index only rendered setting labels, never saved values or library data.
+const finder=$('setting-finder'),querySetting=$('setting-query');
+function findSettings(){
+ const terms=querySetting.value.trim().toLowerCase().split(/\s+/);
+ const hits=$('setting-hits');
+ hits.replaceChildren();
+ for(const tab of settingsTabs){
+  const panel=$(tab.getAttribute('aria-controls'));
+  for(const row of panel.querySelectorAll('label.setting-row,a.setting-row,#local-ai')){
+   const control=row.matches('a')?row:row.querySelector('input,select');
+   if(!control||control.disabled||row.hidden||control.hidden||row.parentElement.closest('section[hidden]'))continue;
+   const title=row.querySelector('strong')?.textContent||row.getAttribute('aria-label');
+   if(!title)continue;
+   const section=row.closest('section')?.querySelector('h3')?.textContent;
+   const group=[...new Set([tab.textContent,section].filter(Boolean))].join(' · ');
+   const hint=row.querySelector('small')?.textContent||'';
+   const text=(title+' '+group+' '+hint).toLowerCase();
+   if(!terms.every(word=>text.includes(word)))continue;
+   const button=document.createElement('button'),context=document.createElement('small');
+   button.type='button';button.textContent=title;context.textContent=group;button.append(context);
+   button.onclick=()=>{
+    if(row.hidden||control.disabled||!row.isConnected){findSettings();return}
+    finder.close();selectSettingsTab(tab);
+    control.focus({preventScroll:true});row.scrollIntoView({block:'center'});
+    row.classList.add('setting-found');
+    control.addEventListener('blur',()=>row.classList.remove('setting-found'),{once:true});
+   };
+   hits.append(button);
+  }
+ }
+ const n=hits.childElementCount;
+ $('setting-count').textContent=n?n+' setting'+(n===1?'':'s')+' · Choose to locate':'No matching settings';
+ finder.scrollTop=0;
+}
+$('find-setting').onclick=()=>{querySetting.value='';findSettings();finder.showModal()};
+$('end-find').onclick=()=>finder.close();
+querySetting.oninput=findSettings;
+querySetting.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('setting-hits').firstElementChild?.click()}};
+finder.onclose=()=>{querySetting.value='';$('setting-hits').replaceChildren()};
+$('settings-dialog').addEventListener('close',()=>{if(finder.open)finder.close()});
 settingsTabs.forEach((tab,i)=>{
  tab.tabIndex=tab.dataset.settingsTab===settingsTab?0:-1;
  tab.onclick=()=>selectSettingsTab(tab);

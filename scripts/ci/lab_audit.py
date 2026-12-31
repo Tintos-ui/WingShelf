@@ -277,7 +277,7 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if int(current) >= 932:
             require(screenshot(path / "people.png").size == (1080, 2340), "Missing offline label review")
         if int(current) >= 934:
-            for name in ("pc-ai-access","sample-review"):
+            for name in ("pc-ai-access","sample-review","find-settings"):
                 require(screenshot(path / (name+".png")).size == (1080, 2340), "Missing AI review screen")
         if int(current) >= 933:
             for label in ("labels-export", "labels-restore"):

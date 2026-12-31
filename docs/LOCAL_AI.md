@@ -4,6 +4,8 @@ This optional feature starts disabled. It uses an existing paired Eagle library 
 
 ## On-device libraries
 
+Open **Local AI → Libraries** to inspect existing connections or add a library. This closes the current dialog and discards any chat. Back returns without switching. A disconnected library requires pairing again. An offline PC must reconnect before model discovery.
+
 The gallery entry shows the current local library and its unpaired status.
 A paired Eagle library grants no access to phone files. Independent pairing
 requires authenticated encrypted transport and proof of local-only execution.

@@ -2,6 +2,8 @@
 
 ## v0.10.32 · Unreleased
 
+- In **Settings → Find**, search visible setting names or categories. Pick a result to focus it without changing it. Try “playback speed”, “portrait columns” or “haptic” on Android.
+- The AI status distinguishes offline and disconnected PC libraries. **Libraries** opens the existing switcher. Back keeps the active library and never grants access.
 - Open **Local AI** in the gallery menu. Paired PC libraries use the same model and chat dialog as Settings → Privacy. Check the current library and local-only requirements before choosing a model. No background discovery.
 - On-device libraries show the active scope and unavailable pairing status. No phone files are sent. Independent PC pairing is unfinished.
 - Debug builds only can review generated pixels with an isolated Android service, edit temporary color tags and undo. No model or library write. Test both menu routes and Back on hardware.

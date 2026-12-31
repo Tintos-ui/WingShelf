@@ -303,6 +303,7 @@ public final class MainActivity extends Activity {
     private Intent pendingShare;
     private boolean pendingIsShare;
     private String pickerScope;
+    boolean authInvalidForAi(Connection expected){return expected!=connection||authInvalid;}
     boolean importLive(Connection owner) {
         return !destroyed && owner==connection && online && !authInvalid && !owner.disconnected && localNetwork();
     }
@@ -560,7 +561,7 @@ public final class MainActivity extends Activity {
                     .put("offlineIndexReady",off!=null&&bound.deviceId.equals(off.deviceId)
                         &&(snapshot!=null||off.loadWarning.isEmpty())&&off.missingOriginals()==0
                         &&(!local||OfflineStore.sameMedia(displayed,current)));
-            status.put("taggerLab",BuildConfig.DEBUG).put("deviceAiStatus",bound.local()).put("aiReview",true).put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
+            status.put("taggerLab",BuildConfig.DEBUG).put("deviceAiStatus",bound.local()).put("pcAiStatus",!bound.local()).put("aiReview",true).put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
             status.put("imageSearch",bound.local()&&local&&snapshot!=null);
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
             status.put("metadataInspector",true).put("libraryInsights",true).put("standalone",bound.local())
@@ -1320,6 +1321,11 @@ public final class MainActivity extends Activity {
     private void leaveLibraries(){
         if(returnToGallery&&viewer!=null&&(offlineView||online))showViewer();
         else showConnection("");
+    }
+    void librariesFromAi(Connection expected){
+        if(!foreground||connection!=expected||!"viewer".equals(screen)||!readyForChange())return;
+        closeLocalAI();
+        showLibraries();
     }
     void showLibraries(){
         pairingForImport=null;

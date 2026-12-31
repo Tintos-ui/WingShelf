@@ -1022,3 +1022,11 @@ body.native-playing #detail .details{background:var(--bg)}
 
 .gif-controls:has(#animation-frame:not([hidden])){padding-top:46px}
 #animation-frame{position:absolute;left:5%;top:0;width:90%;height:44px;margin:0;touch-action:pan-y}
+
+#setting-finder{width:min(calc(100% - 24px),480px);max-height:85dvh;border:1px solid var(--border);border-radius:18px;background:var(--panel);color:inherit;overflow:auto}
+#setting-finder .settings-head{position:sticky;top:0;gap:8px;background:var(--panel)}
+#setting-query{min-width:0;flex:1;font-size:16px}
+#setting-count{padding:6px 18px}
+#setting-hits button{display:block;width:100%;min-height:48px;text-align:left;padding:10px 18px;border-radius:0;white-space:normal}
+#setting-hits small{display:block;opacity:.8}
+#settings-dialog .setting-found{outline:2px solid currentColor;outline-offset:-3px;border-radius:8px}

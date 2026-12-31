@@ -31,7 +31,8 @@ final class DeviceAiStatus {
         scroll=new ScrollView(owner);
         scroll.addView(panel);
         dialog=new AlertDialog.Builder(owner).setTitle("Local AI · Not paired")
-            .setView(scroll).setNegativeButton("Close",null).create();
+            .setView(scroll).setNeutralButton("Libraries",(d,w)->owner.librariesFromAi(library))
+            .setNegativeButton("Close",null).create();
         dialog.setOnDismissListener(d->cancel());
         dialog.show();
         home("Independent PC pairing is unavailable. No library files are sent.");

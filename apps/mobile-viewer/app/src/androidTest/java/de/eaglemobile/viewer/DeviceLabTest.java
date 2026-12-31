@@ -438,6 +438,15 @@ public final class DeviceLabTest {
         waitForPage(scenario, mode + " gallery", origin + " && document.querySelector('" + tile +
             " img')?.naturalWidth>0 && document.querySelectorAll('#gallery .tile-hit').length===5");
         captureMedia(mode, FixtureView.GALLERY);
+        if(!online){
+            tapWebAction(scenario,"#open-sidebar");
+            waitForPage(scenario,"offline PC library status","document.querySelector('#device-ai').getAttribute('aria-label')==='Local AI · PC offline'");
+            tapWebAction(scenario,"#device-ai");
+            assertTrue(device.wait(Until.hasObject(By.textStartsWith("PC offline")),10000));
+            assertFalse(device.hasObject(By.text("Find local models")));
+            device.pressBack();
+            waitForPage(scenario,"gallery after offline status",origin+" && document.hasFocus()");
+        }
         onWebView().withElement(findElement(Locator.CSS_SELECTOR, tile)).perform(webClick());
         waitForPage(scenario, mode + " original", "document.querySelector('#detail').open && " +
             "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
@@ -856,7 +865,17 @@ public final class DeviceLabTest {
                 assertNotNull(settings);
                 settings.click();
                 waitForPage(scenario,"settings","document.querySelector('#settings-dialog').open");
-                tapWebAction(scenario,"[data-settings-tab=interaction]");
+                tapWebAction(scenario,"#find-setting");
+                waitForPage(scenario,"find settings","document.querySelector('#setting-finder').open");
+                scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                    "(()=>{let q=document.querySelector('#setting-query');q.value='no such option';q.dispatchEvent(new Event('input'))})()",null));
+                waitForPage(scenario,"empty results","!document.querySelector('#setting-hits button')");
+                scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(
+                    "(()=>{let q=document.querySelector('#setting-query');q.value='haptic';q.dispatchEvent(new Event('input'))})()",null));
+                waitForPage(scenario,"only feedback","document.querySelectorAll('#setting-hits button').length===1");
+                capture("find-settings");
+                tapWebAction(scenario,"#setting-hits button");
+                waitForPage(scenario,"focus without activation","document.activeElement.id==='pref-haptics' && !document.activeElement.checked && !document.querySelector('#settings-interaction').hidden");
                 waitForPage(scenario,"Android feedback hook ready","typeof window.eagleMobileNativeHaptic==='function'");
                 tapWebAction(scenario,"#pref-haptics");
                 waitForPage(scenario,"feedback enabled","document.querySelector('#pref-haptics').checked");
@@ -1999,6 +2018,13 @@ public final class DeviceLabTest {
                 assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
                 tapWebAction(scenario,"#open-sidebar");
                 waitForPage(scenario,"Local AI status entry", "!document.querySelector('#device-ai').hidden");
+                tapWebAction(scenario,"#device-ai");
+                tapNativeText("Libraries");
+                assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
+                device.pressBack();
+                waitForPage(scenario,"library unchanged after AI shortcut",gallery+" && document.querySelector('#open-sidebar').getClientRects().length>0");
+                assertEquals(local.deviceId,registry.load().deviceId);
+                tapWebAction(scenario,"#open-sidebar");
                 tapWebAction(scenario,"#device-ai");
                 int sentBefore=DeviceAiStatus.dispatches.get();
                 tapNativeText("Review sample");

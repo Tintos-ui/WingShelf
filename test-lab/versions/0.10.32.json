@@ -87,6 +87,65 @@
           }
         ]
       }
+    },
+    {
+      "name": "Locate settings and navigate from AI status to library management",
+      "tests": [
+        "browser:media",
+        "device:local-ai-connected",
+        "device:standalone-offline",
+        "device:offline"
+      ],
+      "device": "Check Find with the soft keyboard, touch feedback and Back from Libraries on the phone.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Find playback speed",
+            "expected": "Focus the existing select",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open Libraries from unpaired status",
+            "expected": "Show the native library picker",
+            "evidence": "device:standalone-offline"
+          },
+          {
+            "scenario": "Open AI status after stopping the PC fixture",
+            "expected": "Offline guidance without model discovery",
+            "evidence": "device:offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Search for haptic",
+            "expected": "Only the Android setting appears",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Locate a switch",
+            "expected": "Do not toggle it",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close with Escape",
+            "expected": "Preserve active category",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Back from picker",
+            "expected": "Return to the original local scope",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
     }
   ]
 }
