@@ -746,7 +746,6 @@ public final class DeviceLabTest {
                 manage(second.displayName(), "Alpine", "libraries-live");
                 device.findObject(By.desc("Switch to Eagle connection: Alpine")).click();
                 waitForLibrary(scenario, first, true);
-                waitForConnection(true);
                 scenario.onActivity(a -> {
                     // The ID matches again after A -> B -> A; the old result
                     // must still be rejected, even against today's connection.
@@ -761,7 +760,6 @@ public final class DeviceLabTest {
                 LocalTrashStore trash = new LocalTrashStore(directory("trash"), second.deviceId);
                 trash.move(downloads, Collections.singleton("FOREST"), false);
                 trash.reconcile(downloads);
-                tapNativeText("Open library");
                 waitForPage(scenario, "primary live catalog after switch",
                     "location.hostname==='10.0.2.2' && document.querySelector('#gallery [data-item-id=MOUNTAIN] .tile-hit')?.getAttribute('aria-label')==='Mountain Study' && document.querySelector('#quick-access')?.textContent.includes('Alpine picks')");
                 onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#open-sidebar")).perform(webClick());
@@ -795,7 +793,6 @@ public final class DeviceLabTest {
                 manage("Alpine", "Archive", "libraries-offline");
                 device.findObject(By.desc("Switch to Eagle connection: Archive")).click();
                 waitForLibrary(scenario, second, false);
-                waitForConnection(false);
                 assertEquals("Archive", registry.load().displayName());
                 assertTrue(new LocalTrashStore(directory("trash"), second.deviceId).hidden().contains("FOREST"));
                 OrganizationStore org = new OrganizationStore(directory("organization"), second.deviceId);
@@ -809,7 +806,6 @@ public final class DeviceLabTest {
                     assertTrue(((java.util.Set<?>)state(a, "excludedItems")).isEmpty());
                     assertFalse((boolean)state(a, "editingAllowed"));
                 });
-                tapNativeText("Open library");
                 waitForPage(scenario, "secondary offline gallery",
                     "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length===4 && !document.querySelector('#gallery [data-item-id=FOREST]') && document.querySelector('#gallery [data-item-id=MOUNTAIN] .tile-hit')?.getAttribute('aria-label')==='Second Library' && document.querySelector('#library-switcher')?.textContent.includes('Archive') && !document.querySelector('#quick-access').textContent.includes('Alpine picks')");
                 captureMedia("library-secondary", FixtureView.GALLERY);
@@ -827,12 +823,39 @@ public final class DeviceLabTest {
             try{
                 waitForConnection(true);
                 waitForLibrary(scenario,owner,true);
-                tapNativeText("Open library");
+                tapNativeText("Manage libraries  ›");
+                // Run in one UI turn so the real check cannot complete before Back.
+                scenario.onActivity(a->{
+                    if(!(boolean)state(a,"checking"))invoke(a,"check",new Class<?>[]{boolean.class},true);
+                    assertTrue((boolean)state(a,"checking"));
+                    a.switchLibrary((Connection)state(a,"connection"));
+                    assertNotNull(state(a,"openAfterSwitch"));
+                    a.onBackPressed();
+                    assertNull(state(a,"openAfterSwitch"));
+                    assertEquals("libraries",state(a,"screen"));
+                });
+                String selected="Selected library: Eagle connection: "+owner.displayName();
+                if(!device.hasObject(By.desc(selected)))
+                    new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true))
+                        .scrollIntoView(new androidx.test.uiautomator.UiSelector().description(selected));
+                UiObject2 entry=device.wait(Until.findObject(By.desc(selected).enabled(true)),10000);
+                assertNotNull(entry);
+                assertTrue(device.hasObject(By.desc("Manage "+owner.displayName())));
+                capture("library-picker");
+                entry.click();
                 waitForPage(scenario,"live local AI entry","location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5");
                 UiObject2 settings=device.wait(Until.findObject(By.desc("Settings")),10000);
                 assertNotNull(settings);
                 settings.click();
                 waitForPage(scenario,"settings","document.querySelector('#settings-dialog').open");
+                tapWebAction(scenario,"[data-settings-tab=interaction]");
+                waitForPage(scenario,"Android feedback hook ready","typeof window.eagleMobileNativeHaptic==='function'");
+                tapWebAction(scenario,"#pref-haptics");
+                waitForPage(scenario,"feedback enabled","document.querySelector('#pref-haptics').checked");
+                tapWebAction(scenario,"#try-haptic");
+                waitForPage(scenario,"native haptic response","/^Android (accepted|declined)/.test(document.querySelector('#haptic-result').textContent)");
+                capture("touch-response");
+                tapWebAction(scenario,"#pref-haptics");
                 tapWebAction(scenario,"[data-settings-tab=privacy]");
                 tapWebAction(scenario,"#local-ai");
                 tapNativeText("Find local models");
@@ -1541,13 +1564,11 @@ public final class DeviceLabTest {
                 assertNotNull(target);
                 target.click();
                 waitForLibrary(scenario,previous,false);
-                waitForConnection(false);
                 assertTrue(previous.samePairing(registry.load()));
                 assertEquals(edits,new EditJournal(directory("edits"),previous.deviceId).count());
                 OfflineStore restored=new OfflineStore(directory("offline"),previous.deviceId);
                 assertEquals(mountain,restored.current.ref("MOUNTAIN","media").revision);
                 assertFalse(restored.current.index.containsKey(id));
-                tapNativeText("Open library");
                 waitForPage(scenario,"paired viewer ready","typeof window.eagleMobileHome==='function'" +
                     " && document.querySelector('#gallery .tile-hit img')?.naturalWidth>0");
                 UiObject2 home=device.wait(Until.findObject(By.desc("All media")),10000);

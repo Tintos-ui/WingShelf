@@ -107,3 +107,15 @@ export function normalizeHistory(raw){
 export function galleryColumns(prefs,orientation){
  return orientation==='landscape'&&prefs.landscapeColumns!=='same'?prefs.landscapeColumns:prefs.columns;
 }
+
+// Keep unavailable shortcuts in their original slots for other library modes.
+export function shortcutKeys(order,native,local=false){
+ return order.filter(key=>key==='offline'?native&&!local:key!=='trash'||native);
+}
+export function moveShortcut(order,key,delta,native,local=false){
+ const rows=shortcutKeys(order,native,local),at=rows.indexOf(key);
+ if(at<0||Math.abs(delta)!==1||!rows[at+delta])return order;
+ const result=[...order],i=result.indexOf(key),j=result.indexOf(rows[at+delta]);
+ [result[i],result[j]]=[result[j],result[i]];
+ return result;
+}

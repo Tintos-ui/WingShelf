@@ -2,6 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.13 · Unreleased
+
+- [Open available libraries](docs/MULTI_LIBRARY.md) from the picker in one tap. Keep management on the row menu and show storage warnings on the connection screen.
+- Use arrow keys, Home and End in Settings. Reordering Quick controls now skips unavailable entries and keeps keyboard focus on the moved row.
+- Test Android touch feedback and see the platform response. No new permissions are required.
+
 ## v0.10.12 · Unreleased
 
 - [Find and revise saved searches](docs/ORGANIZATION_TOOLS.md#saved-searches) by name, folder, tag or property. Review old and current rules before replacing filters and sort. Keep pins and Feed entry points.

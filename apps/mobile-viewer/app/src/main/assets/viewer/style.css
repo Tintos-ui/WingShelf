@@ -773,7 +773,7 @@ html[data-device-orientation=portrait] #detail:not(.immersive).text-editing .vie
  #settings-dialog .settings-head{padding:8px 12px;min-height:0}
  #settings-dialog .settings-head h2{font-size:1.15rem;margin:0}
  #settings-dialog .settings-head p{margin:3px 0 0}
- #settings-dialog .panel-tabs{grid-template-columns:repeat(6,minmax(0,1fr));padding:4px 8px;gap:4px;flex-shrink:0}
+ #settings-dialog .panel-tabs{grid-template-columns:repeat(5,minmax(0,1fr));padding:4px 8px;gap:4px;flex-shrink:0}
  #settings-dialog .panel-tabs>button{min-height:42px}
  #settings-dialog .settings-body{flex:1 1 0;min-height:0;overflow-y:auto}
  #settings-dialog .settings-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px}

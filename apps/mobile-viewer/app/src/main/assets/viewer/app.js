@@ -1,7 +1,7 @@
 import {sequence,suggestions,related} from './workbench.mjs';
 import {imageExts,videoExts,preloadOriginal,mediaAsset} from './navigation.mjs';
 import {attachGestures} from './gestures.mjs';
-import {defaults,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderColors,folderSymbols,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from './preferences.mjs';
+import {shortcutKeys,moveShortcut,defaults,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderColors,folderSymbols,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from './preferences.mjs';
 import {makeFullscreen} from './fullscreen.mjs';
 import {animationPreviews,parseGif,makeGifCompositor,makeGifClock,fetchGif} from './gif.mjs';
 import {baseZoom,clampZoom,zoomBetween,attachZoomGestures,videoInset} from './zoom.mjs';
@@ -711,8 +711,8 @@ function renderFilters(){
   $('folders').replaceChildren();
   const nav=$('library-links'),current=activeFilter();nav.replaceChildren();
   const shortcuts={all:['All media','library',{},!hasFilter(current)],offline:['Offline library','saved',{offlineOnly:true},current.offlineOnly],untagged:['Untagged media','folder',{untagged:true},current.untagged],uncategorized:['Uncategorized media','archive',{uncategorized:true},current.uncategorized],trash:['Trash','remove',{},false]};
-  for(const key of preferences.sidebarOrder){
-    if(preferences.sidebarHidden.includes(key)||(!nativeMode&&['offline','trash'].includes(key))||standalone()&&key==='offline')continue;
+  for(const key of shortcutKeys(preferences.sidebarOrder,nativeMode,standalone())){
+    if(preferences.sidebarHidden.includes(key))continue;
     const [label,symbol,patch,selected]=shortcuts[key];
     const b=el('button','folder'+(selected?' selected':''));b.append(icon(symbol),el('span','folder-name',label));b.onclick=key==='trash'?openTrash:()=>navigateLibrary(patch);nav.append(b);
   }
@@ -1241,7 +1241,9 @@ function applyPreferences(){
   applyGalleryColumns();
   document.body.classList.toggle('auto-toolbar',preferences.autoToolbar);
   document.body.classList.toggle('hide-wall-titles',!preferences.wallTitles);
-  $('pref-startup').value=preferences.startup;$('pref-auto-toolbar').checked=preferences.autoToolbar;
+  const offlineStart=$('pref-startup').querySelector('option[value=offline]');
+  if(offlineStart)offlineStart.hidden=offlineStart.disabled=!nativeMode||standalone();
+  $('pref-startup').value=preferences.startup==='offline'&&offlineStart?.disabled?'all':preferences.startup;$('pref-auto-toolbar').checked=preferences.autoToolbar;
   $('pref-haptics').checked=preferences.haptics;$('pref-keep-awake').checked=preferences.keepAwake;refreshWake();
   $('pref-history').checked=preferences.rememberHistory;$('pref-wall-titles').checked=preferences.wallTitles;
   $('pref-landscape-columns').value=preferences.landscapeColumns;renderSidebarPreferences();
@@ -1279,18 +1281,27 @@ function applyGalleryColumns(){const columns= galleryColumns(preferences,documen
 function renderSidebarPreferences(){
  const root=$('sidebar-preferences');root.replaceChildren();
  const labels={all:'All media',offline:'Offline library',untagged:'Untagged media',uncategorized:'Uncategorized media',trash:'Trash'};
- for(const [i,key] of preferences.sidebarOrder.entries()){
-  if(!nativeMode&&['offline','trash'].includes(key))continue;
+ const available=shortcutKeys(preferences.sidebarOrder,nativeMode,standalone());
+ for(const [i,key] of available.entries()){
   const row=el('div','shortcut-setting'),label=el('label','check-line'),check=el('input');check.type='checkbox';check.checked=!preferences.sidebarHidden.includes(key);check.disabled=key==='all';
-  check.onchange=()=>changePreferences({sidebarHidden:check.checked?preferences.sidebarHidden.filter(v=>v!==key):[...preferences.sidebarHidden,key]});
+  check.onchange=()=>{
+   changePreferences({sidebarHidden:check.checked?preferences.sidebarHidden.filter(v=>v!==key):[...preferences.sidebarHidden,key]});
+   root.children[i].querySelector('input').focus();
+  };
   label.append(check,el('span','',labels[key]));row.append(label);
   for(const [delta,text] of [[-1,'↑'],[1,'↓']]){
-   const b=el('button','icon-btn',text);b.setAttribute('aria-label',(delta<0?'Move up ':'Move down ')+labels[key]);b.disabled=i+delta<0||i+delta>=preferences.sidebarOrder.length;
-   b.onclick=()=>{const next=[...preferences.sidebarOrder];[next[i],next[i+delta]]=[next[i+delta],next[i]];changePreferences({sidebarOrder:next})};row.append(b);
+   const b=el('button','icon-btn',text);b.setAttribute('aria-label',(delta<0?'Move up ':'Move down ')+labels[key]);b.disabled=i+delta<0||i+delta>=available.length;
+   b.onclick=()=>{
+    changePreferences({sidebarOrder:moveShortcut(preferences.sidebarOrder,key,delta,nativeMode,standalone())});
+    const row=root.children[i+delta],button=row.children[delta<0?1:2];
+    (button.disabled?row.querySelector('button:not(:disabled)'):button).focus();
+   };
+   row.append(b);
   }root.append(row)
  }
 }
 function changePreferences(patch){
+  if('haptics' in patch)finishFeedback('');
   const old=preferences;preferences=normalizePreferences({...old,...patch});
   const saved=savePreferences(storage,preferences);
   applyPreferences();
@@ -1329,8 +1340,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.12':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.12':data.offline?'Offline library · v0.10.12':data.paired?'Paired device · v0.10.12':testMode?'Password-free test mode · v0.10.12':'Device settings · v0.10.12';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.13':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.13':data.offline?'Offline library · v0.10.13':data.paired?'Paired device · v0.10.13':testMode?'Password-free test mode · v0.10.13':'Device settings · v0.10.13';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2923,15 +2934,50 @@ $('pref-video-autoplay').onchange=e=>changePreferences({videoAutoplay:e.target.c
 $('pref-video-loop').onchange=e=>changePreferences({videoLoop:e.target.checked});
 $('pref-video-muted').onchange=e=>changePreferences({videoMuted:e.target.checked});
 $('pref-video-rate').onchange=e=>changePreferences({videoRate:Number(e.target.value)});
+let feedbackTimer=null;
+function finishFeedback(text){
+ clearTimeout(feedbackTimer);feedbackTimer=null;
+ $('try-haptic').disabled=false;
+ $('haptic-result').textContent=text;
+}
 $('try-haptic').hidden=!nativeMode;
+$('pref-haptics').disabled=!nativeMode;
+if(!nativeMode)$('pref-haptics').closest('label')?.setAttribute('hidden','');
+$('settings-dialog').addEventListener('close',()=>finishFeedback(''));
+window.eagleMobileHapticResult=accepted=>{
+ if(feedbackTimer===null)return;
+ finishFeedback(accepted?'Android accepted the request. If you felt nothing, check system touch feedback.':
+   'Android declined the request. Check device support and system touch feedback.');
+};
 $('try-haptic').onclick=()=>{
-  haptic();
-  $('haptic-result').textContent=preferences.haptics?'If you felt nothing, check touch feedback in Android vibration settings.':'Enable haptic feedback first.';
+ if(!preferences.haptics)return finishFeedback('Enable haptic feedback first.');
+ if(typeof window.eagleMobileNativeHaptic!=='function')return finishFeedback('Touch feedback is unavailable in this viewer.');
+ $('try-haptic').disabled=true;
+ $('haptic-result').textContent='Testing touch feedback…';
+ feedbackTimer=setTimeout(()=>finishFeedback('No response from Android. Check system touch feedback and app version.'),2500);
+ window.eagleMobileNativeHaptic(true);
 };
 let settingsTab='gallery';
 const settingKeys={navigation:['startup','autoToolbar','sidebarHidden','sidebarOrder'],gallery:['columns','landscapeColumns','spacing','showFormat','showSync','showTitle','showTags'],playback:['fit','focusControls','wallControls','wallTitles','gifGallery','gifDetail','gifEngine','gifLoop','gifRate','galleryVideo','galleryVideoLimit','galleryVideoLoop','galleryVideoMuted','videoAutoplay','videoLoop','videoMuted','videoRate'],interaction:['haptics','keepAwake'],privacy:['rememberHistory']};
 function setTab(kind,value){for(const b of document.querySelectorAll('[data-'+kind+'-tab]')){const active=b.dataset[kind+'Tab']===value;b.setAttribute('aria-selected',String(active));b.classList.toggle('selected',active)}for(const panel of document.querySelectorAll('[data-'+kind+'-panel]'))panel.hidden=panel.dataset[kind+'Panel']!==value}
-for(const b of document.querySelectorAll('[data-settings-tab]'))b.onclick=()=>{settingsTab=b.dataset.settingsTab;setTab('settings',settingsTab);$('settings-dialog').querySelector('.settings-body').scrollTop=0};
+const settingsTabs=[...document.querySelectorAll('[data-settings-tab]')];
+function selectSettingsTab(tab){
+ settingsTab=tab.dataset.settingsTab;
+ setTab('settings',settingsTab);
+ for(const button of settingsTabs)button.tabIndex=button===tab?0:-1;
+ $('settings-dialog').querySelector('.settings-body').scrollTop=0;
+}
+settingsTabs.forEach((tab,i)=>{
+ tab.tabIndex=tab.dataset.settingsTab===settingsTab?0:-1;
+ tab.onclick=()=>selectSettingsTab(tab);
+ tab.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  const n=settingsTabs.length;
+  const dest={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
+  if(!Number.isInteger(dest))return;
+  e.preventDefault();selectSettingsTab(settingsTabs[dest]);settingsTabs[dest].focus();
+ };
+});
 setTab('settings',settingsTab);
 $('reset-settings').onclick=()=>changePreferences(Object.fromEntries(settingKeys[settingsTab].map(key=>[key,defaults[key]])));
 (async()=>{

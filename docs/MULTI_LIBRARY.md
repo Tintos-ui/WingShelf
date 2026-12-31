@@ -1,11 +1,21 @@
 # Manage libraries on Android
 
-The v0.9.0 Beta line keeps separate pairings for each collection. Update WingShelf Connect and Android together. Install over the existing app to preserve its original pairing and downloads.
+WingShelf keeps separate pairings for each collection. Update WingShelf Connect and Android together. Install over the existing app to preserve its original pairing and downloads.
 
 1. Open the desired library in Eagle Desktop. Start WingShelf Connect for that library and choose **Pair device**.
-2. On Android, open **Manage libraries** from the connection screen, the viewer title or the library row in the navigation drawer. Select **Add library** and scan the one-time QR code. Pasting the code is also supported.
-3. Choose a library to return to its connection screen. **Open library** uses the live collection when connected or the downloaded snapshot when offline. With a live connection, **Browse offline library** opens the local copy directly.
+2. On Android, open **Manage libraries** from the connection screen, the viewer title or the library row in the navigation drawer. Select **Connect Eagle** and scan the one-time QR code. Pasting the code is also supported.
+3. In build 915, tap a library name to open it. A new selection waits for storage and pairing checks. It opens the authorized live gallery when available, otherwise a complete downloaded copy. Missing data, storage warnings or an invalid pairing can leave you on the status screen. From the gallery, selecting the current library returns to the existing view. **Back** leaves the picker without changing the selection.
 4. Use the row menu to rename a library on this device. An empty display name restores its original name. Identical names are distinguished by a connection hint.
+
+Back while an opening check is pending cancels automatic navigation. It does not undo the library selection. Leaving the foreground also cancels automatic opening. **Eagle connection** still leads to connection status and sync controls. **Browse offline library** opens a downloaded copy while connected.
+
+## Settings and feedback
+
+In **Quick controls**, show or hide library shortcuts and move them one available row at a time. App-only shortcuts keep their positions when unavailable. In Settings, press Left or Right to change tabs, Home for Quick controls or End for Privacy. Viewer controls and playback share a tab. Appearance remains separate. For feed navigation, use [swipes, the keyboard or Options](MEDIA_FEED.md).
+
+Under **Interaction**, enable haptic feedback and tap **Test touch feedback**. Android reports whether it accepted the request. This cannot confirm that a vibration was felt. Check system touch settings and hardware support. An older app may provide no response. Media and tag selection still require a user gesture.
+
+## Library status
 
 | State | What it means |
 | --- | --- |

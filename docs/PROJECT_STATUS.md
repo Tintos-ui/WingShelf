@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.13 in development
+
+Build 915 covers [library selection and accessible settings](MULTI_LIBRARY.md). The [cumulative plan](../test-lab/versions/0.10.13.json) includes the Android feedback response. Physical vibration, screen reader usability and real Eagle switching remain separate checks.
+
 ## v0.10.12 in development
 
 Build 914 adds [saved search review and revision](ORGANIZATION_TOOLS.md#saved-searches). See the [cumulative plan](../test-lab/versions/0.10.12.json). Existing direct library selection, separate management, Quick controls and the gesture-first feed remain in place. Check physical navigation, accessibility and actual variable-rate video cuts separately.

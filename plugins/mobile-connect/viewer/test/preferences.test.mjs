@@ -70,3 +70,18 @@ test('refinement preferences migrate safely and folder decoration/history use bo
  assert.deepEqual(normalizeHistory([' Coast ',null,'coast','',42,'Forest']),['Coast','Forest']);
  assert.equal(normalizeHistory(Array.from({length:30},(_,i)=>'query '+i)).length,20);
 });
+
+import {shortcutKeys,moveShortcut} from '../public/preferences.mjs';
+test('Quick controls move by one available row without disturbing app-only slots',()=>{
+ const order=['all','offline','untagged','uncategorized','trash'];
+ assert.deepEqual(shortcutKeys(order,false),['all','untagged','uncategorized']);
+ assert.deepEqual(moveShortcut(order,'untagged',-1,false),['untagged','offline','all','uncategorized','trash']);
+ assert.deepEqual(moveShortcut(order,'all',1,true),['offline','all','untagged','uncategorized','trash']);
+ assert.deepEqual(moveShortcut(order,'uncategorized',1,false),order);
+ assert.deepEqual(moveShortcut(order,'offline',1,false),order);
+ assert.deepEqual(order,defaults.sidebarOrder);
+});
+test('standalone Quick controls keep Trash and skip Offline library',()=>{
+ assert.deepEqual(shortcutKeys(defaults.sidebarOrder,true,true),['all','untagged','uncategorized','trash']);
+ assert.deepEqual(moveShortcut(defaults.sidebarOrder,'all',1,true,true),['untagged','offline','all','uncategorized','trash']);
+});
