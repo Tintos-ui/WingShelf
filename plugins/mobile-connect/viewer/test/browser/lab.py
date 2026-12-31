@@ -458,10 +458,18 @@ def compare_wall(ui):
 
 def media(ui, check):
     compare_wall(ui)
+    ui.status["localAI"] = True
+    ui.page.evaluate("window.eagleMobileRefreshStatus()")
     for item in ("MOUNTAIN", "MOTION", "CLIP"):
         ui.tap(f"[data-item-id={item}] .tile-hit")
         decoded(ui, item)
         ui.screenshot("media-" + item)
+        if item == "MOUNTAIN":
+            ui.reach("#ai-suggest")
+            ui.tap("#ai-suggest")
+            require(ui.page.evaluate("window.testAction") == {"kind":"ai-suggest","ids":[item]}, "Unexpected image action")
+        else:
+            expect(ui.locate("#ai-suggest")).to_be_hidden()
         ui.tap("#close-detail")
         expect(ui.locate("#detail")).to_be_hidden()
     ui.step("selection and reset only active settings tab")
@@ -484,6 +492,10 @@ def media(ui, check):
     expect(limit).to_have_value("4")
     ui.tap("[data-settings-tab=gallery]")
     expect(ui.locate("#pref-columns")).to_have_value("3")
+    ui.tap("[data-settings-tab=privacy]")
+    ui.reach("#local-ai")
+    ui.tap("#local-ai")
+    require(ui.page.evaluate("window.testAction") == {"kind":"local-ai","ids":[]}, "Unexpected chat context")
     ui.tap("#close-settings")
 
 

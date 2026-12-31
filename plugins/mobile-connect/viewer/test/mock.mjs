@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {scryptSync,randomBytes,randomInt} from 'node:crypto';
 import {createApp} from '../server.mjs';
 const fixtures=path.join(path.dirname(fileURLToPath(import.meta.url)),'fixtures');
-export async function makeFixture({extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null,organizationBridge=null,importFactory=null,pairedOnly=false,protectedFolders=true,liveFolderRows=null,hideDeletedFromApi=false,omitDeletedInfoFlag=false,emulator=false,beforeEagle=null}={}){
+export async function makeFixture({ai=null,metadataScope=null,extra=0,testMode=false,mobileFactory=null,updateSource=null,metadataFactory=null,organizationBridge=null,importFactory=null,pairedOnly=false,protectedFolders=true,liveFolderRows=null,hideDeletedFromApi=false,omitDeletedInfoFlag=false,emulator=false,beforeEagle=null}={}){
  const root=await mkdtemp(path.join(tmpdir(),'eagle-test-')),lib=path.join(root,'Demo.library');
  const data=[
  ['MOUNTAIN','Mountain Study','mountain.jpg','jpg',480,640,'Landscape tests\nComplete second line.',['Nature'],['NATURE']],
@@ -43,7 +43,7 @@ export async function makeFixture({extra=0,testMode=false,mobileFactory=null,upd
  const mobile=mobileFactory?.(lib);
  const metadataEditor=metadataFactory?.({items,libraryRoot:lib});
  const importAdapter=importFactory?.({items,paths,libraryRoot:lib});
- const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{mobile,testMode,pairedOnly,restrictLAN:emulator,updateSource,metadataEditor,organizationBridge,importAdapter,expectedLibraryRoot:lib,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:fixtureLanAddress,netmask:'255.255.255.0'}],TestVPN:[{family:'IPv4',internal:false,address:fixtureVpnAddress,netmask:'255.255.255.0'}]})});
+ const app=createApp(testMode?{host:'0.0.0.0'}:{salt,passwordHash:scryptSync(password,salt,64).toString('hex'),host:'0.0.0.0'},{ai,metadataScope,mobile,testMode,pairedOnly,restrictLAN:emulator,updateSource,metadataEditor,organizationBridge,importAdapter,expectedLibraryRoot:lib,apiBase:'http://127.0.0.1:'+mock.address().port,networkInterfaces:()=>({WLAN:[{family:'IPv4',internal:false,address:fixtureLanAddress,netmask:'255.255.255.0'}],TestVPN:[{family:'IPv4',internal:false,address:fixtureVpnAddress,netmask:'255.255.255.0'}]})});
  await new Promise(r=>app.listen(0,'127.0.0.1',r));
  return {mobile,items,paths,importAdapter,fixtureLanAddress,url:'http://127.0.0.1:'+app.address().port,apiBase:'http://127.0.0.1:'+mock.address().port,libraryRoot:lib,password,calls,close:async()=>{app.closeAllConnections();mock.closeAllConnections();await Promise.all([new Promise(r=>app.close(r)),new Promise(r=>mock.close(r))]);await rm(root,{recursive:true,force:true})}};
 }

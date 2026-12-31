@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.7 in development
+
+Build 909 adds [optional local assistance](LOCAL_AI.md). Real paired inference and physical acceptance remain outstanding.
+
 ## v0.10.6 in development
 
 [Build 908](../test-lab/versions/0.10.6.json) adds [comparison and sampled brightness](IMAGE_TOOLS.md#compare-two-images-in-media-wall) to Media Wall. Test two available originals in connected and offline libraries. Check rotation, missing files, text scaling, fullscreen and the Back sequence on a physical device. The public Beta remains v0.10.5.
@@ -14,7 +18,7 @@ Published on 2026-12-30 UTC from [`0e12937`](https://github.com/Tintos-ui/WingSh
 
 The unsigned APK and plugin matched independent rebuilds. All five public downloads matched the verified files and passed the release verifier again, including the original APK signature and signed Beta manifest. Android and Connect selected v0.10.5 on Beta. Stable remains v0.8.11.
 
-[Device and Eagle checks](KNOWN_ISSUES.md#v0105-checks) remain open. The optional Firefox extension requires separate Mozilla signing and Android testing.
+[Device and Eagle checks](KNOWN_ISSUES.md#v0105-checks) remain open. Mozilla signed the optional [Firefox extension](WEB_CAPTURE.md) for self-distribution. Installation and handoff on Android remain unverified.
 
 ## [v0.10.4 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.4)
 

@@ -77,6 +77,14 @@
       const left=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('p'),button=document.createElement('button');
       name.textContent=row.name;meta.textContent='Last seen: '+new Date(row.lastSeen).toLocaleString('en-US');left.append(name,meta);
       button.textContent='Unpair';button.onclick=()=>{if(confirm('Unpair device “'+row.name+'”?'))controller?.pairing('revoke',row.id)};
+      const ai=document.createElement('button');
+      ai.textContent=row.localAI?'Stop local AI':'Allow local AI';
+      ai.onclick=()=>{
+        if(row.localAI)controller?.pairing('stop-ai',row.id);
+        else if(confirm('Allow “'+row.name+'” to use installed local Ollama models for this library until Connect stops? The phone can see local model names and request text or selected image suggestions. Use only a trusted LAN. Connect traffic is unencrypted. Ollama must report cloud features disabled.'))
+          controller?.pairing('allow-ai',row.id);
+      };
+      left.append(ai);
       item.append(left,button);return item;
     }));
   }

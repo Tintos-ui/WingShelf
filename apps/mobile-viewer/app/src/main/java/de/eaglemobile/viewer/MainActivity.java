@@ -42,6 +42,8 @@ public final class MainActivity extends Activity {
     }
     private Connection.Store store;
     private volatile Connection connection;
+    private LocalAiDialog localAI;
+    private void closeLocalAI(){if(localAI!=null){localAI.close();localAI=null;}}
     private FrameLayout root, webSlot;
     private LinearLayout viewer, nativeBar;
     private boolean nativeFocus=false;
@@ -475,8 +477,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();schedule.opened();}
     @Override protected void onResume(){super.onResume();foreground=true;autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
-    @Override protected void onPause(){foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
-    @Override protected void onDestroy(){destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
+    @Override protected void onPause(){closeLocalAI();foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
+    @Override protected void onDestroy(){closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -536,6 +538,7 @@ public final class MainActivity extends Activity {
             OfflineStore off=offlineStore;OfflineStore.Snapshot snapshot=local?displayed:off==null?null:off.current;
             OfflineStore.Snapshot current=off==null?null:off.current;if(local&&OfflineStore.sameMedia(displayed,current))snapshot=current;
             JSONObject status=new JSONObject().put("ready",off!=null).put("online",online).put("syncing",syncing).put("time",snapshot==null?0:snapshot.time).put("ids",new JSONArray(snapshot==null?Collections.emptySet():snapshot.index.keySet())).put("folders",new JSONObject(snapshot==null?Collections.emptyMap():snapshot.folderCounts));
+            status.put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
             status.put("imageSearch",bound.local()&&local&&snapshot!=null);
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
             status.put("metadataInspector",true).put("libraryInsights",true).put("standalone",bound.local())
@@ -614,6 +617,16 @@ public final class MainActivity extends Activity {
             String action=request.optString("kind");
             if("local-import".equals(action)&&standalone()){showImports();return;}
             if("local-actions".equals(action)&&standalone()){openLocalActions();return;}
+            if("local-ai".equals(action)||"ai-suggest".equals(action)){
+                if(!foreground||connection==null||standalone()||!readyForChange())return;
+                JSONArray ids=request.getJSONArray("ids");
+                boolean vision="ai-suggest".equals(action);
+                if(ids.length()!=(vision?1:0)||vision&&!OfflineStore.id(ids.getString(0)))return;
+                if(videoPlayer!=null)videoPlayer.pause();
+                closeLocalAI();
+                localAI=new LocalAiDialog(this,vision?ids.getString(0):null);
+                return;
+            }
             if("media-diagnostics".equals(action)&&readyForChange()){
                 if(videoPlayer!=null)videoPlayer.pause();
                 MediaDiagnostics.show(this);return;

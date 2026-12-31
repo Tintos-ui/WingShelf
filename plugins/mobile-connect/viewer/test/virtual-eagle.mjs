@@ -5,6 +5,7 @@ import {randomBytes} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {localAI} from '../local-ai.mjs';
 import {makeFixture} from './mock.mjs';
 import {MobilePairing} from '../mobile-pairing.mjs';
 import metadata from '../../js/metadata.cjs';
@@ -97,7 +98,26 @@ function boundImports(fx, isAuthorized, faults) {
   };
 }
 
-export async function virtualEagle({profile = 'demo', size = 10000, editing = false} = {}) {
+// Only instantiated by the emulator fixture. Never contacts a model or network.
+function syntheticAssistant(){
+  const model={name:'lab:vision',digest:'1'.repeat(64)};
+  return localAI(async(url,body)=>{
+    switch(url.pathname){
+      case '/api/status':return {cloud:{disabled:true}};
+      case '/api/tags':return {models:[model]};
+      case '/api/show':return {capabilities:['completion','vision']};
+      case '/api/chat':{
+        const message=body.messages[0];
+        if(message.images?.length===1&&body.format==='json')
+          return {done:true,message:{content:JSON.stringify({title:'Synthetic peaks',description:'Two peaks.',tags:['mountains','sky']})}};
+        if(message.content==='lab question'&&!message.images)return {done:true,message:{content:'Synthetic answer'}};
+      }
+    }
+    throw Error('Unexpected fixture request.');
+  });
+}
+
+export async function virtualEagle({ai=null,profile = 'demo', size = 10000, editing = false} = {}) {
   if (!['demo', 'protected', 'secondary', 'edge', 'stress', 'gallery'].includes(profile))
     throw new Error('Unknown virtual library profile');
   if (profile === 'stress' && (!Number.isInteger(size) || size < 5 || size > 50000))
@@ -111,7 +131,7 @@ export async function virtualEagle({profile = 'demo', size = 10000, editing = fa
   const isAuthorized = () => editing && !faults.denyWrites;
   let api;
   const fx = await makeFixture({
-    pairedOnly: true, emulator: true, protectedFolders: profile === 'protected',
+    ai, metadataScope:ai?async()=>{}:null, pairedOnly: true, emulator: true, protectedFolders: profile === 'protected',
     hideDeletedFromApi: true, extra: profile === 'gallery' ? 70 : 0,
     liveFolderRows: () => folders,
     beforeEagle: async (_url, response) => {
@@ -192,7 +212,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!['--browser', '--android'].includes(mode) || process.stdout.isTTY)
     throw new Error('Pipe --browser or --android startup JSON to a private test harness');
   const secondary = mode === '--android' && process.argv[3] === '--secondary';
-  const fx = await virtualEagle(secondary ? {profile:'secondary', editing:false} : {editing:mode==='--android'});
+  const ai=mode==='--android'&&!secondary?syntheticAssistant():null;
+  const fx = await virtualEagle(secondary ? {profile:'secondary', editing:false} : {editing:mode==='--android',ai});
+  if(ai){
+    const pair=fx.mobile.pair.bind(fx.mobile);
+    fx.mobile.pair=(...args)=>{
+      const device=pair(...args);
+      void ai.allow(device.deviceId);
+      return device;
+    };
+  }
   const url = fx.url, port = Number(new URL(url).port), code = fx.mobile.issue().value;
   const ready = mode === '--android'
     ? {url, port, code, pairUrl: 'eaglemobile://pair?host=10.0.2.2&port=' + port + '&code=' + code}

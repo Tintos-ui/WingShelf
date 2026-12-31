@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.7 development
+
+Check the [local AI plan](superpowers/plans/2026-12-31-local-ai.md) and [evidence map](../test-lab/versions/0.10.7.json). Test migration from the public Beta and separately from build 908. If v0.10.6 is published before integration, update the previous Beta reference and repeat the full lab.
+
 ## v0.10.6 development
 
 Check [comparison scope](superpowers/plans/2026-12-31-comparison.md), the [version plan](../test-lab/versions/0.10.6.json) and the live and offline comparison captures. Keep Firefox distribution, AI and resampling experiments separate. Require an independent review and all existing Beta gates.

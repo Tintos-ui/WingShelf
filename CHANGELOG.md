@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.7 · Unreleased
+
+- Try [local model selection, single-message chat and reviewed image suggestions](docs/LOCAL_AI.md) with explicit desktop opt-in.
+
 ## v0.10.6 · Unreleased
 
 - Guard import completion on Android 8 and apply navigation bar appearance only where supported.

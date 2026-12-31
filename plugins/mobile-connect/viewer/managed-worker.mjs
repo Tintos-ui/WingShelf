@@ -4,6 +4,7 @@ import {createApp} from './server.mjs';
 import updates from '../js/updates.cjs';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {localAI} from './local-ai.mjs';
 import {MobilePairing} from './mobile-pairing.mjs';
 import {connectionOptions,qrMatrix} from './connection.mjs';
 import {testNetworkInterfaces} from './test-network.mjs';
@@ -14,6 +15,7 @@ let server=null,timer=null,started=false,closing=false,config=null,statusPending
 let editEnabled=false,editPending=null,importReserved=false;
 // Scope probes only read the active native library path. Keep them independent
 // of the serialized mutation slot, including on read-only connections.
+const ai=localAI();
 const scopePending=new Map();
 function checkLibraryScope(){
  if(closing||!process.connected||scopePending.size>=128)throw Object.assign(Error('Library check unavailable.'),{status:503});
@@ -42,7 +44,7 @@ function editBridge(request,allowedFolders,organization=false,mediaImport=false)
 }
 const send=message=>{if(process.connected)try{process.send(message,()=>{})}catch{}};
 function close(){
- if(closing)return;closing=true;clearInterval(timer);
+ if(closing)return;closing=true;ai.close();clearInterval(timer);
  if(server){try{server.close();server.closeAllConnections()}catch{}}
  process.exit(0);
 }
@@ -61,7 +63,7 @@ async function status(type='status'){
   })}:null;
   let eagleOnline=false;
   try{const response=await fetch('http://127.0.0.1:41595/api/application/info',{signal:AbortSignal.timeout(2500),redirect:'error'});const body=await response.json();eagleOnline=response.ok&&body.status==='success'}catch{}
-  if(!closing)send({type,info:{port,options,eagleOnline,metadataEditing:editEnabled,devices:mobile?.list()||[],pairing}});
+  if(!closing)send({type,info:{port,options,eagleOnline,metadataEditing:editEnabled,devices:mobile?.list().map(d=>ai.allowed(d.id)?{...d,localAI:true}:d)||[],pairing}});
  }catch{if(!closing)send({type,info:{port:server.address().port,options:[],eagleOnline:false,metadataEditing:editEnabled,devices:[]}})}finally{statusPending=false}
 }
 async function start(settings,libraryPath){
@@ -89,7 +91,7 @@ async function start(settings,libraryPath){
     importInto:({key,deviceId,file})=>editBridge({op:'commit',key,deviceId,name:path.basename(file)},[],false,true),
     lookup:(key,{deviceId})=>editBridge({op:'lookup',key,deviceId},[],false,true)
    } : null;
-  server=createApp(settings,{importAdapter,pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:checkLibraryScope,organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
+  server=createApp(settings,{ai,importAdapter,pairedOnly:true,restrictLAN:true,expectedLibraryRoot:root,mobile,metadataEditor:editEnabled?editBridge:null,metadataScope:checkLibraryScope,organizationBridge:(request,visibleTags,globalAllowed)=>editBridge({...request,globalAllowed},visibleTags,true),updateSource:updates.source(JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).version)});
   server.once('error',error=>reportError(error.code==='EADDRINUSE'?'Port '+settings.port+' is in use. Stop the other service or select a different port.':error.code==='EACCES'?'Could not open the port. Select a different port.':'Could not start connection service.'));
   server.listen(settings.port,settings.host,()=>{status('ready');timer=setInterval(()=>status(),5000)});
  }catch(e){reportError(e.code==='ENOENT'?'The authorized library was not found.':e.message)}
@@ -101,8 +103,13 @@ process.on('message',message=>{
  }else if(message?.type==='metadata-result'&&editPending?.requestId===message.requestId){
  const p=editPending;editPending=null;clearTimeout(p.timeout);
  if(message.error)p.reject(Object.assign(Error(message.error.message),{status:message.error.status}));else p.resolve(message.result);
+ }else if(['allow-ai','stop-ai'].includes(message?.type)&&mobile&&server?.listening){
+   const id=message.id;
+   if(!mobile.list().some(d=>d.id===id))return;
+   if(message.type==='stop-ai'){ai.revoke(id);void status();return}
+   void ai.allow(id,checkLibraryScope).catch(()=>send({type:'pairing-error',message:'Local AI unavailable. Check the active library, installed local models and cloud-disabled Ollama status.'})).finally(()=>status());
  }else if(message?.type==='start')void start(message.settings,message.libraryPath);else if(message?.type==='stop')close();else if(message?.type==='status')void status();else if(['pair','revoke'].includes(message?.type)&&mobile&&server?.listening){
- try{if(message.type==='pair')mobile.issue();else mobile.revoke(message.id);void status()}catch(e){send({type:'pairing-error',message:'Could not save device management data.'})}
+ try{if(message.type==='pair')mobile.issue();else {ai.revoke(message.id);mobile.revoke(message.id)}void status()}catch(e){send({type:'pairing-error',message:'Could not save device management data.'})}
 }});
 process.on('disconnect',close);
 process.on('SIGTERM',close);

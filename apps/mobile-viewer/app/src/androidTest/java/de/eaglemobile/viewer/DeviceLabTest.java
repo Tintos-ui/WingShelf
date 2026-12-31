@@ -821,6 +821,50 @@ public final class DeviceLabTest {
         }
     }
 
+    @Test public void localAiConnected() throws Exception {
+        Connection owner=retained();
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            try{
+                waitForConnection(true);
+                waitForLibrary(scenario,owner,true);
+                tapNativeText("Open library");
+                waitForPage(scenario,"live local AI entry","location.hostname==='10.0.2.2' && document.querySelectorAll('#gallery .tile-hit').length===5");
+                UiObject2 settings=device.wait(Until.findObject(By.desc("Settings")),10000);
+                assertNotNull(settings);
+                settings.click();
+                waitForPage(scenario,"settings","document.querySelector('#settings-dialog').open");
+                tapWebAction(scenario,"[data-settings-tab=privacy]");
+                tapWebAction(scenario,"#local-ai");
+                tapNativeText("Find local models");
+                tapNativeText("lab:vision · 111111111111");
+                UiObject2 prompt=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000);
+                assertNotNull(prompt);
+                prompt.setText("lab question");
+                tapNativeText("Send text to PC");
+                assertTrue("Missing fixture answer",device.wait(Until.hasObject(By.textContains("Synthetic answer")),15000));
+                tapNativeText("Clear chat");
+                assertFalse(device.hasObject(By.textContains("Synthetic answer")));
+                device.pressBack();
+                waitForPage(scenario,"settings still open","document.querySelector('#settings-dialog').open");
+                tapWebAction(scenario,"#close-settings");
+                tapWebAction(scenario,"[data-item-id=MOUNTAIN] .tile-hit");
+                waitForPage(scenario,"suggestions available","document.querySelector('#detail').open && !document.querySelector('#ai-suggest').hidden");
+                tapWebAction(scenario,"#ai-suggest");
+                tapNativeText("Find local models");
+                tapNativeText("lab:vision · 111111111111");
+                tapNativeText("Load PC image");
+                tapNativeText("Analyze this image");
+                assertTrue("Missing fixture suggestions",device.wait(Until.hasObject(By.textContains("Synthetic peaks")),15000));
+                capture("local-ai");
+                device.pressBack();
+                waitForPage(scenario,"no automatic edit","document.querySelector('#detail').open && !document.querySelector('#detail').textContent.includes('Synthetic peaks')");
+            }catch(Exception|AssertionError failure){
+                try{capture("failed");}catch(Exception|AssertionError e){failure.addSuppressed(e);}
+                throw failure;
+            }
+        }
+    }
+
     @Test public void feedConnected() throws Exception { reviewFeed(true); }
     @Test public void feedOffline() throws Exception { reviewFeed(false); }
 

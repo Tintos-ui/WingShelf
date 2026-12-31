@@ -1,5 +1,6 @@
+import {boundedStill} from './local-ai.mjs';
 import http from 'node:http';
-import {readFile,stat,realpath,readdir} from 'node:fs/promises';
+import {open,readFile,stat,realpath,readdir} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
 import path from 'node:path';
@@ -29,7 +30,7 @@ const clean=x=>({id:x.id,name:String(x.name??''),annotation:String(x.annotation?
 const kind=e=>e==='gif'?'gif':mime[e]?.startsWith('video/')?'video':mime[e]?.startsWith('image/')?'image':'other';
 function fail(status,msg){throw Object.assign(new Error(msg),{status})}
 const inside=(parent,child)=>{const rel=path.relative(parent,child);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel)};
-export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,importAdapter=null,pairedOnly=false}={}){
+export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterfaces=os.networkInterfaces,testMode=false,restrictLAN=false,expectedLibraryRoot=null,onAccess=null,mobile=null,ai=null,updateSource=null,metadataEditor=null,metadataScope=null,organizationBridge=null,importAdapter=null,pairedOnly=false}={}){
   const sessions=new Map(),attempts=new Map(),syncPlans=new SyncPlans();let snapshot=null,pending=null,organizationBusy=false,trashBusy=false;
   const passwordHash=Buffer.from(config.passwordHash??'','hex');
   if(!pairedOnly&&!testMode&&(passwordHash.length!==64||!config.salt))throw Error('Invalid password configuration');
@@ -126,7 +127,8 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
     if(!name||!mime[path.extname(name).slice(1).toLowerCase()])fail(404,'Media item not found.');
     const file=await realpath(path.join(dir,name));
     if(!inside(realDir,file))fail(404,'Invalid file path.');
-    return {file,type:mime[path.extname(name).slice(1).toLowerCase()]};
+    return {file,type:mime[path.extname(name).slice(1).toLowerCase()],
+      ...(mode==='poster'?{original:!original||name===original||!/_thumbnail$/i.test(path.parse(name).name)}:{})};
     }
     return {item:x,variant};
   }
@@ -204,6 +206,42 @@ export function createApp(config,{apiBase='http://127.0.0.1:41595',networkInterf
         if(!mobileAuth.device)fail(401,'Device not paired.');
         mobile.touch(mobileAuth.device);
         const device=mobileAuth.device.id;
+        if(route==='/api/mobile/sync/local-ai'){
+          if(method!=='POST'||!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??'')||req.headers.origin)fail(401,'Native device required.');
+          if(!ai?.allowed(device)||!metadataScope||!expectedLibraryRoot||!pairedOnly)fail(403,'Local AI is disabled.');
+          if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');
+          const input=await body(req,40000),cancel=new AbortController();
+          if(res.destroyed)return;
+          res.once('close',()=>cancel.abort());
+          async function readPreview(id,signal){
+            const fresh=await catalog(true);
+            if(!['jpg','jpeg','png'].includes(fresh.items.get(id)?.ext))fail(404,'Preview unavailable.');
+            signal.throwIfAborted();
+            await checkAccess();
+            signal.throwIfAborted();
+            const {file,type,original}=await mediaFile(id,'poster');
+            signal.throwIfAborted();
+            if(!['image/jpeg','image/png'].includes(type))fail(415,'Unsupported preview.');
+            const handle=await open(file,'r');
+            try{
+              const info=await handle.stat();
+              if(!info.isFile()||info.size<8||info.size>524288)fail(413,'Preview unavailable.');
+              const bytes=Buffer.alloc(info.size);
+              if((await handle.read(bytes,0,bytes.length,0)).bytesRead!==bytes.length)fail(409,'Preview changed.');
+              signal.throwIfAborted();
+              if(!boundedStill(bytes))fail(415,'Unsupported preview.');
+              return {bytes,original};
+            }finally{await handle.close()}
+          }
+          try{
+            const result=await ai.run(device,input,checkAccess,cancel.signal,readPreview);
+            if(!res.destroyed)return json(res,200,result);
+            return;
+          }catch(e){
+            if(res.destroyed)return;
+            fail([400,401,403,404,409,413,415,422,429].includes(e.status)?e.status:503,'Local AI unavailable.');
+          }
+        }
         if(route==='/api/mobile/sync/metadata'&&method==='POST'){
           if(!/^Bearer [a-f0-9]{64}$/.test(req.headers.authorization??''))fail(401,'Native device credentials required.');
           if(!req.headers['content-type']?.startsWith('application/json'))fail(415,'JSON expected.');

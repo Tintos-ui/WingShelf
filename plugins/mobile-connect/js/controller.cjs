@@ -84,7 +84,7 @@ class Controller extends EventEmitter{
       try{child.send({type:'start',settings,libraryPath},err=>{if(err&&this.child===child&&this.state.phase!=='stopping'){failure='IPC connection to service failed.';try{child.kill()}catch{}}})}catch{try{child.kill()}catch{}}
     });
   }
-  pairing(type,id){if(this.child?.connected&&this.state.phase==='running'&&['pair','revoke'].includes(type))try{this.child.send({type,id},()=>{})}catch{}}
+  pairing(type,id){if(this.child?.connected&&this.state.phase==='running'&&['pair','revoke','allow-ai','stop-ai'].includes(type))try{this.child.send({type,id},()=>{})}catch{}}
   refresh(){if(this.child?.connected&&this.state.phase==='running')try{this.child.send({type:'status'},()=>{})}catch{}}
   stop(reason='Service stopped.'){
     ++this.revision;clearTimeout(this.timer);this.reason=reason;

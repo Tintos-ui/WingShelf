@@ -236,6 +236,7 @@ run_extra() {
     fi
     instrument "$stage" </dev/null
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
+    if [[ "$stage" == localAiConnected ]]; then capture local-ai; fi
     if [[ "$stage" == managementConnected ]]; then capture exclusions; capture storage; fi
     if [[ "$stage" == multiLibraryConnected ]]; then capture libraries-live; capture library-navigation; fi
     if [[ "$stage" == multiLibraryOffline ]]; then capture libraries-offline; capture library-secondary; fi

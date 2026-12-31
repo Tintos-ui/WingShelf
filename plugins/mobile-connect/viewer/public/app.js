@@ -174,9 +174,10 @@ const standalone=()=>nativeMode&&nativeStatus?.standalone===true;
 function trashWritable(ids=[]){if(localTrashEnabled()&&ids.length&&ids.every(isRestoredOnly))return Boolean(nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy);if(ids.some(isRestoredOnly))return false;return Boolean(nativeMode&&nativeStatus&&(localTrashEnabled()?nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&(offlineMode||nativeStatus.online&&nativeStatus.editing&&organization.trashManage):!offlineMode&&nativeStatus.online&&nativeStatus.editing&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&organization.trashManage))}
 function makeTrashAction(ids){if(!trashWritable(ids)||galleryBusy||ids.length<1||ids.length>100)throw Error('Select 1–100 available media items.');return localTrashEnabled()?{kind:'local-trash',op:'move',ids,...(ids.every(isRestoredOnly)?{localOnly:true}:{})}:{kind:'trash-command',command:{op:'trash-move',ids}}}
 function nativeLink(node,kind,ids,label,enabled=true,compact=false){
-  const libraries=kind==='libraries',overview=['storage-overview','media-health','media-diagnostics'].includes(kind);
+  const libraries=kind==='libraries',overview=['local-ai','storage-overview','media-health','media-diagnostics'].includes(kind);
   if(compact)iconButton(node,kind.startsWith('remove')?'removeDownload':'download');
   else if(overview)actionIcon(node,kind==='storage-overview'?'archive':'diagnostics',label);
+  else if(kind==='ai-suggest')actionIcon(node,'organize',label);
   else if(kind==='image-search')actionIcon(node,'search',label);
   else if(kind==='original-file')actionIcon(node,'archive',label);
   else if(kind==='media-tools')actionIcon(node,label==='Image tools'?'image':'film',label);
@@ -188,7 +189,7 @@ function nativeLink(node,kind,ids,label,enabled=true,compact=false){
     if(!enabled||(!libraries&&!overview&&!ids.length)){e.preventDefault();return}
     if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}
     if(libraries)closeSidebar();
-    if(['media-tools','original-file','media-health','media-diagnostics'].includes(kind)){nativeVideo.pause();$('media').querySelector('video')?.pause()}
+    if(['local-ai','ai-suggest','media-tools','original-file','media-health','media-diagnostics'].includes(kind)){nativeVideo.pause();$('media').querySelector('video')?.pause()}
     pendingNativeAction={kind,ids};
   };
   return node;
@@ -420,6 +421,8 @@ function updateNativeDetail(){
   if(detailRow?.id===x?.id)paintMetadata(withEdits(detailRow));
   $('trash-item').hidden=!x||!trashWritable(x?[x.id]:[]);
   if(x)orgAction($('trash-item'),()=>makeTrashAction([x.id]));
+  $('ai-suggest').hidden=!nativeStatus?.localAI||!['jpg','jpeg','png'].includes(x?.ext)||x?.localRestoredOnly===true;
+  if(!$('ai-suggest').hidden)nativeLink($('ai-suggest'),'ai-suggest',[x.id],'Suggest metadata',nativeStatus.online&&!nativeStatus.syncing);
   $('image-search').hidden=!nativeStatus?.imageSearch||!standalone()||!has||!imageExts.has(x?.ext);
   if(!$('image-search').hidden)nativeLink($('image-search'),'image-search',[x.id],'Reverse image search',!nativeStatus.syncing&&!nativeStatus.metadataBusy);
   $('original-file').hidden=!nativeStatus?.mediaHealth||!has;
@@ -431,6 +434,8 @@ function updateNativeDetail(){
   nativeLink($('detail-offline-action'),has?'remove-items':'add-items',x?[x.id]:[],has?'Remove Download':'Save offline',has?canRemove():canDownload());
 }
 function updateNativeUI(){
+  $('local-ai').hidden=!nativeStatus?.localAI;
+  if(nativeStatus?.localAI)nativeLink($('local-ai'),'local-ai',[],'Local AI · Models and chat');
   $('media-diagnostics').hidden=!nativeStatus?.mediaDiagnostics;
   if(nativeStatus?.mediaDiagnostics)nativeLink($('media-diagnostics'),'media-diagnostics',[],'Media diagnostics');
   $('insights-health').hidden=!nativeStatus?.mediaHealth;
@@ -1315,8 +1320,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.6':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.6':data.offline?'Offline library · v0.10.6':data.paired?'Paired device · v0.10.6':testMode?'Password-free test mode · v0.10.6':'Device settings · v0.10.6';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.7':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.7':data.offline?'Offline library · v0.10.7':data.paired?'Paired device · v0.10.7':testMode?'Password-free test mode · v0.10.7':'Device settings · v0.10.7';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }

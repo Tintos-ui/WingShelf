@@ -41,7 +41,11 @@ python apps/browser-capture/test_popup.py
 python apps/browser-capture/package_xpi.py ../capture-test.xpi
 ```
 
-The XPI contains only the five runtime files. It is unsigned. Normal Firefox Android distribution requires [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/) and a separate [installation check](https://extensionworkshop.com/documentation/publish/install-self-distributed/). Do not upload it without separate authorization. With Playwright Firefox installed, run the same popup scenario using `CAPTURE_BROWSER=firefox python apps/browser-capture/test_popup.py`. Both engines use synthetic tab and share APIs. Verify the actual Firefox Android action, scrolling, intent delivery and Share fallback on the target device.
+The local build produces an unsigned XPI with five runtime files. Normal Firefox Android distribution requires [Mozilla signing](https://extensionworkshop.com/documentation/publish/signing-and-distribution-overview/) and a separate [installation check](https://extensionworkshop.com/documentation/publish/install-self-distributed/). Do not upload it without separate authorization.
+
+Mozilla approved and signed WingShelf Capture 0.10.5 for self-distribution. There is no public store listing. The four non-manifest runtime files matched byte for byte and the parsed manifest and permissions were unchanged. File hashes and the CMS signature were checked, without independently validating the Mozilla root chain. The signed XPI has SHA-256 `8d6a45859b1a980a5f2b781dd93ee68d65a91514e802b5976abce1d61e19e645`. It remains separate from the five Android and Connect release files.
+
+With Playwright Firefox installed, run the same popup scenario using `CAPTURE_BROWSER=firefox python apps/browser-capture/test_popup.py`. Both engines use synthetic tab and share APIs. Verify the actual Firefox Android action, scrolling, intent delivery and Share fallback on the target device.
 
 ## Evidence and remaining checks
 
