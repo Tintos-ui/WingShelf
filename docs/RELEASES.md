@@ -4,6 +4,8 @@ The project begins its Git history with the current WingShelf source baseline. E
 
 ## Release conventions
 
+Keep the README links to `/releases/latest` for Stable and `/releases` for opt-in Beta. Record exact Beta tags in release announcements and the changelog so each new Beta needs no README edit.
+
 - Each completed release has a version, Git tag (`vX.Y.Z`) and concise English release notes.
 - Attach the signed APK, desktop plugin, signed update package, standalone signed manifest and checksums using the exact names in UPDATES.md. Source versions and installable artifacts are separate. Stable uses a normal GitHub release; Beta uses the prerelease flag and a unique newer numeric version and version code.
 - Keep package identity, signatures and compatibility checks intact when shipping an upgrade.

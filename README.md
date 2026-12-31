@@ -98,7 +98,9 @@ Explore the [roadmap](docs/ROADMAP.md) or share your ideas through [GitHub Issue
 
 ## Releases and feedback
 
-The current stable version is **v0.8.11**. [v0.10.31 Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.31) is available separately. Visit [Releases](https://github.com/Tintos-ui/WingShelf/releases) for signed downloads and the [changelog](CHANGELOG.md) for version history.
+Download [Stable v0.8.11](https://github.com/Tintos-ui/WingShelf/releases/latest) or see the [changelog](CHANGELOG.md) for version history.
+
+To opt into Beta, open **Software updates → Beta → Check for updates** in the app. For manual installation, open [GitHub Releases](https://github.com/Tintos-ui/WingShelf/releases) and select the newest entry marked **Pre-release**.
 
 Found a bug or have an idea? Feedback from Eagle users is welcome. Please include your app and plugin versions, device details and steps to reproduce when reporting a problem. Avoid sharing private library content, credentials or pairing codes.
 
