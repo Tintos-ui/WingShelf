@@ -65,6 +65,19 @@ final class BulkMetadata {
         }
     }
 
+    // Match ECMAScript trim, including NBSP and the byte order mark in older titles.
+    private static boolean edgeSpace(char c){
+        return Character.isSpaceChar(c)||(c>=9&&c<=13)||c==0xfeff;
+    }
+
+    private static String titleKey(String name){
+        int start=0,end=name.length();
+        while(start<end&&edgeSpace(name.charAt(start)))start++;
+        while(end>start&&edgeSpace(name.charAt(end-1)))end--;
+        return java.text.Normalizer.normalize(name.substring(start,end),java.text.Normalizer.Form.NFC)
+                .toLowerCase(java.util.Locale.ROOT);
+    }
+
     static int apply(OfflineStore store,JSONObject action)throws Exception{
         return applyReviewed(store,action).count();
     }
@@ -85,15 +98,15 @@ final class BulkMetadata {
             boolean folder = "folders".equals(field);
             boolean rename = "name".equals(field), tag = "tags".equals(field);
             Map<String,String> parents=folder?OfflineStore.parents(doc):null;
+            Set<String> targets=new LinkedHashSet<>();
             if (rename) {
                 if (!"sequence".equals(mode) || !(value instanceof JSONArray)
                         || ((JSONArray)value).length()!=selection.length())
                     throw new IOException("Review a name for every selected item.");
-                Set<String> names = new LinkedHashSet<>();
                 for (int k=0; k<selection.length(); k++) {
                     Object name=((JSONArray)value).get(k);
                     InlineEdit.validateType(field,name,true);
-                    if (!names.add(((String)name).toLowerCase(java.util.Locale.ROOT)))
+                    if (!targets.add(titleKey((String)name)))
                         throw new IOException("Choose distinct names.");
                 }
             } else if (tag) {
@@ -143,6 +156,12 @@ final class BulkMetadata {
                 if(prior!=null&&prior.toString().equals(row.get(field).toString()))
                     row.put("modifiedAt",modified);
                 else previous.put((String)id,prior);
+            }
+            if(rename){
+                for(Map.Entry<String,JSONObject> entry:rows.entrySet()){
+                    if(!seen.contains(entry.getKey())&&targets.contains(titleKey(entry.getValue().optString("name"))))
+                        throw new IOException("A title is already in use. Review the selection and try again.");
+                }
             }
             if(previous.isEmpty())throw new IOException("No changes. All selected items already match.");
             LocalLibrary.save(store,doc);

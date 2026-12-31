@@ -961,11 +961,14 @@ body.native-playing #detail .details{background:var(--bg)}
 #media-diagnostics,#insights-health,#original-file{min-height:48px}
 #media-diagnostics{margin:0 0 12px}
 
-#bulk-metadata-review {white-space:pre-line;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
+#bulk-metadata-review {white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto}
 #quick-actions summary,#related-items summary {padding:12px 0;cursor:pointer;font-weight:600}
 #quick-list>div {display:flex;justify-content:space-between;gap:8px}
 #quick-list button,#related-list button,#bulk-suggest button {white-space:normal;overflow-wrap:anywhere;text-align:left;min-height:42px}
-#bulk-tag-values,#bulk-name {display:block;width:100%;padding:10px;box-sizing:border-box}
+#rename-counter:not([hidden]) {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#bulk-name-controls label {min-width:0}
+#bulk-name-controls input {min-height:44px;margin:4px 0 8px}
+#bulk-tag-values,#bulk-name-controls input {display:block;width:100%;padding:10px;box-sizing:border-box}
 
 /* Compare the two current originals without mounting another decoder. */
 #wall-dialog #wall-stage.wall-comparing{grid-template-rows:auto minmax(0,1fr) auto}

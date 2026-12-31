@@ -407,3 +407,34 @@ test('undo offers only the current local batch when idle and sends no prior valu
   await update({batchUndo,standalone:false});
   assert(undo.hidden);
 });
+
+test('local title replacement previews only matches, refuses a collision and sends only reviewed IDs',async t=>{
+  const {$}=await setup(t,true,true);
+  $('edit-gallery').click();
+  await $('select-all').click();
+  $('bulk-metadata-open').click();
+  $('bulk-field').value='name';$('bulk-field').onchange();
+  $('rename-mode').value='replace';$('rename-mode').onchange();
+  $('rename-find').value='Pines';$('rename-replacement').value='DUNES';$('rename-find').oninput();
+  await until(()=>$('bulk-metadata-review').textContent.includes('already in use'));
+  assert($('bulk-metadata-apply').hidden);
+  $('rename-replacement').value='Trees';$('rename-replacement').oninput();
+  assert.match($('bulk-metadata-review').textContent,/Pines → Trees/);
+  assert.equal(window.eagleMobileTakeAction(),null);
+  $('rename-replacement').value='Unreviewed';
+  $('bulk-metadata-apply').click();
+  assert.equal(window.eagleMobileTakeAction(),null);
+  $('rename-replacement').value='Trees';$('rename-replacement').oninput();
+  $('bulk-metadata-apply').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'bulk-metadata',libraryKey:'demo',version:'snapshot-01.json',
+    ids:['LOCAL'],field:'name',mode:'sequence',value:['Trees']});
+});
+
+test('name conflicts include other active local titles but never come from paired catalogs',()=>{
+ const rows=[{id:'a',name:'North'},{id:'b',name:'Café'}];
+ const local=createOfflineApi({items:rows,localLibrary:true,folders:[]});
+ const taken=local('/api/local-title-index',{exclude:['a']});
+ assert(taken.has('café')&&!taken.has('north'));
+ const paired=createOfflineApi({items:rows,folders:[]});
+ assert.throws(()=>paired('/api/local-title-index',{exclude:[]}));
+});

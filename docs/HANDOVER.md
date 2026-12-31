@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.18 development
+
+Review the [rename plan](superpowers/plans/2026-12-31-rename-review.md), [lab evidence map](../test-lab/versions/0.10.18.json) and [cumulative device checklist](BETA_WORKFLOWS.md). Check upgrades from builds 811, 907 and 919. Inspect rename-review.png and the persisted titles after undo.
+
 ## v0.10.17 development
 
 See the [recovery plan](superpowers/plans/2026-12-31-capture-recovery.md) and [evidence map](../test-lab/versions/0.10.17.json). Check upgrades from 811, 907 and 918. Inspect capture-retry.png and the received original. The device fixture substitutes a local stream for HTTPS. Verify real provider behavior separately.

@@ -44,6 +44,16 @@ public final class BulkMetadataTest {
             }
             String first=ids.getString(0),second=ids.getString(1);
             String title=store.row(first).getString("name");
+            String otherTitle=store.row(second).getString("name");
+            JSONArray onlyFirst=new JSONArray().put(first);
+            reject(store,request(store,onlyFirst,"name","sequence",new JSONArray().put(otherTitle.toUpperCase(java.util.Locale.ROOT))));
+            reject(store,request(store,ids,"name","sequence",new JSONArray().put("Café").put("Cafe\u0301")));
+            reject(store,request(store,onlyFirst,"name","sequence",new JSONArray().put("\u00a0"+otherTitle+"\ufeff")));
+            BulkMetadata.Undo swap=BulkMetadata.applyReviewed(store,request(store,ids,"name","sequence",new JSONArray().put(otherTitle).put(title)));
+            assert store.row(first).getString("name").equals(otherTitle);
+            assert store.row(second).getString("name").equals(title);
+            swap.restore(store);
+            assert title.equals(store.row(first).getString("name"))&&otherTitle.equals(store.row(second).getString("name"));
             reject(store,request(store,new JSONArray(),"rating","replace",2));
             reject(store,request(store,ids,"rating","replace",0));
             for(String field:new String[]{"name","tags","annotation","url","rating","folders"}){

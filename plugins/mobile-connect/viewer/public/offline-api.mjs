@@ -1,4 +1,5 @@
 // Same viewer queries over an immutable, local snapshot. No network fallback.
+import {titleKey} from './workbench.mjs';
 import {insightsProjection,sourceHost} from './library-insights.mjs';
 import {videoExts} from './navigation.mjs';
 import {sortCatalog} from './offline-sort.mjs';
@@ -17,6 +18,11 @@ export function createOfflineApi(snapshot){
     if(options?.method&&options.method!=='GET')throw Error('Offline library is read-only.');
     const u=new URL(url,'https://offline.eagle.invalid'),p=u.searchParams;
     if(u.pathname==='/api/session')return {authenticated:true,testMode:false,paired:true,offline:true,...(standalone?{standalone}:null)};
+    if(standalone&&u.pathname==='/api/local-title-index'){
+      const excluded=new Set(options?.exclude),used=new Set();
+      for(const row of rows)if(!excluded.has(row.id))used.add(titleKey(row.name||''));
+      return used;
+    }
     if(u.pathname==='/api/insights'){
       const projection=insightsProjection(rows,folders,{local:standalone});
       if(standalone){

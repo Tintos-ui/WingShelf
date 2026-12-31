@@ -1,4 +1,4 @@
-import {sequence,suggestions,related} from './workbench.mjs';
+import {renamePlan,suggestions,related} from './workbench.mjs';
 import {imageExts,videoExts,preloadOriginal,mediaAsset} from './navigation.mjs';
 import {attachGestures} from './gestures.mjs';
 import {shortcutKeys,moveShortcut,defaults,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderColors,folderSymbols,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from './preferences.mjs';
@@ -1355,8 +1355,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.17':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.17':data.offline?'Offline library · v0.10.17':data.paired?'Paired device · v0.10.17':testMode?'Password-free test mode · v0.10.17':'Device settings · v0.10.17';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.18':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.18':data.offline?'Offline library · v0.10.18':data.paired?'Paired device · v0.10.18':testMode?'Password-free test mode · v0.10.18':'Device settings · v0.10.18';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2667,6 +2667,38 @@ function quickActions(){
     }catch(e){$('bulk-metadata-feedback').textContent=e.message}
   };
 }
+function plannedTitles(){
+  return renamePlan(bulkScope.rows,{
+    mode:$('rename-mode').value,prefix:$('bulk-name').value,suffix:$('rename-suffix').value,
+    start:$('rename-start').value,digits:$('rename-digits').value,
+    find:$('rename-find').value,replacement:$('rename-replacement').value
+  },bulkScope.titles.taken);
+}
+function reviewTitles(){
+  const mode=$('rename-mode').value,scope=bulkScope;
+  $('rename-prefix').hidden=mode==='replace';
+  $('rename-counter').hidden=mode!=='number';
+  $('rename-ending').hidden=mode!=='affix';
+  $('rename-match').hidden=mode!=='replace';
+  const titles=scope.titles;
+  titles.preview=null;
+  if(!offlineMode||!standalone())throw Error('Open an on-device library.');
+  if(!titles.loading){
+    titles.loading=true;
+    api('/api/local-title-index',{exclude:scope.ids}).then(taken=>{
+      if(scope!==bulkScope)return;
+      titles.taken=taken;reviewBulkMetadata();
+    }).catch(()=>{
+      if(scope!==bulkScope)return;
+      titles.failed=true;reviewBulkMetadata();
+    });
+  }
+  if(titles.failed)throw Error('Could not check titles. Reopen the selection.');
+  if(!scope.rows||!titles.taken)throw Error('Checking titles…');
+  const changes=plannedTitles();
+  titles.preview=JSON.stringify(changes);
+  return changes;
+}
 function reviewBulkMetadata(){
   const field=$('bulk-field').value,mode=$('bulk-folder-mode').value;
   $('bulk-folder-controls').hidden=field!=='folders';
@@ -2682,13 +2714,14 @@ function reviewBulkMetadata(){
     review.textContent='';$('bulk-metadata-feedback').textContent='';
     try{
       if(field==='name'){
-        if(!bulkScope.rows)throw Error('Waiting for selected titles…');
-        const names=sequence($('bulk-name').value,bulkScope.ids.length);
-        review.textContent=names.map((n,i)=>bulkScope.rows[i].name+' → '+n).join('\n');
+        const changes=reviewTitles();
+        review.textContent=changes.length+' of '+bulkScope.ids.length+' selected titles will change.\n'+
+          changes.map(({before,after})=>before+' → '+after).join('\n');
+        $('bulk-metadata-apply').textContent='Rename '+changes.length+(changes.length===1?' title':' titles');
       }else review.textContent='Keep existing tags and add '+reviewedTagValues().join(', ');
       $('bulk-metadata-apply').hidden=false;
     }catch(e){review.textContent=e.message;$('bulk-metadata-apply').hidden=true}
-    $('bulk-metadata-apply').textContent='Apply to '+bulkScope.ids.length+' selected';
+    if(field==='tags')$('bulk-metadata-apply').textContent='Apply to '+bulkScope.ids.length+' selected';
     return;
   }
   if(field==='rating')review.textContent='Set rating to '+$('bulk-rating').value+' / 5.';
@@ -2719,6 +2752,9 @@ function openBulkMetadata(repeat=null){
     $('bulk-field').value=repeat.field;
     $(repeat.field==='folders'?'bulk-folder':'bulk-rating').value=String(repeat.value);
   }
+  Object.defineProperty(bulkScope,'titles',{value:{}});
+  $('rename-mode').value='number';$('rename-start').value='1';$('rename-digits').value='3';
+  $('rename-suffix').value=$('rename-find').value=$('rename-replacement').value='';
   $('bulk-name').value=$('bulk-tag-values').value='';
   $('bulk-suggest').replaceChildren();$('quick-actions').open=false;
   quickActions();reviewBulkMetadata();openActionMenu('bulk-metadata-dialog');
@@ -2741,8 +2777,8 @@ function openBulkMetadata(repeat=null){
 }
 $('bulk-metadata-open').onclick=()=>openBulkMetadata();
 $('bulk-repeat').onclick=()=>openBulkMetadata(repeatMetadata());
-for(const key of ['bulk-name','bulk-tag-values','bulk-rating','bulk-folder'])$(key).oninput=reviewBulkMetadata;
-$('bulk-field').onchange=$('bulk-folder-mode').onchange=reviewBulkMetadata;
+for(const key of ['rename-start','rename-digits','rename-suffix','rename-find','rename-replacement','bulk-name','bulk-tag-values','bulk-rating','bulk-folder'])$(key).oninput=reviewBulkMetadata;
+$('rename-mode').onchange=$('bulk-field').onchange=$('bulk-folder-mode').onchange=reviewBulkMetadata;
 $('bulk-metadata-dialog').onclose=()=>{bulkScope=null;$('bulk-annotation').value=$('bulk-url').value=''};
 $('bulk-metadata-close').onclick=closeActionMenus;
 orgAction($('bulk-metadata-apply'),()=>{
@@ -2753,10 +2789,15 @@ orgAction($('bulk-metadata-apply'),()=>{
     throw Error('Your selection changed. Reopen Edit metadata.');
   const field=$('bulk-field').value;
   if(field==='name'||field==='tags'){
-    if(field==='name'&&!bulkScope.rows)throw Error('Wait for the name preview.');
     recentChange=null;
-    return {kind:'bulk-metadata',...bulkScope,field,mode:field==='name'?'sequence':'add',
-      value:field==='name'?sequence($('bulk-name').value,bulkScope.ids.length):reviewedTagValues()};
+    if(field==='name'){
+      if(!bulkScope.titles.preview)throw Error('Review the titles first.');
+      const changes=plannedTitles();
+      if(bulkScope.titles.preview!==JSON.stringify(changes))throw Error('Titles changed. Review again.');
+      return {kind:'bulk-metadata',...bulkScope,field,mode:'sequence',
+        ids:changes.map(x=>x.id),value:changes.map(x=>x.after)};
+    }
+    return {kind:'bulk-metadata',...bulkScope,field,mode:'add',value:reviewedTagValues()};
   }
   const mode=field==='folders'?$('bulk-folder-mode').value:'replace';
   const value=field==='folders'?$('bulk-folder').value:field==='rating'?Number($('bulk-rating').value):$('bulk-'+field).value.trim();

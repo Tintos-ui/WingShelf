@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.18 · Unreleased
+
+[Rename local titles](docs/ORGANIZATION_TOOLS.md) with a configurable counter, prefix, suffix or literal replacement. Preview only the changed titles. Resolve conflicts across the library before applying and use Undo last batch to restore the original titles.
+
 ## v0.10.17 · Unreleased
 
 Reject incomplete WebM and Matroska containers at import. Check that saved web media matches the reviewed download and honor cancellation at final progress. Recover the local AI request slot when a phone disconnects during library checks.

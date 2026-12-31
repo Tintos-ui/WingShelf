@@ -1723,6 +1723,48 @@ public final class DeviceLabTest {
                 for(String key:prior.keySet())assertEquals(prior.get(key).getInt("rating"),restoredRatings.get(key).getInt("rating"));
                 assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
 
+                // Two synthetic titles differ only in the edited suffix.
+                String copyKey=null;
+                for(String key:prior.keySet())if(!key.equals(id))copyKey=key;
+                assertNotNull(copyKey);
+                String copyTitle=prior.get(copyKey).getString("name");
+                String originalTitle=prior.get(id).getString("name");
+                assertTrue(copyTitle.endsWith(" - edited"));
+                tapWebAction(scenario,"#gallery-menu-open");
+                tapWebAction(scenario,"#edit-gallery");
+                tapWebAction(scenario,"#selection-more");
+                tapWebAction(scenario,"#select-all");
+                waitForPage(scenario,"select the pair","document.querySelector('#selection-count').textContent==='2 selected'");
+                tapWebAction(scenario,"#bulk-metadata-open");
+                waitForPage(scenario,"configure replacement","(()=>{const set=(id,v,e)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event(e))};"+
+                    "if(!document.querySelector('#bulk-metadata-dialog').open)return false;set('bulk-field','name','change');"+
+                    "set('rename-mode','replace','change');set('rename-find',' - edited','input');return true})()");
+                waitForPage(scenario,"protect unchanged title","document.querySelector('#bulk-metadata-apply').hidden&&document.querySelector('#bulk-metadata-review').textContent.includes('already in use')");
+                waitForPage(scenario,"review replacement","(()=>{const el=document.querySelector('#rename-replacement');el.value=' - print';el.dispatchEvent(new Event('input'));"+
+                    "document.querySelector('#bulk-metadata-review').scrollIntoView({block:'center'});return document.querySelector('#bulk-metadata-review').textContent.includes('1 of 2')})()");
+                waitForWebFrame(scenario,"rename preview");
+                capture("rename-review");
+                tapWebAction(scenario,"#bulk-metadata-apply");
+                waitForPage(scenario,"rename complete","!document.querySelector('#bulk-metadata-dialog').open&&!document.querySelector('#undo-batch').hidden");
+                localStore=new OfflineStore(directory("offline"),local.deviceId);
+                assertEquals(copyTitle.replace(" - edited"," - print"),localStore.row(copyKey).getString("name"));
+                assertEquals(originalTitle,localStore.row(id).getString("name"));
+                String renameVersion=localStore.current.file.getName();
+                tapWebAction(scenario,"#selection-done");
+                tapWebAction(scenario,"#gallery-menu-open");
+                tapWebAction(scenario,"#undo-batch");
+                assertTrue(device.wait(Until.hasObject(By.text("Undo last batch?")),5000));
+                UiObject2 restoreTitles=device.wait(Until.findObject(By.res("android","button1").enabled(true)),5000);
+                assertNotNull(restoreTitles);restoreTitles.click();
+                long restoreDeadline=SystemClock.elapsedRealtime()+8000;
+                do{
+                    SystemClock.sleep(150);
+                    localStore=new OfflineStore(directory("offline"),local.deviceId);
+                }while(renameVersion.equals(localStore.current.file.getName())&&SystemClock.elapsedRealtime()<restoreDeadline);
+                assertEquals(copyTitle,localStore.row(copyKey).getString("name"));
+                assertEquals(originalTitle,localStore.row(id).getString("name"));
+                assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
+
                 // Re-import the same bytes via the standalone library writer.
                 // Recreate before opening to avoid a stale WebView or snapshot.
                 OfflineStore.Ref clip=old.current.ref("CLIP","media");
