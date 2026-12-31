@@ -62,7 +62,8 @@ with sync_playwright() as playwright:
     assert query["url"] == ["https://photos.example/p.gif", "https://photos.example/clip.mp4"]
     assert query["source"] == ["https://photos.example/page"]
     assert query["description"] == ["Description"]
-    assert page.locator("#share").is_hidden()
+    page.locator("#share").click()
+    assert page.evaluate("shared.text") == "\n".join(query["url"])
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("window.denied=true")
     page.locator("#scan").click()

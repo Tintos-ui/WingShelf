@@ -1,5 +1,18 @@
 // Runs in the active tab only after the user opens the action. Keep this function self-contained.
-export function collectLinks(mode) {
+export function collectLinks(mode, items, description) {
+  function encodeSelection(links, description='') {
+    if (!links.length || links.length > 12 || links.some(item => item.source !== links[0].source)) {
+      throw new Error('Invalid selection')
+    }
+    const clean = text => Array.from(text, part => part.length === 1 && /[\ud800-\udfff]/.test(part) ? '\ufffd' : part).join('')
+    const fields = [['source', links[0].source]]
+    if (description) fields.push(['description', description])
+    for (const link of links) fields.push(['url', link.url], ['title', link.title])
+    const query = fields.map(([k, v]) => k + '=' + encodeURIComponent(clean(v))).join('&')
+    if (query.length > 31800) throw new Error('Selection too long')
+    return 'wingshelf://capture?' + query
+  }
+  if (mode === 'encode') return encodeSelection(items,description)
   const links = new Map()
   function publicUrl(raw) {
     if (!raw || typeof raw !== 'string' || raw.length > 4096) return null
@@ -28,7 +41,7 @@ export function collectLinks(mode) {
   function add(raw, kind, title, node, linked = false, alternate = false) {
     const url = publicUrl(raw)
     if (kind === 'Video') {
-      if (linked && (!url || !file(url))) return
+      if (linked && (!url || (!file(url) && !/^video\/(mp4|webm|quicktime)$/i.test(node?.type)))) return
       if (!url || /\.(m4s|ts|cmfv|cmfa|m4a|aac|mp3|html?)$/i.test(url.pathname) ||
           /[?&](bytestart|byteend|range|segment)=/i.test(url.search) ||
           (node?.tagName === 'META' && !file(url))) {
@@ -67,7 +80,7 @@ export function collectLinks(mode) {
         if (data.length <= 65536) thumbnail = data
       } catch { /* Cross-origin or unavailable canvas. */ }
     }
-    links.set(url.href, { kind, title: name, url: url.href, source, width, height, thumbnail, alternate, poster:!!(poster && thumbnail) })
+    links.set(url.href, { kind, title: name, url: url.href, source, width, height, thumbnail, alternate, post:!!prior?.post, poster:!!(poster && thumbnail) })
   }
   add(page.href, 'Page')
   const meta = document.querySelector?.('meta[property="og:description"], meta[name="description"]')
@@ -81,8 +94,8 @@ export function collectLinks(mode) {
       add(node.content, /video|player:stream/.test(prop) ? 'Video' : 'Image', '', node)
     } else {
       const media = node.tagName === 'SOURCE' ? node.parentElement : node
-      const raw = node.currentSrc || node.src
-      if (media?.mediaKeys || media?.srcObject) {
+      const raw = node.currentSrc || node.src || node.querySelector?.('source[src]')?.src
+      if (media?.mediaKeys || media?.srcObject || (node.tagName === 'SOURCE' && /^(blob|data):/i.test(media?.currentSrc || media?.src || ''))) {
         summary.blockedVideo = true
         return
       }
@@ -93,82 +106,299 @@ export function collectLinks(mode) {
     }
   }
 
-  // executeScript's isolated world survives popup closure in a live document.
-  // No DOM attributes, page messages, extension storage or network requests.
-  const key = '__wingShelfChoice106'
+  // Keep choices in the isolated world. Never expose URLs as page attributes.
+  const key = '__wingShelfChoice107'
   const pending = globalThis[key]
   pending?.stop()
   if (mode === 'pick') {
     const layer = document.createElement('div')
-    layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;touch-action:pan-y;display:block'
+    layer.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;display:block'
     const shadow = layer.attachShadow({mode:'closed'})
-    const bar = document.createElement('div')
-    bar.style.cssText = 'position:absolute;bottom:12px;left:3%;width:94%;padding:12px;box-sizing:border-box;background:#101b30;color:white;border-radius:14px;font:16px/1.4 system-ui'
-    const message = document.createElement('span')
-    message.textContent = 'Tap an image or video, then reopen WingShelf.'
-    const cancel = document.createElement('button')
-    cancel.textContent = 'Cancel'
-    cancel.style.cssText = 'float:right;min-height:46px;padding:0 16px;margin-left:8px'
-    const mark = document.createElement('div')
-    mark.style.cssText = 'position:fixed;outline:4px solid #88d4ff;pointer-events:none'
-    bar.append(cancel,message)
-    shadow.append(mark,bar)
+    function element(parent, tag, css, text = '') {
+      const el = document.createElement(tag)
+      el.style.cssText = css
+      el.textContent = text
+      parent.append(el)
+      return el
+    }
+    const plane = element(shadow,'div','position:absolute;inset:0;cursor:crosshair;touch-action:pan-x pan-y pinch-zoom')
+    const bar = element(shadow,'section','position:absolute;z-index:1;bottom:max(8px,env(safe-area-inset-bottom));left:2%;width:96%;max-width:520px;max-height:48vh;overflow:auto;padding:10px;box-sizing:border-box;background:#101b30;color:white;border-radius:16px;box-shadow:0 2px 14px #0006;font:14px/1.35 system-ui')
+    bar.setAttribute('aria-label','WingShelf media picker')
+    const row = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap'
+    const top = element(bar,'div',row)
+    const count = element(top,'strong','flex:1;font-size:16px')
+    const style = 'font:600 14px system-ui;background:#243852;color:white;border:0;border-radius:10px;padding:0 10px;min-height:44px;cursor:pointer'
+    const dock = element(top,'button',style+';min-width:44px','↑')
+    dock.setAttribute('aria-label','Move controls to top')
+    dock.onclick = ()=>{
+      const atTop = dock.textContent === '↑'
+      bar.style.top = atTop ? 'max(8px,env(safe-area-inset-top))' : 'auto'
+      bar.style.bottom = atTop ? 'auto' : 'max(8px,env(safe-area-inset-bottom))'
+      dock.textContent = atTop ? '↓' : '↑'
+      dock.setAttribute('aria-label',atTop?'Move controls to bottom':'Move controls to top')
+    }
+    const undo = element(top,'button',style,'Undo')
+    const cancel = element(top,'button',style,'Cancel')
+    const message = element(bar,'div','margin:6px 2px;color:#d3e4fa;overflow-wrap:anywhere')
+    message.setAttribute('role','status')
+    const send = element(bar,'a','background:#80e1cd;color:#10263a;padding:13px 8px;border-radius:10px;text-align:center;font:bold 16px system-ui;text-decoration:none','Send to WingShelf')
+    send.rel = 'noreferrer noopener'
+    const backups = element(bar,'div',row+';margin-top:6px')
+    const share = element(backups,'button',style+';flex:1')
+    const copy = element(backups,'button',style+';flex:1','Copy links')
+    const manual = element(bar,'textarea','width:100%;box-sizing:border-box')
+    manual.readOnly = true
+    manual.setAttribute('aria-label','Selected HTTPS links')
+    bar.insertBefore(backups,send)
+    bar.insertBefore(manual,send)
+    share.style.background = '#80e1cd'
+    share.style.color = '#10263a'
+    send.style.background = '#243852'
+    send.style.color = 'white'
+    send.style.marginTop = '6px'
+    const selected = new Map()
     const state = {page:location.href, stop}
     globalThis[key] = state
-    let timer
+    let timer, watch, frame, target
+    const cursor = marker('')
+    function marker(label) {
+      return element(shadow,'div','position:fixed;pointer-events:none;outline:4px solid #80e1cd;outline-offset:-4px;background:#14655528;color:white;font:bold 20px system-ui;text-shadow:0 1px 5px black;box-sizing:border-box;padding:6px;overflow:hidden',label)
+    }
+    function position(mark,node) {
+      const rect = node?.isConnected && node.getBoundingClientRect()
+      mark.hidden = !rect || !rect.width || !rect.height
+      if (!mark.hidden) Object.assign(mark.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'})
+    }
+    function refresh() {
+      frame = 0
+      let i = 0
+      for (const [url,{mark,node}] of selected) {
+        mark.textContent = String(++i)
+        position(mark,address(node) === url ? node : null)
+      }
+      position(cursor,target)
+    }
+    function redraw() {
+      target = null
+      if (!frame) frame = requestAnimationFrame(refresh)
+    }
     function stop() {
       clearTimeout(timer)
+      clearInterval(watch)
+      cancelAnimationFrame(frame)
       layer.remove()
-      window.removeEventListener('keydown',escape,true)
+      window.removeEventListener('keydown',keyboard,true)
       window.removeEventListener('pagehide',dispose)
+      window.removeEventListener('scroll',redraw,true)
+      window.removeEventListener('resize',redraw)
     }
     function dispose() {
       stop()
+      selected.clear()
       if (globalThis[key] === state) delete globalThis[key]
     }
-    function escape(e) { if (e.key === 'Escape') dispose() }
-    function under(e) {
-      return document.elementsFromPoint(e.clientX,e.clientY).find(n => n.matches('img,video'))
+    function active() {
+      if (location.href === state.page && layer.isConnected) return true
+      dispose()
+      return false
     }
-    function highlight(node) {
-      if (!node) { mark.hidden = true; return }
-      const box = node.getBoundingClientRect()
-      mark.hidden = false
-      Object.assign(mark.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px'})
+    function address(node) {
+      const raw = node.currentSrc || node.src || node.href || (!node.srcObject && node.querySelector?.('source[src]')?.src)
+      return publicUrl(raw)?.href
     }
-    cancel.onclick = dispose
-    layer.onpointermove = e => highlight(under(e))
-    layer.onclick = e => {
+    function update(note) {
+      const options = [...selected.values()].map(entry=>entry.item)
+      state.choice = {options,blocked:!!summary.blockedVideo}
+      count.textContent = options.length+' selected'
+      undo.disabled = !options.length
+      undo.style.opacity = undo.disabled ? '0.5' : '1'
+      manual.hidden = true
+      manual.value = ''
+      backups.style.display = options.length ? 'flex' : 'none'
+      share.textContent = options.length === 1 ? 'Share link' : 'Share selection'
+      share.hidden = typeof navigator.share!=='function'
+      send.style.display = 'none'
+      send.removeAttribute('href')
+      if (options.length) {
+        try {
+          send.href = encodeSelection(options)
+          send.style.display = 'block'
+        } catch { note = 'Links too long. Undo or deselect a few.' }
+      }
+      message.textContent = note || (options.length ? (share.hidden ? 'Try Send or copy the links for Web capture.' : 'Share to WingShelf. Check the link count before saving.') : 'Tap media to select or remove. Scroll for more.')
+      refresh()
+    }
+    function remove(url) {
+      selected.get(url).mark.remove()
+      selected.delete(url)
+      update()
+    }
+    function choose(node) {
+      if (!active()) return
+      if (!node) return update('Tap an image, video or direct video link.')
+      const url = address(node)
+      if (selected.has(url)) return remove(url)
+      links.clear()
+      links.set(page.href,summary)
+      inspect(node)
+      const item = links.get(url)
+      if (!item || item === summary) return update(node.tagName === 'VIDEO' ?
+        'Video detected, no direct file. Streams and blobs cannot be imported. Share a permitted saved file instead.' : 'No supported public link here.')
+      if (selected.size >= 12) return update('12 selected. Send these first or remove one.')
+      selected.set(url,{item,node,mark:marker('')})
+      update(item.kind === 'Video' ? 'Video link selected. Check for a complete file in the app.' : '')
+    }
+    function keyboard(e) {
+      if (!e.isTrusted || !active()) return
+      if (e.key === 'Tab') { target=null; refresh() }
+      if (e.key === 'Escape') return dispose()
+      if (e.target === layer && shadow.activeElement === manual) return
+      if (e.key === 'Enter' && target) {
+        e.preventDefault()
+        choose(target)
+        target = null
+        return refresh()
+      }
+      if (!['ArrowRight','ArrowLeft'].includes(e.key)) return
+      e.preventDefault()
+      const nodes = [...document.querySelectorAll('img,video')].slice(0,3000).filter(n=>{
+        const b=n.getBoundingClientRect()
+        return b.width && b.height && b.right>0 && b.left<innerWidth && b.bottom>0 && b.top<innerHeight && (b.bottom>bar.getBoundingClientRect().bottom || b.top<bar.getBoundingClientRect().top)
+      })
+      if (!nodes.length) return
+      const i = nodes.indexOf(target)
+      target = nodes[(i<0 ? (e.key==='ArrowRight'?0:nodes.length-1) : i+(e.key==='ArrowRight'?1:-1)+nodes.length)%nodes.length]
+      message.textContent = 'Enter to toggle '+(target.alt || target.title || target.tagName).slice(0,80)
+      refresh()
+    }
+    plane.onclick = e=>{
       e.preventDefault()
       e.stopPropagation()
-      if (!e.isTrusted || e.target !== layer || state.choice) return
-      if (location.href !== state.page) return dispose()
-      const node = under(e)
-      if (!node) { message.textContent = 'No image or video here. Tap another spot.'; return }
-      highlight(node)
-      inspect(node)
-      // A source child may be an unrelated fallback. Never infer a picked
-      // URL from an inactive rendition, especially on blob-backed players.
-      const options = [...links.values()].slice(1)
-      state.choice = {options,blocked:!!summary.blockedVideo}
-      message.textContent = options.length ? 'Picked. Reopen WingShelf to review.' : 'No direct file. Reopen WingShelf for options.'
-      clearTimeout(timer)
-      timer = setTimeout(dispose,60000)
-      setTimeout(()=>layer.remove(),1300)
+      if (!e.isTrusted) return
+      target = null
+      const stack = document.elementsFromPoint(e.clientX,e.clientY)
+      choose(stack.find(n=>n.matches('img,video')) || stack.find(n=>n.matches('a[href]')))
     }
-    window.addEventListener('keydown',escape,true)
+    undo.onclick = ()=>{if (selected.size) remove([...selected.keys()].pop())}
+    cancel.onclick = dispose
+    send.onclick = e=>{
+      if (!e.isTrusted || !active()) return e.preventDefault()
+      message.textContent = 'Choose WingShelf and verify the count. Still here? Try sharing or copying.'
+    }
+    function lines() { return [...selected.keys()].join('\n') }
+    share.onclick = async e=>{
+      if (!e.isTrusted || !active() || !selected.size) return
+      const text = lines()
+      if (text.length > 16384) return update('Too long for Android sharing. Select fewer links.')
+      try {
+        await navigator.share(selected.size===1 ? {url:text} : {text})
+        message.textContent = 'Check the count in WingShelf. Missing links? Use Copy links.'
+      } catch { message.textContent = 'Share canceled or unavailable. Selection kept.' }
+    }
+    copy.onclick = async e=>{
+      if (!e.isTrusted || !active() || !selected.size) return
+      const text = lines()
+      if (text.length > 16384) return update('Too long to paste. Select fewer links.')
+      try {
+        await navigator.clipboard.writeText(text)
+        message.textContent = 'Copied. Web capture → Paste a list of links.'
+      } catch {
+        manual.hidden = false
+        manual.value = text
+        manual.focus()
+        manual.select()
+        message.textContent = 'Copy these links manually.'
+      }
+    }
+    window.addEventListener('keydown',keyboard,true)
     window.addEventListener('pagehide',dispose)
-    timer = setTimeout(dispose,60000)
+    window.addEventListener('scroll',redraw,true)
+    window.addEventListener('resize',redraw)
     document.documentElement.append(layer)
+    update()
+    watch = setInterval(active,500)
+    timer = setTimeout(dispose,180000)
     cancel.focus({preventScroll:true})
     return true
+  }
+  // Resolve only public metadata for this page. Never fetch post APIs or inspect player traffic.
+  function postLinks() {
+    const instagram = /^(?:www\.|m\.)?instagram\.com$/.test(page.hostname)
+    const code = instagram && /^\/(?:p|reel|tv)\/([\w-]+)\/?$/.exec(page.pathname)?.[1]
+    if (instagram && !code) return
+    let budget = 1048576, visits = 3000, remaining = 20
+    function offer(raw,kind) {
+      if (!remaining || typeof raw !== 'string' || !/^https:\/\//i.test(raw)) return false
+      const url = publicUrl(raw)
+      if (!url || url.href === page.href) return false
+      add(raw,kind,document.title,null)
+      const entry = links.get(url.href)
+      if (!entry || entry.kind!==kind) return false
+      if (!entry.post) { entry.post=true; remaining-- }
+      return true
+    }
+    function slide(item) {
+      if (!item || item.is_private || item.user?.is_private || item.owner?.is_private || item.is_drm_protected) return
+      if (item.video_url || Array.isArray(item.video_versions) || item.is_video || item.media_type===2) {
+        if (offer(item.video_url,'Video')) return
+        for (const v of (Array.isArray(item.video_versions)?item.video_versions:[]).slice(0,8))
+          if (offer(v?.url,'Video')) return
+        summary.blockedVideo = true
+      } else offer(item.display_url || item.image_versions2?.candidates?.[0]?.url,'Image')
+    }
+    function visit(obj,depth,structured) {
+      if (!obj || typeof obj!=='object' || depth>12 || --visits<0 || !remaining ||
+          obj.is_private || obj.owner?.is_private || obj.user?.is_private || obj.is_drm_protected) return
+      if (structured) {
+        const identity = publicUrl(obj.url || obj['@id'])
+        if (identity?.href===page.href &&
+            ['VideoObject','ImageObject'].includes(obj['@type'])) {
+          offer(obj.contentUrl,obj['@type']==='VideoObject'?'Video':'Image')
+        }
+      } else if (code && (obj.code===code || obj.shortcode===code) &&
+                 (obj.user?.is_private===false || obj.owner?.is_private===false)) {
+        const slides = obj.carousel_media || obj.edge_sidecar_to_children?.edges
+        if (Array.isArray(slides)) {
+          for (const child of slides.slice(0,20)) slide(child?.node || child)
+        } else slide(obj)
+        return
+      }
+      for (const key of Object.keys(obj).slice(0,100)) {
+        if (visits<=0 || !remaining) break
+        visit(obj[key],depth+1,structured)
+      }
+    }
+    const scripts = document.querySelectorAll(code ? 'script[type="application/ld+json"],script[type="application/json"]' : 'script[type="application/ld+json"]')
+    for (let i=0;i<Math.min(scripts.length,24) && visits>0 && remaining;i++) {
+      const script=scripts[i]
+      if (script.src || !['application/json','application/ld+json'].includes(script.type)) continue
+      const text=script.textContent || ''
+      if (!text || text.length>budget || text.length>524288) continue
+      budget-=text.length
+      if (script.type==='application/json' && (!code || !text.includes(code))) continue
+      try { visit(JSON.parse(text),0,script.type==='application/ld+json') } catch { /* malformed metadata */ }
+    }
+  }
+  postLinks()
+  // A single visible player on a watch page can lead the grid. Never
+  // manufacture an address from a poster, ID, URL pattern or hidden player.
+  if (/^(?:www\.)?redgifs\.com$/.test(page.hostname) && /^\/watch\/[\w-]+\/?$/.test(page.pathname)) {
+    const players=document.querySelectorAll('.Player-Video > video')
+    if (players.length===1) {
+      const video=players[0], rect=video.getBoundingClientRect()
+      if (rect.width && rect.height && rect.bottom>0 && rect.top<innerHeight && rect.left<innerWidth && rect.right>0) {
+        inspect(video)
+        const candidate=links.get(publicUrl(video.currentSrc || video.src)?.href)
+        if (candidate?.kind==='Video') candidate.post=true
+      }
+    }
   }
   if (pending) {
     delete globalThis[key]
     if (pending.page === location.href && pending.choice) {
-      for (const item of pending.choice.options) links.set(item.url,{...item,picked:true})
+      for (const item of pending.choice.options) links.set(item.url,{...item,post:!!links.get(item.url)?.post,picked:true})
       summary.blockedVideo = pending.choice.blocked
-      summary.missed = !pending.choice.options.length
+      summary.missed = !pending.choice.options.length && !!pending.choice.blocked
     }
   }
   // Reserve space for video on pages containing hundreds of image tiles.
@@ -203,17 +433,12 @@ export function merge(previous, incoming, selected = new Set()) {
 export const maxSelection = 12
 
 // Keep the single-link contract. Repeated URL/title pairs preserve review order.
-export function batchIntent(links, description = '') {
-  if (!links.length || links.length > maxSelection || links.some(item => item.source !== links[0].source)) {
-    throw new Error('Invalid selection')
-  }
-  const clean = text => Array.from(text, part => part.length === 1 && /[\ud800-\udfff]/.test(part) ? '\ufffd' : part).join('')
-  const fields = [['source', links[0].source]]
-  if (description) fields.push(['description', description])
-  for (const link of links) fields.push(['url', link.url], ['title', link.title])
-  const query = fields.map(([k, v]) => k + '=' + encodeURIComponent(clean(v))).join('&')
-  if (query.length > 31800) throw new Error('Selection too long')
-  return 'intent://capture?' + query + '#Intent;scheme=wingshelf;package=de.eaglemobile.viewer;end'
+export function captureLink(items,description='') {
+  return collectLinks('encode',items,description)
+}
+
+export function batchIntent(items,description='') {
+  return captureLink(items,description).replace(/^wingshelf:/,'intent:') + '#Intent;scheme=wingshelf;package=de.eaglemobile.viewer;end'
 }
 
 export function intentFor(link) {

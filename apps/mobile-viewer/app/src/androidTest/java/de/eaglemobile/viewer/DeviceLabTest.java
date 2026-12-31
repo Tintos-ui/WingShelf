@@ -1726,6 +1726,27 @@ public final class DeviceLabTest {
                 try (ImportLab fixture = new ImportLab(scenario,previous,false)) {
                     Uri item=fixture.fixture(6,"png");
                     original=fixture.bytes(app.getContentResolver().openInputStream(item));
+                    // Standard Android file contracts, independently of browser support.
+                    Uri other=fixture.fixture(7,"jpg"),movie=fixture.fixture(9,"mp4");
+                    for(Intent shared:new Intent[]{
+                        fixture.selection(item).setAction(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,item),
+                        fixture.selection(movie).setAction(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM,movie),
+                        fixture.selection(item,other).setAction(Intent.ACTION_SEND_MULTIPLE).setType("image/*")
+                            .putParcelableArrayListExtra(Intent.EXTRA_STREAM,new ArrayList<>(Arrays.asList(item,other)))
+                    }){
+                        shared.setPackage(app.getPackageName());
+                        assertEquals(MainActivity.class.getName(),shared.resolveActivity(app.getPackageManager()).getClassName());
+                        scenario.onActivity(a->a.startActivity(shared));
+                        assertTrue(device.wait(Until.hasObject(By.text("Collect in library")),15000));
+                        device.wait(Until.findObject(By.textStartsWith("Field notes  ·  ")),5000).click();
+                        String quantity=Intent.ACTION_SEND_MULTIPLE.equals(shared.getAction())?"2 files":
+                                shared.getType().startsWith("video")?"1 video":"1 image";
+                        assertTrue(device.wait(Until.hasObject(By.textStartsWith(quantity+" selected")),15000));
+                        tapNativeText("Cancel");
+                        assertTrue(device.wait(Until.gone(By.text("Import into Field notes?")),10000));
+                        InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                        assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
+                    }
                     Intent selected=fixture.selection(item).setData(item);
                     Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
                     CountDownLatch request=new CountDownLatch(1);
@@ -2108,6 +2129,24 @@ public final class DeviceLabTest {
                 throw failure;
             }
         }
+        // Launch fresh activities with no existing MainActivity. No browser or external network.
+        String pageUrl="https://gallery.example/post";
+        for(Intent start:new Intent[]{
+            new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,pageUrl),
+            new Intent(Intent.ACTION_VIEW,Uri.parse("wingshelf://capture?source=https%3A%2F%2Fgallery.example%2Fpost&url=https%3A%2F%2Fgallery.example%2Fclip&title=Clip"))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+        }){
+            start.setPackage(app.getPackageName());
+            assertEquals(MainActivity.class.getName(),start.resolveActivity(app.getPackageManager()).getClassName());
+            start.setClass(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            try(ActivityScenario<MainActivity> fresh=ActivityScenario.launch(start)){
+                assertTrue(device.wait(Until.hasObject(By.text("Collect in library")),15000));
+                assertTrue(device.hasObject(By.textStartsWith("Field notes  ·  ")));
+                tapNativeText("Cancel");
+                assertTrue(device.wait(Until.gone(By.text("Collect in library")),10000));
+                assertTrue(previous.samePairing(registry.load()));
+            }
+        }
     }
 
     @Test public void insightsConnected() throws Exception { reviewInsights(true); }
@@ -2323,7 +2362,12 @@ public final class DeviceLabTest {
             assertTrue("Fixture already exists", file.createNewFile());
             created.add(file);
             try (OutputStream out = Files.newOutputStream(file.toPath())) {
-                if ("gif".equals(ext)) {
+                if ("mp4".equals(ext)) {
+                    OfflineStore source=new OfflineStore(directory("offline"),owner.deviceId);
+                    OfflineStore.Ref clip=source.current.ref("CLIP","media");
+                    assertTrue(source.complete(clip));
+                    Files.copy(source.target(clip).toPath(),out);
+                } else if ("gif".equals(ext)) {
                     out.write(android.util.Base64.decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", 0));
                 } else {
                     Bitmap image = Bitmap.createBitmap(240, 150, Bitmap.Config.ARGB_8888);
@@ -2350,7 +2394,7 @@ public final class DeviceLabTest {
             }
             CountDownLatch scanned = new CountDownLatch(1);
             java.util.concurrent.atomic.AtomicReference<Uri> result = new java.util.concurrent.atomic.AtomicReference<>();
-            String mime = "image/" + ("jpg".equals(ext) ? "jpeg" : ext);
+            String mime = "mp4".equals(ext)?"video/mp4":"image/" + ("jpg".equals(ext) ? "jpeg" : ext);
             MediaScannerConnection.scanFile(app, new String[]{file.getPath()}, new String[]{mime}, (path, uri) -> {
                 if (file.getPath().equals(path)) result.set(uri);
                 scanned.countDown();

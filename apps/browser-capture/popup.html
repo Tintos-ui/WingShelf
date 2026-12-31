@@ -16,7 +16,7 @@
   </div>
   <section id="review" hidden>
     <button id="pick">Pick on page</button>
-    <p id="hint">Tap a picture or video on the page, then reopen WingShelf. This clears your current list.</p>
+    <p id="hint">Start a new selection. Tap up to 12 images or videos and share on the page.</p>
     <p id="video" role="status" hidden></p>
     <div class="row">
       <label>Type<select id="kind">
@@ -37,6 +37,7 @@
       <button id="prev">Previous</button><span id="page"></span><button id="next">Next</button>
     </div>
     <div class="row">
+      <button id="post" hidden></button>
       <button id="select">Select this page</button>
       <button id="clear">Clear all</button>
     </div>
@@ -46,11 +47,11 @@
       <label id="metadata"><input id="include" type="checkbox"> Include page description
         <span id="description"></span>
       </label>
-      <label>Titles and links to send<textarea id="url" rows="4" readonly></textarea></label>
+      <label>Links to copy (one per line)<textarea id="url" rows="4" readonly></textarea></label>
       <p>Check every address for private details. Choose a local library and review each preview in WingShelf.</p>
-      <a id="open" hidden>Open in WingShelf</a>
       <button id="share" type="button" hidden>Share link…</button>
-      <p>For other browsers or older apps, select one link at a time. You can also copy its address into Web capture.</p>
+      <a id="open" hidden>Open in WingShelf</a>
+      <p>Check the count in WingShelf. If links are missing, copy the list into Web capture → Paste a list of links.</p>
     </section>
   </section>
 </body>

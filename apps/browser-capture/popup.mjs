@@ -1,4 +1,4 @@
-import { collectLinks, batchIntent, matches, merge, maxSelection } from './capture.mjs'
+import { collectLinks, captureLink, matches, merge, maxSelection } from './capture.mjs'
 
 const api = globalThis.browser || globalThis.chrome
 const get = id => document.getElementById(id)
@@ -21,6 +21,11 @@ function selection() {
 
 function update() {
   const items = selection()
+  const post = visible().filter(item=>item.post)
+  get('post').hidden = !post.length
+  get('post').textContent = 'Select post links ('+post.length+')'
+  get('post').disabled = post.every(item=>selected.has(item.url)) || new Set([...selected,...post.map(item=>item.url)]).size>maxSelection
+  if (post.length>maxSelection) get('post').textContent = 'Use smaller groups (12 max)'
   get('count').textContent = items.length + ' of ' + maxSelection + ' selected across filters'
   get('selection').hidden = !items.length
   get('clear').disabled = !items.length
@@ -29,13 +34,14 @@ function update() {
     input.checked = selected.has(input.value)
     input.disabled = !input.checked && items.length >= maxSelection
   }
-  get('url').value = items.map(item => item.title + '\n' + item.url).join('\n\n')
+  get('url').value = items.map(item => item.url).join('\n')
   get('open').hidden = true
   get('open').removeAttribute('href')
-  get('share').hidden = items.length !== 1 || typeof navigator.share !== 'function'
+  get('share').textContent = items.length > 1 ? 'Share selection…' : 'Share link…'
+  get('share').hidden = !items.length || typeof navigator.share !== 'function'
   if (!items.length) return
   try {
-    get('open').href = batchIntent(items, get('include').checked ? links[0].description : '')
+    get('open').href = captureLink(items, get('include').checked ? links[0].description : '')
     get('open').hidden = false
   } catch {
     get('count').textContent += ' · Links too long. Select fewer items.'
@@ -74,7 +80,7 @@ function render() {
     const name = item.title || address.hostname
     const number = links.indexOf(item)
     const size = item.width ? item.width + ' × ' + item.height : address.hostname
-    const caption = (item.picked ? 'Picked · ' : item.alternate ? 'Alt · ' : item.poster ? 'Poster · ' : '') + item.kind + ' ' + number
+    const caption = (item.picked ? 'Picked · ' : item.post ? 'Post · ' : item.alternate ? 'Alt · ' : item.poster ? 'Poster · ' : '') + item.kind + ' ' + number
     input.setAttribute('aria-label', 'Select ' + caption + ' ' + name)
     input.onchange = () => {
       if (input.checked) selected.add(item.url)
@@ -119,7 +125,7 @@ get('pick').onclick = async () => {
     if (tab?.id !== tabId) throw Error()
     const [reply] = await api.scripting.executeScript({target:{tabId},func:collectLinks,args:['pick']})
     if (reply.result !== true) throw Error()
-    status.textContent = 'Close this panel, tap media and reopen WingShelf within a minute.'
+    status.textContent = 'Tap media and share directly on the page.'
     window.close()
   } catch {
     status.textContent = 'Picker unavailable here. Scan again to use the grid or share a public link.'
@@ -146,12 +152,12 @@ async function scan(scroll) {
     const picked = links.filter(item => item.picked)
     get('video').hidden = !videos.length && !links[0].blockedVideo && !links[0].missed
     get('video').textContent = [
-      videos.length ? videos.length + ' video links. Verify complete files in WingShelf.' : '',
+      videos.length ? videos.length + (videos.length===1?' video link.':' video links.') + ' Verify complete files in WingShelf.' : '',
       links[0].blockedVideo || links[0].missed ? 'Embedded or unavailable media detected. Streams and blobs cannot be imported. Share a permitted page link or a saved file instead.' : ''
     ].filter(Boolean).join(' ')
     if (scroll) page = Math.floor((visible().length - 1) / pageSize)
     if (picked.length && first) {
-      if (picked.length === 1) selected.add(picked[0].url)
+      for (const item of picked) selected.add(item.url)
       get('hint').textContent = 'Picked on page. Check the highlighted source before sending.'
     }
     status.textContent = (links.length - 1) + ' media links' + (links.length === 81 ? ' · Limit reached' : ' · Closing clears this list')
@@ -188,10 +194,20 @@ get('select').onclick = () => {
   }
   update()
 }
+get('post').onclick = () => {
+  const next = new Set([...selected,...visible().filter(item=>item.post).map(item=>item.url)])
+  if (next.size>maxSelection) return
+  for (const url of next) selected.add(url)
+  update()
+}
 get('clear').onclick = () => { selected.clear(); update() }
 get('share').onclick = async () => {
-  const [{url, title}] = selection()
-  try { await navigator.share({title, url}) } catch (e) {
+  const text = get('url').value
+  if (!text || text.length > 16384) { status.textContent = 'Choose fewer links for Android sharing.'; return }
+  try {
+    await navigator.share(selected.size === 1 ? {url:text} : {text})
+    status.textContent = 'Verify the count in WingShelf. Missing links? Copy the list.'
+  } catch (e) {
     status.textContent = e.name === 'AbortError' ? 'Share canceled. Your selection is unchanged.' : 'Sharing unavailable. Copy the address instead.'
   }
 }

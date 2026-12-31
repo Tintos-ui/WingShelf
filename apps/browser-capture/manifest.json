@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WingShelf Web Capture",
   "description": "Review image and video links on the active page and share a selection with WingShelf for Android.",
-  "version": "0.10.6",
+  "version": "0.10.7",
   "permissions": ["activeTab", "scripting"],
   "action": {
     "default_title": "Capture with WingShelf",

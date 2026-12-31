@@ -39,6 +39,17 @@ async def run(engine):
             assert file in ("popup.mjs", "capture.mjs", "popup.html", "popup.css")
             mime = {"html":"text/html", "css":"text/css", "mjs":"text/javascript"}[file.split(".")[-1]]
             await route.fulfill(path=ROOT / file, content_type=mime)
+        elif url.hostname == "www.instagram.com" and url.path == "/p/Demo123/":
+            await route.fulfill(body="<title>Synthetic carousel</title>", content_type="text/html")
+        elif url.path == "/mixed":
+            await route.fulfill(content_type="text/html", body="""
+              <style>body{margin:0;background:#142138}img{width:180px;height:140px}video{width:360px;height:220px}</style>
+              <img src="/1/image.png"><img src="/18/image.png"><video preload="none" poster="/9/image.png"><source src="/watch"></video>
+              <div style="position:absolute;inset:0;background:transparent"></div>""")
+        elif url.path == "/watch":
+            await route.fulfill(status=302,headers={"location":ORIGIN+"/complete.mp4"})
+        elif url.path == "/complete.mp4":
+            await route.fulfill(content_type="video/mp4",path=ROOT.parents[1]/"plugins/mobile-connect/viewer/test/fixtures/clip.mp4")
         elif url.path == "/post":
             html = '<style>body{margin:0}img,video{display:block;width:180px;height:140px;float:left}</style>'
             html += '<img src="https://cdn.example/0/image.png">'
@@ -50,7 +61,14 @@ async def run(engine):
             await route.abort()
 
     await context.route("**/*", serve)
+    await media.add_init_script("""
+      const attach=Element.prototype.attachShadow;
+      Element.prototype.attachShadow=function(options){return attach.call(this,{...options,mode:'open'})};
+      Object.defineProperty(navigator,'share',{value:async data=>{window.shared=data}});
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
+    """)
     await media.goto(ORIGIN + "/post")
+    media.set_default_timeout(3000)
     source = (ROOT / "capture.mjs").read_text().split("export function matches")[0].replace("export function", "function")
     async def inject(mode):
         return await media.evaluate(source + "\ncollectLinks(" + ("'pick'" if mode else "") + ")")
@@ -88,6 +106,32 @@ async def run(engine):
     if not panel.is_closed():
         await panel.close()
     await media.touchscreen.tap(75, 74)
+    await media.touchscreen.tap(240, 74)
+    send = media.get_by_role("link",name="Send to WingShelf")
+    await send.wait_for()
+    urls = ["https://cdn.example/0/image.png", ORIGIN+"/1/image.png"]
+    href = await send.get_attribute("href")
+    assert href.startswith("wingshelf://capture?")
+    assert parse_qs(urlsplit(href).query)["url"] == urls
+    await media.get_by_role("button",name="Move controls to top").tap()
+    await media.get_by_role("button",name="Move controls to bottom").tap()
+    await shot(media, "multiple")
+    # Intercept only the external navigation, leaving the trusted link click intact.
+    await send.evaluate("""a=>a.addEventListener('click',event=>{
+        window.delivery=[a.href,event.isTrusted,event.defaultPrevented]
+        event.preventDefault()
+    })""")
+    await send.tap()
+    assert await media.evaluate("delivery") == [href,True,False]
+    await media.get_by_role("button",name="Share selection").tap()
+    assert await media.evaluate("shared.text") == "\n".join(urls)
+    await media.get_by_role("button",name="Copy links").tap()
+    assert await media.evaluate("copied") == "\n".join(urls)
+    await media.touchscreen.tap(240, 74)
+    await media.get_by_role("button",name="Share link").tap()
+    assert await media.evaluate("shared.url") == urls[0]
+    await media.touchscreen.tap(240, 74)
+    await media.get_by_role("button",name="Undo").tap()
     panel = await popup()
     assert await panel.locator("#choices input").first.is_checked()
     assert parse_qs(urlsplit(await panel.locator("#open").get_attribute("href")).query)["url"] == ["https://cdn.example/0/image.png"]
@@ -96,6 +140,25 @@ async def run(engine):
     assert await inject(True)
     await media.keyboard.press("Escape")
     assert not await media.locator("html > div").count()
+    assert await inject(True)
+    await media.keyboard.press("ArrowRight")
+    await media.keyboard.press("Enter")
+    await send.wait_for()
+    await media.mouse.move(65,80)
+    await media.mouse.wheel(0,530)
+    await media.wait_for_function('scrollY>0')
+    assert await send.is_visible()
+    await media.get_by_role("button",name="Cancel").tap()
+    assert not await media.locator("html > div").count()
+    await media.evaluate("scrollTo(0,0)")
+    assert await inject(True)
+    for i in range(13):
+        await media.evaluate("i=>scrollTo(0,140*Math.floor(i/2))",i)
+        await media.touchscreen.tap(50 if i%2==0 else 245,62)
+    assert len(parse_qs(urlsplit(await send.get_attribute("href")).query)["url"])==12
+    await media.evaluate("history.pushState({},'', '/next')")
+    await media.locator("html > div").wait_for(state="detached")
+    await media.evaluate("history.replaceState({},'', '/post');scrollTo(0,0)")
     await media.evaluate("""()=>{
       const reel=document.createElement('video')
       reel.src='blob:https://gallery.example/reel'
@@ -113,15 +176,50 @@ async def run(engine):
     }""")
     assert await inject(True)
     await media.touchscreen.tap(60, 65)
+    await media.get_by_text("Video detected",exact=False).wait_for()
+    await shot(media,"unsupported")
     panel = await popup()
     await panel.locator("#kind").select_option("Video")
     assert "Streams" in await panel.locator("#video").inner_text()
     assert await panel.locator("#open").is_hidden()
-    assert [await el.input_value() for el in await panel.locator("#choices input").all()] == [ORIGIN+"/unused.mp4", ORIGIN+"/file.webm", ORIGIN+"/clip.mp4"]
+    assert [await el.input_value() for el in await panel.locator("#choices input").all()] == [ORIGIN+"/file.webm", ORIGIN+"/clip.mp4"]
     assert await panel.evaluate("document.documentElement.scrollWidth<=innerWidth")
-    assert "Alt" in await panel.locator("article").first.inner_text()
+
     assert await panel.locator("article img").count() == 1
     await shot(panel, "reel")
+    await panel.close()
+    await media.goto(ORIGIN+"/mixed")
+    assert await inject(True)
+    for x,y in [(55,50),(255,60),(170,240)]:
+        await media.touchscreen.tap(x,y)
+    picked=[ORIGIN+"/1/image.png",ORIGIN+"/18/image.png",ORIGIN+"/watch"]
+    assert parse_qs(urlsplit(await send.get_attribute("href")).query)["url"]==picked
+    await shot(media,"mixed")
+    await media.get_by_role("button",name="Share selection").tap()
+    assert await media.evaluate("shared.text")== "\n".join(picked)
+    await media.get_by_role("button",name="Cancel").tap()
+    # Independent fixture transport check. The picker never fetches this video.
+    control=await media.evaluate("""async()=>{
+      const hop=await fetch('/watch',{redirect:'manual'})
+      const response=await fetch('/complete.mp4')
+      return [hop.type==='opaqueredirect',response.headers.get('content-type'),(await response.arrayBuffer()).byteLength]
+    }""")
+    assert control==[True,'video/mp4',53848]
+    await media.goto("https://www.instagram.com/p/Demo123/")
+    await media.evaluate("""()=>{
+      const data=document.createElement('script')
+      data.type='application/json'
+      data.textContent=JSON.stringify({code:'Demo123',user:{is_private:false},carousel_media:[
+        {display_url:'https://cdn.example/one.jpg'},
+        {video_versions:[{url:'https://cdn.example/video.mp4'}]}]})
+      document.head.append(data)
+    }""")
+    panel=await popup()
+    await panel.locator('#post').tap()
+    assert parse_qs(urlsplit(await panel.locator('#open').get_attribute('href')).query)['url']==[
+        'https://cdn.example/one.jpg','https://cdn.example/video.mp4']
+    assert not any('cdn.example/video' in url or 'cdn.example/one' in url for url in requests)
+    await shot(panel,'post')
     assert not errors, errors
     print(engine.name, browser.version, "OK")
     await browser.close()

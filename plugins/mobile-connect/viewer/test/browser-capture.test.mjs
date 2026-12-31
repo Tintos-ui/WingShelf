@@ -116,3 +116,70 @@ test('late reel links at capacity preserve selection and picked photos', async()
   assert.equal(next.length,81)
   assert.deepEqual(next.slice(-3).map(x=>x.url),['https://a.example/78','https://a.example/79','https://a.example/new.mp4'])
 })
+
+test('capture 107: only the current public post, ordered carousel and complete file candidates',async()=>{
+ const href='https://www.instagram.com/p/A_b-23/?x=1'
+ const slide={video_versions:[{url:'https://cdn.example/movie.mp4?range=4'},{url:'https://cdn.example/movie.mp4?key=a&x=2'}]}
+ const post={code:'A_b-23',user:{is_private:false},carousel_media:[{display_url:'https://cdn.example/photo.jpg'},slide]}
+ const script={type:'application/json',textContent:JSON.stringify([{...post,code:'other',carousel_media:[{display_url:'https://cdn.example/other.jpg'}]},post])}
+ const doc={baseURI:href,title:'Post',querySelectorAll:q=>q.startsWith('script')?[script]:[]}
+ const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+ const items=scan(doc,{href}).slice(1)
+ assert.deepEqual(items.map(x=>x.url),['https://cdn.example/photo.jpg','https://cdn.example/movie.mp4?key=a&x=2'])
+ const {captureLink}=await import('../../../../apps/browser-capture/capture.mjs')
+ const uri=new URL(captureLink(items))
+ assert.equal(uri.protocol,'wingshelf:')
+ assert.deepEqual(uri.searchParams.getAll('url'),items.map(x=>x.url))
+ assert.equal(uri.searchParams.get('source'),href.split('?')[0])
+ for(const user of [{is_private:true},{}]){
+  script.textContent=JSON.stringify({...post,user})
+  assert.equal(scan(doc,{href}).length,1)
+ }
+ script.textContent=JSON.stringify(post)
+ assert.equal(scan(doc,{href:'https://instagram.com.evil.example/p/A_b-23/'}).length,1)
+ script.type='application/ld+json'
+ script.textContent=JSON.stringify({'@type':'VideoObject',contentUrl:'https://cdn.example/clip',url:href})
+ assert.equal(scan(doc,{href})[1].url,'https://cdn.example/clip')
+ script.textContent=JSON.stringify({'@type':'VideoObject',contentUrl:'https://cdn.example/clip',url:'https://www.instagram.com/p/different/'})
+ assert.equal(scan(doc,{href}).length,1)
+})
+
+test('capture 107: direct video sources and typed links, no blob or encrypted fallback',()=>{
+ const href='https://gallery.example/page'
+ const nodes=[{tagName:'VIDEO',currentSrc:'/current',src:'/inactive.mp4'},
+   {tagName:'SOURCE',src:'/child',parentElement:{tagName:'VIDEO'}},
+   {tagName:'A',href:'/typed',type:'video/mp4'},
+   {tagName:'SOURCE',src:'/hidden.mp4',parentElement:{currentSrc:'blob:video'}},
+   {tagName:'VIDEO',src:'/encrypted.mp4',mediaKeys:{}}]
+ const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+ const items=scan({baseURI:href,title:'Post',querySelectorAll:q=>q.startsWith('script')?[]:nodes},{href})
+ assert.deepEqual(items.slice(1).map(x=>new URL(x.url).pathname),['/current','/child','/typed'])
+ assert.ok(items[0].blockedVideo)
+})
+
+test('post identity includes query and a selected second slide keeps carousel order',()=>{
+ const href='https://gallery.example/watch?id=123'
+ const script={type:'application/ld+json',textContent:JSON.stringify({'@type':'VideoObject',url:'https://gallery.example/watch?id=456',contentUrl:'https://cdn.example/wrong'})}
+ const doc={baseURI:href,title:'Post',querySelectorAll:q=>q.startsWith('script')?[script]:[]}
+ const scan=Function('document','location','globalThis','return ('+collectLinks.toString()+')()')
+ assert.equal(scan(doc,{href},{}).length,1)
+ const urls=[1,2,3].map(i=>'https://cdn.example/'+i+'.mp4')
+ script.textContent=JSON.stringify(urls.map(contentUrl=>({'@type':'VideoObject',url:href,contentUrl})))
+ const second={kind:'Video',url:urls[1],source:href,title:'Second'}
+ const state={__wingShelfChoice107:{page:href,stop(){},choice:{options:[second]}}}
+ const rows=scan(doc,{href},state).slice(1)
+ assert.deepEqual(rows.map(r=>r.url),urls)
+ assert.ok(rows[1].picked)
+})
+
+test('watch-page player must offer a direct URL, never a guessed poster replacement',()=>{
+ const href='https://www.redgifs.com/watch/demo'
+ const video={tagName:'VIDEO',currentSrc:'https://cdn.example/asset',poster:'/poster.jpg',
+  getBoundingClientRect:()=>({width:200,height:200,top:1,bottom:201,left:0,right:200})}
+ const scan=Function('document','location','innerHeight','innerWidth','return ('+collectLinks.toString()+')()')
+ const inspect=()=>scan({baseURI:href,title:'Test',querySelectorAll:q=>q.startsWith('script')?[]:[video]},{href},640,360)
+ assert.equal(inspect()[1].post,true)
+ video.currentSrc='blob:https://www.redgifs.com/demo'
+ assert.equal(inspect().length,1)
+ assert.ok(inspect()[0].blockedVideo)
+})
