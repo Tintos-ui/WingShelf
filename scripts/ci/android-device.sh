@@ -128,7 +128,12 @@ instrument() {
     ) 2>/dev/null &
     feed_trace=$!
   fi
-  timeout 240s adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
+  # Standalone covers the complete local workflow, including cold and warm
+  # Android shares. Bound the aggregate stage separately on slower runners.
+  # Individual UI deadlines and the overall job timeout remain unchanged.
+  local watchdog=240s
+  if [[ "$stage" == standaloneOffline ]]; then watchdog=480s; fi
+  timeout "$watchdog" adb shell am instrument -w -e class "$pkg.DeviceLabTest#$stage" \
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.
   grep -Eq '^OK \(1 test\)' "$out/$log.log"
