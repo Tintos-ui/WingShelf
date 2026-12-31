@@ -13,11 +13,19 @@ In build 911, share a text list or open Web capture and choose **Paste a list of
 
 Check the host, request a preview and decide whether to save. Common tags are editable on each preview. Manually replacing a link clears its suggested metadata and edited tags. Unchanged common tags stay in place. **Skip this link** advances and **Close** discards the remaining list. Saved items stay in the chosen library. A shared list may include sensitive query strings. Review them before requesting a preview.
 
+## Collect from one page
+
+Build 912 offers **Select several** on a single HTML page with multiple media choices. Check up to 12 and choose **Review**. Review follows page order. Only the currently confirmed preview makes a request. The batch cannot expand again. A redirect always requires its own review. Page titles and descriptions remain suggestions.
+
+**Choose folder** searches existing local folders. The chosen folder applies to the current item and remaining links in this review, including after a skip. Choose **No folder** to clear it. Closing the batch forgets the choice. Saving a duplicate does not refile the original. Open [Source websites](LIBRARY_INSIGHTS.md#source-websites) to revisit saved sources.
+
+The HTML reader considers up to 15,000 tags, 1,500 media tags and 256 responsive candidates with at most 64 per attribute. It recognizes ordinary positive width and density hints. It does not evaluate layout, media queries or scripts. Complex or malformed markup may yield incomplete choices.
+
 ## Supported sources
 
 - Public HTTPS URLs on the default port. The app checks the host and resolved network addresses before each request. It does not use a browser login or WingShelf pairing credentials. Paste or share only addresses you want the device to request, including their query strings.
 - [Supported image and video containers](MEDIA_HEALTH.md#formats) up to 128 MB. Media signatures are checked before import. A device codec may be unable to display a preview.
-- A page preview examines up to 512 KiB of HTML for public image, video, source, Open Graph and Twitter media links. It offers up to 24 choices. The app does not execute page scripts or automatically follow links.
+- A page preview examines up to 512 KiB of HTML for public image, video, source, Open Graph and Twitter media links. It offers up to 24 choices. After ordinary links, unused slots can show responsive image variants from HTML srcset attributes. Width and density labels are page claims. Check the full address before loading, then verify the downloaded file. The app does not execute page scripts or automatically follow links.
 - A page protected by a login, a dynamic site, an unsupported format or a larger video may require downloading the file in the browser first. Use **Add media → Choose files** to select a downloaded file.
 
 ## Optional browser extension

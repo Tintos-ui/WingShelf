@@ -70,11 +70,56 @@ public final class CaptureSourceTest {
         assert links.equals(Arrays.asList(URI.create("https://photos.example/media/one.jpg?q=1&size=2"),
                 URI.create("https://cdn.example/three.png"),URI.create("https://photos.example/docs/two.mp4"),
                 URI.create("https://cdn.example/two.webm"))):links;
+        String partial=String.join("",Collections.nCopies(2048,"<a"));
+        assert CaptureSource.candidates(uri,partial+"<img src='next.jpg'>").equals(Collections.singletonList(uri.resolve("next.jpg")));
+        String decoys="<div title=\"<img src='fake.jpg'>\"><!-- <img src='comment.jpg'> -->"
+                +"<script>let s=\"<img src='script.jpg'>\";</script>"
+                +"<style>/* <img src='style.jpg'> */</style><img src='real.jpg'></div>";
+        assert CaptureSource.candidates(uri,decoys).equals(Collections.singletonList(uri.resolve("real.jpg")));
+        String quoted="<img alt=\"see srcset='other.jpg 2x'\" data-src='ignore.jpg' disabled src='real.jpg'>";
+        assert CaptureSource.candidates(uri,quoted).equals(Collections.singletonList(uri.resolve("real.jpg")));
+        String comparison="<img alt=\"A > B\" src='real.jpg'><img title='x > y' srcset='large.jpg 2x'>";
+        assert CaptureSource.candidates(uri,comparison).equals(Arrays.asList(uri.resolve("real.jpg"),uri.resolve("large.jpg")));
+        assert CaptureSource.candidates(uri,"<img alt=\"unfinished > <img src='ignored.jpg'>").isEmpty();
+        String flood=String.join("",Collections.nCopies(300,"<img srcset='repeat.png 1x'>"))
+                +"<img srcset='over-budget.jpg 2x' src='fallback.jpg'>";
+        assert CaptureSource.candidates(uri,flood).equals(Arrays.asList(uri.resolve("fallback.jpg"),uri.resolve("repeat.png")));
+        String responsive="<picture><source srcset='wide.jpg?w=480 480w, wide.jpg?w=960&amp;v=1 960w'>"
+                +"<img src='thumb.jpg' srcset='thumb.jpg 1x, photo,a.jpg 2x, photo.jpg 1.5x'></picture>";
+        List<URI> variants=CaptureSource.candidates(uri,responsive);
+        assert variants.equals(Arrays.asList(uri.resolve("thumb.jpg"),uri.resolve("wide.jpg?w=480"),
+                uri.resolve("wide.jpg?w=960&v=1"),uri.resolve("photo,a.jpg"),uri.resolve("photo.jpg"))):variants;
+        String unsafe="<img srcset='data:image/png;base64,AAAA 1x, file:///test.jpg 2x, http://a.example/a 2x,"
+                +" https://127.0.0.1/b 3x, bad.jpg 0w, bad.jpg 100w 2x, bad.jpg -1x, bad.jpg 0.0x, ok.jpg 2x'>";
+        assert CaptureSource.candidates(uri,unsafe).equals(Collections.singletonList(uri.resolve("ok.jpg")));
+        StringBuilder crowded=new StringBuilder("<img srcset='");
+        for(int i=0;i<200;i++)crowded.append(i).append(".jpg 2x, ");
+        crowded.append("'><meta property='og:image' content='priority.png'>");
+        List<URI> limited=CaptureSource.candidates(uri,crowded.toString());
+        assert limited.size()==24&&limited.get(0).equals(uri.resolve("priority.png"));
         StringBuilder many=new StringBuilder();
         for(int i=0;i<500;i++)many.append("<img src='/").append(i).append(".jpg'>");
         assert CaptureSource.candidates(uri,many.toString()).size()==CaptureSource.MAX_CHOICES;
         File file=Files.createTempFile("capture-test",".part").toFile();
         try{
+            byte[] picture=responsive.getBytes(StandardCharsets.UTF_8);
+            CaptureSource.Preview sizes=CaptureSource.read(uri,"text/html",picture.length,
+                    new ByteArrayInputStream(picture),file,()->false);
+            assert sizes.label(variants.get(2)).equals("photos.example · page says 960w\n/docs/wide.jpg");
+            assert sizes.label(variants.get(4)).contains("1.5x");
+            boolean[] checked=new boolean[variants.size()];
+            checked[1]=checked[3]=true;
+            List<CaptureSource.Item> group=sizes.selected(checked,"Sky, Trips");
+            assert group.size()==2&&group.get(0).url.equals(variants.get(1).toString());
+            assert group.get(1).url.equals(variants.get(3).toString());
+            for(CaptureSource.Item item:group)assert item.tags.equals("Sky, Trips")&&item.source.equals("https://photos.example/docs/album")&&
+                    item.description.isEmpty()&&item.title.isEmpty();
+            for(boolean[] invalid:new boolean[][]{new boolean[0],new boolean[variants.size()]})try{
+                sizes.selected(invalid,"");throw new AssertionError("Empty or stale choices");
+            }catch(CaptureSource.Problem expected){}
+            boolean[] all=new boolean[limited.size()];Arrays.fill(all,true);
+            try{new CaptureSource.Preview("text/html",limited,"","","https://photos.example/").selected(all,"");
+                throw new AssertionError("Overlong group");}catch(CaptureSource.Problem expected){}
             byte[] page=("<meta property='og:title' content='My &amp; your album'>"
                     +"<meta name='description' content='Source notes'>"
                     +"<meta property='og:url' content='https://unrelated.example/'>"+html).getBytes(StandardCharsets.UTF_8);

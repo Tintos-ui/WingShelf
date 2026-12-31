@@ -17,9 +17,10 @@ import javax.net.ssl.HttpsURLConnection;
 final class CaptureSource {
     static final int MAX_BYTES=128*1024*1024,MAX_PAGE=512*1024,MAX_CHOICES=24;
     private static final Pattern TEXT=Pattern.compile("(?i)https://[^\\s<>\"\\p{Cntrl}]+");
-    private static final Pattern START=Pattern.compile("(?i)<(meta|img|video|source)\\s+");
+    private static final Pattern START=Pattern.compile("(?i)<!--|<([a-z][^<\\s/>]*)(?=[\\s/>])");
+    // Consume each complete attribute, including irrelevant quoted text.
     private static final Pattern ATTRIBUTE=Pattern.compile(
-            "(?i)(?:^|\\s)(property|name|content|src|poster)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'<>]+))");
+            "\\G\\s*([^\\s=\"'<>/]+)(?:\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s\"'<>]+)))?");
     private volatile HttpsURLConnection active;
     static final class Problem extends IOException { Problem(String text){super(text);} }
     static String shared(String input){
@@ -82,6 +83,9 @@ final class CaptureSource {
         }
     }
     static List<Item> selection(List<String> urls,List<String> titles,String source,String description)throws Problem{
+        return selection(urls,titles,source,description,"");
+    }
+    private static List<Item> selection(List<String> urls,List<String> titles,String source,String description,String tags)throws Problem{
         if(urls.isEmpty()||urls.size()>12||(!titles.isEmpty()&&titles.size()!=urls.size()))
             throw new Problem("Invalid capture selection.");
         String page=source==null?"":publicSource(checked(source));
@@ -90,7 +94,7 @@ final class CaptureSource {
         for(int i=0;i<urls.size();i++){
             String link=checked(urls.get(i)).toASCIIString();
             if(!seen.add(link))throw new Problem("Repeated capture link.");
-            items.add(new Item(link,page,titles.isEmpty()?"":titles.get(i),description==null?"":description));
+            items.add(new Item(link,page,titles.isEmpty()?"":titles.get(i),description==null?"":description,tags));
         }
         return items;
     }
@@ -112,24 +116,53 @@ final class CaptureSource {
     static List<URI> candidates(URI page,String text){
         return inspect(page,text,"text/html").links;
     }
+    // A quoted comparison is ordinary text. Stop on incomplete markup rather
+    // than treating a later substring of a quoted value as a fresh tag.
+    private static int tagEnd(String text,int offset){
+        char quote=0;
+        for(int i=offset;i<text.length();i++){
+            char ch=text.charAt(i);
+            if(quote!=0){
+                if(ch==quote)quote=0;
+            }else if(ch=='"'||ch=='\'')quote=ch;
+            else if(ch=='>')return i;
+        }
+        return -1;
+    }
     private static Preview inspect(URI page,String text,String mime){
         String title="",description="";
         LinkedHashSet<URI> links=new LinkedHashSet<>();
+        Map<URI,String> variants=new LinkedHashMap<>();
         if(text.length()>MAX_PAGE)text=text.substring(0,MAX_PAGE);
         Matcher tag=START.matcher(text);
-        int start=0,visited=0;
-        while(links.size()<MAX_CHOICES&&visited++<1500&&tag.find(start)){
-            int end=text.indexOf('>',tag.end());
+        int start=0,visited=0,remaining=256,scanned=0;
+        while(links.size()<MAX_CHOICES&&visited<1500&&scanned++<15000&&tag.find(start)){
+            if(tag.group(1)==null){
+                int close=text.indexOf("-->",tag.end());
+                if(close<0)break;
+                start=close+3;
+                continue;
+            }
+            int end=tagEnd(text,tag.end());
             if(end<0)break;
             start=end+1;
-            if(end-tag.end()>8192)continue;
             String type=tag.group(1).toLowerCase(Locale.ROOT);
+            if(type.equals("script")||type.equals("style")||type.equals("textarea")||type.equals("title")){
+                Matcher close=Pattern.compile("(?i)</"+type+"\\s*>").matcher(text);
+                if(!close.find(start))break;
+                start=close.end();
+                continue;
+            }
+            if(!type.equals("img")&&!type.equals("video")&&!type.equals("source")&&!type.equals("meta"))continue;
+            visited++;
+            if(end-tag.end()>8192)continue;
             Matcher attr=ATTRIBUTE.matcher(text.substring(tag.end(),end));
             Map<String,String> attrs=new HashMap<>();
             while(attr.find()){
                 String val=attr.group(2)!=null?attr.group(2):attr.group(3)!=null?attr.group(3):attr.group(4);
-                attrs.put(attr.group(1).toLowerCase(Locale.ROOT),val.replace("&amp;","&").replace("&#38;","&"));
+                if(val!=null)attrs.putIfAbsent(attr.group(1).toLowerCase(Locale.ROOT),val.replace("&amp;","&").replace("&#38;","&"));
             }
+            if(type.equals("img")||type.equals("source"))remaining=responsive(page,attrs.get("srcset"),variants,remaining);
             String target;
             if(type.equals("meta")){
                 String role=attrs.getOrDefault("property",attrs.getOrDefault("name",""));
@@ -145,15 +178,67 @@ final class CaptureSource {
                 if(!page.equals(candidate))links.add(candidate);
             }catch(IllegalArgumentException|Problem ignored){}
         }
-        return new Preview(mime,new ArrayList<>(links),title,description,publicSource(page));
+        for(URI variant:variants.keySet()){
+            if(links.size()==MAX_CHOICES)break;
+            links.add(variant);
+        }
+        return new Preview(mime,new ArrayList<>(links),title,description,publicSource(page),variants);
+    }
+    // URL tokens can contain commas, notably in paths and inline data. Never split
+    // an untrusted token into a new relative URL at an embedded comma.
+    private static int responsive(URI page,String set,Map<URI,String> variants,int remaining){
+        if(set==null)return remaining;
+        int n=set.length(),i=0;
+        for(int count=0;count<64&&i<n&&remaining>0&&variants.size()<MAX_CHOICES;count++){
+            remaining--;
+            while(i<n&&(space(set.charAt(i))||set.charAt(i)==','))i++;
+            int start=i;
+            while(i<n&&!space(set.charAt(i)))i++;
+            String raw=set.substring(start,i),hint="";
+            if(raw.endsWith(","))raw=raw.substring(0,raw.length()-1);
+            else{
+                int desc=i;
+                while(i<n&&set.charAt(i)!=',')i++;
+                hint=set.substring(desc,i).trim();
+                if(!hint.isEmpty()&&!hint.matches("[1-9][0-9]{0,5}w")){
+                    if(!hint.matches("[0-9]{1,3}(?:\\.[0-9]{1,3})?x")||
+                            Double.parseDouble(hint.substring(0,hint.length()-1))<=0)continue;
+                }
+            }
+            if(raw.isEmpty()||raw.length()>4096||raw.endsWith(","))continue;
+            try{
+                URI candidate=checked(page.resolve(raw).toASCIIString());
+                if(!candidate.equals(page))variants.putIfAbsent(candidate,hint);
+            }catch(IllegalArgumentException|Problem ignored){}
+        }
+        return remaining;
+    }
+    private static boolean space(char c){
+        return c==' '||c=='\n'||c=='\r'||c=='\t'||c=='\f';
     }
     static final class Preview {
         final String mime;
         final List<URI> links;
         final String title,description,source;
+        final Map<URI,String> variants;
         Preview(String mime,List<URI> links){this(mime,links,"","","");}
         Preview(String mime,List<URI> links,String title,String description,String source){
+            this(mime,links,title,description,source,Collections.emptyMap());
+        }
+        Preview(String mime,List<URI> links,String title,String description,String source,Map<URI,String> variants){
             this.mime=mime;this.links=links;this.title=title;this.description=description;this.source=source;
+            this.variants=variants;
+        }
+        List<Item> selected(boolean[] checked,String tags)throws Problem{
+            if(checked.length!=links.size()||source.isEmpty())throw new Problem("Review the page again.");
+            List<String> urls=new ArrayList<>();
+            for(int i=0;i<checked.length;i++)if(checked[i])urls.add(links.get(i).toASCIIString());
+            return selection(urls,Collections.emptyList(),source,null,tags);
+        }
+        String label(URI uri){
+            String hint=variants.getOrDefault(uri,""),path=uri.getRawPath();
+            return uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
+                    (path.length()>90?"…"+path.substring(path.length()-90):path);
         }
     }
     void cancel(){

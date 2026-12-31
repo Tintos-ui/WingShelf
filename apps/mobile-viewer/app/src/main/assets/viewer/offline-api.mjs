@@ -1,5 +1,5 @@
 // Same viewer queries over an immutable, local snapshot. No network fallback.
-import {insightsProjection} from './library-insights.mjs';
+import {insightsProjection,sourceHost} from './library-insights.mjs';
 import {videoExts} from './navigation.mjs';
 import {sortCatalog} from './offline-sort.mjs';
 import {readFilter,makePredicate} from './search.mjs';
@@ -19,7 +19,11 @@ export function createOfflineApi(snapshot){
     if(u.pathname==='/api/session')return {authenticated:true,testMode:false,paired:true,offline:true,...(standalone?{standalone}:null)};
     if(u.pathname==='/api/insights'){
       const projection=insightsProjection(rows,folders,{local:standalone});
-      if(standalone)projection.knownTags=saved;
+      if(standalone){
+        projection.knownTags=saved;
+        // Keep the lookup inside this snapshot. It never goes over the wire.
+        projection.sourceHostFor=id=>{const row=byId.get(id);return row&&!row.isDeleted?sourceHost(row.url):''};
+      }
       return projection;
     }
     if(u.pathname==='/api/catalog')return {folders,tags,total:rows.length};

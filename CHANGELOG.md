@@ -2,6 +2,12 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.10 · Unreleased
+
+- [Review responsive image sizes and queue selected links from one page](docs/WEB_CAPTURE.md#collect-from-one-page). Each preview and save stays explicit.
+- Choose an existing local folder for the current and remaining web captures. Clear it at any time before saving.
+- [Review media by source website](docs/LIBRARY_INSIGHTS.md#source-websites) within one on-device library.
+
 ## v0.10.9 · Unreleased
 
 - [Review a list of links](docs/WEB_CAPTURE.md#collect-links) from Android Share or paste. Set common tags and decide on each preview separately.

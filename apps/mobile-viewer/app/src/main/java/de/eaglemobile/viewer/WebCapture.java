@@ -20,16 +20,25 @@ import org.json.JSONObject;
 
 /** Explicit two-step import. Opening a link is local until the user requests its preview. */
 final class WebCapture extends MediaSheet {
+    private static final class Filing {
+        LocalLibrary.CaptureFolder selected;
+        CaptureSource.Preview parent;
+    }
+    private final boolean single;
+    private final String sharedTags;
+    private final Filing filing;
+    private final Button folderButton;
+    private AlertDialog picker;
     private final CaptureSource source=new CaptureSource();
     private final EditText link,title,origin,tags,notes;
     private final TextView target,summary;
     private final ImageView image;
     private final Button save,choose,loadButton,suggest;
     private CaptureSource.Preview page;
+    private CaptureSource.Preview currentChoices;
     private String provenance="";
     private File ready;
     private String extension="";
-    private List<URI> choices=Collections.emptyList();
     private boolean selecting=true;
 
     static boolean accepts(Intent intent){
@@ -93,21 +102,25 @@ final class WebCapture extends MediaSheet {
                     dialog.dismiss();
                     owner.getWindow().getDecorView().post(()->review(owner,store,io,saved,items,0));
                 }catch(CaptureSource.Problem e){message.setText(e.getMessage());}
-                catch(IOException e){message.setText("Check the shared tags and try again.");}
+                catch(IOException e){message.setText(R.string.capture_tag_error);}
             });
         }
     }
-    private static void review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index){
-        if(owner.isFinishing()||owner.isDestroyed()||showing(owner))return;
-        Runnable next=index+1<items.size()?()->review(owner,store,io,saved,items,index+1):null;
+    static WebCapture review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index){
+        return review(owner,store,io,saved,items,index,new Filing());
+    }
+    private static WebCapture review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index,Filing filing){
+        if(owner.isFinishing()||owner.isDestroyed()||showing(owner))return null;
+        Runnable next=index+1<items.size()?()->review(owner,store,io,saved,items,index+1,filing):null;
         Runnable completed=()->{
             saved.run();
             if(next!=null)owner.getWindow().getDecorView().post(next);
         };
-        new WebCapture(owner,store,io,completed,items.get(index),index,items.size(),next);
+        return new WebCapture(owner,store,io,completed,items.get(index),index,items.size(),next,filing);
     }
-    private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,CaptureSource.Item item,int index,int count,Runnable next){
+    private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,CaptureSource.Item item,int index,int count,Runnable next,Filing filing){
         super(a,store,true,io,saved,"Web capture"+(count>1?" · "+(index+1)+" of "+count:""));
+        sharedTags=item.tags;this.filing=filing;single=count==1&&filing.parent==null;page=filing.parent;
         if(count>1){
             label("Review each link separately. Close discards the remaining links. Saved items stay in your library.");
             if(next!=null)button("Skip this link",()->{
@@ -129,6 +142,8 @@ final class WebCapture extends MediaSheet {
         }):null;
         target=label("");
         loadButton=button("Load preview",this::load);
+        folderButton=button("",this::chooseFolder);
+        folderLabel();
         choose=button("Choose media link",this::chooseLink);
         choose.setVisibility(View.GONE);
         image=add(new ImageView(a));image.getLayoutParams().height=dp(158);
@@ -145,12 +160,13 @@ final class WebCapture extends MediaSheet {
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
+                folderButton.setVisibility(s.length()==0?View.GONE:View.VISIBLE);
                 if(batchEntry!=null)batchEntry.setVisibility(s.length()==0?View.VISIBLE:View.GONE);
                 reset();
                 loadButton.setText(R.string.capture_load);
                 if(!selecting){
                     page=null;provenance="";
-                    choices=Collections.emptyList();choose.setVisibility(View.GONE);
+                    currentChoices=null;choose.setVisibility(View.GONE);
                     origin.setText("");title.setText("");notes.setText("");
                     if(!item.tags.contentEquals(tags.getText()))tags.setText("");
                     message.setText(R.string.capture_check);
@@ -170,19 +186,114 @@ final class WebCapture extends MediaSheet {
         image.setImageDrawable(null);
         for(View v:new View[]{image,summary,suggest,title,origin,tags,notes,save})v.setVisibility(View.GONE);
     }
-    @Override void release(){source.cancel();reset();}
+    @Override void release(){source.cancel();if(picker!=null)picker.dismiss();reset();}
+    private void folderLabel(){
+        folderButton.setText(filing.selected==null?owner.getString(R.string.capture_folder):
+                owner.getString(R.string.capture_folder_selected,filing.selected.label));
+    }
+    private void chooseFolder(){
+        working(true,false);
+        io.execute(()->{
+            try{
+                requireActive();
+                List<LocalLibrary.CaptureFolder> choices=LocalLibrary.captureFolders(store);
+                ui(()->{working(false,false);showFolders(choices);});
+            }catch(Exception e){ui(()->{working(false,false);message.setText(R.string.capture_folder_error);});}
+        });
+    }
+    private void showFolders(List<LocalLibrary.CaptureFolder> choices){
+        LinearLayout panel=new LinearLayout(owner);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16),dp(8),dp(16),0);
+        EditText query=new EditText(owner);
+        query.setHint(choices.isEmpty()?R.string.capture_no_folders:R.string.capture_filter);
+        query.setEnabled(!choices.isEmpty());
+        query.setSingleLine(true);
+        query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(240)});
+        panel.addView(query);
+        ListView rows=new ListView(owner);
+        ArrayAdapter<LocalLibrary.CaptureFolder> adapter=new ArrayAdapter<>(owner,android.R.layout.simple_list_item_1,choices);
+        rows.setAdapter(adapter);
+        panel.addView(rows,new LinearLayout.LayoutParams(-1,dp(270)));
+        picker=new AlertDialog.Builder(owner).setTitle(R.string.capture_filing).setView(panel)
+                .setNeutralButton(R.string.capture_no_folder,(d,i)->{filing.selected=null;folderLabel();})
+                .setNegativeButton(android.R.string.cancel,null).create();
+        rows.setOnItemClickListener((parent,view,index,id)->{
+            if(closed||!rows.isEnabled())return;
+            filing.selected=adapter.getItem(index);folderLabel();picker.dismiss();
+        });
+        query.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable s){
+                String text=s.toString();
+                rows.setEnabled(false);
+                adapter.getFilter().filter(text,n->{
+                    if(query.getText().toString().equals(text))rows.setEnabled(true);
+                });
+            }
+        });
+        picker.show();
+    }
+    void showChoices(URI uri,CaptureSource.Preview preview){
+        working(false,false);
+        if(origin.length()==0)origin.setText(CaptureSource.publicSource(uri));
+        currentChoices=preview;choose.setVisibility(View.VISIBLE);
+        boolean redirect="redirect".equals(preview.mime);
+        if(!redirect)page=preview;
+        choose.setText(redirect?"Review redirect":"Choose media link · "+preview.links.size());
+        message.setText(redirect?"This link redirects. Review the next address.":"Select a media link from this page.");
+        chooseLink();
+    }
     private void chooseLink(){
+        CaptureSource.Preview selected=currentChoices;
+        if(selected==null)return;
+        List<URI> choices=selected.links;
         String[] options=new String[choices.size()];
         for(int i=0;i<options.length;i++){
-            URI uri=choices.get(i);String path=uri.getRawPath();
-            options[i]=(i+1)+". "+uri.getHost()+"\n"+(path.length()>90?"…"+path.substring(path.length()-90):path);
+            options[i]=(i+1)+". "+selected.label(choices.get(i));
         }
-        new AlertDialog.Builder(owner).setTitle("Choose a link to review")
+        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle("Choose a link to review")
             .setItems(options,(dialog,i)->{
                 selecting=true;link.setText(choices.get(i).toASCIIString());link.setSelection(0);selecting=false;
                 title.setText("");
                 message.setText(R.string.capture_check);
-            }).setNegativeButton("Cancel",null).show();
+            }).setNegativeButton("Cancel",null);
+        if(single&&ready==null&&choices.size()>1&&!selected.source.isEmpty())
+            builder.setNeutralButton(R.string.capture_multiple,(ignored,which)->selectSeveral(selected,options));
+        picker=builder.show();
+    }
+    private void selectSeveral(CaptureSource.Preview selected,String[] options){
+        if(closed||!dialog.isShowing()||selected!=currentChoices)return;
+        boolean[] checked=new boolean[options.length];
+        AlertDialog multi=new AlertDialog.Builder(owner).setTitle(R.string.capture_multiple_title)
+                .setMultiChoiceItems(options,checked,(which,index,value)->{
+                    checked[index]=value;
+                    int count=0;
+                    for(boolean check:checked)if(check)count++;
+                    AlertDialog box=(AlertDialog)which;
+                    if(count>12){
+                        checked[index]=false;box.getListView().setItemChecked(index,false);
+                        Toast.makeText(owner,R.string.capture_multiple_limit,Toast.LENGTH_SHORT).show();return;
+                    }
+                    Button review=box.getButton(AlertDialog.BUTTON_POSITIVE);
+                    review.setEnabled(count>0);
+                    review.setText(owner.getString(R.string.capture_multiple_review,count));
+                })
+                .setPositiveButton(R.string.capture_multiple,(ignored,which)->{
+                    if(closed||selected!=currentChoices||!dialog.isShowing())return;
+                    try{
+                        List<CaptureSource.Item> items=selected.selected(checked,sharedTags.contentEquals(tags.getText())?sharedTags:"");
+                        filing.parent=selected;
+                        dialog.dismiss();
+                        owner.getWindow().getDecorView().post(()->review(owner,store,io,saved,items,0,filing));
+                    }catch(CaptureSource.Problem error){message.setText(error.getMessage());}
+                }).setNegativeButton(android.R.string.cancel,null).create();
+        picker=multi;multi.show();
+        Button review=multi.getButton(AlertDialog.BUTTON_POSITIVE);
+        review.setText(owner.getString(R.string.capture_multiple_review,0));
+        review.setEnabled(false);
     }
     private void reviewMetadata(){
         if(page==null)return;
@@ -218,16 +329,7 @@ final class WebCapture extends MediaSheet {
                     bytes->ui(()->message.setText(owner.getString(R.string.capture_progress,uri.getHost(),
                             android.text.format.Formatter.formatFileSize(owner,bytes)))));
                 if(!preview.links.isEmpty()){
-                    ui(()->{
-                        working(false,false);
-                        if(origin.length()==0)origin.setText(CaptureSource.publicSource(uri));
-                        choices=preview.links;choose.setVisibility(View.VISIBLE);
-                        boolean redirect="redirect".equals(preview.mime);
-                        if(!redirect)page=preview;
-                        choose.setText(redirect?"Review redirect":"Choose media link · "+choices.size());
-                        message.setText(redirect?"This link redirects. Review the next address.":"Select a media link from this page.");
-                        chooseLink();
-                    });
+                    ui(()->showChoices(uri,preview));
                     return;
                 }
                 final String ext;
@@ -294,6 +396,7 @@ final class WebCapture extends MediaSheet {
             JSONObject data=new JSONObject().put("name",name).put("url",url)
                     .put("tags",new JSONArray(ImportQueue.tags(tags.getText().toString())))
                     .put("annotation",notes.getText().toString());
+            if(filing.selected!=null)filing.selected.assign(data);
             saveLocal(ready,name+"."+extension,ImportQueue.mimeFor(extension),data);
         }catch(CaptureSource.Problem e){origin.setError(e.getMessage());}
         catch(Exception e){message.setText(R.string.capture_error);}

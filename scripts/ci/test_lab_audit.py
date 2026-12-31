@@ -324,6 +324,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit_packages.diagnostics("0.10.7"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.8"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.9"), files)
+        self.assertEqual(audit_packages.diagnostics("0.10.10"), files)
         self.assertEqual(len(files), 5)
         self.assertLess(sum(p.stat().st_size for p in files.values()), 120 * 1024)
         for file, markers in (("avc.mp4", (b"avc1", b"mp4a")), ("hevc.mp4", (b"hvc1", b"mp4a")),

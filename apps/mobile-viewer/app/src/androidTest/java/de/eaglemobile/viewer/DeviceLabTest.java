@@ -1239,6 +1239,12 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
 
+                java.util.concurrent.atomic.AtomicReference<OfflineStore> targetStore=new java.util.concurrent.atomic.AtomicReference<>();
+                scenario.onActivity(a->targetStore.set(a.activeStorage()));
+                assertEquals(local.deviceId,targetStore.get().deviceId);
+                LocalLibrary.command(targetStore.get(),new JSONObject().put("op","folder-create")
+                        .put("name","Reference photos"),false);
+
                 // Both public browser entry points must stop at a local review, even on a cold library.
                 String address="https://gallery.example/sunset.jpg";
                 Uri extension=new Uri.Builder().scheme("wingshelf").authority("capture")
@@ -1268,10 +1274,23 @@ public final class DeviceLabTest {
                     assertTrue("Shared address not reviewed",device.wait(Until.hasObject(By.text(address)),15000));
                     assertTrue(device.wait(Until.hasObject(By.text("Request to gallery.example")),10000));
                     assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
+                    assertTrue(device.wait(Until.hasObject(By.text("Choose folder (optional)")),5000));
+                    if(sharedList){
+                        tapNativeText("Choose folder (optional)");
+                        tapNativeText("Reference photos");
+                        assertTrue(device.wait(Until.hasObject(By.text("Folder · Reference photos")),5000));
+                    }
                     if(sharedList||batch.equals(request.getData())){
                         tapNativeText("Skip this link");
                         assertTrue(device.wait(Until.hasObject(By.text(second)),10000));
                         assertTrue(device.wait(Until.hasObject(By.text("Request to video.example")),10000));
+                        if(sharedList){
+                            assertTrue(device.wait(Until.hasObject(By.text("Folder · Reference photos")),5000));
+                            tapNativeText("Folder · Reference photos");
+                            UiObject2 clear=device.wait(Until.findObject(By.res("android","button3")),5000);
+                            assertNotNull(clear);clear.click();
+                            assertTrue(device.wait(Until.hasObject(By.text("Choose folder (optional)")),5000));
+                        }
                         assertFalse(device.hasObject(By.text("Skip this link")));
                         assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
                     }
@@ -1282,6 +1301,36 @@ public final class DeviceLabTest {
                     assertEquals(local.deviceId,registry.load().deviceId);
                     assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
                 }
+
+                // Inject the same parsed page result as Load preview without network access.
+                URI landing=URI.create("https://album.example/page?test=1");
+                byte[] html="<img srcset='photo.jpg?size=1 320w, photo.jpg?size=2 640w'>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                CaptureSource.Preview sizes=CaptureSource.read(landing,"text/html",html.length,
+                        new java.io.ByteArrayInputStream(html),new File(app.getCacheDir(),"unused-page.part"),()->false);
+                List<CaptureSource.Item> pageItems=CaptureSource.lines(landing.toString(),"");
+                scenario.onActivity(a->{
+                    WebCapture capture=WebCapture.review(a,a.activeStorage(),a.deviceExecutor(),
+                            ()->{throw new AssertionError("No item should be saved");},pageItems,0);
+                    assertNotNull(capture);
+                    capture.showChoices(landing,sizes);
+                });
+                UiObject2 several=device.wait(Until.findObject(By.res("android","button3").enabled(true)),10000);
+                assertNotNull(several);several.click();
+                assertTrue(device.wait(Until.hasObject(By.text("Choose links to review")),10000));
+                for(String size:new String[]{"320w","640w"}){
+                    UiObject2 option=device.wait(Until.findObject(By.textContains(size)),5000);
+                    assertNotNull(option);option.click();
+                }
+                UiObject2 startReview=device.wait(Until.findObject(By.res("android","button1").enabled(true)),5000);
+                assertNotNull(startReview);startReview.click();
+                assertTrue(device.wait(Until.hasObject(By.text("https://album.example/photo.jpg?size=1")),10000));
+                tapNativeText("Skip this link");
+                assertTrue(device.wait(Until.hasObject(By.text("https://album.example/photo.jpg?size=2")),10000));
+                UiObject2 endReview=device.wait(Until.findObject(By.res("android","button2")),5000);
+                assertNotNull(endReview);endReview.click();
+                assertTrue(device.wait(Until.gone(By.text("Load preview")),10000));
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                assertEquals(0,targetStore.get().current.count);
 
                 byte[] original;
                 String gallery = "location.origin===" + JSONObject.quote(OfflineResources.origin(local.deviceId)) +

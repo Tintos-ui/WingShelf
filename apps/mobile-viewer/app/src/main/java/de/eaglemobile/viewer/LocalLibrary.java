@@ -15,6 +15,45 @@ final class LocalLibrary {
     private LocalLibrary() {}
     static final long MAX_MEDIA = 2L * 1024 * 1024 * 1024;
 
+    static final class CaptureFolder {
+        final String id,label;
+        CaptureFolder(String id,String label){this.id=id;this.label=label;}
+        @Override public String toString(){return label;}
+        void assign(JSONObject metadata)throws JSONException{
+            metadata.put("folders",new JSONArray().put(id));
+        }
+    }
+
+    // Build compact labels off the UI thread. The insert rechecks membership under the store lock.
+    static List<CaptureFolder> captureFolders(OfflineStore off)throws Exception{
+        JSONArray folders=document(off).getJSONArray("folders");
+        require(folders.length()<=10000,"Too many folders.");
+        Map<String,String> names=new HashMap<>();
+        for(int i=0;i<folders.length();i++){
+            JSONObject f=folders.getJSONObject(i);
+            require(names.put(f.getString("id"),f.getString("name"))==null,"Duplicate folder ID.");
+        }
+        List<CaptureFolder> result=new ArrayList<>();
+        Map<String,Integer> counts=new HashMap<>();
+        for(int i=0;i<folders.length();i++){
+            JSONObject f=folders.getJSONObject(i);
+            String id=f.getString("id"),label=names.get(id);
+            if(!f.isNull("parentId")){
+                String parent=names.get(f.getString("parentId"));
+                require(parent!=null,"Missing parent folder.");
+                label=parent+" › "+label;
+            }
+            counts.put(label,counts.getOrDefault(label,0)+1);
+            result.add(new CaptureFolder(id,label));
+        }
+        for(int i=0;i<result.size();i++){
+            CaptureFolder f=result.get(i);
+            if(counts.get(f.label)>1)result.set(i,new CaptureFolder(f.id,f.label+" · "+f.id));
+        }
+        result.sort(Comparator.comparing(f->f.label,String.CASE_INSENSITIVE_ORDER));
+        return result;
+    }
+
     static final class Duplicate extends IOException {
         final String id;
         Duplicate(String id) { super("This original is already in this library."); this.id = id; }

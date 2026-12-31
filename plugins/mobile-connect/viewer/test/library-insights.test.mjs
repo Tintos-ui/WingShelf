@@ -243,3 +243,35 @@ test('visual ranges cover stills then GIFs once across scan boundaries',async()=
   assert.deepEqual(previewRange(types,120),['A120','G1','G2']);
   assert.deepEqual(previewRange(types,240),[]);
 });
+
+test('source host review stays local, hides deleted rows and strips URL details without grouping by suffix',async()=>{
+ const items=['https://EXAMPLE.test/a?token=secret','http://example.test:8080/b','https://img.example.test/a',
+   'https://user:password@example.test/a','file:///offline/a','invalid','https://hidden.example/a','https://trash.example/','https://old.example/']
+   .map((url,i)=>({id:'I'+i,ext:'jpg',tags:[],folders:[],url,isDeleted:i===7}));
+ for(const localLibrary of [true,false]){
+  const api=createOfflineApi({items,folders:[],localLibrary});
+  const data=await loadInsights({api,hidden:new Set(['I6']),edits:{I8:{patch:{url:'https://example.test/edited'}}}});
+  assert(!JSON.stringify(api('/api/insights')).includes('example.test'));
+  assert(!JSON.stringify(data).match(/secret|password|hidden\.example|old\.example|trash\.example/));
+  if(localLibrary){
+   assert.deepEqual(counts(data.sources),{'example.test':3,'img.example.test':1});
+   assert.deepEqual(find(data.sources,'example.test').ids,['I0','I1','I8']);
+  }else assert.equal(data.sources,null);
+ }
+});
+
+test('source website cap removes incomplete groups and preserves the rest of Insights',async()=>{
+ const items=Array.from({length:4097},(_,i)=>({id:'X'+i,ext:'jpg',tags:[],folders:[],url:'https://h'+i+'.example/path'}));
+ const api=createOfflineApi({items,folders:[],localLibrary:true});
+ const result=await loadInsights({api});
+ assert.equal(result.total,4097);assert.equal(result.sources,null);assert.equal(result.sourceLimit,true);
+ assert.equal(find(result.formats,'jpg').count,4097);
+});
+
+test('invalid DNS labels and deleted IDs never resolve to source groups',async()=>{
+ const items=['https://../','https://a..example/','https://.example/','https://valid.example./','https://gone.example/']
+  .map((url,i)=>({id:'A'+i,ext:'jpg',tags:[],folders:[],url,isDeleted:i===4}));
+ const api=createOfflineApi({items,folders:[],localLibrary:true});
+ assert.equal(api('/api/insights').sourceHostFor('A4'),'');
+ assert.deepEqual(counts((await loadInsights({api})).sources),{'valid.example':1});
+});

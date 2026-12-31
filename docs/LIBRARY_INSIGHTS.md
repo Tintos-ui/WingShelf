@@ -12,6 +12,10 @@ Open the navigation drawer in the gallery and choose **Library Insights**. The h
 - Downloaded bytes refer to the current local snapshot of the selected library. **Storage overview** uses the existing app-wide accounting, including caches and Trash. Its total can be larger.
 - Eagle import history counts completed receipts from the current pairing on this device. The most recent 20 entries display a title, format and completion time. Drafts, unconfirmed transfers and desktop-only imports are outside this history. A receipt records an import even if the corresponding item was later removed from Eagle.
 
+## Source websites
+
+In an on-device library, choose a host under **Source websites** to open a temporary gallery. Use search when there are more than eight hosts. Hosts come from saved HTTP or HTTPS source metadata. Paths, query strings, fragments and ports do not split groups. Subdomains stay separate. Selecting a group never visits the website. No groups are shown for paired catalogs. Above 4,096 distinct hosts the section reports its limit instead of presenting incomplete counts.
+
 ## Color and visual similarity (v0.10.5 Beta)
 
 Open an on-device library or a downloaded offline subset, then choose **Library Insights → Color & visual similarity**. Select a range and tap **Scan**. The live desktop view cannot start this scan. **Cancel scan**, closing Insights or changing libraries discards results. Scanning makes no edits.

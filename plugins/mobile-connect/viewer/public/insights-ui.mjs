@@ -78,7 +78,7 @@ async function localPoster(id,signal) {
 export function createInsights({$, el, icon, api, offline, current, openMenu, nativeLink, preview}) {
   const dialog = $('insights-dialog'), opener = $('open-insights'), status = $('insights-status');
   const sections = ['overview','review','breakdown','device'].map(key => $('insights-' + key));
-  const lists = ['types','suggestions','formats','folders','tags','history','duplicates','empty-list','unused-list'].map(key => $('insights-' + key));
+  const lists = ['types','suggestions','sources','formats','folders','tags','history','duplicates','empty-list','unused-list'].map(key => $('insights-' + key));
   let request = null, scope = null;
   opener.replaceChildren(icon('insights'), el('span','folder-name','Library Insights'));
   $('insights-close').replaceChildren(icon('close'));
@@ -298,6 +298,9 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       if(entries)paged(list,entries,label.toLowerCase(),item=>el('div','review-name',item.label));
       else list.append(el('p','muted','This catalog does not include a complete list.'));
     }
+    $('insights-sources-section').hidden=!data.sourceLimit&&!data.sources?.length;
+    if(data.sourceLimit)$('insights-sources').append(el('p','muted','More than 4,096 hosts. Website groups are unavailable.'));
+    else if(data.sources?.length)paged($('insights-sources'),data.sources,'websites',render('sources'));
     for (const key of ['formats','folders','tags']) paged($('insights-' + key),data[key],key,render(key));
     return true;
   }

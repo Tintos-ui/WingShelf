@@ -374,3 +374,14 @@ test('local image search requires an explicit detail action and passes only its 
     await until(()=>!$('detail').open);
   }
 });
+
+test('open a source host as a temporary gallery without navigating to the source',async t=>{
+ const {$,ids,open,calls}=await setup(t,true,true);
+ await open();
+ assert.equal($('insights-sources-section').hidden,false);
+ const row=$('insights-sources').querySelector('button');
+ assert.match(row.textContent,/example\.test/);
+ row.click();
+ await until(()=>ids().join()==='LOCAL');
+ assert(!calls.some(c=>String(c.url).includes('example.test')));
+});

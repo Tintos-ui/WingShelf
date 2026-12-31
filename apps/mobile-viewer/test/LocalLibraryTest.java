@@ -193,9 +193,31 @@ public final class LocalLibraryTest {
         assert LocalLibrary.storage(root,c.deviceId).current.count==1 && trash.hasData();
     }
 
+    private static void webFolders(File root) throws Exception {
+        Connection c=LocalLibrary.create(root,"Collect","");
+        OfflineStore off=LocalLibrary.storage(root,c.deviceId);
+        assert LocalLibrary.captureFolders(off).isEmpty();
+        String top=folder(off,"Reference",null), sub=folder(off,"Night",top);
+        String other=folder(off,"Night",null);
+        List<LocalLibrary.CaptureFolder> options=LocalLibrary.captureFolders(off);
+        assert options.size()==3;
+        LocalLibrary.CaptureFolder selected=options.stream().filter(x->x.id.equals(sub)).findFirst().get();
+        assert selected.toString().contains("Reference")&&selected.toString().contains("Night");
+        assert options.stream().anyMatch(x->x.id.equals(other)&&!x.toString().equals(selected.toString()));
+        reject(()->LocalLibrary.add(off,stream(GIF),"item.gif","image/gif",new JSONObject().put("folders",list("gone"))));
+        assert off.current.count==0;
+        JSONObject patch=new JSONObject().put("tags",list("Web")).put("url","https://example.org/a");
+        selected.assign(patch);
+        JSONObject row=LocalLibrary.add(off,stream(GIF),"item.gif","image/gif",patch);
+        assert row.getJSONArray("folders").getString(0).equals(sub);
+        assert row.getJSONArray("tags").getString(0).equals("Web");
+        assert off.current.folderCounts.get(top)==1;
+        reject(()->LocalLibrary.add(off,stream(GIF),"item.gif","image/gif",new JSONObject().put("folders",list(other))));
+        assert off.current.count==1&&off.row(row.getString("id")).getJSONArray("folders").getString(0).equals(sub);
+    }
     public static void main(String[] args) throws Exception {
         File root=Files.createTempDirectory("local-library-test").toFile();
-        try { independent(root); organize(root); archive(root); }
+        try { independent(root); organize(root); archive(root); webFolders(root); }
         finally {
             try (java.util.stream.Stream<Path> paths=Files.walk(root.toPath())) {
                 paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());

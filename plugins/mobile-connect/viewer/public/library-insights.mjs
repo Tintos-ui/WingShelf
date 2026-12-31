@@ -4,6 +4,17 @@ import {tagKey} from './search.mjs';
 const validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(id);
 const present = value => typeof value === 'string' ? Boolean(value.trim()) : null;
 const list = value => Array.isArray(value) && value.every(v => typeof v === 'string') ? value : null;
+// Parse metadata only. Never follow a URL or expose its path in Insights.
+export function sourceHost(value){
+  if(typeof value!=='string'||value.length>4096||!/^https?:\/\/[^/?#@\s]+(?:[/?#]|$)/i.test(value)||/[\\\x00-\x20]/.test(value))return '';
+  try{
+    const u=new URL(value);
+    if(u.username||u.password||!u.hostname||u.hostname.length>253)return '';
+    const host=u.hostname.toLowerCase().replace(/\.$/,'');
+    if(host.startsWith('[')&&host.endsWith(']'))return host;
+    return host.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))?host:'';
+  }catch{return ''}
+}
 function unavailable() { throw Error('Catalog unavailable. Refresh the library and try again.'); }
 
 // One compact response keeps all comparisons within the same catalog. Neither
@@ -105,6 +116,8 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal,
   const types = [stat('image','Images'),stat('gif','GIFs'),stat('video','Videos'),stat('other','Other')];
   const formats = new Map(), tags = new Map(), folders = folderGroups(data.folders);
   const imports=[];
+  const sources=typeof data.sourceHostFor==='function'?new Map():null;
+  let complete=true;
   const untagged = stat('untagged','Without tags'), uncategorized = stat('uncategorized','Without a folder');
   const description = stat('description','Missing description'), source = stat('source','Missing source link');
   const seen = new Set();
@@ -131,6 +144,13 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal,
     missing(untagged,keywords && keywords.length > 0,id);
     missing(uncategorized,assigned && assigned.length > 0,id);
     missing(description,'annotation' in patch ? present(patch.annotation) : row.hasDescription,id);
+    if(sources&&complete){
+      const host='url' in patch?sourceHost(patch.url):data.sourceHostFor(id);
+      if(host){
+        if(sources.size>=4096&&!sources.has(host)){sources.clear();complete=false}
+        else group(sources,host,host,id);
+      }
+    }
     missing(source,'url' in patch ? present(patch.url) : row.hasSource,id);
     // Match the gallery's case-insensitive search while preserving the first
     // observed spelling. An item containing two variants still counts once.
@@ -189,7 +209,7 @@ export async function loadInsights({api, hidden = new Set(), edits = {}, signal,
       suggestions.splice(1,0,unsorted);
     }
   }
-  return {total, types, formats:sorted(formats), tags:sorted(tags), folders:sorted(folders),
+  return {total, types, sources:sources&&complete?sorted(sources):null, sourceLimit:!complete, formats:sorted(formats), tags:sorted(tags), folders:sorted(folders),
     duplicates,compared,empty,unused:unused?sorted(unused):null,
     suggestions};
 }

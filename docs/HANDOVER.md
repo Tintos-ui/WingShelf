@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.10 development
+
+Review the [collection workflow](superpowers/plans/2026-12-31-collect-organize.md), [parser limits](superpowers/plans/2026-12-31-responsive-capture.md) and [cumulative plan](../test-lab/versions/0.10.10.json). Check migrations from 811, 907 and 911. Update the preceding public Beta and repeat all gates if that reference changes.
+
 ## v0.10.9 development
 
 Review [link batches](superpowers/plans/2026-12-31-share-list.md), [pixel limits](superpowers/plans/2026-12-31-dimension-bounds.md) and [Media3 contracts](QUALITY.md). Check upgrades from 811, 907 and 910 against the [scope](../test-lab/versions/0.10.9.json). Recheck the preceding public Beta before distribution and rerun the full lab after any change.
