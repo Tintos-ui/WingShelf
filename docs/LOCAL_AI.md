@@ -35,3 +35,16 @@ See the [implementation plan](superpowers/plans/2026-12-31-local-ai.md) and [evi
 ## Independent connection proposal
 
 See the [separate security review plan](superpowers/plans/2026-12-31-independent-ai.md). Independent PC pairing and sending phone previews are proposals only. An installed model with a digest does not establish offline inference. The existing cloud-disabled gate still applies.
+
+## On-device libraries · experimental branch
+
+Open the library drawer and choose **Local AI · Not paired**. This screen
+explains the unavailable connection. A library created on Android cannot use
+a PC library's grant. The release variant contains no test service.
+
+In the debug build, **Review sample** shows a fixed red and blue pixel pair.
+**Run sample once** compares those eight bytes with a reply from an isolated
+Android process. Cancel review, cancel the pending test or leave the app to
+discard it. No library item, file picker, metadata change, AI inference or
+network connection is involved. See the [separate PC design and test
+limits](superpowers/plans/2026-12-31-independent-ai.md).
