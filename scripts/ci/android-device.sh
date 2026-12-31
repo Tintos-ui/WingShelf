@@ -201,6 +201,11 @@ direct_upgrade() {
   [[ "$(adb shell pm list packages -U "$pkg" | tr -d '\r' | awk -v pkg="package:$pkg" '$1==pkg {sub(/^uid:/, "", $2); print $2}')" == "$app_uid" ]]
   adb uninstall "$pkg.test"
   adb uninstall "$pkg"
+  # Each lane immediately reuses the same package names. Drain removal
+  # broadcasts before reinstalling so late cleanup cannot race the next seed.
+  # Never retry a failed stage or reuse an installed package.
+  timeout 60s adb shell am wait-for-broadcast-idle
+  [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
 if (( current >= 901 )); then
