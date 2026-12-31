@@ -45,3 +45,10 @@ over an emulator-only HTTP loopback connection via adb reverse. This tests
 long-press Share image, not Web Capture or a web URL import. It checks the
 receiving process cold and warm. Both controls resolve the active snapshot
 in a single disposable local library and hash the referenced originals.
+
+The final control opens ordinary HTML in Firefox. It uses the extension's
+unmodified encoder in Node to generate a static link and separately tests a
+page button calling navigator.share with three newline-separated test URLs.
+The loopback page never receives extension privileges. Reserved example
+destinations are only inspected in review, never downloaded. This separates
+browser transport from the signed add-on and public file retrieval.

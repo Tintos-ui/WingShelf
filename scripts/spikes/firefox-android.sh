@@ -29,4 +29,5 @@ print("API 37 Firefox app UI visible. No XPI or browser handoff attempted.")'
 status=0
 python -u scripts/spikes/files_share.py || status=1
 python -u scripts/spikes/firefox_share.py || status=1
+python -u scripts/spikes/browser_links.py || status=1
 exit "$status"
