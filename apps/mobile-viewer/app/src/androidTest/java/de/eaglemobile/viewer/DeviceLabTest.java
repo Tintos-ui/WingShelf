@@ -1883,7 +1883,22 @@ public final class DeviceLabTest {
                 String longer=variableClip(localStore,old.target(clip));
                 String referenceId=stripedStudy(localStore,180,false,false);
                 String similarId=stripedStudy(localStore,90,false,true);
-                stripedStudy(localStore,90,true,false);
+                String controlId=stripedStudy(localStore,90,true,false);
+                // Model migrated offlineFiles with a stored poster and a thumb fallback.
+                // Tiny fixtures can share the same immutable bytes as their originals.
+                JSONObject studies=localStore.document();
+                JSONArray entries=studies.getJSONArray("items");
+                for(int i=0;i<entries.length();i++){
+                    JSONObject row=entries.getJSONObject(i);
+                    String studyId=row.getString("id");
+                    if(similarId.equals(studyId)||controlId.equals(studyId)){
+                        JSONObject files=row.getJSONObject("offlineFiles");
+                        files.put(similarId.equals(studyId)?"poster":"thumb",files.getJSONObject("media"));
+                    }
+                }
+                LocalLibrary.save(localStore,studies);
+                assertNotNull(localStore.current.ref(similarId,"poster"));
+                assertNotNull(localStore.current.ref(controlId,"thumb"));
                 String scanVersion=localStore.current.file.getName();
                 scenario.recreate();
                 waitForLibrary(scenario,local,false);
@@ -1899,8 +1914,8 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario,"discard video picks","!document.querySelector('#shortlist').open&&document.querySelector('#selection-count').textContent==='2 selected'");
                 tapWebAction(scenario,"#selection-done");
-                waitForPage(scenario,"read generated preview headers","(()=>{"+
-                        "if(!window.previewTypes)window.previewTypes=Promise.all(['"+referenceId+"','"+similarId+"'].map(async id=>{"+
+                waitForPage(scenario,"read generated and stored preview headers","(()=>{"+
+                        "if(!window.previewTypes)window.previewTypes=Promise.all(['"+referenceId+"','"+similarId+"','"+controlId+"'].map(async id=>{"+
                         "const response=await fetch('/api/poster/'+id,{credentials:'omit',mode:'same-origin',cache:'no-store',redirect:'error'});"+
                         "const type=response.headers.get('content-type'),size=Number(response.headers.get('content-length'));"+
                         "const blob=await response.blob();return response.ok&&['image/jpeg','image/png'].includes(type)&&size>0&&size===blob.size"+

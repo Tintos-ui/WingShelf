@@ -106,6 +106,8 @@ final class OfflineResources {
             if(MediaFormats.BINARY.equals(ref.type))return error(415,"Use Open with");
             String range=null;for(Map.Entry<String,String> h:request.getRequestHeaders().entrySet())if("Range".equalsIgnoreCase(h.getKey()))range=h.getValue();
             ByteRange r=ByteRange.parse(range,ref.size);Map<String,String> h=headers();h.put("Accept-Ranges","bytes");
+            // Upgraded libraries can retain a stored poster or fall back to a thumb.
+            if("poster".equals(variant))h.put("Content-Type",ref.type);
             if(r==null){h.put("Content-Range","bytes */"+ref.size);return new WebResourceResponse(ref.type,null,416,"Range Not Satisfiable",h,new ByteArrayInputStream(new byte[0]));}
             h.put("Content-Length",Long.toString(r.length()));if(r.partial)h.put("Content-Range","bytes "+r.start+"-"+r.end+"/"+ref.size);
             return new WebResourceResponse(ref.type,null,r.partial?206:200,r.partial?"Partial Content":"OK",h,"HEAD".equals(method)?new ByteArrayInputStream(new byte[0]):r.open(store.target(ref)));
