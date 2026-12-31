@@ -60,3 +60,12 @@ Pairing credentials, Eagle links, transfer history, global app preferences and t
 [LibraryUpgradeTest](../apps/mobile-viewer/test/LibraryUpgradeTest.java) covers interrupted preparation, verified local copies, pending metadata, Trash, read-only import, duplicate detection, archive round trips and targeted repair. The JVM suite in [LocalLibraryTest](../apps/mobile-viewer/test/LocalLibraryTest.java) covers creation, private copying, digest matching, independent device identities, stale writes, atomic edits, nested folders, tag operations, local Trash, archive round trips and damaged archives. The Android stage **standaloneOffline** exercises the native create and import dialogs, a generated Android MediaStore source and a simulated picker result. It checks the rendered gallery after removing the source and recreating the activity, then returns to the previous paired library.
 
 On a physical phone, try a mixed selection from the system picker in airplane mode, verify the media after reopening, then export and restore a disposable collection through your chosen storage provider.
+
+## Compare manual labels
+
+Open **Media Organization → People & Characters** in an on-device library with
+at least two labels. **Combine labels** lets you find both names by alias and
+inspect overlap before opening a temporary gallery. **Either or both** counts
+a shared item once. **First without second** depends on selection order.
+Change the second choice or cancel without saving anything. Only visible,
+current item revisions are eligible. No inference, tag edits or Eagle writes.

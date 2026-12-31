@@ -63,6 +63,7 @@ app_uid=
 feed_trace=
 app_trace=
 filter_pid=
+bridge_pid=
 stop_server() {
   if [[ -n "$secondary" ]]; then
     kill -TERM "$secondary"
@@ -92,6 +93,7 @@ cleanup() {
     wait "$app_trace" 2>/dev/null || :
     wait "$filter_pid" || status=1
   fi
+  if [[ -n "$bridge_pid" ]]; then kill "$bridge_pid" 2>/dev/null || :; fi
   stop_server
   rm -rf "$tmp"
   # A lost emulator leaves adb logcat waiting for a new device indefinitely.
@@ -262,7 +264,17 @@ run_extra() {
       node -p 'require(process.argv[1]).pairUrl' "$tmp/second.json" | \
         adb shell -T "run-as $pkg sh -c 'cat > files/lab-secondary'"
     fi
+    if [[ "$stage" == standaloneOffline ]] && (( current >= 936 )); then
+      python scripts/ci/bridge_fixture.py > "$out/bridge.log" &
+      bridge_pid=$!
+    fi
     instrument "$stage" </dev/null
+    if [[ -n "$bridge_pid" ]]; then
+      wait "$bridge_pid"
+      bridge_pid=
+      capture paired-runner
+      capture labels-combine
+    fi
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == localAiConnected ]]; then capture local-ai; fi
     if [[ "$stage" == localAiConnected ]] && (( current >= 927 )); then capture reviewed-images; fi

@@ -316,6 +316,16 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "metric set"):
             audit_performance.audit(self.root, self.sha)
 
+    def test_debug_transport_is_never_in_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"sample.apk"
+            for name,data in [("classes2.dex", b"Lde/eaglemobile/viewer/RunnerLink;"),
+                              ("assets/tagger/index.html", b"text")]:
+                with zipfile.ZipFile(path, "w") as z:
+                    z.writestr(name,data)
+                with self.assertRaises(ValueError):
+                    audit_packages.reject_debug_ai(path)
+
     def test_media_diagnostics_fixtures(self):
         self.assertEqual(audit_packages.diagnostics("0.10.3"), {})
         files = audit_packages.diagnostics("0.10.4")
@@ -348,6 +358,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit_packages.diagnostics("0.10.31"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.32"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.33"), files)
+        self.assertEqual(audit_packages.diagnostics("0.10.34"), files)
         self.assertEqual(len(files), 5)
         self.assertLess(sum(p.stat().st_size for p in files.values()), 120 * 1024)
         for file, markers in (("avc.mp4", (b"avc1", b"mp4a")), ("hevc.mp4", (b"hvc1", b"mp4a")),

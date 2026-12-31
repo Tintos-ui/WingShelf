@@ -123,6 +123,48 @@ final class PeopleSheet {
         }
         close();show.accept(ids);
     }
+    private void choose(People.Group first,String term,int start){
+        reset();
+        text(first==null?"Choose the first label":"First: "+first.name+" · Choose a different label");
+        button(panel,"Cancel",this::home);
+        EditText search=field("Find a name or alias",term,64);
+        LinearLayout list=column();panel.addView(list);
+        java.util.function.IntConsumer populate=page->{
+            list.removeAllViews();
+            String value=search.getText().toString();
+            List<People.Group> found=db.find(value);
+            if(first!=null)found.removeIf(g->g.id.equals(first.id));
+            if(found.isEmpty()){
+                TextView empty=new TextView(owner);empty.setText("No other matching names.");list.addView(empty);
+            }
+            for(int i=page;i<Math.min(found.size(),page+12);i++){
+                People.Group g=found.get(i);
+                button(list,"Choose "+g.name,()->{if(first==null)choose(g,"",0);else compare(first,g);});
+            }
+            if(page>0)button(list,"Previous labels",()->choose(first,value,page-12));
+            if(page+12<found.size())button(list,"More labels",()->choose(first,value,page+12));
+        };
+        search.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable value){populate.accept(0);}
+        });
+        populate.accept(start);
+    }
+    private void compare(People.Group first,People.Group second){
+        reset();
+        text("First: "+first.name+"\nSecond: "+second.name);
+        status=text("Current library only · original files and labels stay unchanged.");
+        String[] names={"Both","Either or both","First without second"};
+        for(People.Match mode:People.Match.values()){
+            Set<String> result=db.combine(first.id,second.id,mode);
+            int count=0;
+            for(String ref:keys.values())if(result.contains(ref))count++;
+            button(panel,names[mode.ordinal()]+" ("+count+")",()->gallery(result,false));
+        }
+        button(panel,"Change second label",()->choose(first,"",0));
+        button(panel,"Cancel",this::home);
+    }
     private void home(){
         reset();
         Set<String> assigned=db.assigned();
@@ -131,6 +173,7 @@ final class PeopleSheet {
         status=text(count+" of "+keys.size()+" items linked · This library on this device only");
         if(pair==null){
             text("Open an item and choose People & Characters to link names. Separate from tags. Choose Include labels during backup to keep names.");
+            if(db.find("").size()>1)button(panel,"Combine labels",()->choose(null,query,0));
             button(panel,"Unassigned ("+(keys.size()-count)+")",()->gallery(assigned,true));
         }else button(panel,"New label",()->edit(null));
         if(db.canUndo())button(panel,"Undo last change",()->run(db::undo));

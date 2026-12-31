@@ -42,8 +42,19 @@ def verify_zip(path, sources, prefix=""):
             require(archive.read(name) == source.read_bytes(), f"{path.name} differs at {name}")
 
 
+def reject_debug_ai(path):
+    with zipfile.ZipFile(path) as apk:
+        for name in apk.namelist():
+            require(not name.startswith("assets/tagger/"), "debug sample assets in release")
+            if re.fullmatch(r"classes[0-9]*\.dex", name):
+                data=apk.read(name)
+                for component in (b"RunnerLink", b"TaggerLab", b"SampleService"):
+                    require(b"Lde/eaglemobile/viewer/"+component+b";" not in data,
+                            "debug AI component in release")
+
+
 def diagnostics(version):
-    if version not in ("0.10.4", "0.10.5", "0.10.6", "0.10.7", "0.10.8", "0.10.9", "0.10.10", "0.10.11", "0.10.12", "0.10.13", "0.10.14", "0.10.15", "0.10.16", "0.10.17", "0.10.18", "0.10.19", "0.10.20", "0.10.21", "0.10.22", "0.10.23", "0.10.24", "0.10.25", "0.10.26", "0.10.27", "0.10.28", "0.10.29", "0.10.30", "0.10.31", "0.10.32", "0.10.33"):
+    if version not in ("0.10.4", "0.10.5", "0.10.6", "0.10.7", "0.10.8", "0.10.9", "0.10.10", "0.10.11", "0.10.12", "0.10.13", "0.10.14", "0.10.15", "0.10.16", "0.10.17", "0.10.18", "0.10.19", "0.10.20", "0.10.21", "0.10.22", "0.10.23", "0.10.24", "0.10.25", "0.10.26", "0.10.27", "0.10.28", "0.10.29", "0.10.30", "0.10.31", "0.10.32", "0.10.33", "0.10.34"):
         return {}
     return {"assets/diagnostics/" + name: ROOT / "apps/mobile-viewer/app/src/main/assets/diagnostics" / name
             for name in ("avc.mp4", "hevc.mp4", "vp9.webm", "av1.mkv", "pulse.gif")}
@@ -70,6 +81,7 @@ def audit(folder, sha, version):
             verify_zip(android.parent / apk, {**viewer, **fixtures},
                        ("assets/viewer/", "assets/diagnostics/") if fixtures else "assets/viewer/")
 
+        reject_debug_ai(android.parent / APKS[1])
         attrs = ET.parse(ROOT / "apps/mobile-viewer/app/src/main/AndroidManifest.xml").getroot().attrib
         ns = "{http://schemas.android.com/apk/res/android}"
         require(attrs[ns + "versionName"] == version, "Android version")

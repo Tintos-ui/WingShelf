@@ -1,0 +1,313 @@
+{
+  "version": "0.10.34",
+  "from": "v0.10.33",
+  "developmentFrom": "dc4d414e089db38c4506be57e8e97938df6d00ee",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "longGifOffline",
+      "check": "long-gif-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Library-specific Local AI entry and isolated sample review",
+      "tests": [
+        "device:local-ai-connected",
+        "device:standalone-offline",
+        "java:AiReviewGrantTest",
+        "node:sample-review.test.mjs"
+      ],
+      "device": "Open the gallery menu on a paired PC library and on-device. Check scope and access guidance. In debug only, review synthetic colors, cancel, merge and undo.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open PC gallery menu",
+            "expected": "Same dialog as Privacy",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open local gallery menu",
+            "expected": "Only a synthetic test in debug",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Two concurrent sends",
+            "expected": "One grant spent once",
+            "evidence": "java:AiReviewGrantTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Other library, peer or bytes",
+            "expected": "Deny stale or mismatched input",
+            "evidence": "java:AiReviewGrantTest"
+          },
+          {
+            "scenario": "Repeated or stale sample in a marked group",
+            "expected": "Refuse all changes and preserve undo history",
+            "evidence": "node:sample-review.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel before dispatch",
+            "expected": "No pixels sent",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Merge then undo",
+            "expected": "Sample only, no library edits",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Locate settings and navigate from AI status to library management",
+      "tests": [
+        "browser:media",
+        "device:local-ai-connected",
+        "device:standalone-offline",
+        "device:offline"
+      ],
+      "device": "Check Find with the soft keyboard, touch feedback and Back from Libraries on the phone.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Find playback speed",
+            "expected": "Focus the existing select",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open Libraries from unpaired status",
+            "expected": "Show the native library picker",
+            "evidence": "device:standalone-offline"
+          },
+          {
+            "scenario": "Open AI status after stopping the PC fixture",
+            "expected": "Offline guidance without model discovery",
+            "evidence": "device:offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Search for haptic",
+            "expected": "Only the Android setting appears",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Locate a switch",
+            "expected": "Do not toggle it",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close with Escape",
+            "expected": "Preserve active category",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Back from picker",
+            "expected": "Return to the original local scope",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reversible viewer presets and quick control discovery",
+      "tests": [
+        "browser:media",
+        "device:local-ai-connected"
+      ],
+      "device": "Open Viewer & playback, reduce autoplay, undo, check keyboard and Back in both orientations.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Apply quieter playback",
+            "expected": "Turn off automatic starts and mute videos",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open quick controls via Find",
+            "expected": "Focus the matching shortcut without moving it",
+            "evidence": "browser:media"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Undo restore defaults",
+            "expected": "Recover custom video limit",
+            "evidence": "browser:media"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Undo preset",
+            "expected": "Restore only touched preferences",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close settings",
+            "expected": "Clear transient undo",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Change tab",
+            "expected": "Preserve appearance",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Combine manual labels within one offline library",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleTest"
+      ],
+      "device": "Compare shared labels on a device with several local libraries.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Match both aliases",
+            "expected": "Open the reviewed result",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Search a second name",
+            "expected": "Keep active scope",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Union or difference",
+            "expected": "No silent changes",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Reject unknown labels",
+            "expected": "No data sent or written",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel filtering",
+            "expected": "Return without applying",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open and leave filtered gallery",
+            "expected": "Preserve originals",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Android mutual TLS to an isolated synthetic runner",
+      "tests": [
+        "device:standalone-offline",
+        "java:AiReviewGrantTest"
+      ],
+      "device": "Debug-only test on disposable emulator. Real pairing and inference unavailable.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Confirm both peers",
+            "expected": "Open the reviewed result",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Restrict to one library",
+            "expected": "Keep active scope",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Reconnect after revocation",
+            "expected": "No silent changes",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Reject wrong certificate",
+            "expected": "No data sent or written",
+            "evidence": "java:AiReviewGrantTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel before dispatch",
+            "expected": "Return without applying",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Review eight bytes and revoke",
+            "expected": "Preserve originals",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    }
+  ]
+}

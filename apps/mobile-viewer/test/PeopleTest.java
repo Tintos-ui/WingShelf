@@ -26,6 +26,14 @@ public class PeopleTest {
         refused(()->p.rename(b,"Nova",""));
         People stale=new People(f,"one");
         p.toggle(a,"y:r1");
+        byte[] beforeQuery=Files.readAllBytes(f.toPath());
+        assert p.combine(a,b,People.Match.BOTH).equals(Collections.singleton("x:r1"));
+        assert p.combine(a,b,People.Match.EITHER).size()==2;
+        assert p.combine(a,b,People.Match.EXCEPT).equals(Collections.singleton("y:r1"));
+        assert p.combine(b,a,People.Match.EXCEPT).isEmpty();
+        refused(()->p.combine(a,"foreign",People.Match.BOTH));
+        refused(()->p.combine(a,a,People.Match.EITHER));
+        assert Arrays.equals(beforeQuery,Files.readAllBytes(f.toPath()));
         refused(()->stale.rename(b,"Other",""));
         assert new People(f,"one").find("nova").get(0).links.size()==2;
         p.rename(a,"Vega","Harbor");

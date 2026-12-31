@@ -101,6 +101,22 @@ final class People {
         }
         return result;
     }
+    enum Match { BOTH, EITHER, EXCEPT }
+    Set<String> combine(String a,String b,Match match){
+        Group first=null,second=null;
+        for(Group group:groups){
+            if(group.id.equals(a))first=group;
+            if(group.id.equals(b))second=group;
+        }
+        if(first==null||second==null||first==second||match==null)throw new IllegalArgumentException();
+        Set<String> result=new LinkedHashSet<>(first.links);
+        switch(match){
+            case BOTH:result.retainAll(second.links);break;
+            case EITHER:result.addAll(second.links);break;
+            case EXCEPT:result.removeAll(second.links);break;
+        }
+        return result;
+    }
     Set<String> assigned(){
         Set<String> set=new HashSet<>();
         for(Group g:groups)set.addAll(g.links);

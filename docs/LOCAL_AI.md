@@ -91,3 +91,30 @@ node docs/spikes/independent-ai.test.mjs
 node docs/spikes/auto-tagger.test.mjs
 python docs/spikes/test_auto_tagger.py
 ```
+
+## Disposable Android transport lab · Build 936
+
+This is a development test, unavailable in the signed app. Run WingShelf Test
+Lab on a disposable hosted runner at the reviewed commit. The existing API 37
+standalone stage runs the actual debug gallery and an ephemeral Python TLS
+server (OpenSSL, libseccomp, ADB). It listens only on runner loopback, reached
+via the emulator alias. No user PC, real service, address input or model needed.
+
+1. The instrumentation-only switch exposes **Pair test runner** for the current
+   device library. Temporary public certificates travel via the trusted emulator
+   harness. The private client key stays in Android Keystore. A deliberately
+   incorrect server certificate must fail before any sample transfer.
+2. Approve the authenticated test peer, then cancel at review. The server must
+   see zero sample bytes. Reconnect and explicitly approve the fixed red/blue
+   sample once. Both peers require TLS 1.3 and check exact peer certificates.
+3. The isolated worker restricts system calls before readiness. Only the fixed
+   eight bytes can reach it. Verify the nonce and digest, revoke the session
+   and reconnect with a new key. Inspect bridge.log and paired-runner.png in
+   device-37. Never upload key material.
+
+This verifies a disposable exchange, not a persistent pairing ceremony. A real
+runner requires separately reviewed enrollment and key storage, revocation on
+both devices, verified model provenance, and enforceable denial of network
+egress for the actual inference worker. Do not install this test helper as a
+service, expose Ollama, or change the shared daemon. No prompts, chat tests,
+real media or Windows setup are part of this exercise.

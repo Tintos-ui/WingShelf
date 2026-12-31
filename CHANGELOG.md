@@ -1,6 +1,14 @@
 # Changelog
 
-## v0.10.33 · Unreleased
+## v0.10.34 · Unreleased
+
+- In **Media Organization → People & Characters → Combine labels**, choose two manual labels by name or alias. Open their intersection, union or first label without the second. The counts include only available current revisions outside Trash in this on-device library.
+- Android test builds exercise a disposable mutual TLS connection with generated pixels. No independent PC model is available. Production APK verification rejects the lab transport, sample service and experimental tagger.
+- On a handset check the filter counts and Back in two local libraries with overlapping labels. Real PC enrollment, local inference and Firefox site support remain separate checks.
+
+## v0.10.33 · [Public Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.33)
+
+Build 935 · [Test Lab](https://github.com/Tintos-ui/WingShelf/actions/runs/53004355083) · 407/407 checks. Includes the unreleased 0.10.32 changes.
 
 - **Viewer & playback → Reduce autoplay** chooses still gallery previews, pauses GIFs and starts videos muted and paused in the viewer. The feed has separate controls. Already playing media may need reopening.
 - **Undo** restores the last setting change, preset or tab reset until you switch tabs or close Settings. Clearing search history is permanent. Existing preferences and defaults are unchanged.

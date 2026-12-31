@@ -224,6 +224,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
             prior_beta = ("v0.10.30", "932")
         if int(current) >= 934:
             prior_beta = ("v0.10.31", "933")
+        if int(current) >= 936:
+            prior_beta = ("v0.10.33", "935")
         require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
         if current == "901":
@@ -232,50 +234,57 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current == "902":
             require("inspectorConnected" in stages and "inspectorOffline" in stages,
                     f"Missing inspector scenarios on API {api}")
-        if current in ("904", "905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("904", "905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             feed_evidence(path, api, stages)
-            if current in ("908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+            if current in ("908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
                 for name in ("compare-live", "compare-offline"):
                     require(screenshot(path / f"{name}.png").size == (1080, 2340), "Invalid wall capture")
-        if current in ("905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("905", "906", "907", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             for stage, label in (("standaloneOffline", "standalone-gallery"), ("videoToolsOffline", "video-tools")):
                 require(stage in stages, f"Missing {stage} on API {api}")
                 pic = screenshot(path / f"{label}.png")
                 require(pic.height > pic.width, f"Wrong {label} orientation on API {api}")
-        if current in ("909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require("localAiConnected" in stages, "Missing local AI device check")
             require(screenshot(path / "local-ai.png").size == (1080, 2340), "Invalid local AI review capture")
-        if current in ("913","914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("913","914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             for name in ("fine-timing", "loop-options"):
                 require(screenshot(path / f"{name}.png").size == (1080, 2340), "Invalid editor capture")
-        if current in ("914","915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("914","915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "long-window.png").size == (1080, 2340), "Invalid long video capture")
-        if current in ("915","916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("915","916", "917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             for name in ("library-picker", "touch-response"):
                 require(screenshot(path / f"{name}.png").size == (1080, 2340), "Missing navigation evidence")
-        if current in ("916","917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("916","917", "918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "batch-undo.png").size == (1080, 2340), "Missing undo confirmation")
-        if current in ("917","918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("917","918", "919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "search-frame.png").size == (1080, 2340), "Missing GIF search selection")
-        if current in ("918","919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("918","919", "920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "music-repair.png").size == (1080, 2340), "Missing playlist recovery")
-        if current in ("919","920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("919","920", "921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "capture-retry.png").size == (1080, 2340), "Missing capture retry")
-        if current in ("920","921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("920","921", "922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "rename-review.png").size == (1080, 2340), "Missing rename review")
-        if current in ("921","922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("921","922", "923", "924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "shortlist.png").size == (1080, 2340), "Missing shortlist")
-        if current in ("923","924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("923","924", "925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             for view in ("live","offline"):
                 require(screenshot(path / f"coverage-{view}.png").size == (1080, 2340), "Missing coverage view")
-        if current in ("925","926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("925","926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "capture-choices.png").size == (1080, 2340), "Missing video link review")
-        if current in ("924","925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935"):
+        if current in ("924","925", "926", "927", "928", "929", "930", "931", "932", "933", "934", "935", "936"):
             require(screenshot(path / "reference-match.png").size == (1080, 2340), "Missing reference search")
         if int(current) >= 927:
             require(screenshot(path / "reviewed-images.png").size == (1080, 2340), "Missing reviewed suggestions")
         if int(current) >= 932:
             require(screenshot(path / "people.png").size == (1080, 2340), "Missing offline label review")
+        if int(current) >= 936:
+            for name in ("labels-combine","paired-runner"):
+                require(screenshot(path / (name+".png")).size == (1080, 2340), "Missing "+name)
+            require((path/"bridge.log").read_text().splitlines()==[
+                "rejected unexpected server certificate", "cancelled before sample",
+                "verified 8 bytes via TLS 1.3 and isolated worker",
+                "verified 8 bytes via TLS 1.3 and isolated worker"],"Incomplete Android bridge evidence")
         if int(current) >= 934:
             for name in ("pc-ai-access","sample-review","find-settings") + (("quiet-playback",) if int(current)>=935 else ()):
                 require(screenshot(path / (name+".png")).size == (1080, 2340), "Missing AI review screen")

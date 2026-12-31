@@ -18,6 +18,7 @@ final class DeviceAiStatus {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private ServiceConnection bound;
     private int epoch;
+    private RunnerLink runner;
     private AiReviewGrant grant;
     static final java.util.concurrent.atomic.AtomicInteger dispatches=new java.util.concurrent.atomic.AtomicInteger();
 
@@ -40,6 +41,7 @@ final class DeviceAiStatus {
     void close(){cancel();dialog.dismiss();}
     private void cancel(){
         epoch++;
+        if(runner!=null){runner.close();runner=null;}
         if(grant!=null){grant.cancel();grant=null;}
         ui.removeCallbacksAndMessages(null);
         if(bound!=null){owner.unbindService(bound);bound=null;}
@@ -69,6 +71,37 @@ final class DeviceAiStatus {
         cancel();
         page(library.displayName()+" · "+status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No network or AI model.");
         action("Review sample",this::review);
+        if(labEnabled)action("Pair test runner",this::pairRunner);
+    }
+    static boolean labEnabled;
+    private void pairRunner(){
+        cancel();
+        int ticket=epoch;
+        RunnerLink link=new RunnerLink(owner.getFilesDir(),library);
+        runner=link;
+        page("Checking disposable test runner via mutual TLS. No media sent.");
+        Runnable abort=()->home("Test permission revoked.");
+        action("Cancel transfer",abort);
+        Runnable fail=()->ui.post(()->{if(active(ticket))home("Pairing rejected or connection lost. No fallback.");});
+        ui.postDelayed(()->{if(active(ticket))home("Test permission expired.");},45000);
+        link.negotiate(()->ui.post(()->{
+            if(!active(ticket))return;
+            page("Test runner verified via emulator trust channel. Allow this library only? No model.");
+            action("Confirm test peer",()->{
+                page("Review: two generated pixels, red and blue, RGBA. One transfer for "+library.displayName()+". No library files.");
+                action("Send eight bytes once",()->{
+                    page("Checking receipt…");
+                    action("Cancel transfer",abort);
+                    link.send(owner.activeLibrary(),()->ui.post(()->{
+                        if(!active(ticket))return;
+                        page("TLS 1.3 confirmed · isolated test runner returned the exact sample digest. No model.");
+                        action("Revoke test grant",abort);
+                    }),fail);
+                });
+                action("Cancel transfer",abort);
+            });
+            action("Cancel transfer",abort);
+        }),fail);
     }
     private void review(){
         cancel();
