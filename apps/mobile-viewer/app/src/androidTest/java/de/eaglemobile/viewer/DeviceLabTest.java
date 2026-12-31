@@ -1637,7 +1637,10 @@ public final class DeviceLabTest {
                 videoChoice.click();
                 assertTrue(device.wait(Until.hasObject(By.text("https://album.example/movie.mp4?x=1&v=2")),5000));
                 tapNativeText("Load preview");
-                tapNativeText("Page links");
+                UiObject2 returnLinks=device.wait(Until.findObject(By.res("android","button1").enabled(true)),10000);
+                assertNotNull(returnLinks);
+                assertTrue("Page links".equalsIgnoreCase(returnLinks.getText()));
+                returnLinks.click();
                 assertTrue(device.wait(Until.hasObject(By.textContains("Video link ·")),10000));
                 assertEquals(1,requested.get());
                 UiObject2 several=device.wait(Until.findObject(By.res("android","button3").enabled(true)),10000);

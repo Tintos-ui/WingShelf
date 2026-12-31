@@ -42,6 +42,12 @@
   <string name="capture_no_folders">No folders in this library</string>
   <string name="capture_folder_error">Could not read folders. Reopen this library and try again.</string>
   <string name="capture_intro">Load a public link to review media before saving. No browser login or Eagle connection is used.</string>
+  <string name="capture_page_choices">Page links</string>
+  <string name="capture_choose_count">Choose media link · %1$d</string>
+  <string name="capture_choose_again">Choose another link from the previous page.</string>
+  <string name="capture_excluded">Review links · streams excluded</string>
+  <string name="capture_choose_title">Choose a link to review</string>
+  <string name="capture_redirect_title">Review redirect</string>
   <string name="capture_load">Load preview</string>
   <string name="capture_check">Check the destination, then load the preview.</string>
   <string name="capture_https">Public HTTPS only · up to 128 MB</string>

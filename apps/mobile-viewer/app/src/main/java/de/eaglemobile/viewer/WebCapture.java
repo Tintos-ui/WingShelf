@@ -250,7 +250,7 @@ final class WebCapture extends MediaSheet {
         currentChoices=preview;choose.setVisibility(View.VISIBLE);
         boolean redirect="redirect".equals(preview.mime);
         if(!redirect)page=preview;
-        choose.setText(redirect?"Review redirect":"Choose media link · "+preview.links.size());
+        choose.setText(redirect?owner.getString(R.string.capture_redirect_title):owner.getString(R.string.capture_choose_count,preview.links.size()));
         message.setText(redirect?"This link redirects. Review the next address.":"Select a media link from this page.");
         chooseLink();
     }
@@ -263,7 +263,8 @@ final class WebCapture extends MediaSheet {
             options[i]=(i+1)+". "+selected.label(choices.get(i));
         }
         boolean redirect="redirect".equals(selected.mime);
-        String heading=redirect?"Review redirect":selected.embedded?"Review links · streams excluded":"Choose a link to review";
+        int heading=redirect?R.string.capture_redirect_title:
+                selected.embedded?R.string.capture_excluded:R.string.capture_choose_title;
         AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle(heading)
             .setItems(options,(dialog,i)->{
                 selecting=true;link.setText(choices.get(i).toASCIIString());link.setSelection(0);selecting=false;
@@ -273,11 +274,11 @@ final class WebCapture extends MediaSheet {
         // Keep the last page available across redirect chains. Returning to
         // its choices must neither request another URL nor expand a batch.
         if(redirect&&single&&page!=null&&page!=selected){
-            builder.setPositiveButton("Page links",(ignored,which)->{
+            builder.setPositiveButton(R.string.capture_page_choices,(ignored,which)->{
                 if(closed||!dialog.isShowing()||currentChoices!=selected)return;
                 currentChoices=page;
-                choose.setText("Choose media link · "+page.links.size());
-                message.setText("Choose another link from the previous page.");
+                choose.setText(owner.getString(R.string.capture_choose_count,page.links.size()));
+                message.setText(R.string.capture_choose_again);
                 chooseLink();
             });
         }
