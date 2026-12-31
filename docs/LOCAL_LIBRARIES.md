@@ -43,6 +43,14 @@ When an otherwise valid catalog contains a missing or incomplete Eagle original 
 2. Choose **Restore backup** and select an intact WingShelf backup. The app checks its structure, catalog digests, media sizes, signatures and SHA-256 digests. These checks detect damage. Only open backups from sources you trust.
 3. Restore creates a new, independent library. Existing collections remain in place. Check its item count, originals and Trash before retiring an older copy.
 
+### People & Characters in a local backup
+
+Starting in 0.10.31, **Include labels** writes human-readable names, aliases and manual links (including Trash) to the **unencrypted ZIP**. Anyone with the archive can read them. **Without labels** keeps the earlier backup format. Neither option removes names already present in ordinary tags or notes. Version 0.10.30 stores manual links on the device only. Its older archives still restore, but cannot recover those links.
+
+Review the label and link counts before restoring a labelled archive with 0.10.31 or later. Choose **Without labels** to leave the manual records out of the new library. A link must match both the restored item ID and its original SHA-256. Equal filenames or matching bytes elsewhere cannot attach a label. Missing or changed source links are counted and skipped on export. Malformed or mismatched references stop restoration. No face templates, AI vectors or Eagle credentials belong to the label records. Deleting a label later leaves earlier backups intact.
+
+[PeopleBackupTest](../apps/mobile-viewer/test/PeopleBackupTest.java) covers identical originals in independent libraries, same-name variants, unassigned items, aliases, multi-assignments, old archives and rollback on provider or registry failure.
+
 Older Eagle items can have names, source addresses or notes that exceed the current editing rules. A backup keeps those values as plain text. Restore uses a safe display name and leaves incompatible source or note fields blank. Open **Original file → View archived text** to read or copy the original values. Editing the restored item and backing it up again preserves this text.
 
 Pairing credentials, Eagle links, transfer history, global app preferences and temporary previews stay outside the archive. Use **Connect Eagle** separately if needed. Linking and transfer require an explicit choice of destination and review.

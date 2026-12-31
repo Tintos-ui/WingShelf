@@ -174,10 +174,10 @@ final class DeviceLibraries {
             try{return People.backup(store,trash);}
             catch(Exception unreadable){return null;}
         },labels->{
-            String reminder="Original files, metadata and local Trash will be saved in plain form. Choose a private destination. Pairing credentials are excluded.";
+            String reminder="This ZIP is unencrypted. It contains originals, metadata and local Trash. Save it privately. Pairing credentials are excluded.";
             boolean available=labels!=null&&labels.rows.length()>0;
             String details=available?"\n\nPeople & Characters · "+labels.rows.length()+" labels, "+labels.links+
-                " links including Trash. Names and aliases are private. Including them requires WingShelf 0.10.31 or later to restore.":"";
+                " links including Trash. “Include labels” saves readable names and aliases in this ZIP. Restore with 0.10.31 or later.":"";
             if(labels==null)details="\n\nPeople & Characters could not be verified. This backup will exclude all labels. The original data will stay on this device.";
             else if(labels.skipped>0)details+="\n"+labels.skipped+" missing or changed links will be skipped. Labels are kept.";
             AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Export library backup?")
