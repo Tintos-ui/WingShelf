@@ -19,6 +19,7 @@ import static de.eaglemobile.viewer.MainActivity.*;
 final class DeviceLibraries {
     static final int EXPORT=3920, RESTORE=3921, MEDIA=3922, ORIGINAL=3923;
     private String pendingOriginal;
+    private String pendingSnapshot;
     static boolean handles(int code){return code>=EXPORT&&code<=ORIGINAL;}
     final MainActivity a;
     DeviceLibraries(MainActivity activity){a=activity;}
@@ -171,6 +172,7 @@ final class DeviceLibraries {
     void exportOriginal(String id,String name,String type){
         if(!a.libraryReady() || !a.activeLibrary().local())return;
         pendingOriginal=id;
+        pendingSnapshot=a.activeStorage().current.file.getName();
         a.pickDeviceFile(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(type).putExtra(Intent.EXTRA_TITLE,name),ORIGINAL);
     }
@@ -180,19 +182,14 @@ final class DeviceLibraries {
         if(!allowed(uri)){notice("Choose an external file provider.");return;}
         if(code==ORIGINAL){
             String id=pendingOriginal;pendingOriginal=null;
+            String version=pendingSnapshot;pendingSnapshot=null;
             OfflineStore store=a.activeStorage();
-            if(id==null||store==null||!a.activeLibrary().local()){notice("Select the original again.");return;}
-            task("Exporting original",()->{
-                OfflineStore.Ref ref=store.current.ref(id,"media");
-                if(ref==null||!store.complete(ref))throw new IOException("Original unavailable.");
-                try(InputStream in=new FileInputStream(store.target(ref));
-                    OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){
-                    if(out==null)throw new IOException("Choose a writable location.");
-                    byte[] buffer=new byte[65536];long count=0;
-                    for(int n;(n=in.read(buffer))!=-1;){out.write(buffer,0,n);count+=n;}
-                    if(count!=ref.size)throw new IOException("Export incomplete.");
-                    out.flush();
-                }
+            OfflineStore.Snapshot selected=store==null?null:store.current;
+            if(id==null||selected==null||!selected.file.getName().equals(version)||!a.activeLibrary().local()){
+                notice("Library changed. Select the original again.");return;
+            }
+            task("Verifying and exporting original",()->{
+                LocalLibrary.exportOriginal(store,selected,id,()->a.getContentResolver().openOutputStream(uri,"wt"));
                 return true;
             },unused->notice("Original exported."));
             return;
@@ -279,9 +276,10 @@ final class DeviceLibraries {
                 task("Importing media",()->{
                     int done=0,duplicates=0,failed=0;String last="";
                     for(Uri uri:uris){
-                        if(stop.get()||a.isDestroyed())break;
+                        if(stop.get()||a.isDestroyed()||a.isFinishing())break;
                         final int index=done+duplicates+failed+1;
                         a.runOnUiThread(()->progress.setText("File "+index+" of "+uris.size()));
+                        boolean committed=false;
                         try(InputStream input=a.getContentResolver().openInputStream(uri)){
                             if(input==null)throw new IOException("File unavailable.");
                             String name="Shared media";long expected=-1;
@@ -291,9 +289,17 @@ final class DeviceLibraries {
                                     if(cursor.getColumnCount()>1&&!cursor.isNull(1))expected=cursor.getLong(1);
                                 }
                             }catch(Exception ignored){}
-                            LocalLibrary.add(off,input,name,a.getContentResolver().getType(uri),fields,expected);done++;
+                            LocalLibrary.add(off,input,name,a.getContentResolver().getType(uri),fields,expected,null,
+                                    ()->stop.get()||a.isDestroyed()||a.isFinishing());
+                            committed=true;
+                            done++;
                         }catch(LocalLibrary.Duplicate duplicate){duplicates++;}
-                        catch(Exception invalid){failed++;last=invalid instanceof IOException?invalid.getMessage():"Check file access.";}
+                        catch(Exception invalid){
+                            // Provider close may fail after publication. Count that item once.
+                            if(committed)continue;
+                            if(stop.get()||a.isDestroyed()||a.isFinishing())break;
+                            failed++;last="Check file access, media format and available space.";
+                        }
                     }
                     return done+" added · "+duplicates+" duplicates · "+failed+" failed"+(failed>0?"\n"+last:"")+(stop.get()?" · Stopped":"");
                 },summary->{

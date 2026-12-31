@@ -1,6 +1,6 @@
 # On-device libraries on Android
 
-These instructions cover the v0.10.4 Beta. WingShelf can own a collection entirely on the phone. No Eagle installation, account, network or pairing code is needed.
+WingShelf can own a collection entirely on the phone. No Eagle installation, account, network or pairing code is needed.
 
 ## Upgrading from a paired library
 
@@ -22,10 +22,14 @@ At first launch WingShelf prepares a writable on-device collection for each exis
 WingShelf makes a private copy. Removing the source file from the phone's gallery leaves this copy intact. Storage and playback are separate. Known image and video types are checked against the file contents. Other files can be kept as attachments. Actual playback depends on the file's tracks and the available decoders. Pasting an animated original preserves that animation. Apps that share only a link or a still image do not provide the GIF bytes.
 
 - Select up to 500 files at a time. Each local original can be up to 2 GiB. Transfers to Eagle have a separate 256 MiB per-file limit.
-- A batch publishes each complete file individually. **Stop** finishes the current file. A later retry skips identical originals already in this active collection, including renamed copies.
+- A batch publishes each complete file individually. **Stop** discards an unfinished file at the next copy checkpoint. A provider may take time to return from a read. Files already committed or in the final catalog write are kept. A later retry skips identical originals already in this active collection, including renamed copies.
 - Duplicate detection compares SHA-256 digests of the original bytes. Different encodings of the same scene can remain separate. Other libraries and Trash have independent contents.
 - The catalog supports up to 50,000 active items and 32 MiB of serialized metadata, whichever limit is reached first. Keep room for the original copies as well as a backup.
 - **Trash** keeps local files until restored or permanently deleted. No deletion in an on-device library is sent to Eagle. Permanent deletion frees the private copy and allows a later fresh import.
+
+## Export an original
+
+Open the item, choose **Original file → Export original** and select a destination. WingShelf checks the local SHA-256 before opening the output stream, then checks the bytes again as it writes. This requires two reads of the source. The picker itself may create an empty document. If the library changes, reselect the item. If verification fails, check **Media health** and discard any incomplete destination. A provider may report completion before physically syncing its storage. Verify important copies independently.
 
 ## Recover a missing Eagle original
 
@@ -35,7 +39,7 @@ When an otherwise valid catalog contains a missing or incomplete Eagle original 
 
 **Back up before clearing Android app storage, uninstalling or changing phones.** Android app-private originals, including local Trash, are removed along with the app data.
 
-1. Choose **Export backup** from the library's home screen. Save the ZIP to a private destination outside the app. It is unencrypted and includes the original bytes, metadata, folders, groups, merge history, saved searches, folder appearance, cover selection and local Trash.
+1. Choose **Export backup** from the library's home screen. Keep the library unchanged while exporting. WingShelf rechecks the active catalog, Trash and organization settings before writing the completion marker. If the backup fails, discard the incomplete ZIP and retry. Save the ZIP to a private destination outside the app. It is unencrypted and includes the original bytes, metadata, folders, groups, merge history, saved searches, folder appearance, cover selection and local Trash.
 2. Choose **Restore backup** and select an intact WingShelf backup. The app checks its structure, catalog digests, media sizes, signatures and SHA-256 digests. These checks detect damage. Only open backups from sources you trust.
 3. Restore creates a new, independent library. Existing collections remain in place. Check its item count, originals and Trash before retiring an older copy.
 

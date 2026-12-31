@@ -5,6 +5,8 @@ import java.io.*;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
+import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 /**
  * On-device originals, independent of the lifetime of any Eagle pairing. A single
@@ -145,21 +147,68 @@ final class LocalLibrary {
         return raw;
     }
 
+    // Verify before opening a potentially truncating provider stream. A migrated
+    // row may have a revision distinct from its saved SHA-256.
+    static void exportOriginal(OfflineStore store,OfflineStore.Snapshot selected,String id,
+                               Callable<OutputStream> destination)throws Exception{
+        require(selected!=null&&selected.localLibrary&&OfflineStore.id(id),"Select a local original.");
+        OfflineStore.Ref ref=selected.ref(id,"media");
+        String expected;
+        synchronized(store){
+            store.requireCurrent(selected);
+            require(ref!=null&&store.complete(ref),"Original unavailable. Check Media health.");
+            expected=store.row(id).getString("sha256");
+        }
+        File source=store.target(ref);
+        require(expected.equals(ImportQueue.digest(source,new SyncClient.Cancel())),
+                "Original bytes changed. Check Media health before exporting.");
+        store.requireCurrent(selected);
+        MessageDigest sha=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new FileInputStream(source);OutputStream out=destination.call()){
+            require(out!=null,"Choose a writable location.");
+            byte[] buffer=new byte[65536];
+            long count=0;
+            for(int n;(n=in.read(buffer))!=-1;){
+                count+=n;
+                require(n>0&&count<=ref.size&&!Thread.currentThread().isInterrupted(),"Export interrupted.");
+                sha.update(buffer,0,n);
+                out.write(buffer,0,n);
+            }
+            require(count==ref.size&&expected.equals(ImportQueue.digest(sha)),
+                    "Original changed during export. Discard the destination copy.");
+            out.flush();
+            store.requireCurrent(selected);
+        }catch(Exception failed){
+            throw new IOException("Export could not be confirmed. Discard any destination copy and retry.",failed);
+        }
+    }
+
+    private static void checkImport(BooleanSupplier stop)throws InterruptedIOException{
+        if(stop.getAsBoolean()||Thread.currentThread().isInterrupted())
+            throw new InterruptedIOException("Import stopped before saving this file.");
+    }
+
     /** Bounded copy with a reserve for the OS and the immutable catalog. The caller owns the source stream. */
     static String copy(InputStream in, File part, long max) throws Exception {
+        return copy(in,part,max,()->false);
+    }
+    private static String copy(InputStream in,File part,long max,BooleanSupplier stop)throws Exception{
+        checkImport(stop);
         require(in != null, "Could not open this file.");
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         long count = 0, available = Math.max(0,part.getParentFile().getUsableSpace() - OfflineStore.RESERVE);
         byte[] buffer = new byte[65536];
         try (FileOutputStream out = new FileOutputStream(part)) {
             for (int n; (n = in.read(buffer)) != -1;) {
-                require(n > 0 && !Thread.currentThread().isInterrupted(), "Copy interrupted.");
+                checkImport(stop);
+                require(n>0,"Copy interrupted.");
                 count += n;
                 require(count <= max, "Media exceeds the allowed size.");
                 require(count <= available, "Not enough free storage.");
                 out.write(buffer,0,n);
                 sha.update(buffer,0,n);
             }
+            checkImport(stop);
             require(count > 0, "Empty file.");
             out.getFD().sync();
         }
@@ -178,12 +227,18 @@ final class LocalLibrary {
 
     static JSONObject add(OfflineStore off,InputStream in,String filename,String mime,
                           JSONObject metadata,long expectedSize,String reviewedDigest)throws Exception {
+        return add(off,in,filename,mime,metadata,expectedSize,reviewedDigest,()->false);
+    }
+
+    static JSONObject add(OfflineStore off,InputStream in,String filename,String mime,
+                          JSONObject metadata,long expectedSize,String reviewedDigest,BooleanSupplier stop)throws Exception {
+        checkImport(stop);
         require(off != null && off.current != null && off.current.localLibrary, "Choose an on-device library.");
         File incoming = new File(off.root,"incoming");
         Files.createDirectories(incoming.toPath());
         File part = File.createTempFile("local-", ".part", incoming);
         try {
-            String digest = copy(in,part,reviewedDigest==null?MAX_MEDIA:CaptureSource.MAX_BYTES);
+            String digest = copy(in,part,reviewedDigest==null?MAX_MEDIA:CaptureSource.MAX_BYTES,stop);
             if(reviewedDigest!=null&&!reviewedDigest.equals(digest))throw new ChangedPreview();
             String ext=MediaFormats.local(part,filename,mime),id=id();
             require(expectedSize<0 || part.length()==expectedSize, "The provider returned an incomplete file. Try again.");
@@ -199,6 +254,7 @@ final class LocalLibrary {
                     .put("mtime",now).put("modifiedAt",now).put("importedAt",now)
                     .put("offlineFiles",new JSONObject().put("media",ref));
             synchronized (off) {
+                checkImport(stop);
                 JSONObject doc = document(off);
                 JSONArray rows = doc.getJSONArray("items");
                 require(rows.length() < OfflineStore.MAX_ITEMS, "This library is full.");
@@ -210,6 +266,8 @@ final class LocalLibrary {
                 rows.put(row);
                 OfflineStore.Ref file = new OfflineStore.Ref(id,ref);
                 require(!off.target(file).exists(), "Media already exists.");
+                // Finish this atomic publication once it has started.
+                checkImport(stop);
                 off.finalizeFile(part,file);
                 try { save(off, doc); }
                 catch (Exception failed) {

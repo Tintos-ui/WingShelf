@@ -145,6 +145,77 @@ public final class LocalLibraryTest {
         return out.toByteArray();
     }
 
+    private static void transfers(File root)throws Exception{
+        Connection library=LocalLibrary.create(root,"Transfers","");
+        OfflineStore store=LocalLibrary.storage(root,library.deviceId);
+        String id=LocalLibrary.add(store,stream(PNG),"test.png","image/png",null).getString("id");
+        OfflineStore.Snapshot selected=store.current;
+        Path file=store.target(selected.ref(id,"media")).toPath();
+        byte[] altered=PNG.clone();altered[altered.length-1]^=1;
+        Files.write(file,altered);
+        assert store.complete(selected.ref(id,"media"));
+        ByteArrayOutputStream destination=new ByteArrayOutputStream();
+        reject(()->LocalLibrary.exportOriginal(store,selected,id,()->{throw new AssertionError("Opened destination");}));
+        assert destination.size()==0;
+        Files.write(file,PNG);
+        LocalLibrary.exportOriginal(store,selected,id,()->destination);
+        assert Arrays.equals(PNG,destination.toByteArray());
+        reject(()->LocalLibrary.exportOriginal(store,selected,id,()->{
+            Files.write(file,altered);
+            return new ByteArrayOutputStream();
+        }));
+        Files.write(file,PNG);
+        reject(()->LocalLibrary.exportOriginal(store,selected,id,()->new ByteArrayOutputStream(){
+            @Override public void close()throws IOException{throw new IOException("Provider unavailable");}
+        }));
+        Connection other=LocalLibrary.create(root,"Separate","");
+        OfflineStore second=LocalLibrary.storage(root,other.deviceId);
+        reject(()->LocalLibrary.exportOriginal(second,selected,id,()->{throw new AssertionError();}));
+        OfflineStore old=LocalLibrary.storage(root,library.deviceId);
+        // Stop before the first read, after a chunk and at EOF.
+        for(int cut:new int[]{0,1,2}){
+            int[] reads={0};
+            InputStream interrupted=new ByteArrayInputStream(GIF){
+                @Override public int read(byte[] b,int offset,int len){
+                    if(reads[0]>=cut)throw new AssertionError("Continued after stop");
+                    reads[0]++;
+                    return super.read(b,offset,len);
+                }
+            };
+            reject(()->LocalLibrary.add(store,interrupted,"stop.gif",null,null,GIF.length,null,()->reads[0]>=cut));
+            assert store.current==selected&&store.current.count==1;
+            assert !new File(store.root,"incoming").exists();
+        }
+        LocalLibrary.add(store,stream(GIF),"retry.gif",null,null);
+        assert store.current.count==2;
+        reject(()->LocalLibrary.exportOriginal(store,selected,id,()->{throw new AssertionError();}));
+        reject(()->LocalLibrary.exportOriginal(old,old.current,id,()->{throw new AssertionError();}));
+        assert Arrays.equals(PNG,Files.readAllBytes(file));
+        staleBackup(root,library,()->LocalLibrary.updateProfile(store,"Updated during export",""));
+        ByteArrayOutputStream retry=new ByteArrayOutputStream();
+        LocalLibrary.export(root,library,retry);
+        Connection restored=LocalLibrary.restore(root,stream(retry.toByteArray()));
+        OfflineStore copy=LocalLibrary.storage(root,restored.deviceId);
+        assert copy.current.count==2&&copy.document().getString("description").equals("Updated during export");
+        assert Arrays.equals(PNG,Files.readAllBytes(copy.target(copy.current.ref(id,"media")).toPath()));
+        assert second.current.count==0;
+    }
+
+    private static void staleBackup(File root,Connection library,Action change)throws Exception{
+        // A second writer changes the catalog as the stream flushes its media.
+        ByteArrayOutputStream stale=new ByteArrayOutputStream(){
+            boolean changed;
+            @Override public void flush()throws IOException{
+                if(changed)return;
+                changed=true;
+                try{change.run();}
+                catch(Exception e){throw new AssertionError(e);}
+            }
+        };
+        reject(()->LocalLibrary.export(root,library,stale));
+        reject(()->LocalLibrary.restore(root,stream(stale.toByteArray())));
+    }
+
     private static void archive(File root) throws Exception {
         Connection c=LocalLibrary.create(root,"Archive","Description");
         OfflineStore off=LocalLibrary.storage(root,c.deviceId);
@@ -162,6 +233,8 @@ public final class LocalLibraryTest {
         settings.saveFolderAppearance(f,new JSONObject().put("color","blue").put("symbol","film").put("pinned",true));
         settings.saveSearches(new JSONArray().put(new JSONObject().put("id","a").put("name","Favorites")
                 .put("sort","rating-desc").put("filter",new JSONObject().put("include",list()).put("exclude",list()).put("q","sea"))));
+        staleBackup(root,c,()->settings.saveFavorites(list("Blue")));
+        staleBackup(root,c,()->trash.storage.commit(trash.storage.document()));
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         LocalLibrary.export(root,c,bytes);
         byte[] zip=bytes.toByteArray();
@@ -217,7 +290,7 @@ public final class LocalLibraryTest {
     }
     public static void main(String[] args) throws Exception {
         File root=Files.createTempDirectory("local-library-test").toFile();
-        try { independent(root); organize(root); archive(root); webFolders(root); }
+        try { transfers(root); independent(root); organize(root); archive(root); webFolders(root); }
         finally {
             try (java.util.stream.Stream<Path> paths=Files.walk(root.toPath())) {
                 paths.sorted(Comparator.reverseOrder()).forEach(path -> path.toFile().delete());

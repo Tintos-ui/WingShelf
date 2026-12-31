@@ -109,6 +109,11 @@ final class LocalLibraryArchive {
         }
     }
 
+    private static JSONObject settings(OrganizationStore org)throws Exception{
+        return new JSONObject().put("searches",org.searches()).put("favorites",org.favorites())
+                .put("decorations",org.folderDecorations());
+    }
+
     static void export(File files, Connection c, OutputStream out) throws Exception {
         require(c != null && c.local() && out != null, "Select a local library and a backup destination.");
         OfflineStore active = LocalLibrary.storage(files,c.deviceId);
@@ -120,8 +125,7 @@ final class LocalLibraryArchive {
         JSONObject catalog = fields(doc,"description","coverId","groups","folders","merged","savedTags")
                 .put("format",SCHEMA).put("name",c.displayName()).put("items",backupRows(doc,false));
         JSONObject deleted = new JSONObject().put("items",backupRows(trash.storage.document(),true));
-        JSONObject settings = new JSONObject().put("searches",org.searches()).put("favorites",org.favorites())
-                .put("decorations",org.folderDecorations());
+        JSONObject settings = settings(org);
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         try (ZipOutputStream zip = new ZipOutputStream(new BufferedOutputStream(out,65536))) {
             zip.setLevel(Deflater.BEST_SPEED);
@@ -131,6 +135,11 @@ final class LocalLibraryArchive {
             zip.setLevel(Deflater.NO_COMPRESSION);
             originals(zip,catalog.getJSONArray("items"),active);
             originals(zip,deleted.getJSONArray("items"),trash.storage);
+            // Never certify a mixed snapshot if another activity published during the copy.
+            zip.flush();
+            active.requireCurrent(active.current);
+            trash.storage.requireCurrent(trash.storage.current);
+            require(settings.toString().equals(settings(org).toString()),"Organization changed. Retry backup.");
             zip.putNextEntry(new ZipEntry("complete.sha256"));
             zip.write(ImportQueue.digest(sha).getBytes(StandardCharsets.US_ASCII));
             zip.closeEntry();

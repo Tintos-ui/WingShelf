@@ -1675,6 +1675,37 @@ public final class DeviceLabTest {
                 waitForPage(scenario,"image tools action","document.querySelector('#detail').open"+
                         " && document.querySelector('#media-tools')?.textContent.includes('Image tools')"+
                         " && document.querySelector('#media-tools')?.offsetWidth>0");
+                // Use only a disposable, app-owned MediaStore destination.
+                try(ImportLab exportLab=new ImportLab(scenario,previous,false)){
+                    Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+                    Uri destination=exportLab.fixture(3,"png");
+                    assertFalse(Arrays.equals(original,exportLab.bytes(app.getContentResolver().openInputStream(destination))));
+                    CountDownLatch picked=new CountDownLatch(1);
+                    Instrumentation.ActivityMonitor exportPicker=new Instrumentation.ActivityMonitor(){
+                        @Override public Instrumentation.ActivityResult onStartActivity(Intent intent){
+                            if(!Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction()))return null;
+                            assertEquals("image/png",intent.getType());
+                            picked.countDown();
+                            return new Instrumentation.ActivityResult(Activity.RESULT_OK,new Intent().setData(destination));
+                        }
+                    };
+                    instrumentation.addMonitor(exportPicker);
+                    try{
+                        tapWebAction(scenario,"#original-file");
+                        tapNativeText("Export original");
+                        assertTrue("No export document request",picked.await(10,TimeUnit.SECONDS));
+                        long exportDeadline=SystemClock.elapsedRealtime()+10000;
+                        byte[] result;
+                        do{
+                            SystemClock.sleep(150);
+                            result=exportLab.bytes(app.getContentResolver().openInputStream(destination));
+                        }while(!Arrays.equals(original,result)&&SystemClock.elapsedRealtime()<exportDeadline);
+                        assertArrayEquals(original,result);
+                        assertTrue(device.wait(Until.gone(By.text("Verifying and exporting original")),5000));
+                        waitForPage(scenario,"focus after export","document.hasFocus()&&document.querySelector('#detail').open");
+                        assertEquals(localStore.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+                    }finally{instrumentation.removeMonitor(exportPicker);}
+                }
                 tapWebAction(scenario,"#media-tools");
                 assertTrue(device.wait(Until.hasObject(By.desc("Image preview · 240 × 150")),15000));
                 tapNativeText("Rotate 90°");

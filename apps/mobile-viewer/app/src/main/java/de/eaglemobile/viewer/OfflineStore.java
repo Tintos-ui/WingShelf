@@ -209,6 +209,9 @@ final class OfflineStore {
         return current==null?!pointer.exists():pointer.isFile()&&pointer.length()<=80&&current.file.getName().equals(
             new String(Files.readAllBytes(pointer.toPath()),StandardCharsets.UTF_8).trim());
     }
+    synchronized void requireCurrent(Snapshot expected)throws IOException{
+        if(current!=expected||!latest())throw new StaleCatalog();
+    }
     synchronized Snapshot commit(JSONObject doc)throws Exception{
         if(missingOriginals>0)throw new IOException("Repair incomplete originals before editing this library.");
         if(current!=null&&current.localLibrary&&!doc.optBoolean("localLibrary"))

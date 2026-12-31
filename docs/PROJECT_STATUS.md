@@ -2,6 +2,10 @@
 
 Reviewed: **2026-12-30** · Stable source: [`v0.8.11`](https://github.com/Tintos-ui/WingShelf/tree/v0.8.11) (`dea3e793a7e6a0df14fffc5dc7fad773a6ffe172`).
 
+## v0.10.20 in development
+
+Build 922 hardens [file import, original export and backup](LOCAL_LIBRARIES.md). No new archive format or Eagle writes. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.20.json).
+
 ## v0.10.19 in development
 
 Build 921 adds a [local preview comparison](LIBRARY_INSIGHTS.md#compare-and-pick) inside the existing selection workflow. See [cumulative changes](BETA_WORKFLOWS.md) and the [lab plan](../test-lab/versions/0.10.19.json). The selection stays in memory. No changes to Eagle, original media or backup formats.

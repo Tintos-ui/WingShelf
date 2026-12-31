@@ -2,6 +2,10 @@
 
 Start with [repository instructions](../AGENTS.md) and [project status](PROJECT_STATUS.md). This page describes how to exchange work between development sessions without duplicating a changing project snapshot.
 
+## v0.10.20 development
+
+See the [transfer integrity plan](superpowers/plans/2026-12-31-transfer-integrity.md), [lab evidence](../test-lab/versions/0.10.20.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from 811, 907 and 921. The emulator intercepts the document picker and compares exported bytes using a synthetic MediaStore destination. Verify other file providers separately.
+
 ## v0.10.19 development
 
 See the [shortlist plan](superpowers/plans/2026-12-31-shortlist.md), [lab evidence](../test-lab/versions/0.10.19.json) and [physical checklist](BETA_WORKFLOWS.md). Check upgrades from 811, 907 and 920. Inspect shortlist.png and verify that selection and restore do not change the catalog version.

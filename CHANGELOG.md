@@ -2,6 +2,10 @@
 
 WingShelf began as a private, read-only Eagle mobile viewer. Releases before the first public version are documented here for context; their original source snapshots are not part of this repository's history.
 
+## v0.10.20 · Unreleased
+
+[Local transfers](docs/LOCAL_LIBRARIES.md#export-an-original) now check the saved digest before opening the export stream and again during copying. Backup checks for changed catalogs before marking completion. Stopping a file import can discard an unfinished copy while keeping completed items.
+
 ## v0.10.19 · Unreleased
 
 [Compare and pick](docs/LIBRARY_INSIGHTS.md#compare-and-pick) in an on-device library. Keep one reference fixed, mark preferred variants and narrow a selection of 2–100 items. Restore the previous selection before making another change.
