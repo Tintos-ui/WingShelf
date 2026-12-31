@@ -2019,7 +2019,10 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#open-sidebar");
                 waitForPage(scenario,"Local AI status entry", "!document.querySelector('#device-ai').hidden");
                 tapWebAction(scenario,"#device-ai");
-                tapNativeText("Libraries");
+                UiObject2 aiLibraries=device.wait(Until.findObject(By.res("android","button3").enabled(true)),10000);
+                assertNotNull("Missing Libraries dialog action",aiLibraries);
+                assertTrue("Unexpected neutral action","Libraries".equalsIgnoreCase(aiLibraries.getText()));
+                aiLibraries.click();
                 assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
                 device.pressBack();
                 waitForPage(scenario,"library unchanged after AI shortcut",gallery+" && document.querySelector('#open-sidebar').getClientRects().length>0");
