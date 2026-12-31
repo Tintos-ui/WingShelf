@@ -75,22 +75,29 @@ export function session(items){
   return {
     read(id){return copy(rows.get(id))},
     commit(id,value,p,revision){
-      const old=rows.get(id)
-      check(old&&old.revision===revision)
-      const next=copy(old)
-      if(p.tags)next.tags=merge(old.tags,value.tags,p)
-      if(p.title){next.title=clean(value.title,120);check(next.title)}
-      if(p.description){next.description=clean(value.description,500);check(next.description)}
-      if(next.title===old.title&&next.description===old.description&&JSON.stringify(next.tags)===JSON.stringify(old.tags))
-        throw Error('No changes. Check the allowed and skipped tags.')
-      next.revision++
-      history.push(old)
-      rows.set(id,next)
+      this.commitReviewed([{id,value,revision}],p)
+    },
+    commitReviewed(entries,p){
+      check(entries.length>0&&entries.length<=rows.size)
+      check(new Set(entries.map(x=>x.id)).size===entries.length)
+      const staged=entries.map(({id,value,revision})=>{
+        const old=rows.get(id)
+        check(old&&old.revision===revision)
+        const next=copy(old)
+        if(p.tags)next.tags=merge(old.tags,value.tags,p)
+        if(p.title){next.title=clean(value.title,120);check(next.title)}
+        if(p.description){next.description=clean(value.description,500);check(next.description)}
+        if(next.title===old.title&&next.description===old.description&&JSON.stringify(next.tags)===JSON.stringify(old.tags))
+          throw Error('No changes. Check the allowed and skipped tags.')
+        next.revision++
+        return {old,next}
+      })
+      history.push(staged.map(x=>x.old))
+      for(const {next} of staged)rows.set(next.id,next)
     },
     undo(){
       check(history.length)
-      const old=history.pop()
-      rows.set(old.id,{...old,revision:rows.get(old.id).revision+1})
+      for(const old of history.pop())rows.set(old.id,{...old,revision:rows.get(old.id).revision+1})
     }
   }
 }

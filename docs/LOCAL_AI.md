@@ -67,3 +67,27 @@ Android process. Cancel review, cancel the pending test or leave the app to
 discard it. No library item, file picker, metadata change, AI inference or
 network connection is involved. See the [separate PC design and test
 limits](superpowers/plans/2026-12-31-independent-ai.md).
+
+## Synthetic review and pairing checks (0.10.33)
+
+In the debug sample catalog, choose **Include in batch** for each reviewed
+proposal. Editing a marked proposal clears that choice. Two or more marked
+items enable a group action with a count and explicit replacement warning
+for tag replacement. All revisions and edits are validated before applying.
+Undo restores the group. Closing discards the sample catalog.
+
+The separate Linux lab uses temporary mutually authenticated TLS 1.3 peers
+over an in-process socket pair. Both public certificate fingerprints must
+match the reviewed pair, including on the actual TLS sockets. A one-minute
+grant, worker isolation, revision, provider and reviewed-byte checks still
+apply. Out-of-band review is simulated. No production enrollment, PC runtime
+or model is installed. The release app has no sample service.
+
+Run from the project root with the existing lab dependencies:
+
+```sh
+(cd docs/spikes && python -m unittest test_private_transfer)
+node docs/spikes/independent-ai.test.mjs
+node docs/spikes/auto-tagger.test.mjs
+python docs/spikes/test_auto_tagger.py
+```

@@ -1030,3 +1030,9 @@ body.native-playing #detail .details{background:var(--bg)}
 #setting-hits button{display:block;width:100%;min-height:48px;text-align:left;padding:10px 18px;border-radius:0;white-space:normal}
 #setting-hits small{display:block;opacity:.8}
 #settings-dialog .setting-found{outline:2px solid currentColor;outline-offset:-3px;border-radius:8px}
+
+.quiet-preset{display:flex;align-items:center;gap:12px;margin:8px 0 14px;padding:12px;border:1px solid var(--border);border-radius:12px}
+.quiet-preset button,#undo-setting{min-height:44px;flex:none}
+.quiet-preset small{font-size:.8rem;line-height:1.4}
+#undo-setting{margin-right:6px}
+@media(max-width:480px){.quiet-preset{align-items:stretch;flex-direction:column;gap:6px}}

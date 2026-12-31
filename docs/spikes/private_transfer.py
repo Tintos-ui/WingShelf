@@ -60,6 +60,8 @@ class Pair:
         self.revoked = threading.Event()
         self.inference = threading.Event()
         self.sent = 0
+        self.confirmed = None
+        self.deadline = time.monotonic() + 60
         self.spent = self.worker_denied_network = False
         self.model = digest(b'synthetic-worker')
         self.review = ('mobile', 3, self.model, digest(SAMPLE))
@@ -75,6 +77,18 @@ class Pair:
                             '-keyout', peer + '.key', '-out', peer + '.crt'],
                            cwd=self.tmp.name, check=True, timeout=5,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def identities(self):
+        # Only the public certificates enter the out-of-band comparison.
+        return tuple(digest(ssl.PEM_cert_to_DER_cert(
+            (Path(self.tmp.name)/(role+'.crt')).read_text()))
+            for role in ('phone', 'pc'))
+
+    def confirm(self, reviewed_pair):
+        with self.state:
+            require(not self.revoked.is_set() and self.confirmed is None)
+            require(time.monotonic() < self.deadline and reviewed_pair == self.identities())
+            self.confirmed = reviewed_pair
 
     def close(self):
         self.tmp.cleanup()
@@ -98,6 +112,7 @@ class Pair:
                 proc.kill()
 
     def check_provider(self):
+        require(self.confirmed is not None and time.monotonic() < self.deadline)
         require(not self.revoked.is_set() and self.revision == self.review[1])
         require(self.provider.get('cloud_disabled') is True and self.provider.get('vision') is True)
         require(self.provider.get('digest') == self.review[2])
@@ -117,6 +132,7 @@ class Pair:
         model = None if fault == 'unknown' else self.model
         require(not self.spent and fault not in ('cloud', 'remote', 'revoked'))
         require(0 < len(data) <= LIMIT and ('mobile', revision, model, digest(data)) == self.review)
+        require(self.confirmed == self.identities())
         server = self.context('pc', impostor)
         client = self.context('phone', impostor)
         left, right = socket.socketpair()
@@ -128,6 +144,7 @@ class Pair:
             try:
                 with server.wrap_socket(left, server_side=True) as tls:
                     self.check_provider()
+                    require(digest(tls.getpeercert(binary_form=True)) == self.confirmed[0])
                     require(fault != 'no_isolation')
                     mode = 'wait' if late in ('cancel', 'expire', 'revoke', 'external') else 'normal'
                     with subprocess.Popen([sys.executable, '-I', '-B', __file__, mode],
@@ -177,6 +194,7 @@ class Pair:
         thread.start()
         try:
             with client.wrap_socket(right, server_hostname='pc') as tls:
+                require(digest(tls.getpeercert(binary_form=True)) == self.confirmed[1])
                 self.version = tls.version()
                 with tls.makefile('rb') as stream:
                     require(stream.read(33) == b'R' + self.review[2])

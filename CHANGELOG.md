@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.10.33 · Unreleased
+
+- **Viewer & playback → Reduce autoplay** chooses still gallery previews, pauses GIFs and starts videos muted and paused in the viewer. The feed has separate controls. Already playing media may need reopening.
+- **Undo** restores the last setting change, preset or tab reset until you switch tabs or close Settings. Clearing search history is permanent. Existing preferences and defaults are unchanged.
+- Use **Find** to locate editable library shortcuts under **Quick controls**. Search for “shortcut offline” in a PC library. The jump does not toggle visibility.
+- The debug-only Auto Tagger can apply individually reviewed synthetic samples together. Editing removes approval. A stale sample blocks the whole group. Undo restores it in one step.
+- On hardware check Back, touch feedback with Android system feedback on and off, and Settings in both orientations with the keyboard open.
+
 ## v0.10.32 · Unreleased
 
 - In **Settings → Find**, search visible setting names or categories. Pick a result to focus it without changing it. Try “playback speed”, “portrait columns” or “haptic” on Android.

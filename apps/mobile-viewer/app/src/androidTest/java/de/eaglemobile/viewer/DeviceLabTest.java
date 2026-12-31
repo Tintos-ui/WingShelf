@@ -865,6 +865,13 @@ public final class DeviceLabTest {
                 assertNotNull(settings);
                 settings.click();
                 waitForPage(scenario,"settings","document.querySelector('#settings-dialog').open");
+                tapWebAction(scenario,"[data-settings-tab=playback]");
+                waitForPage(scenario,"playback settings","!document.querySelector('#settings-playback').hidden && document.querySelector('#pref-gif-detail').checked");
+                tapWebAction(scenario,"#quiet-playback");
+                waitForPage(scenario,"quiet preset","!document.querySelector('#pref-gif-detail').checked && document.querySelector('#pref-video-muted').checked && document.querySelector('#pref-gallery-video').value==='static'");
+                capture("quiet-playback");
+                tapWebAction(scenario,"#undo-setting");
+                waitForPage(scenario,"restore playback settings","document.querySelector('#pref-gif-detail').checked && document.querySelector('#undo-setting').hidden");
                 tapWebAction(scenario,"#find-setting");
                 waitForPage(scenario,"find settings","document.querySelector('#setting-finder').open");
                 scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript(

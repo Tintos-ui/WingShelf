@@ -64,6 +64,22 @@ function field(parent,label,value){
 function render(){
   const cards=$('cards'),actions=$('actions')
   cards.replaceChildren();actions.replaceChildren()
+  const marked=()=>rows.filter(row=>row.state==='review'&&row.approved)
+  const replace=settings?.mode==='replace'&&settings.tags
+  const submit=action(actions,'',()=>{
+    const group=marked()
+    if(group.length<2)return
+    catalog.commitReviewed(group.map(r=>({id:r.id,revision:r.revision,value:{...r.edit,tags:csv(r.edit.tags)}})),settings)
+    undos++
+    for(const row of group)row.state='applied'
+    render()
+  },true)
+  function updateGroup(){
+    const n=marked().length
+    submit.hidden=busy||n<2
+    submit.textContent=(replace?'Replace tags in ':'Apply to ')+n+' reviewed samples'
+  }
+  updateGroup()
   for(const row of rows){
     const el=add(cards,'article'),old=catalog.read(row.id)
     add(el,'h2',row.id+' · '+row.state)
@@ -81,9 +97,16 @@ function render(){
     if(row.state==='error')action(el,'Retry',()=>{row.state='pending';run()})
     if(row.state==='review'){
       add(el,'small','Local color probe v1 · sample measurements only')
+      const mark=action(el,'',()=>{row.approved=!row.approved;syncMark()})
+      function syncMark(){
+        mark.setAttribute('aria-pressed',String(!!row.approved))
+        mark.textContent=row.approved?'Remove from batch':'Include in batch'
+        updateGroup()
+      }
+      syncMark()
       for(const k of ['tags','title','description'])if(settings[k]){
         const input=field(el,k==='tags'?settings.mode==='replace'?'Replace all tags':'Tags to merge':k,row.edit[k])
-        input.oninput=()=>{row.edit[k]=input.value}
+        input.oninput=()=>{row.edit[k]=input.value;row.approved=false;syncMark()}
       }
       action(el,settings.mode==='replace'&&settings.tags?'Replace in sample':'Apply to sample',()=>{
         catalog.commit(row.id,{...row.edit,tags:csv(row.edit.tags)},settings,row.revision)

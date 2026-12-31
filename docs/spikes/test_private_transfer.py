@@ -10,6 +10,37 @@ class Lab(unittest.TestCase):
     def setUp(self):
         self.pair = Pair()
         self.addCleanup(self.pair.close)
+        self.pair.confirm(self.pair.identities())
+
+    def test_missing_or_swapped_confirmation(self):
+        p = Pair()
+        self.addCleanup(p.close)
+        with self.assertRaises(PermissionError):
+            p.run()
+        with self.assertRaises(PermissionError):
+            p.confirm(p.identities()[::-1])
+        p.confirm(p.identities())
+        with self.assertRaises(PermissionError):
+            p.confirm(p.identities())
+        self.assertEqual(p.sent, 0)
+
+    def test_expired_or_replaced(self):
+        p = self.pair
+        from pathlib import Path
+        root = Path(p.tmp.name)
+        (root/'pc.crt').write_bytes((root/'other.crt').read_bytes())
+        with self.assertRaises(PermissionError):
+            p.run()
+        self.assertEqual(p.sent, 0)
+        p.deadline = 0
+        with self.assertRaises(PermissionError):
+            p.confirm(p.identities())
+
+    def test_expired_before_dispatch(self):
+        self.pair.deadline = 0
+        with self.assertRaises(PermissionError):
+            self.pair.run()
+        self.assertEqual(self.pair.sent, 0)
 
     def test_reviewed_bytes(self):
         p = self.pair
@@ -89,6 +120,7 @@ class Lab(unittest.TestCase):
         for change in ('cancel', 'expire', 'revoke', 'revision', 'model'):
             with self.subTest(change=change):
                 p = Pair()
+                p.confirm(p.identities())
                 try:
                     with self.assertRaises((PermissionError, TimeoutError)):
                         p.run(late=change)

@@ -284,6 +284,7 @@ run_extra() {
     fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 934 )); then capture sample-review; fi
     if [[ "$stage" == localAiConnected ]] && (( current >= 934 )); then capture pc-ai-access; capture find-settings; fi
+    if [[ "$stage" == localAiConnected ]] && (( current >= 935 )); then capture quiet-playback; fi
     if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; if (( current >= 933 )); then capture labels-export; capture labels-restore; fi; if (( current >= 932 )); then capture people; fi; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 924 )); then capture reference-match; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 925 )); then capture capture-choices; fi

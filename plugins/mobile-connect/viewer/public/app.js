@@ -1383,7 +1383,23 @@ function renderSidebarPreferences(){
   }root.append(row)
  }
 }
-function changePreferences(patch){
+let lastSetting=null;
+function forgetSetting(){
+ lastSetting=null;
+ $('undo-setting').hidden=true;
+}
+function changePreferences(patch,undoing=false){
+ if($('settings-dialog').open){
+  const keys=Object.keys(patch).filter(key=>JSON.stringify(preferences[key])!==JSON.stringify(patch[key]));
+  if(keys.length){
+   forgetSetting();
+   // History deletion cannot be reversed. Never imply that Undo restores it.
+   if(!undoing&&keys.every(key=>settingKeys[settingsTab].includes(key)&&key!=='rememberHistory')){
+    lastSetting={tab:settingsTab,values:Object.fromEntries(keys.map(key=>[key,preferences[key]]))};
+    $('undo-setting').hidden=false;
+   }
+  }
+ }
   if('haptics' in patch)finishFeedback('');
   const old=preferences;preferences=normalizePreferences({...old,...patch});
   const saved=savePreferences(storage,preferences);
@@ -1423,8 +1439,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.32':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.32':data.offline?'Offline library · v0.10.32':data.paired?'Paired device · v0.10.32':testMode?'Password-free test mode · v0.10.32':'Device settings · v0.10.32';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.33':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.33':data.offline?'Offline library · v0.10.33':data.paired?'Paired device · v0.10.33':testMode?'Password-free test mode · v0.10.33':'Device settings · v0.10.33';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -3143,6 +3159,7 @@ const settingKeys={navigation:['startup','autoToolbar','sidebarHidden','sidebarO
 function setTab(kind,value){for(const b of document.querySelectorAll('[data-'+kind+'-tab]')){const active=b.dataset[kind+'Tab']===value;b.setAttribute('aria-selected',String(active));b.classList.toggle('selected',active)}for(const panel of document.querySelectorAll('[data-'+kind+'-panel]'))panel.hidden=panel.dataset[kind+'Panel']!==value}
 const settingsTabs=[...document.querySelectorAll('[data-settings-tab]')];
 function selectSettingsTab(tab){
+ if(lastSetting&&lastSetting.tab!==tab.dataset.settingsTab)forgetSetting();
  settingsTab=tab.dataset.settingsTab;
  setTab('settings',settingsTab);
  for(const button of settingsTabs)button.tabIndex=button===tab?0:-1;
@@ -3156,10 +3173,10 @@ function findSettings(){
  hits.replaceChildren();
  for(const tab of settingsTabs){
   const panel=$(tab.getAttribute('aria-controls'));
-  for(const row of panel.querySelectorAll('label.setting-row,a.setting-row,#local-ai')){
-   const control=row.matches('a')?row:row.querySelector('input,select');
+  for(const row of panel.querySelectorAll('label.setting-row,a.setting-row,#local-ai,.shortcut-setting,#quiet-playback')){
+   const control=row.matches('a,button')?row:row.querySelector('input,select');
    if(!control||control.disabled||row.hidden||control.hidden||row.parentElement.closest('section[hidden]'))continue;
-   const title=row.querySelector('strong')?.textContent||row.getAttribute('aria-label');
+   const title=row.querySelector('strong,.check-line span')?.textContent||row.getAttribute('aria-label')||(row.id==='quiet-playback'?'Reduce autoplay':'');
    if(!title)continue;
    const section=row.closest('section')?.querySelector('h3')?.textContent;
    const group=[...new Set([tab.textContent,section].filter(Boolean))].join(' · ');
@@ -3169,7 +3186,7 @@ function findSettings(){
    const button=document.createElement('button'),context=document.createElement('small');
    button.type='button';button.textContent=title;context.textContent=group;button.append(context);
    button.onclick=()=>{
-    if(row.hidden||control.disabled||!row.isConnected){findSettings();return}
+    if(row.hidden||control.disabled||!row.isConnected||!control.isConnected){findSettings();return}
     finder.close();selectSettingsTab(tab);
     control.focus({preventScroll:true});row.scrollIntoView({block:'center'});
     row.classList.add('setting-found');
@@ -3200,6 +3217,16 @@ settingsTabs.forEach((tab,i)=>{
  };
 });
 setTab('settings',settingsTab);
+$('settings-dialog').addEventListener('close',forgetSetting);
+$('quiet-playback').onclick=()=>changePreferences({
+ galleryVideo:'static',gifGallery:false,gifDetail:false,videoAutoplay:false,videoMuted:true
+});
+$('undo-setting').onclick=()=>{
+ if(!lastSetting||lastSetting.tab!==settingsTab)return;
+ const patch=lastSetting.values;
+ forgetSetting();changePreferences(patch,true);
+ settingsTabs.find(t=>t.dataset.settingsTab===settingsTab).focus();
+};
 $('reset-settings').onclick=()=>changePreferences(Object.fromEntries(settingKeys[settingsTab].map(key=>[key,defaults[key]])));
 (async()=>{
   try{
