@@ -1981,7 +1981,9 @@ public final class DeviceLabTest {
                 backup=labelBackupFlow(null,registry);
                 assertTrue(device.wait(Until.gone(By.text("Exporting library")),5000));
                 device.pressBack();
-                waitForPage(scenario,"leave label export",gallery+" && document.hasFocus()");
+                assertTrue(device.wait(Until.gone(By.text("Open library")),5000));
+                assertEquals(local.deviceId,registry.load().deviceId);
+                waitForPage(scenario,"leave label export",gallery+" && document.querySelector('#open-sidebar').getClientRects().length>0");
                 assertArrayEquals(original,Files.readAllBytes(localStore.target(localStore.current.ref(id,"media")).toPath()));
                 tapWebAction(scenario,"#open-sidebar");
                 waitForPage(scenario,"Local AI status entry", "!document.querySelector('#device-ai').hidden");
