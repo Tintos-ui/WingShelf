@@ -39,6 +39,16 @@ class AuditTests(unittest.TestCase):
             audit.capture_controls(self.root)
         firefox.write_text("\n".join(modes + ["Web Share text retained all three URLs"]))
         audit.capture_controls(self.root)
+        proof = ["Firefox: pinned video URL staged",
+                 "Firefox: video downloaded, no item committed before review",
+                 "Firefox: reviewed HTTPS video committed once 13379 3d3e714d6697c291d39d3da11a142d4a95b4fcda231758e79cc7edb4a9b5688d"]
+        base = firefox.read_text() + "\n"
+        for bad in ([], proof[:2], proof[::-1], proof + proof, proof[:2]+[proof[-1][:-1]+"0"]):
+            firefox.write_text(base + "\n".join(bad))
+            with self.assertRaisesRegex(ValueError, "HTTPS video"):
+                audit.capture_controls(self.root, direct=True)
+        firefox.write_text(base + "\n".join(proof))
+        audit.capture_controls(self.root, direct=True)
         (self.root / "VideoFilesTest.log").write_text("FAILURES!!!\nOK (1 test)\n")
         with self.assertRaisesRegex(ValueError, "VideoFilesTest"):
             audit.capture_controls(self.root)
@@ -384,6 +394,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit_packages.diagnostics("0.10.40"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.41"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.42"), files)
+        self.assertEqual(audit_packages.diagnostics("0.10.43"), files)
         self.assertEqual(len(files), 5)
         self.assertLess(sum(p.stat().st_size for p in files.values()), 120 * 1024)
         for file, markers in (("avc.mp4", (b"avc1", b"mp4a")), ("hevc.mp4", (b"hvc1", b"mp4a")),

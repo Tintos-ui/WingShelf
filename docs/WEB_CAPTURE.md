@@ -15,7 +15,7 @@ Build 919 checks incoming WebM and Matroska container headers, declared lengths,
 
 In build 911, share a text list or open Web capture and choose **Paste a list of links** with the address field empty. Paste up to 12 public HTTPS links, one per line, within 16,384 characters. Remove duplicates, headings and extra text. Optionally enter comma-separated tags. **Review links** validates the whole list locally. It opens the first link for review without fetching anything.
 
-Check the host, request a preview and decide whether to save. Common tags are editable on each preview. Manually replacing a link clears its suggested metadata and edited tags. Unchanged common tags stay in place. **Skip this link** advances and **Close** discards the remaining list. Saved items stay in the chosen library. A shared list may include sensitive query strings. Review them before requesting a preview.
+Check the host, request a preview and decide whether to save. Common tags are editable on each preview. Manually replacing a link clears its suggested metadata and edited tags. Unchanged common tags stay in place. **Skip this link** moves on without saving. Before leaving the batch, **Review skipped** brings those original links back in order, ahead of the current link. The destination folder stays selected. This discards unsaved edits and previews, so request a fresh preview before saving. **Close** discards all outstanding links, including skipped ones. Saved items stay in the chosen library. A shared list may include sensitive query strings. Review them before requesting a preview.
 
 ## Collect from one page
 

@@ -18,6 +18,20 @@ public final class CaptureSourceTest {
         }catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        // Two links are skipped around one successful save. Never replay that save.
+        List<CaptureSource.Item> sequence=CaptureSource.lines(
+            "https://a.example/1.png\nhttps://a.example/2.gif\nhttps://a.example/3.mp4\nhttps://a.example/4.mp4","Batch");
+        CaptureSource.Deferred skipped=new CaptureSource.Deferred();
+        skipped.add(sequence.get(0));skipped.add(sequence.get(2));
+        assert skipped.size()==2;
+        List<CaptureSource.Item> resumed=skipped.resume(sequence,3);
+        assert resumed.equals(List.of(sequence.get(0),sequence.get(2),sequence.get(3)));
+        assert skipped.size()==0 && resumed.get(2).tags.equals("Batch");
+        skipped.add(resumed.get(0));
+        assert skipped.resume(resumed,1).equals(resumed);
+        assert new CaptureSource.Deferred().size()==0;
+        try{skipped.resume(sequence,0);throw new AssertionError("Empty retry");}
+        catch(IllegalStateException expected){}
         File stage=File.createTempFile("public-video",".part");
         try{
             byte[] movie=Files.readAllBytes(new File("plugins/mobile-connect/viewer/test/fixtures/clip.mp4").toPath());

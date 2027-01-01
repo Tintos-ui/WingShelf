@@ -21,6 +21,7 @@ import org.json.JSONObject;
 /** Explicit two-step import. Opening a link is local until the user requests its preview. */
 final class WebCapture extends MediaSheet {
     private static final class Filing {
+        final CaptureSource.Deferred skipped=new CaptureSource.Deferred();
         Transfer transfer;
         LocalLibrary.CaptureFolder selected;
         CaptureSource.Preview parent;
@@ -118,19 +119,23 @@ final class WebCapture extends MediaSheet {
     }
     private static WebCapture review(Activity owner,OfflineStore store,Executor io,Runnable saved,List<CaptureSource.Item> items,int index,Filing filing){
         if(owner.isFinishing()||owner.isDestroyed()||showing(owner))return null;
+        if(owner instanceof MainActivity&&((MainActivity)owner).activeStorage()!=store)return null;
+        Runnable resume=()->review(owner,store,io,saved,filing.skipped.resume(items,index),0,filing);
         Runnable next=index+1<items.size()?()->review(owner,store,io,saved,items,index+1,filing):null;
         Runnable completed=()->{
             saved.run();
             if(next!=null)owner.getWindow().getDecorView().post(next);
         };
-        return new WebCapture(owner,store,io,completed,items.get(index),index,items.size(),next,filing);
+        return new WebCapture(owner,store,io,completed,items.get(index),index,items.size(),next,resume,filing);
     }
-    private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,CaptureSource.Item item,int index,int count,Runnable next,Filing filing){
+    private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,CaptureSource.Item item,int index,int count,Runnable next,Runnable resume,Filing filing){
         super(a,store,true,io,saved,"Web capture"+(count>1?" · "+(index+1)+" of "+count:""));
         sharedTags=item.tags;this.filing=filing;single=count==1&&filing.parent==null;page=filing.parent;
         if(count>1){
             label("Review each link separately. Close discards the remaining links. Saved items stay in your library.");
             if(next!=null)button("Skip this link",()->{
+                if(closed)return;
+                filing.skipped.add(item);
                 dialog.dismiss();
                 owner.getWindow().getDecorView().post(next);
             });
@@ -162,6 +167,14 @@ final class WebCapture extends MediaSheet {
         files.setVisibility(View.GONE);
         folderButton=button("",this::chooseFolder);
         folderLabel();
+        if(filing.skipped.size()>0){
+            label("Restore original links before this one. Unsaved edits are discarded. Closing ends this review.");
+            button("Review skipped ("+filing.skipped.size()+")",()->{
+                if(closed)return;
+                dialog.dismiss();
+                owner.getWindow().getDecorView().post(resume);
+            });
+        }
         choose=button("Choose media link",this::chooseLink);
         choose.setVisibility(View.GONE);
         image=add(new ImageView(a));image.getLayoutParams().height=dp(158);

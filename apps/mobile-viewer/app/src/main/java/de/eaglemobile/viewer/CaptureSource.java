@@ -73,6 +73,23 @@ final class CaptureSource {
         if(items.isEmpty())throw new Problem("Enter at least one public HTTPS link.");
         return items;
     }
+    /** Only original, explicitly skipped candidates in this review. No bytes or saved items. */
+    static final class Deferred {
+        private final List<Item> skipped=new ArrayList<>();
+        int size(){return skipped.size();}
+        void add(Item item){
+            if(skipped.size()>=12||skipped.contains(item))throw new IllegalStateException("Invalid capture queue");
+            skipped.add(item);
+        }
+        List<Item> resume(List<Item> items,int current){
+            if(skipped.isEmpty()||current<0||current>=items.size()||skipped.size()+items.size()-current>12)
+                throw new IllegalStateException("Invalid capture queue");
+            List<Item> remaining=new ArrayList<>(skipped);
+            remaining.addAll(items.subList(current,items.size()));
+            skipped.clear();
+            return remaining;
+        }
+    }
     static final class Item {
         final String url,source,title,description,tags;
         Item(String url,String source,String title,String description){

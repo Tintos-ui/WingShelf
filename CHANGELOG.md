@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.43 · Unreleased
+
+- In a Web Capture batch, **Review skipped** brings earlier skipped links back before the current item. Saved items stay out of the queue. Original links replace unsaved edits. Closing discards all pending links.
+
 ## v0.10.42 · Unreleased
 
 - **Web capture** accepts more complete MP4 responses and distinguishes download failures from missing previews. If Firefox offers a permitted download, choose the saved file from the error screen and review its destination. No support for restricted sites or segmented streams is implied.

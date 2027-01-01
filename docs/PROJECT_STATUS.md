@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.43 · Unreleased
+
+- In a Web Capture batch, **Review skipped** brings earlier skipped links back before the current item. Saved items stay out of the queue. Original links replace unsaved edits. Closing discards all pending links.
+
 ## v0.10.42 · Unreleased
 
 - **Manage libraries → Export backup → Include labels** now includes saved People & Characters combinations. Review the counts and keep the unencrypted ZIP private. Restore as a new library with 0.10.42 or later. Choosing **Without labels** excludes names from this overlay and its rules. Ordinary metadata may still contain names.

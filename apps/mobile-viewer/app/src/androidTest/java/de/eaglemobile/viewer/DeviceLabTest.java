@@ -15,6 +15,8 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.view.InputDevice;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -76,13 +78,13 @@ public final class DeviceLabTest {
     // Test-only cumulative timings. Keep elapsed values in seconds so the log
     // sanitizer need not expose long numeric identifiers or user-facing strings.
     private long measureStart,webIdleMs,nativeTapMs,webTapMs;
-    private int webTaps,nativeTaps;
+    private int webTaps,nativeTaps,stableTaps;
     private void checkpoint(String stage) {
         if(measureStart==0)return;
         android.util.Log.i("WingShelfViewer","Bench "+stage+
             " elapsedS="+((SystemClock.elapsedRealtime()-measureStart)/1000.0)+
             " web="+webTaps+" webS="+(webTapMs/1000.0)+" idleS="+(webIdleMs/1000.0)+
-            " native="+nativeTaps+" nativeS="+(nativeTapMs/1000.0));
+            " native="+nativeTaps+" nativeS="+(nativeTapMs/1000.0)+" stable="+stableTaps);
     }
 
     private void capture(String label) {
@@ -626,15 +628,52 @@ public final class DeviceLabTest {
         tapNativeText("Fingerprint matches");
     }
 
+    // Sheet transitions produce unrelated accessibility traffic. An already visible
+    // unique app button can be tapped once two fresh accessibility snapshots agree on its bounds.
+    // Ambiguous, moving or offscreen controls still use the full UiAutomator path.
+    private Rect visibleButton(String text) {
+        android.app.UiAutomation ui=InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        ui.clearCache();
+        AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+        if(root==null || !app.getPackageName().contentEquals(String.valueOf(root.getPackageName())))return null;
+        Rect result=null;
+        for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(text)){
+            if(!text.equals(String.valueOf(node.getText())) || !node.isVisibleToUser())continue;
+            if(result!=null || !node.isEnabled() || !node.isClickable()
+                    || !"android.widget.Button".contentEquals(String.valueOf(node.getClassName())))return null;
+            result=new Rect();node.getBoundsInScreen(result);
+            if(result.height()<40 || result.width()<40)return null;
+        }
+        return result;
+    }
+
+    private boolean tapStableButton(String text) {
+        if(measureStart==0 || android.os.Build.VERSION.SDK_INT<33)return false;
+        Rect before=visibleButton(text);
+        if(before==null)return false;
+        SystemClock.sleep(64);
+        if(!before.equals(visibleButton(text)))return false;
+        assertTrue("Touch rejected: "+text,device.click(before.centerX(),before.centerY()));
+        stableTaps++;
+        return true;
+    }
+
     private void tapNativeText(String text) throws Exception {
         long tapStart=SystemClock.elapsedRealtime();
+        if(tapStableButton(text)){
+            nativeTapMs+=SystemClock.elapsedRealtime()-tapStart;nativeTaps++;
+            return;
+        }
         UiObject2 target=device.findObject(By.text(text).enabled(true));
         if(target==null){
             try{new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(new androidx.test.uiautomator.UiSelector().text(text));}catch(Exception ignored){}
             target=device.wait(Until.findObject(By.text(text).enabled(true)),10000);
         }
         assertNotNull("Missing native action: "+text,target);target.click();
-        nativeTapMs+=SystemClock.elapsedRealtime()-tapStart;nativeTaps++;
+        long spent=SystemClock.elapsedRealtime()-tapStart;
+        if(measureStart!=0 && spent>1500)
+            android.util.Log.i("WingShelfViewer","Slow tap "+(nativeTaps+1)+" seconds="+(spent/1000.0));
+        nativeTapMs+=spent;nativeTaps++;
     }
     /** Release-specific management screens and durable individual allowances. */
     @Test public void managementConnected() throws Exception {
@@ -1843,6 +1882,13 @@ public final class DeviceLabTest {
                         assertTrue(device.wait(Until.hasObject(By.text(second)),10000));
                         assertTrue(device.wait(Until.hasObject(By.text("Request to video.example")),10000));
                         if(sharedList){
+                            tapNativeText("Review skipped (1)");
+                            assertTrue(device.wait(Until.hasObject(By.text(address)),10000));
+                            assertFalse(device.hasObject(By.text("Review skipped (1)")));
+                            assertTrue(device.hasObject(By.text("Load preview").enabled(true)));
+                            assertTrue(device.hasObject(By.text("Folder · Reference photos")));
+                            tapNativeText("Skip this link");
+                            assertTrue(device.wait(Until.hasObject(By.text(second)),10000));
                             assertTrue(device.wait(Until.hasObject(By.text("Folder · Reference photos")),5000));
                             tapNativeText("Folder · Reference photos");
                             UiObject2 clear=device.wait(Until.findObject(By.res("android","button3")),5000);
@@ -2178,7 +2224,24 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#tagger-lab");
                 tapNativeText("Select six");
                 tapNativeText("Preview selection");
-                assertTrue("Missing sample review",device.wait(Until.hasObject(By.textStartsWith("6 / 6 processed")),30000));
+                // The lab WebView replaces its live status several times while decoding.
+                // Read a fresh accessibility tree under the same 30 s deadline.
+                long reviewDeadline=SystemClock.elapsedRealtime()+30000;
+                boolean sampleReviewed=false;
+                do {
+                    if(android.os.Build.VERSION.SDK_INT>=33)
+                        InstrumentationRegistry.getInstrumentation().getUiAutomation().clearCache();
+                    sampleReviewed=device.hasObject(By.textStartsWith("6 / 6 processed"));
+                    if(!sampleReviewed)SystemClock.sleep(200);
+                } while(!sampleReviewed && SystemClock.elapsedRealtime()<reviewDeadline);
+                if(!sampleReviewed){
+                    for(UiObject2 row:device.findObjects(By.pkg(app.getPackageName()))){
+                        String label=row.getText();
+                        if(label!=null && (label.contains("processed") || label.contains("selected") || label.contains("locally")))
+                            android.util.Log.i("WingShelfViewer","Lab status: "+label);
+                    }
+                }
+                assertTrue("Missing sample review",sampleReviewed);
                 for(String name:new String[]{"A.png","B.jpg","pulse.gif","loop.webp","avc.mp4","vp9.webm"}){
                     assertFalse("Decoder error for "+name,device.hasObject(By.text(name+" · error")));
                 }
