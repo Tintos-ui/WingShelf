@@ -276,6 +276,7 @@ run_extra() {
       capture labels-combine
       capture saved-combination
       if (( current >= 939 )); then capture jpeg-review; fi
+      if (( current >= 944 )); then capture people-batch-landscape; fi
       if (( current >= 943 )); then capture people-batch; fi
       if (( current >= 942 )); then capture crop-position; fi
       if (( current >= 941 )); then capture gif-ready; capture gif-saved; fi

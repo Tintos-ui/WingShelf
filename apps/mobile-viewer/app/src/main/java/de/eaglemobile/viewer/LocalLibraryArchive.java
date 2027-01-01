@@ -17,6 +17,7 @@ import static de.eaglemobile.viewer.LocalLibrary.require;
  */
 final class LocalLibraryArchive {
     private LocalLibraryArchive() {}
+    private static final String WITH_RULES="wingshelf-library/3";
     private static final String WITH_LABELS="wingshelf-library/2";
     private static final String SCHEMA = "wingshelf-library/1";
     private static final List<String> TEXT_FIELDS = Arrays.asList("name","url","annotation");
@@ -130,8 +131,10 @@ final class LocalLibraryArchive {
                 .put("format",SCHEMA).put("name",c.displayName()).put("items",backupRows(doc,false));
         if(labels!=null){
             labels.check(active,trash.storage);
-            People.portable(labels.rows,null);
             catalog.put("format",WITH_LABELS).put("manualLabels",labels.rows);
+            if(labels.combinations.length()>0)
+                catalog.put("format",WITH_RULES).put("manualCombinations",labels.combinations);
+            new Review(catalog,"");
         }
         JSONObject deleted = new JSONObject().put("items",backupRows(trash.storage.document(),true));
         JSONObject settings = settings(org);
@@ -239,14 +242,19 @@ final class LocalLibraryArchive {
 
     static final class Review {
         final String fingerprint;
-        final int count,links;
+        final int count,links,combinations;
         final boolean labelled;
         Review(JSONObject raw,String fingerprint)throws Exception{
             this.fingerprint=fingerprint;
-            labelled=WITH_LABELS.equals(raw.getString("format"));
+            boolean withRules=WITH_RULES.equals(raw.getString("format"));
+            require(withRules==raw.has("manualCombinations"),"Inconsistent combination format.");
+            labelled=withRules||WITH_LABELS.equals(raw.getString("format"));
             require(labelled||SCHEMA.equals(raw.getString("format")),"Unsupported WingShelf backup.");
             require(labelled==raw.has("manualLabels"),"Inconsistent label format.");
-            List<People.Group> groups=labelled?People.portable(raw.getJSONArray("manualLabels"),null):Collections.emptyList();
+            List<People.Rule> rules=new ArrayList<>();
+            List<People.Group> groups=labelled?People.portable(raw.getJSONArray("manualLabels"),null,
+                    withRules?raw.getJSONArray("manualCombinations"):null,rules):Collections.emptyList();
+            combinations=rules.size();
             count=groups.size();
             int total=0;
             for(People.Group g:groups)total+=g.links.size();
@@ -327,7 +335,7 @@ final class LocalLibraryArchive {
                         .put("items",deleted).put("hidden",hidden).put("localTrash",true));
             }
             active.commit(doc);
-            if(actual.labelled)People.restoreNew(active,trash.storage,raw.getJSONArray("manualLabels"),include);
+            if(actual.labelled)People.restoreNew(active,trash.storage,raw.getJSONArray("manualLabels"),raw.optJSONArray("manualCombinations"),include);
         } catch (Exception failed) {
             for (File root : owned) discard(root);
             throw failed;

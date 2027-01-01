@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.41
+# From public Beta 0.10.5 to candidate 0.10.42
+
+## v0.10.42 · Unreleased
+
+- **Manage libraries → Export backup → Include labels** now includes saved People & Characters combinations. Review the counts and keep the unencrypted ZIP private. Restore as a new library with 0.10.42 or later. Choosing **Without labels** excludes names from this overlay and its rules. Ordinary metadata may still contain names.
 
 ## v0.10.41 · Unreleased
 

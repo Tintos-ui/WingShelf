@@ -1698,6 +1698,7 @@ public final class DeviceLabTest {
                 tapNativeText(action);
                 assertTrue(title,device.wait(Until.hasObject(By.text(title)),15000));
                 assertTrue(device.hasObject(By.textContains("2 labels, 2 links")));
+                assertTrue(device.hasObject(By.textContains("1 saved combination")));
                 if(attempt==1)capture(source==null?"labels-export":"labels-restore");
                 UiObject2 press=device.wait(Until.findObject(By.res("android",attempt==0?"button2":"button3").enabled(true)),5000);
                 assertNotNull(press);
@@ -1716,6 +1717,8 @@ public final class DeviceLabTest {
                 assertEquals(1,p.find("Star").size());
                 assertEquals(1,p.find("Mica").size());
                 assertEquals(1,p.assigned().size());
+                assertEquals(1,p.rules().size());
+                assertEquals("Nova and Mica",p.rules().get(0).label(p));
                 return null;
             }
             while(SystemClock.elapsedRealtime()<deadline){
@@ -1746,6 +1749,7 @@ public final class DeviceLabTest {
     }
 
     @Test public void standaloneOffline() throws Exception {
+        long offlineStart=SystemClock.elapsedRealtime();
         byte[] backup;
         Connection.Store registry = new Connection.Store(app);
         Connection previous = registry.load();
@@ -2067,6 +2071,7 @@ public final class DeviceLabTest {
                 tapNativeText("Library & backup");
                 assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));
                 backup=labelBackupFlow(null,registry);
+                android.util.Log.i("WingShelfViewer","Offline through backup ms="+(SystemClock.elapsedRealtime()-offlineStart));
                 assertTrue(device.wait(Until.gone(By.text("Exporting library")),5000));
                 device.pressBack();
                 assertTrue(device.wait(Until.gone(By.text("Open library")),5000));
@@ -2334,28 +2339,48 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#select-all");
                 waitForPage(scenario,"both selected","document.querySelector('#selection-count').textContent==='2 selected'");
                 waitForPage(scenario,"batch label entry","document.querySelector('#people-selection')?.offsetWidth>0");
-                tapWebAction(scenario,"#people-selection");
-                tapNativeText("Nova · Star");
-                tapNativeText("Mica");
-                tapNativeText("Review links");
-                assertTrue(device.wait(Until.hasObject(By.textStartsWith("2 new links")),5000));
-                device.waitForIdle(1000);
-                capture("people-batch");
-                tapNativeText("Back to labels");
-                assertEquals(1,People.open(localStore).assigned().size());
-                tapNativeText("Review links");
-                tapNativeText("Add links");
-                assertTrue(device.wait(Until.hasObject(By.text("Added 2 links")),10000));
-                People mergedLabels=People.open(localStore);
-                assertEquals(2,mergedLabels.find("star").get(0).links.size());
-                assertEquals(2,mergedLabels.find("mica").get(0).links.size());
-                assertEquals(1,mergedLabels.rules().size());
-                tapNativeText("Undo last change");
-                assertTrue(device.wait(Until.hasObject(By.text("Assignment undone")),10000));
-                assertEquals(java.util.Collections.singleton(id+":"+localStore.current.ref(id,"media").revision),
-                    People.open(localStore).assigned());
-                device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000).click();
-                assertTrue(device.wait(Until.gone(By.text("Assignment undone")),5000));
+                android.util.Log.i("WingShelfViewer","Offline before label batches ms="+(SystemClock.elapsedRealtime()-offlineStart));
+                for(boolean landscape:new boolean[]{false,true}){
+                    try{
+                        if(landscape){
+                            device.setOrientationLeft();
+                            waitForPage(scenario,"landscape selection","innerWidth>innerHeight && document.querySelector('#selection-count').textContent==='2 selected'");
+                        }
+                        long startBatch=SystemClock.elapsedRealtime();
+                        tapWebAction(scenario,"#people-selection");
+                        tapNativeText("Nova · Star");
+                        tapNativeText("Mica");
+                        tapNativeText("Review links");
+                        assertTrue(device.wait(Until.hasObject(By.textStartsWith("2 new links")),5000));
+                        device.waitForIdle(1000);
+                        capture(landscape?"people-batch-landscape":"people-batch");
+                        long reviewed=SystemClock.elapsedRealtime();
+                        tapNativeText("Back to labels");
+                        assertEquals(1,People.open(localStore).assigned().size());
+                        tapNativeText("Review links");
+                        long commitStart=SystemClock.elapsedRealtime();
+                        tapNativeText("Add links");
+                        assertTrue(device.wait(Until.hasObject(By.text("Added 2 links")),10000));
+                        People mergedLabels=People.open(localStore);
+                        assertEquals(2,mergedLabels.find("star").get(0).links.size());
+                        assertEquals(2,mergedLabels.find("mica").get(0).links.size());
+                        assertEquals(1,mergedLabels.rules().size());
+                        long undoStart=SystemClock.elapsedRealtime();
+                        tapNativeText("Undo last change");
+                        assertTrue(device.wait(Until.hasObject(By.text("Assignment undone")),10000));
+                        assertEquals(java.util.Collections.singleton(id+":"+localStore.current.ref(id,"media").revision),
+                            People.open(localStore).assigned());
+                        assertEquals(1,People.open(localStore).rules().size());
+                        android.util.Log.i("WingShelfViewer","Label UI landscape="+landscape+" reviewMs="+(reviewed-startBatch)+
+                            " retryMs="+(commitStart-reviewed)+" applyMs="+(undoStart-commitStart)+" undoMs="+(SystemClock.elapsedRealtime()-undoStart));
+                        device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000).click();
+                        assertTrue(device.wait(Until.gone(By.text("Assignment undone")),5000));
+                    }finally{
+                        if(landscape)device.setOrientationNatural();
+                    }
+                }
+                waitForPage(scenario,"return to portrait selection","innerWidth<innerHeight && document.querySelector('#selection-count').textContent==='2 selected'");
+                android.util.Log.i("WingShelfViewer","Offline after label batches ms="+(SystemClock.elapsedRealtime()-offlineStart));
                 tapWebAction(scenario,"#bulk-metadata-open");
                 waitForPage(scenario,"review five stars","(()=>{const f=document.querySelector('#bulk-field');if(!f.closest('dialog').open)return false;f.value='rating';f.dispatchEvent(new Event('change'));return document.querySelector('#bulk-rating').value==='5'})()");
                 tapWebAction(scenario,"#bulk-metadata-apply");

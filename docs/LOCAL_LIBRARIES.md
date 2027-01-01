@@ -47,7 +47,7 @@ When an otherwise valid catalog contains a missing or incomplete Eagle original 
 
 Starting in 0.10.31, **Include labels** writes human-readable names, aliases and manual links (including Trash) to the **unencrypted ZIP**. Anyone with the archive can read them. **Without labels** keeps the earlier backup format. Neither option removes names already present in ordinary tags or notes. Version 0.10.30 stores manual links on the device only. Its older archives still restore, but cannot recover those links.
 
-Review the label and link counts before restoring a labelled archive with 0.10.31 or later. Choose **Without labels** to leave the manual records out of the new library. A link must match both the restored item ID and its original SHA-256. Equal filenames or matching bytes elsewhere cannot attach a label. Missing or changed source links are counted and skipped on export. Malformed or mismatched references stop restoration. No face templates, AI vectors or Eagle credentials belong to the label records. Deleting a label later leaves earlier backups intact.
+Review the label, link and saved combination counts before restoring. Backups with combinations require 0.10.42 or later. Label-only archives still work with 0.10.31 or later. Choose **Without labels** to leave the manual records out of the new library. A link must match both the restored item ID and its original SHA-256. Equal filenames or matching bytes elsewhere cannot attach a label. Missing or changed source links are counted and skipped on export. Malformed or mismatched references stop restoration. No face templates, AI vectors or Eagle credentials belong to the label records. Deleting a label later leaves earlier backups intact.
 
 [PeopleBackupTest](../apps/mobile-viewer/test/PeopleBackupTest.java) covers identical originals in independent libraries, same-name variants, unassigned items, aliases, multi-assignments, old archives and rollback on provider or registry failure.
 
@@ -94,5 +94,10 @@ same spelling. Undo the deletion before another edit or closing the sheet.
 
 Saved Searches keep ordinary gallery criteria. Apply one first, then open
 a saved combination to use both. The label rule does not store your search
-history or matching items. Library backups with names enabled transfer the
-labels and links only. Recreate combinations in the restored library.
+history or matching items. From 0.10.42, **Include labels** also saves any saved combinations in the
+unencrypted ZIP (format 3). Each export uses fresh keys to link both sides
+of each rule to the labels in this archive. Restore assigns fresh local IDs
+and preserves the order of **First without second**. Missing, duplicate or
+foreign references stop the restore. **Without labels** omits combinations
+as well. No combinations are inferred for older archives. A backup with
+labels but no rules keeps format 2, and one without labels keeps format 1.

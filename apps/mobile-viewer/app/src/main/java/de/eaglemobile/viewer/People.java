@@ -227,7 +227,7 @@ final class People {
     // A portable row has no device identity, local database key or derived data.
     // Only the new library gets fresh group IDs after the originals are verified.
     static final class Backup {
-        final JSONArray rows=new JSONArray();
+        final JSONArray rows=new JSONArray(),combinations=new JSONArray();
         final byte[] baseline;
         final File activeFile,trashFile;
         int skipped,links;
@@ -261,6 +261,7 @@ final class People {
         if(db.groups.isEmpty())return result;
         Map<String,String> mapped=new HashMap<>();
         collect(active,mapped);collect(trash,mapped);
+        Map<String,String> keys=new HashMap<>();
         for(Group g:db.groups){
             JSONArray links=new JSONArray();
             for(String pair:g.links){
@@ -268,17 +269,32 @@ final class People {
                 if(exact==null){result.skipped++;continue;}
                 links.put(exact);result.links++;
             }
-            result.rows.put(new JSONObject().put("name",g.name).put("aliases",g.names()).put("links",links));
+            JSONObject row=new JSONObject().put("name",g.name).put("aliases",g.names()).put("links",links);
+            if(!db.saved.isEmpty()){
+                String key=UUID.randomUUID().toString();
+                keys.put(g.id,key);
+                row.put("key",key);
+            }
+            result.rows.put(row);
+        }
+        for(Rule rule:db.saved){
+            result.combinations.put(new JSONObject().put("a",keys.get(rule.a))
+                    .put("b",keys.get(rule.b)).put("mode",rule.match.name()));
         }
         return result;
     }
     static List<Group> portable(JSONArray rows,Set<String> eligible)throws Exception{
+        return portable(rows,eligible,null,new ArrayList<>());
+    }
+    // Archive keys are random per export. Never resolve by name, position or a device ID.
+    static List<Group> portable(JSONArray rows,Set<String> eligible,JSONArray combinations,List<Rule> restored)throws Exception{
+        Map<String,String> ids=new HashMap<>();
         if(rows.length()>1000||rows.toString().getBytes(StandardCharsets.UTF_8).length>LIMIT)
             throw new IOException("Oversized label metadata.");
         List<Group> result=new ArrayList<>();
         for(int i=0;i<rows.length();i++){
             JSONObject obj=rows.getJSONObject(i);
-            if(obj.length()!=3||!(obj.get("name") instanceof String)||!(obj.get("aliases") instanceof String))
+            if(obj.length()!=(combinations==null?3:4)||!(obj.get("name") instanceof String)||!(obj.get("aliases") instanceof String))
                 throw new IOException("Invalid label metadata.");
             JSONArray values=obj.getJSONArray("links");
             Set<String> links=new LinkedHashSet<>();
@@ -289,20 +305,39 @@ final class People {
                         (eligible!=null&&!eligible.contains(pair)))
                     throw new IOException("Label reference does not match the archive.");
             }
-            result.add(new Group(UUID.randomUUID().toString(),obj.getString("name"),
+            String id=UUID.randomUUID().toString();
+            if(combinations!=null){
+                Object key=obj.get("key");
+                if(!(key instanceof String)||!UUID.fromString((String)key).toString().equals(key)||
+                        ids.put((String)key,id)!=null)throw new IOException("Invalid label key.");
+            }
+            result.add(new Group(id,obj.getString("name"),
                     aliases(obj.getString("aliases")),links));
         }
         validate(result);
+        if(combinations!=null){
+            if(combinations.length()<1||combinations.length()>24)throw new IOException("Invalid combination count.");
+            for(int i=0;i<combinations.length();i++){
+                JSONObject row=combinations.getJSONObject(i);
+                String a=ids.get(row.get("a")),b=ids.get(row.get("b"));
+                if(row.length()!=3||a==null||b==null||a.equals(b)||!(row.get("mode") instanceof String))
+                    throw new IOException("Invalid combination reference.");
+                Rule rule=new Rule(a,b,Match.valueOf(row.getString("mode")));
+                for(Rule r:restored)if(r.same(rule))throw new IOException("Duplicate combination.");
+                restored.add(rule);
+            }
+        }
         return result;
     }
-    static void restoreNew(OfflineStore active,OfflineStore trash,JSONArray rows,boolean include)throws Exception{
+    static void restoreNew(OfflineStore active,OfflineStore trash,JSONArray rows,JSONArray combinations,boolean include)throws Exception{
         People people=open(active);
         if(people.disk!=null||!active.deviceId.equals(trash.deviceId))throw new IOException("Expected fresh local storage.");
         Map<String,String> mapped=new HashMap<>();
         collect(active,mapped);collect(trash,mapped);
         for(Map.Entry<String,String> e:mapped.entrySet())
             if(!e.getKey().equals(e.getValue()))throw new IOException("Original revision mismatch.");
-        List<Group> checked=portable(rows,mapped.keySet());
-        if(include)people.save(checked);
+        List<Rule> rules=new ArrayList<>();
+        List<Group> checked=portable(rows,mapped.keySet(),combinations,rules);
+        if(include)people.save(checked,rules);
     }
 }

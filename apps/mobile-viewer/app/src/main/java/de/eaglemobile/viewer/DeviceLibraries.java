@@ -164,6 +164,9 @@ final class DeviceLibraries {
         a.pickDeviceFile(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),RESTORE);
     }
+    private static String combinations(int count){
+        return count+(count==1?" saved combination":" saved combinations");
+    }
     private void export(){
         if(!a.libraryReady())return;
         Connection owner=a.activeLibrary();
@@ -177,7 +180,8 @@ final class DeviceLibraries {
             String reminder="This ZIP is unencrypted. It contains originals, metadata and local Trash. Save it privately. Pairing credentials are excluded.";
             boolean available=labels!=null&&labels.rows.length()>0;
             String details=available?"\n\nPeople & Characters · "+labels.rows.length()+" labels, "+labels.links+
-                " links including Trash. “Include labels” saves readable names and aliases in this ZIP. Restore with 0.10.31 or later.":"";
+                " links including Trash, "+combinations(labels.combinations.length())+". “Include labels” saves readable names, aliases and combinations in this ZIP. Restore with "+
+                (labels.combinations.length()>0?"0.10.42":"0.10.31")+" or later.":"";
             if(labels==null)details="\n\nPeople & Characters could not be verified. This backup will exclude all labels. The original data will stay on this device.";
             else if(labels.skipped>0)details+="\n"+labels.skipped+" missing or changed links will be skipped. Labels are kept.";
             AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Export library backup?")
@@ -200,7 +204,7 @@ final class DeviceLibraries {
             }
         },review->{
             String summary=review.labelled?"People & Characters · "+review.count+" labels, "+review.links+
-                " links. Choose whether to restore these private names and aliases.":"This older format has no People & Characters data.";
+                " links, "+combinations(review.combinations)+". Choose whether to restore these private names, aliases and combinations.":"This older format has no People & Characters data.";
             AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Restore as a new library?")
                 .setMessage(summary+"\n\nOnly use trusted backups. Originals and links are verified during restore. Existing libraries and Eagle links are unchanged.")
                 .setNegativeButton("Cancel",null)
@@ -213,7 +217,10 @@ final class DeviceLibraries {
         Connection expected=a.activeLibrary();
         task("Restoring backup",()->LocalLibraryArchive.restoreRegistered(a.getFilesDir(),
             a.getContentResolver().openInputStream(uri),review,include,
-            created->a.registerRestored(expected,created)),a::showRestored);
+            created->a.registerRestored(expected,created)),created->{
+                a.showRestored(created);
+                if(review.labelled)notice("Restored "+combinations(include?review.combinations:0)+".");
+            });
     }
     void exportOriginal(String id,String name,String type){
         if(!a.libraryReady() || !a.activeLibrary().local())return;
@@ -253,7 +260,7 @@ final class DeviceLibraries {
                     LocalLibraryArchive.export(a.getFilesDir(),owner,out,labels);
                 }
                 return true;
-            },unused->notice("Backup exported."));
+            },unused->notice("Backup exported · "+combinations(labels==null?0:labels.combinations.length())+"."));
         }
     }
     private boolean allowed(Uri uri){
