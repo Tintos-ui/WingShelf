@@ -4,7 +4,7 @@
         <provider android:name="de.eaglemobile.viewer.RichFixture"
             android:authorities="de.eaglemobile.viewer.test.rich"
             android:exported="false" android:grantUriPermissions="true" />
-        <receiver android:name="de.eaglemobile.viewer.RichFixture$Access"
+        <receiver android:name="de.eaglemobile.viewer.RichFixtureAccess"
             android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

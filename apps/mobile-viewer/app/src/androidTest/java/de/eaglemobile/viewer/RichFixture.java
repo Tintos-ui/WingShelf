@@ -11,16 +11,6 @@ public final class RichFixture extends ContentProvider {
     static final Uri GIF=Uri.parse("content://de.eaglemobile.viewer.test.rich/motion.gif");
     static final Uri PNG=Uri.parse("content://de.eaglemobile.viewer.test.rich/poster.png");
 
-    public static final class Access extends BroadcastReceiver {
-        @Override public void onReceive(Context context,Intent request){
-            for(Uri uri:new Uri[]{GIF,PNG}){
-                if("grant".equals(request.getAction()))
-                    context.grantUriPermission("de.eaglemobile.viewer",uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                else context.revokeUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            }
-            setResultCode(71);
-        }
-    }
     static byte[] original(Uri uri) {
         if(GIF.equals(uri))return android.util.Base64.decode("R0lGODlhJAAYAIEAAP+lAAAAgAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQADAAAACwAAAAAJAAYAAAIWAADCBxIsKDBgwgTKlxoEIDDhxABMJwYseJEhhUjXlyYEeJGhR0ffkwY0uFIhCUlnmxYciXLkC4LpoxJcCZNgTZv5qS5M2ZPlz9XBj05dGTRj0dvKl26MSAAIfkEARoAAgAsAAACABcAFACB/6UAAACAAAAAAAAACE8AAwgcSDCAAAAIEyoEULDhwYULGxZ8CDGhRIIUKzK8KDBjRY4dNVoE6REiSIMiEZ4sGZFkyo0cWSpc+ZJmSpsicWrU+dHlTZ85ge4UWjEgACH5BAEjAAIALAwAAgAXABQAgf+lAAAAgAAAAAAAAAhPAAMIHEgwgAAACBMqBFCw4cGFCxsWfAgxoUSCFCsyvCgwY0WOHTVaBOkRIkiDIhGeLBmRZMqNHFkqXPmSZkqbInFq1PnR5U2fOYHuFFoxIAA7",0);
         if(PNG.equals(uri))return android.util.Base64.decode("iVBORw0KGgoAAAANSUhEUgAAACQAAAAYCAIAAAAd2sgZAAAAOUlEQVR4nGNkYGhgoBdgoptNDAwMjP+XElIR3UAty+jqs1HLRi0btWzUslHLRi0btWwwW8Y4bFtXAMcXA64fUtD5AAAAAElFTkSuQmCC",0);

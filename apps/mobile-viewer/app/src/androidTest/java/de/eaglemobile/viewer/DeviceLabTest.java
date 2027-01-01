@@ -1961,7 +1961,7 @@ public final class DeviceLabTest {
 
     private void fixtureGrant(boolean allow)throws Exception{
         String response=device.executeShellCommand("am broadcast --user current --include-stopped-packages -n "+
-            "'de.eaglemobile.viewer.test/de.eaglemobile.viewer.RichFixture$Access' -a "+(allow?"grant":"revoke"));
+            "de.eaglemobile.viewer.test/de.eaglemobile.viewer.RichFixtureAccess -a "+(allow?"grant":"revoke"));
         assertTrue(response,response.contains("result=71"));
         for(Uri uri:new Uri[]{RichFixture.GIF,RichFixture.PNG}){
             assertEquals(allow,app.checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),
