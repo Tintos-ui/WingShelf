@@ -73,7 +73,20 @@ public final class DeviceLabTest {
         return new File(app.getFilesDir(), name);
     }
 
+    // Test-only cumulative timings. Keep elapsed values in seconds so the log
+    // sanitizer need not expose long numeric identifiers or user-facing strings.
+    private long measureStart,webIdleMs,nativeTapMs,webTapMs;
+    private int webTaps,nativeTaps;
+    private void checkpoint(String stage) {
+        if(measureStart==0)return;
+        android.util.Log.i("WingShelfViewer","Bench "+stage+
+            " elapsedS="+((SystemClock.elapsedRealtime()-measureStart)/1000.0)+
+            " web="+webTaps+" webS="+(webTapMs/1000.0)+" idleS="+(webIdleMs/1000.0)+
+            " native="+nativeTaps+" nativeS="+(nativeTapMs/1000.0));
+    }
+
     private void capture(String label) {
+        checkpoint(label);
         android.util.Log.i("TestRunner", "Capture " + label);
         device.waitForIdle(1000);
         assertTrue("Screenshot failed", device.takeScreenshot(directory(label + ".png")));
@@ -298,6 +311,7 @@ public final class DeviceLabTest {
 
     // Native action links require a real Android touch, not a script-dispatched click.
     private void tapWebAction(ActivityScenario<MainActivity> activity, String selector) throws Exception {
+        long tapStart=SystemClock.elapsedRealtime();
         String element = "document.querySelector(" + JSONObject.quote(selector) + ")";
         // Scroll first, then wait for the real Android frame to settle. On a
         // slower emulator, tapping during the first scroll frame can hit a
@@ -309,7 +323,9 @@ public final class DeviceLabTest {
             view.evaluateJavascript(element+".scrollIntoView({block:'center',inline:'center',behavior:'instant'})", value -> scrolled.countDown());
         });
         assertTrue("Scroll did not settle: " + selector, scrolled.await(5, TimeUnit.SECONDS));
+        long idleStart=SystemClock.elapsedRealtime();
         device.waitForIdle(1500);
+        webIdleMs+=SystemClock.elapsedRealtime()-idleStart;
         waitForPage(activity, "action hit target " + selector,
             "(()=>{const e="+element+";if(!e)return false;const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()");
         waitForWebFrame(activity, "scrolled action " + selector);
@@ -347,6 +363,7 @@ public final class DeviceLabTest {
             down.recycle();
             up.recycle();
         }
+        webTapMs+=SystemClock.elapsedRealtime()-tapStart;webTaps++;
     }
 
     private void confirmNativeDialog(String title) {
@@ -610,12 +627,14 @@ public final class DeviceLabTest {
     }
 
     private void tapNativeText(String text) throws Exception {
+        long tapStart=SystemClock.elapsedRealtime();
         UiObject2 target=device.findObject(By.text(text).enabled(true));
         if(target==null){
             try{new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(new androidx.test.uiautomator.UiSelector().text(text));}catch(Exception ignored){}
             target=device.wait(Until.findObject(By.text(text).enabled(true)),10000);
         }
         assertNotNull("Missing native action: "+text,target);target.click();
+        nativeTapMs+=SystemClock.elapsedRealtime()-tapStart;nativeTaps++;
     }
     /** Release-specific management screens and durable individual allowances. */
     @Test public void managementConnected() throws Exception {
@@ -1749,7 +1768,7 @@ public final class DeviceLabTest {
     }
 
     @Test public void standaloneOffline() throws Exception {
-        long offlineStart=SystemClock.elapsedRealtime();
+        long offlineStart=SystemClock.elapsedRealtime();measureStart=offlineStart;
         byte[] backup;
         Connection.Store registry = new Connection.Store(app);
         Connection previous = registry.load();
@@ -2727,6 +2746,7 @@ public final class DeviceLabTest {
             registry.select(previous.deviceId);
             assertTrue(previous.samePairing(registry.load()));
         }
+        checkpoint("complete");
     }
 
     @Test public void insightsConnected() throws Exception { reviewInsights(true); }
