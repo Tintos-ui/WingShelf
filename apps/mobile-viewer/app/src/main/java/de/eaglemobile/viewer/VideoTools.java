@@ -454,7 +454,7 @@ final class VideoTools extends MediaSheet {
         details.setTextSize(16);
         String sound=clip.copy.audio?"AAC audio included":"No audio track";
         details.setText(String.format(Locale.ROOT,
-            "%s · %.3f s · %s\nRequested %.3f–%.3f s\nKeyframe start %.6f s\n%s",
+            "%s · %.3f s · %s\nRequested %.3f–%.3f s\nKeyframe start %.6f s\nThe last sample may end before or after the requested cut.\n%s",
             sound,clip.durationMs/1000d,android.text.format.Formatter.formatFileSize(owner,result.length()),
             selection.start/1000d,selection.end/1000d,clip.copy.startUs/1000000d,
             standalone?"Save a new item in "+destination:"Choose a new file in Android Files"));

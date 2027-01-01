@@ -1847,6 +1847,7 @@ public final class DeviceLabTest {
         tapNativeText("Prepare MP4 trim");
         assertTrue(device.wait(Until.hasObject(By.textStartsWith("No audio track")),20000));
         assertTrue(device.hasObject(By.textContains("Keyframe start 0.300000 s")));
+        assertTrue(device.hasObject(By.textContains("before or after the requested cut")));
         capture("mp4-silent");
         confirmNativeDialog("Save MP4 copy?");
         long deadline=SystemClock.elapsedRealtime()+20000;
