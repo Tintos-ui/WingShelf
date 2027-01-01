@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.49 · Unreleased
+
+Check rich-import.png and the final richCopies step in standaloneOffline. A separate test APK grants read-only access to a three-frame GIF and PNG, then revokes both after cancel and import. The API 37 receiver test injects ContentInfo. Real keyboard and context-menu delivery remain hardware checks.
+
 ## v0.10.48 · Unreleased
 
 Check feed-selected.png with the selected IDs and scroll restoration in DeviceLabTest. The separate selectedFeedSandbox instrumentation entry requires an empty disposable profile. Review playback interruptions and touch targets on hardware.

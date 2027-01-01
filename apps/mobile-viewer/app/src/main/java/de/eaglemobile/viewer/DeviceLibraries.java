@@ -324,8 +324,9 @@ final class DeviceLibraries {
             kind="image/gif".equals(type)?"GIF":type!=null&&type.startsWith("image/")?"image":
                 type!=null&&type.startsWith("video/")?"video":"file";
         }catch(Exception ignored){kind="file";}
-        new AlertDialog.Builder(a).setTitle("Import into "+dest+"?")
-            .setMessage(uris.size()+" "+kind+" selected · WingShelf keeps its own copies and skips exact duplicates. Nothing is sent to Eagle.")
+        String selectionText=uris.size()+" "+kind+" selected · WingShelf keeps its own copies and skips exact duplicates. Nothing is sent to Eagle.";
+        AlertDialog review=new AlertDialog.Builder(a).setTitle("Import into "+dest+"?")
+            .setMessage(selectionText)
             .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,w)->{
                 if(a.activeStorage()!=off)return;
                 AtomicBoolean stop=new AtomicBoolean();TextView progress=progress();
@@ -367,6 +368,37 @@ final class DeviceLibraries {
                     a.refreshDeviceGallery();notice(summary);
                 },()->stop.set(true),progress);
             }).show();
+        // Metadata only. A slow or revoked provider must not block review or require
+        // opening the originals.
+        if(uris.size()>1){
+            AtomicBoolean closed=new AtomicBoolean();
+            review.setOnDismissListener(d->closed.set(true));
+            review.setMessage(selectionText+"\n\nChecking file types…");
+            java.util.concurrent.ForkJoinPool.commonPool().execute(()->{
+                int gifs=0,images=0,videos=0,other=0,checked=0;
+                for(Uri uri:uris){
+                    if(closed.get()||checked==32)break;
+                    String type=null;
+                    try{type=a.getContentResolver().getType(uri);}catch(RuntimeException unavailable){}
+                    if("image/gif".equalsIgnoreCase(type))gifs++;
+                    else if(type!=null&&type.toLowerCase(Locale.ROOT).startsWith("image/"))images++;
+                    else if(type!=null&&type.toLowerCase(Locale.ROOT).startsWith("video/"))videos++;
+                    else other++;
+                    checked++;
+                }
+                List<String> parts=new ArrayList<>();
+                if(gifs>0)parts.add(gifs+(gifs==1?" GIF":" GIFs"));
+                if(images>0)parts.add(images+(images==1?" other image":" other images"));
+                if(videos>0)parts.add(videos+(videos==1?" video":" videos"));
+                if(other>0)parts.add(other+" other or unknown");
+                String detail=(checked<uris.size()?"Reported types (first "+checked+" only)":"Reported types")
+                    +"\n"+android.text.TextUtils.join(" · ",parts);
+                a.runOnUiThread(()->{
+                    if(!closed.get()&&review.isShowing()&&off==a.activeStorage())
+                        review.setMessage(selectionText+"\n\n"+detail);
+                });
+            });
+        }
     }
     TextView progress(){
         TextView view=a.label("Preparing…",15,TEXT);int pad=a.dp(24);view.setPadding(pad,pad,pad,pad);return view;

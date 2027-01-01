@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.48
+# From public Beta 0.10.5 to candidate 0.10.49
+
+## v0.10.49 · Unreleased
+
+Add media → Paste media. Review reported file types and destination before importing. For selections over 32, the breakdown covers only the first 32. File validation occurs on import. Check whether the keyboard offers an original animation or only a still, then reopen offline.
 
 ## v0.10.48 · Unreleased
 

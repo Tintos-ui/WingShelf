@@ -1959,6 +1959,76 @@ public final class DeviceLabTest {
         return bytes.toByteArray();
     }
 
+    private void fixtureGrant(boolean allow)throws Exception{
+        String response=device.executeShellCommand("am broadcast --user current --include-stopped-packages -n "+
+            "'de.eaglemobile.viewer.test/de.eaglemobile.viewer.RichFixture$Access' -a "+(allow?"grant":"revoke"));
+        assertTrue(response,response.contains("result=71"));
+        for(Uri uri:new Uri[]{RichFixture.GIF,RichFixture.PNG}){
+            assertEquals(allow,app.checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED);
+            assertFalse(app.checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==android.content.pm.PackageManager.PERMISSION_GRANTED);
+            if(!allow)try(java.io.InputStream denied=app.getContentResolver().openInputStream(uri)){
+                fail("Source still readable after revoke");
+            }catch(SecurityException|java.io.FileNotFoundException expected){}
+        }
+    }
+
+    private void richCopies(Connection.Store registry,Connection previous)throws Exception{
+        Connection local=LocalLibrary.create(app.getFilesDir(),"Motion study","");
+        registry.save(local);
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            waitForLibrary(scenario,local,false);
+            for(boolean commit:new boolean[]{false,true}){
+                tapNativeText("Add media");
+                tapNativeText("Paste media");
+                assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")),10000));
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                fixtureGrant(true);
+                try{
+                    scenario.onActivity(a->{
+                        View input=null;
+                        for(View root:android.view.inspector.WindowInspector.getGlobalWindowViews()){
+                            View focus=root.findFocus();
+                            if(focus instanceof EditText && focus.getReceiveContentMimeTypes()!=null)input=focus;
+                        }
+                        assertNotNull(input);
+                        ClipData clip=ClipData.newUri(a.getContentResolver(),"Motion",RichFixture.GIF);
+                        clip.addItem(a.getContentResolver(),new ClipData.Item(RichFixture.PNG));
+                        assertNull(input.performReceiveContent(new android.view.ContentInfo.Builder(
+                            clip,android.view.ContentInfo.SOURCE_INPUT_METHOD).build()));
+                    });
+                    assertTrue("Missing type breakdown",device.wait(Until.hasObject(By.textContains("1 GIF · 1 other image")),10000));
+                    assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
+                    if(commit){
+                        capture("rich-import");
+                        confirmNativeDialog("Import into Motion study?");
+                        waitForPage(scenario,"both pasted originals","document.querySelectorAll('#gallery .tile-hit').length===2");
+                    }else{
+                        device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000).click();
+                        assertTrue(device.wait(Until.gone(By.text("Import into Motion study?")),5000));
+                    }
+                }finally{fixtureGrant(false);}
+                assertEquals(commit?2:0,new OfflineStore(directory("offline"),local.deviceId).current.count);
+            }
+            scenario.recreate();
+            waitForLibrary(scenario,local,false);
+            tapNativeText("Open library");
+            waitForPage(scenario,"reopened after revoke","document.querySelectorAll('#gallery .tile-hit img').length===2 && "+
+                "[...document.querySelectorAll('#gallery .tile-hit img')].every(i=>i.naturalWidth>0)");
+            OfflineStore saved=new OfflineStore(directory("offline"),local.deviceId);
+            java.util.Set<String> types=new java.util.HashSet<>();
+            for(String id:saved.current.index.keySet()){
+                OfflineStore.Ref media=saved.current.ref(id,"media");
+                assertTrue(types.add(media.type));
+                assertArrayEquals(RichFixture.original("image/gif".equals(media.type)?RichFixture.GIF:RichFixture.PNG),
+                    Files.readAllBytes(saved.target(media).toPath()));
+            }
+            assertTrue(types.contains("image/gif") && types.contains("image/png"));
+            android.util.Log.i("TestRunner","Rich import: cancel zero, revoked, reopened GIF + PNG byte equal");
+        }finally{registry.select(previous.deviceId);}
+    }
+
     @Test public void standaloneOffline() throws Exception {
         long offlineStart=SystemClock.elapsedRealtime();measureStart=offlineStart;
         byte[] backup;
@@ -3035,6 +3105,7 @@ public final class DeviceLabTest {
             registry.select(previous.deviceId);
             assertTrue(previous.samePairing(registry.load()));
         }
+        richCopies(registry,previous);
         checkpoint("complete");
     }
 

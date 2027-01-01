@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.49 · Unreleased
+
+Local multi-file reviews summarize provider-reported types for up to 32 distinct content URIs. The total covers the full selection. No originals are copied until confirmation.
+
 ## v0.10.48 · Unreleased
 
 [Selected Media Feed](MEDIA_FEED.md#browse-the-current-selection) plays a temporary set in gallery order without changing the regular feed position.
