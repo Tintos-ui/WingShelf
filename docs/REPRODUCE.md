@@ -53,12 +53,19 @@ Transfer only the two verified CI inputs above to the existing trusted local sig
 assets="$work/assets"
 (cd "$assets" && sha256sum -- * > "$out/local.sha256")
 python scripts/ci/verify_release.py "$assets" --channel beta > "$out/verified.json"
-git ls-remote https://github.com/Tintos-ui/WingShelf.git refs/heads/release/beta "refs/tags/v$v"
 ```
 
-Require exactly WingShelf-vX.Y.Z.apk, WingShelf-Connect-vX.Y.Z.eagleplugin, WingShelf-vX.Y.Z.emcupdate, WingShelf-vX.Y.Z.update.json and SHA256SUMS.txt with the actual version. Inspect the verifier result and require only the exact Beta head in the ref output. Recheck immediately before publication.
+Require exactly WingShelf-vX.Y.Z.apk, WingShelf-Connect-vX.Y.Z.eagleplugin, WingShelf-vX.Y.Z.emcupdate, WingShelf-vX.Y.Z.update.json and SHA256SUMS.txt with the actual version. Keep the reviewed signing receipt and its independently confirmed SHA-256 outside the checkout. The receipt must contain a single full commit link in the form `[Commit SHA](https://github.com/Tintos-ui/WingShelf/commit/SHA)` and one exact `| filename | bytes | sha256 |` row per asset. Stop on any format or digest discrepancy.
 
-Follow [release authority and signing rules](RELEASES.md). Use the official GitHub browser session with repository release rights. If needed, hand private login control to the maintainer and wait for control to return. Never exchange credentials or codes in chat. Prepare a prerelease draft targeting the tested commit, attach exactly the five checked files and verify names, sizes, target, hashes where available and prerelease selection. Never select Latest. Stop on ambiguity or a moved ref.
+After the pre-signing absence check, evidence review, signing and release authorization, create the missing tag explicitly at the full verified commit using a create-only operation. Never use a default target, replace a tag or allow a release form to create one implicitly. Stop if the tag appears unexpectedly. Read back the remote target before attaching assets. From the clean candidate root run the following gate and require exit zero again immediately before publication and after download with the public files.
+
+```bash
+python scripts/quality/prepublish.py "$sha" "$assets" "$receipt" "$receipt_sha256"
+```
+
+The gate repeats asset verification, matches the reviewed receipt and checks the remote Beta head and exact tag commit, peeling annotated tags. Tag existence alone (`gh --verify-tag`) cannot establish the commit. The check is a point-in-time read. Stop on ref changes or unavailable data.
+
+Follow [release authority and signing rules](RELEASES.md). Use an authorized GitHub session. Attach only the five checked files to the existing verified tag's prerelease draft. Check names, sizes, hashes, target and prerelease selection. Never select Latest. Keep account credentials private.
 
 After authorized publication, check the peeled tag against the SHA and the public release API for draft=false, prerelease=true and exactly five uploaded assets. Match every API digest to local.sha256. Download all five to a new public directory, then run:
 

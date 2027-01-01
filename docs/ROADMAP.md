@@ -150,7 +150,7 @@ The original gates below still apply to Stable. For the cumulative v0.9.4 and v0
 
 ## Web Capture & Browser Integration
 
-[Android sharing and experimental extension source](WEB_CAPTURE.md) shipped in the cumulative v0.10.3 Beta. Test browser compatibility and review extension distribution before wider rollout.
+The [Mobile Browser Extension](WEB_CAPTURE.md) supports explicit media selection. Firefox for Android is the current compatibility target. Verify handoff, file retrieval and import separately for each supported browser.
 
 - Design a reusable capture core with single-item selection, batch gallery, format/resolution filters, screenshots, source metadata, and a Scroll & Collect session that discovers newly loaded media during manual scrolling. Evaluate optional bounded auto-scroll and per-site adapters only where supported; no universal site coverage is promised.
 - Keep Android share-menu import available for browsers without compatible extensions. Evaluate shared desktop/mobile WebExtension code only where useful; use original UI and verify licenses before reusing third-party code or assets.

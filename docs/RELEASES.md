@@ -24,7 +24,7 @@ python scripts/ci/verify_release.py /path/to/finished/assets --channel stable
 ```
 
 3. Require a zero exit and retain the JSON result. This checks exact checksums, update signatures and payloads, original APK signer, application identity, channel, version, alignment and deterministic plugin contents. Repeat the check after any artifact change. The verifier only reads finished files and public verification material. Never upload signing credentials to CI.
-4. Record the SHA, reviewed run, audit, verification result and applicable authorization (standing Beta or explicit Stable). Publish only those verified bytes. Keep the remaining real-device checks distinct in the handover.
+4. Record the SHA, reviewed run, audit, verification result and applicable authorization (standing Beta or explicit Stable). For Beta, require the [remote tag and signing receipt gate](REPRODUCE.md#signing-and-publication-handoff) before upload and immediately before publication. Publish only those verified bytes. Keep the remaining real-device checks distinct in the handover.
 
 ## Release documentation checklist
 
