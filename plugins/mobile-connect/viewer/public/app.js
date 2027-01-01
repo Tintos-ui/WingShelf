@@ -1003,6 +1003,7 @@ function updateSelectionUI(){
   $('review-organize').disabled=galleryBusy||!total;
   $('review-collect').hidden=!selectionView?.rule;
   $('wall-open').disabled=galleryBusy||total<2;
+  $('feed-selection').disabled=!editMode||!chosen.size||galleryBusy;
   $('wall-selection').disabled=galleryBusy||chosen.size<2;
   $('move-up').hidden=$('move-down').hidden=!reorder;
   $('move-up').disabled=$('move-down').disabled=!chosen.size||galleryBusy;
@@ -1268,13 +1269,13 @@ function feedStateChanged(){
     if(metadata)refreshMetadataGallery();else reload({keepSelection:true});
     return;
   }
-  $('gallery-menu-open').focus({preventScroll:true});
+  $(saved.selected?'feed-selection':'gallery-menu-open').focus({preventScroll:true});
   window.scrollTo(0,saved.y);
 }
 const mediaFeed=createMediaFeed({document,storage,nativeVideo,fetchRows:rowsForIds,getPreferences:()=>preferences,
   onBookmark:id=>{
     const session=feedReturn;
-    if(!session||session.library!==nativeStatus?.libraryKey||session.generation!==generation)return;
+    if(!session||session.selected||session.library!==nativeStatus?.libraryKey||session.generation!==generation)return;
     feedBookmark(storage,session.library,id);
     if(session.profile?.available())profilePositions(storage,session.library).remember(session.profile.id,id);
   },onState:feedStateChanged});
@@ -1292,14 +1293,20 @@ function discardFeed(){
   feedReturn=null;
   mediaFeed.close();
 }
-async function openMediaFeed(resume=false,profile=null){
+async function openMediaFeed(resume=false,profile=null,selected=false){
   if(galleryBusy||$('detail').open||mediaWall.opened||mediaFeed.opened||!total)return;
-  if(applyPendingSearch()){renderFilters();await reload();if(galleryBusy||!total)return}
-  const request=feedRequest={profile,library:nativeStatus?.libraryKey,generation,y:window.scrollY,controller:new AbortController(),animations:[]};
+  if(selected&&(!editMode||!chosen.size))return;
+  if(applyPendingSearch()){renderFilters();await reload();if(selected||galleryBusy||!total)return}
+  const selection=selected?new Set(chosen):null;
+  const request=feedRequest={profile,selected,library:nativeStatus?.libraryKey,generation,y:window.scrollY,controller:new AbortController(),animations:[]};
   galleryDrag.cancel();galleryBusy=true;updateSelectionUI();
   try{
-    const ids=await idsForFilter({signal:request.controller.signal});
+    const ordered=await idsForFilter({signal:request.controller.signal});
+    const ids=selected?ordered.filter(id=>selection.has(id)):ordered;
     if(request!==feedRequest||request.generation!==generation||$('app').hidden||document.querySelector('dialog[open]'))return;
+    if(selected&&(!editMode||ids.length!==selection.size||chosen.size!==selection.size||ids.some(id=>!chosen.has(id)))){
+      setStatus('Selection changed. Review the gallery and try again.');return;
+    }
     if(!ids.length){setStatus('No items available in this gallery.');return}
     if(request.library!==nativeStatus?.libraryKey||profile&&!profile.available())return;
     const bookmark=!resume?null:profile?profilePositions(storage,request.library).get(profile.id):feedBookmark(storage,request.library);
@@ -1467,8 +1474,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.47':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.47':data.offline?'Offline library · v0.10.47':data.paired?'Paired device · v0.10.47':testMode?'Password-free test mode · v0.10.47':'Device settings · v0.10.47';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.48':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.48':data.offline?'Offline library · v0.10.48':data.paired?'Paired device · v0.10.48':testMode?'Password-free test mode · v0.10.48':'Device settings · v0.10.48';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -3223,6 +3230,7 @@ actionIcon($('collection-save'),'star','Save as dynamic collection');
 iconButton($('feed-pin'),'pin');
 actionIcon($('feed-auto'),'timer','Auto');
 for(const [id,name] of [['feed-close','back'],['feed-shuffle','shuffle']])iconButton($(id),name);
+$('feed-selection').onclick=()=>openMediaFeed(false,null,true);
 $('feed-open').onclick=$('review-feed').onclick=()=>{closeActionMenus();return openMediaFeed()};
 $('feed-resume').onclick=()=>{closeActionMenus();return openMediaFeed(true)};
 $('review-organize').onclick=editGallery;

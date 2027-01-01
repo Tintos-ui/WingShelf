@@ -96,3 +96,32 @@ test('loaded plugin confirms a manually installed update and keeps backup',()=>{
   assert.equal(history.state,'confirmed');assert.equal(history.backup,'old');
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 });
+
+test('Connect distinguishes a current redistribution, a newer Beta and an older signed package',()=>{
+ // Fixed historical inputs, independent of the current manifest and UI mocks.
+ const installed='0.10.48';
+ function release(version,id,prerelease){
+   const sample=fixture({},version);
+   const pkg=U.verifyPackage(sample.raw,publicKey);
+   assert.equal(pkg.m.version,version);
+   assert.throws(()=>U.verifyPackage(sample.raw),/signatur/);
+   return {tag_name:'v'+version,prerelease,draft:false,
+     assets:[{name:'WingShelf-v'+version+'.emcupdate',id,state:'uploaded',size:sample.raw.length}]};
+ }
+ const older=release('0.10.47',1,false),current=release('0.10.48',2,false),future=release('0.11.0',3,true);
+ for(const channel of ['stable','beta']){
+   assert.deepEqual(U.selectRelease([older],installed,channel),{available:false});
+   const same=U.selectRelease([current,older],installed,channel);
+   assert.equal(same.asset,2);
+   assert.equal(U.compare(same.version,installed),0);
+ }
+ const list=[future,current,older];
+ assert.equal(U.selectRelease(list,installed,'stable').asset,2);
+ const newer=U.selectRelease(list,installed,'beta');
+ assert.equal(newer.asset,3);
+ assert.equal(U.compare(newer.version,installed),1);
+ for(const invalid of [{...future,draft:true},{...future,assets:current.assets},
+                       {...future,assets:future.assets.concat(future.assets)}]){
+   assert.deepEqual(U.selectRelease([invalid],installed,'beta'),{available:false});
+ }
+});

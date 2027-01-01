@@ -246,15 +246,15 @@ final class FeedMusic {
         scroll.addView(root);
         android.widget.TextView status=new android.widget.TextView(host);
         status.setTextSize(16);root.addView(status);
+        android.widget.TextView note=new android.widget.TextView(host);
         if(!feedback.isEmpty()){
-            android.widget.TextView note=new android.widget.TextView(host);
             note.setText(feedback);root.addView(note);feedback="";
         }
         android.widget.LinearLayout transport=row(root);
         android.widget.Button play=control(transport,"Play",()->{
             if(!current(tracks))return;
             if(player!=null&&player.getPlayWhenReady())player.pause();
-            else start(tracks,null);
+            else {note.setVisibility(android.view.View.GONE);start(tracks,null);}
             if(refresh!=null)refresh.run();
         });
         android.widget.Button next=control(transport,"Next",()->{

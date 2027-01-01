@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.48 · Unreleased
+
+Check feed-selected.png with the selected IDs and scroll restoration in DeviceLabTest. The separate selectedFeedSandbox instrumentation entry requires an empty disposable profile. Review playback interruptions and touch targets on hardware.
+
 ## v0.10.47 · Unreleased
 
 Check gif-saved.png after Save & open. The saved GIF now opens in a fresh viewer without a competing metadata reload.

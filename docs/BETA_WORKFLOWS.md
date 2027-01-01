@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.42
+# From public Beta 0.10.5 to candidate 0.10.48
+
+## v0.10.48 · Unreleased
+
+Select mixed items out of order. Choose **Play selected in Media Feed**, enable Auto and check the last item. Back should restore the original selection and scroll position. Check that **Continue feed** still opens the previous regular position.
 
 ## v0.10.47 · Unreleased
 

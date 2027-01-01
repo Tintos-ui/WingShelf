@@ -321,3 +321,77 @@ test('Renaming preserves a profile position and forgetting it leaves gallery Con
  $('saved-close').click();$('gallery-menu-open').click();
  await $('feed-resume').click();assert.equal(dialog.dataset.active,'CLIP');
 });
+
+test('selected feed follows the gallery across pages without changing Continue or the selection',async t=>{
+  const {$,dialog,storage,calls,ids}=await fixture(t,{extra:65});
+  const key='eagle-mobile-viewer.feed.v1:last:demo';
+  storage.set(key,'PINE');
+  $('edit-gallery').click();
+  assert($('feed-selection').disabled);
+  await $('select-all').click();
+  assert.equal(ids().length,60);
+  await $('feed-selection').click();
+  assert.equal($('feed-position').textContent,'1 / 69');
+  assert(window.eagleMobileBack());
+  $('deselect-all').click();
+  const pick=i=>$('gallery').children[i].querySelector('.tile-hit').click();
+  pick(2);pick(0);pick(1);
+  window.scrollY=650;
+  const offset=calls.length;
+  await $('feed-selection').click();
+  assert.equal($('feed-position').textContent,'1 / 3');
+  assert.equal(dialog.dataset.active,'COAST');
+  const queried=calls.slice(offset).filter(c=>c.url.startsWith('/api/items-by-id')).flatMap(c=>new URL(c.url,location.href).searchParams.get('ids').split(','));
+  assert.deepEqual(new Set(queried),new Set(['COAST','CLIP','MOTION']));
+  $('feed-interval').onchange({target:{value:'3'}});
+  $('feed-auto').click();
+  for(const id of ['CLIP','MOTION']){
+    for(let n=0;n<100&&dialog.dataset.active!==id;n++)await delay(45);
+    assert.equal(dialog.dataset.active,id);
+  }
+  assert.equal(dialog.dataset.auto,'false');
+  window.scrollY=0;
+  assert(window.eagleMobileBack());
+  assert.equal(window.scrollY,650);
+  assert.equal($('selection-count').textContent,'3 selected');
+  assert.equal(storage.get(key),'PINE');
+  assert(!$('open-selection').disabled);
+});
+
+test('selected feed cancels pending launch on Back and library switch',async t=>{
+  const {$,hooks,dialog,state}=await fixture(t);
+  $('edit-gallery').click();
+  $('gallery').children[2].querySelector('.tile-hit').click();
+  for(const action of ['back','switch']){
+    const pending=Promise.withResolvers();
+    let signal;
+    hooks.ids=options=>{signal=options.signal;return pending.promise};
+    const launch=$('feed-selection').click();
+    await until(()=>signal,'selection IDs');
+    if(action==='back')assert(window.eagleMobileBack());
+    else{state.libraryKey='other';await window.eagleMobileRefreshStatus()}
+    assert(signal.aborted);
+    pending.resolve();await launch;
+    assert(!dialog.open);
+  }
+});
+
+test('offline selected feed retains saved positions and closes on library change',async t=>{
+  const {$,dialog,state,storage}=await fixture(t,{offline:true,custom:true});
+  const bookmark='eagle-mobile-viewer.feed.v1:last:demo';
+  storage.set(bookmark,'PINE');
+  const positions='eagle-mobile-viewer.feed.v1:profiles:demo';
+  storage.set(positions,JSON.stringify([['study','COAST']]));
+  const before=[storage.get(bookmark),storage.get(positions)];
+  $('edit-gallery').click();
+  for(const n of [3,1])$('gallery').children[n].querySelector('.tile-hit').click();
+  await $('feed-selection').click();
+  assert.equal(dialog.dataset.active,'MOTION');
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  state.libraryKey='elsewhere';
+  await window.eagleMobileRefreshStatus();
+  assert(!dialog.open);
+  assert.deepEqual([storage.get(bookmark),storage.get(positions)],before);
+  assert(!storage.has('eagle-mobile-viewer.feed.v1:last:elsewhere'));
+});

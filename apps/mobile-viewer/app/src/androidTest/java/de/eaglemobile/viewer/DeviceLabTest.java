@@ -1017,6 +1017,74 @@ public final class DeviceLabTest {
         "document.querySelector('#filters .selected')?.dataset.type,document.querySelector('#sort-select').value," +
         "document.querySelector('#shuffle-gallery').getAttribute('aria-pressed'),Math.round(scrollY)])";
 
+    // Dedicated entry for a clean disposable emulator, independent of a paired server.
+    @Test public void selectedFeedSandbox() throws Exception {
+        Connection.Store registry=new Connection.Store(app);
+        assertTrue(registry.list().isEmpty());
+        Connection local=LocalLibrary.create(app.getFilesDir(),"Feed study","");
+        OfflineStore store=LocalLibrary.storage(app.getFilesDir(),local.deviceId);
+        String image=stripedStudy(store,70,false,false);
+        for(int i=0;i<6;i++)stripedStudy(store,71+i,true,false);
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        VideoGif animation=new VideoGif(bytes,64,48);
+        int[] pixels=new int[64*48];
+        java.util.Arrays.fill(pixels,0xffff0000);animation.frame(pixels,11);
+        java.util.Arrays.fill(pixels,0xff0000ff);animation.frame(pixels,29);animation.finish();
+        String gif=LocalLibrary.add(store,new ByteArrayInputStream(bytes.toByteArray()),"Two colors.gif","image/gif",null).getString("id");
+        for(int i=0;i<5;i++)stripedStudy(store,90+i,false,false);
+        String clip;
+        try(java.io.InputStream video=app.getAssets().open("diagnostics/avc.mp4")){
+            clip=LocalLibrary.add(store,video,"Motion.mp4","video/mp4",null).getString("id");
+        }
+        stripedStudy(store,96,true,false);
+        registry.save(local);
+        device.wakeUp();
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            try{
+                waitForLibrary(scenario,local,false);
+                assertTrue("Missing library entry",device.wait(Until.hasObject(By.text("Open library").enabled(true)),15000));
+                device.waitForIdle(1500);
+                tapNativeText("Open library");
+                waitForPage(scenario,"offline document","location.hostname.endsWith('.eagle.invalid') && document.readyState==='complete'");
+                reviewSelectedFeed(scenario,local,image,gif,clip);
+            }catch(AssertionError failure){
+                capture("feed-start-failed");
+                throw failure;
+            }
+        }
+    }
+
+    private void reviewSelectedFeed(ActivityScenario<MainActivity> scenario,Connection local,String image,String gif,String clip)throws Exception{
+        String key="'eagle-mobile-viewer.feed.v1:last:"+local.deviceId+"'";
+        waitForPage(scenario,"mixed gallery","document.querySelectorAll('#gallery .tile-hit').length>3 && !document.querySelector('#feed-open').disabled");
+        tapWebAction(scenario,"#gallery-menu-open");
+        tapWebAction(scenario,"#edit-gallery");
+        for(String id:new String[]{gif,clip,image}){
+            String tile="#gallery [data-item-id='"+id+"'] .tile-hit";
+            tapWebAction(scenario,tile);
+            waitForPage(scenario,"picked tile","document.querySelector("+JSONObject.quote(tile)+").getAttribute('aria-pressed')==='true'");
+        }
+        waitForPage(scenario,"freeze selected order","(()=>{const rows=[...document.querySelectorAll('#gallery [data-item-id]')];"+
+            "window.__picks=rows.filter(r=>r.querySelector('.tile-hit[aria-pressed=true]')).map(r=>r.dataset.itemId);"+
+            "const other=rows.find(r=>!__picks.includes(r.dataset.itemId));if(!other||__picks.length!==3)return false;"+
+            "window.__oldBookmark=localStorage.getItem("+key+");localStorage.setItem("+key+",other.dataset.itemId);window.__keep=other.dataset.itemId;"+
+            "document.querySelector('#feed-selection').addEventListener('click',()=>window.__atPick=Math.round(scrollY),{once:true});return true})()");
+        tapWebAction(scenario,"#feed-selection");
+        String dialog="document.querySelector('#feed-dialog')";
+        waitForPage(scenario,"first pick",dialog+".open && "+dialog+".dataset.active===__picks[0] && document.querySelector('#feed-position').textContent==='1 / 3'");
+        capture("feed-selected");
+        tapWebAction(scenario,"#feed-auto");
+        waitForPage(scenario,"second pick",dialog+".dataset.active===__picks[1]");
+        waitForPage(scenario,"stop at last pick",dialog+".dataset.active===__picks[2] && "+dialog+".dataset.auto==='false' && document.querySelector('#feed-next').disabled");
+        device.pressBack();
+        waitForPage(scenario,"return to selected tiles","!"+dialog+".open && Math.abs(scrollY-__atPick)<2 && localStorage.getItem("+key+")===__keep && "+
+            "JSON.stringify([...document.querySelectorAll('#gallery .tile-hit[aria-pressed=true]')].map(e=>e.closest('[data-item-id]').dataset.itemId))===JSON.stringify(__picks)");
+        waitForPage(scenario,"restore fixture position","(()=>{if(__oldBookmark===null)localStorage.removeItem("+key+");else localStorage.setItem("+key+",__oldBookmark);return true})()");
+        tapWebAction(scenario,"#selection-done");
+        waitForPage(scenario,"leave selection","document.querySelector('#selection-bar').hidden");
+    }
+
     private void reviewSavedPosition(ActivityScenario<MainActivity> scenario) throws Exception {
         tapWebAction(scenario,"#filter-open");
         tapWebAction(scenario,"#filter-saved-open");
@@ -1181,6 +1249,7 @@ public final class DeviceLabTest {
             tapNativeText("Play");
             checkMusic(scenario,true);
             assertTrue(device.wait(Until.hasObject(By.textStartsWith("Playing · "+file)),10000));
+            assertFalse(device.hasObject(By.textContains("Tap Play to listen.")));
             capture("music-linked");
             tapNativeText("Pause");
             assertTrue(device.wait(Until.hasObject(By.textStartsWith("Paused · "+file)),8000));
@@ -2741,6 +2810,7 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 tapNativeText("Open library");
                 waitForPage(scenario,"GIF search fixture","document.querySelector(\"#gallery [data-item-id='"+gifId+"'] .tile-hit\")?.offsetWidth>0");
+                reviewSelectedFeed(scenario,local,referenceId,gifId,clipId);
                 String firstVideo="#gallery [data-item-id='"+clipId+"'] .tile-hit";
                 String secondVideo="#gallery [data-item-id='"+longer+"'] .tile-hit";
                 waitForPage(scenario,"video comparison fixtures","document.querySelector("+JSONObject.quote(firstVideo)+")&&!!document.querySelector("+JSONObject.quote(secondVideo)+")");

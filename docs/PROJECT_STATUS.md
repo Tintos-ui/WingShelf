@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.48 · Unreleased
+
+[Selected Media Feed](MEDIA_FEED.md#browse-the-current-selection) plays a temporary set in gallery order without changing the regular feed position.
+
 ## v0.10.47 · Unreleased
 
 Android supports [single-track repair](MEDIA_FEED.md#android-music). A partial set of grants can no longer replace the saved queue.
