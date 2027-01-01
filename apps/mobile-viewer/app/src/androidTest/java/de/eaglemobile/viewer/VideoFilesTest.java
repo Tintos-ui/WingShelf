@@ -1,0 +1,91 @@
+package de.eaglemobile.viewer;
+
+import android.content.*;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.provider.MediaStore;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.*;
+import java.io.*;
+import java.nio.file.Files;
+import java.util.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+/** Separate control for the real system picker on a disposable Android image. */
+public class VideoFilesTest {
+    private UiDevice device;
+    private void tap(String label)throws Exception{
+        UiObject2 item=device.wait(Until.findObject(By.text(label).enabled(true)),12000);
+        if(item==null){
+            new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text(label));
+            item=device.wait(Until.findObject(By.text(label).enabled(true)),10000);
+        }
+        assertNotNull("Missing "+label,item);
+        item.click();
+    }
+    @Test public void chooseFile()throws Exception{
+        org.junit.Assume.assumeTrue("yes".equals(InstrumentationRegistry.getArguments().getString("disposable")));
+        Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        Connection.Store registry=new Connection.Store(app);
+        if(registry.list().isEmpty())registry.save(LocalLibrary.create(app.getFilesDir(),"Video Lab",""));
+        Connection c=registry.load();
+        assertEquals(1,registry.list().size());
+        assertTrue(c.local()&&"Video Lab".equals(c.displayName()));
+        int before=LocalLibrary.storage(app.getFilesDir(),c.deviceId).current.count;
+        ContentResolver resolver=app.getContentResolver();
+        ContentValues fields=new ContentValues();
+        String name="WingShelfFixture.mp4";
+        fields.put(MediaStore.MediaColumns.DISPLAY_NAME,name);
+        fields.put(MediaStore.MediaColumns.MIME_TYPE,"video/mp4");
+        fields.put(MediaStore.MediaColumns.IS_PENDING,1);
+        Uri uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,fields);
+        assertNotNull(uri);
+        try{
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            try(InputStream in=app.getAssets().open("diagnostics/avc.mp4");OutputStream out=resolver.openOutputStream(uri)){
+                byte[] buffer=new byte[4096];int n;
+                while((n=in.read(buffer))!=-1){out.write(buffer,0,n);bytes.write(buffer,0,n);}
+            }
+            fields.clear();fields.put(MediaStore.MediaColumns.IS_PENDING,0);
+            assertEquals(1,resolver.update(uri,fields,null,null));
+            Intent link=new Intent(app,MainActivity.class).setAction(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT,"https://unreachable.example/movie.mp4")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(link)){
+                assertTrue(device.wait(Until.hasObject(By.text("Load preview")),60000));
+                tap("Load preview");
+                assertTrue(device.wait(Until.hasObject(By.textContains("No file imported")),60000));
+                tap("Choose a downloaded file");
+                assertTrue(device.wait(Until.hasObject(By.pkg("com.android.documentsui")),60000));
+                if(!device.wait(Until.hasObject(By.text(name)),20000)){
+                    device.wait(Until.findObject(By.desc("Show roots")),10000).click();
+                    tap("Downloads");
+                }
+                tap(name);
+                if(device.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("(?i)open"))),4000))
+                    device.findObject(By.text(java.util.regex.Pattern.compile("(?i)open"))).click();
+                assertTrue(device.wait(Until.hasObject(By.text("Import into Video Lab?")),30000));
+                assertEquals(before,LocalLibrary.storage(app.getFilesDir(),c.deviceId).current.count);
+                device.findObject(By.res("android","button1")).click();
+                for(int i=0;i<240;i++){
+                    OfflineStore store=LocalLibrary.storage(app.getFilesDir(),c.deviceId);
+                    if(store.current.count==before+1){
+                        for(String id:store.current.index.keySet()){
+                            OfflineStore.Ref r=store.current.ref(id,"media");
+                            if("video/mp4".equals(r.type)&&Arrays.equals(bytes.toByteArray(),Files.readAllBytes(store.target(r).toPath()))){
+                                android.util.Log.i("VideoLab","Files picker verified "+bytes.size()+" bytes");
+                                return;
+                            }
+                        }
+                        fail("Unexpected content");
+                    }
+                    SystemClock.sleep(250);
+                }
+                fail("Missing imported copy");
+            }
+        }finally{resolver.delete(uri,null,null);}
+    }
+}

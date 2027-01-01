@@ -322,19 +322,25 @@ final class CaptureSource {
             c.setRequestProperty("Accept","image/*, video/*, text/html;q=0.8, application/octet-stream;q=0.6");
             c.setRequestProperty("Accept-Encoding","identity");
             if(cancelled.getAsBoolean())throw new InterruptedIOException();
-            int status=c.getResponseCode();
-            if(status==301||status==302||status==303||status==307||status==308){
-                String target=c.getHeaderField("Location");
-                if(target==null||target.length()>4096)throw new Problem("No redirect target available.");
-                return new Preview("redirect",Collections.singletonList(checked(uri.resolve(target).toASCIIString())));
-            }
-            if(status!=200)throw new Problem("HTTP "+status+". Share the file from your browser instead.");
-            String mime=c.getContentType();
-            mime=mime==null?"application/octet-stream":mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
-            try(InputStream in=new BufferedInputStream(c.getInputStream())){
-                return read(uri,mime,c.getContentLengthLong(),in,file,cancelled,progress);
-            }
+            return response(c,uri,file,cancelled,progress);
         }finally{active=null;c.disconnect();}
+    }
+    // Process a single HTTPS response. Redirects require another explicit review.
+    static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
+        int status=c.getResponseCode();
+        if(status==301||status==302||status==303||status==307||status==308){
+            String target=c.getHeaderField("Location");
+            if(target==null||target.length()>4096)throw new Problem("No redirect target available.");
+            return new Preview("redirect",Collections.singletonList(checked(uri.resolve(target).toASCIIString())));
+        }
+        if(status==206||c.getHeaderField("Content-Range")!=null)throw new Problem(STREAM_HELP);
+        if(status==401||status==403)throw new Problem("Access refused (HTTP "+status+"). WingShelf does not use browser logins.");
+        if(status!=200)throw new Problem("HTTP "+status+". No file was saved.");
+        String mime=c.getContentType();
+        mime=mime==null?"application/octet-stream":mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        try(InputStream in=new BufferedInputStream(c.getInputStream())){
+            return read(uri,mime,c.getContentLengthLong(),in,file,cancelled,progress);
+        }
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled)throws IOException{
         return read(uri,mime,knownSize,in,file,cancelled,bytes->{});
@@ -343,6 +349,10 @@ final class CaptureSource {
                         IntConsumer progress)throws IOException{
         if(stream(uri)||mime.equals("application/vnd.apple.mpegurl")||mime.equals("application/x-mpegurl")||
                 mime.equals("application/dash+xml")||mime.equals("video/mp2t"))throw new Problem(STREAM_HELP);
+        // Normalize transport labels only. ImportQueue still checks the signature,
+        // declared type and complete MP4 box structure before offering Save.
+        if("application/mp4".equals(mime))mime="video/mp4";
+        if("binary/octet-stream".equals(mime))mime=MediaFormats.BINARY;
         boolean html="text/html".equals(mime)||"application/xhtml+xml".equals(mime);
         if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime)&&!"video/mkv".equals(mime))
             throw new Problem("Share a supported image or video, or a page linking to one.");

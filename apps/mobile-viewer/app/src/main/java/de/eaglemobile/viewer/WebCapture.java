@@ -34,7 +34,7 @@ final class WebCapture extends MediaSheet {
     private final EditText link,title,origin,tags,notes;
     private final TextView target,summary;
     private final ImageView image;
-    private final Button save,choose,loadButton,suggest;
+    private final Button save,choose,loadButton,suggest,files;
     private CaptureSource.Preview page;
     private CaptureSource.Preview currentChoices;
     private String provenance="";
@@ -149,6 +149,17 @@ final class WebCapture extends MediaSheet {
         }):null;
         target=label("");
         loadButton=button("Load preview",this::load);
+        files=button(count>1?"Leave link batch and choose a file":"Choose a downloaded file",()->{
+            if(!(owner instanceof MainActivity))return;
+            MainActivity activity=(MainActivity)owner;
+            dialog.dismiss();
+            owner.getWindow().getDecorView().post(()->{
+                if(!activity.isDestroyed()&&!activity.isFinishing()&&activity.activeStorage()==store
+                        &&activity.activeLibrary()!=null&&activity.activeLibrary().local()&&activity.libraryReady())
+                    activity.deviceLibrariesForExport().chooseFiles();
+            });
+        });
+        files.setVisibility(View.GONE);
         folderButton=button("",this::chooseFolder);
         folderLabel();
         choose=button("Choose media link",this::chooseLink);
@@ -192,7 +203,7 @@ final class WebCapture extends MediaSheet {
         reviewedDigest=null;
         if(ready!=null){ready.delete();ready=null;}
         image.setImageDrawable(null);
-        for(View v:new View[]{image,summary,suggest,title,origin,tags,notes,save})v.setVisibility(View.GONE);
+        for(View v:new View[]{files,image,summary,suggest,title,origin,tags,notes,save})v.setVisibility(View.GONE);
     }
     @Override void release(){source.cancel();if(picker!=null)picker.dismiss();reset();}
     private void folderLabel(){
@@ -396,7 +407,13 @@ final class WebCapture extends MediaSheet {
                 ui(()->{
                     working(false,false);
                     loadButton.setText(R.string.capture_retry);
-                    message.setText(e instanceof CaptureSource.Problem?e.getMessage():"Could not load this link. Check your connection or share the file itself.");
+                    String reason=e instanceof CaptureSource.Problem?e.getMessage():
+                        e instanceof javax.net.ssl.SSLException?"Secure connection failed.":
+                        e instanceof java.net.UnknownHostException?"Site not found. Check the network and address.":
+                        e instanceof InterruptedIOException?"Download interrupted or timed out.":
+                        "Connection or file read failed.";
+                    message.setText(reason+"\nNo file imported from this link. If Firefox offers a permitted download, share the saved file or choose it from Downloads.");
+                    files.setVisibility(View.VISIBLE);
                 });
             }finally{if(file!=null)file.delete();}
         });

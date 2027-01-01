@@ -18,6 +18,41 @@ public final class CaptureSourceTest {
         }catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        File stage=File.createTempFile("public-video",".part");
+        try{
+            byte[] movie=Files.readAllBytes(new File("plugins/mobile-connect/viewer/test/fixtures/clip.mp4").toPath());
+            URI link=CaptureSource.checked("https://cdn.example/asset?id=2");
+            assert movie.length==53848;
+            for(String type:List.of("application/mp4","video/mp4","application/octet-stream","binary/octet-stream")){
+                CaptureSource.Preview result=CaptureSource.read(link,type,-1,new ByteArrayInputStream(movie),stage,()->false);
+                assert result.digest.equals("918d62d6574a5fc8ae20ab733f27324e8031b325ae66f754702b278add8155b4");
+                assert ImportQueue.format(stage,result.mime).equals("mp4");
+                assert Arrays.equals(movie,Files.readAllBytes(stage.toPath()));
+                if("application/mp4".equals(type)){
+                    File root=Files.createTempDirectory("synthetic-capture").toFile();
+                    Connection local=LocalLibrary.create(root,"Private lab","");
+                    OfflineStore store=LocalLibrary.storage(root,local.deviceId);
+                    byte[] changed=movie.clone();changed[changed.length-1]^=1;
+                    try{
+                        LocalLibrary.add(store,new ByteArrayInputStream(changed),"clip.mp4","video/mp4",null,changed.length,result.digest);
+                        throw new AssertionError("Changed payload accepted");
+                    }catch(LocalLibrary.ChangedPreview expected){}
+                    assert store.current.count==0;
+                    try(InputStream in=new FileInputStream(stage)){
+                        LocalLibrary.add(store,in,"clip.mp4","video/mp4",null,movie.length,result.digest);
+                    }
+                    OfflineStore reopened=LocalLibrary.storage(root,local.deviceId);
+                    assert reopened.current.count==1;
+                    String key=reopened.current.index.keySet().iterator().next();
+                    assert Arrays.equals(movie,Files.readAllBytes(reopened.target(reopened.current.ref(key,"media")).toPath()));
+                }
+                CaptureSource.read(link,type,-1,new ByteArrayInputStream(movie,0,2048),stage,()->false);
+                try{ImportQueue.format(stage,result.mime);throw new AssertionError("partial clip");}catch(IOException ok){}
+            }
+            byte[] fake="<html>not a movie, permission required</html>".getBytes(StandardCharsets.UTF_8);
+            CaptureSource.Preview wrong=CaptureSource.read(link,"application/mp4",fake.length,new ByteArrayInputStream(fake),stage,()->false);
+            try{ImportQueue.format(stage,wrong.mime);throw new AssertionError("fake clip");}catch(IOException ok){}
+        }finally{stage.delete();}
         for(String bad:new String[]{"file:///a","javascript:void(0)","content://a/b","https://user@a.example/v",
                 "http://a.example/","https://a.example:4242","https://localhost/", "https://a.local/",
                 "https://127.0.0.1/p","https://[::1]/","https://a.example/%0a","https://a.example\\@evil.example/"})
