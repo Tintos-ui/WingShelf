@@ -1135,7 +1135,21 @@ public final class DeviceLabTest {
             if(!device.wait(Until.hasObject(By.text(file)),5000)){
                 UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
                 assertNotNull("Missing Downloads drawer",roots);roots.click();
-                tapNativeText("Downloads");
+                // The drawer replaces its accessibility nodes while sliding in.
+                assertTrue(device.wait(Until.hasObject(By.text("Open from")),5000));
+                device.waitForIdle(2000);
+                android.graphics.Point center=null;
+                long deadline=SystemClock.elapsedRealtime()+5000;
+                while(center==null&&SystemClock.elapsedRealtime()<deadline){
+                    try{
+                        UiObject2 downloads=device.findObject(By.text("Downloads").enabled(true));
+                        if(downloads!=null)center=downloads.getVisibleCenter();
+                    }catch(androidx.test.uiautomator.StaleObjectException changed){/* Read again before the only tap. */}
+                    if(center==null)SystemClock.sleep(100);
+                }
+                assertNotNull("Missing Downloads root",center);
+                assertTrue(device.click(center.x,center.y));
+                assertTrue(device.wait(Until.gone(By.text("Open from")),5000));
             }
             UiObject2 audio=device.wait(Until.findObject(By.text(file)),12000);
             assertNotNull("Synthetic WAV absent",audio);audio.click();
