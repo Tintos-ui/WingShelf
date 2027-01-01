@@ -193,6 +193,14 @@ class AuditTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 check()
 
+    def test_049_public_upgrade_after_tag_repair(self):
+        plan = json.loads((audit.ROOT / "test-lab/versions/0.10.49.json").read_text())
+        self.assertEqual(plan["from"], "v0.10.41")
+        self.assertEqual(audit.recent_beta(941), ("v0.10.35", "937"))
+        self.assertEqual(audit.recent_beta(942), ("v0.10.38", "940"))
+        self.assertEqual(audit.recent_beta(950), ("v0.10.38", "940"))
+        self.assertEqual(audit.recent_beta(951), (plan["from"], "943"))
+
     def test_development_upgrade_evidence(self):
         device = self.device_fixture()
         extra = (dict(stage="inspectorConnected", check="inspector-connected"),

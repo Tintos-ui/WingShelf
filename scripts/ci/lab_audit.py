@@ -163,6 +163,17 @@ def capture_controls(path, direct=False):
         ], "Missing, repeated or invalid Firefox HTTPS video evidence")
 
 
+def recent_beta(code):
+    # Keep the historical baselines for runs before the v0.10.41 tag repair.
+    if code >= 951:
+        return ("v0.10.41", "943")
+    if code >= 942:
+        return ("v0.10.38", "940")
+    if code >= 939:
+        return ("v0.10.35", "937")
+    raise ValueError("Expected build 939 or later")
+
+
 def emulator(folder, api, sha, previous, current, extra=()):
     path = folder / f"device-{api}"
     reference_display(path, api)
@@ -272,9 +283,7 @@ def emulator(folder, api, sha, previous, current, extra=()):
             for stage in ("gif-ready","gif-saved"):
                 require(screenshot(path / f"{stage}.png").size==(1080,2340),f"Missing {stage} evidence")
         if int(current)>=939:
-            prior_beta=("v0.10.35","937")
-            if int(current)>=942:
-                prior_beta=("v0.10.38","940")
+            prior_beta = recent_beta(int(current))
             require(screenshot(path / "jpeg-review.png").size==(1080,2340),"Missing JPEG review")
         require((previous, data["oldVersion"]) == prior_beta,
                 f"Expected previous Beta upgrade on API {api}")
