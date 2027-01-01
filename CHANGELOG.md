@@ -2,6 +2,7 @@
 
 ## v0.10.42 · Unreleased
 
+- **Web capture** accepts more complete MP4 responses and distinguishes download failures from missing previews. If Firefox offers a permitted download, choose the saved file from the error screen and review its destination. No support for restricted sites or segmented streams is implied.
 - **Manage libraries → Export backup → Include labels** now includes saved People & Characters combinations. Review the counts and keep the unencrypted ZIP private. Restore as a new library with 0.10.42 or later. Choosing **Without labels** excludes names from this overlay and its rules. Ordinary metadata may still contain names.
 
 ## v0.10.41 · Unreleased
