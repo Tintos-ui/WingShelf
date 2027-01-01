@@ -41,6 +41,7 @@ final class FeedMusic {
     private ExoPlayer player;
     private AlertDialog dialog;
     private boolean picking,appending;
+    private int repairSlot=-1;
     private List<String> beforePick;
     private List<String> queue=new ArrayList<>();
     private android.os.CancellationSignal lookup;
@@ -83,13 +84,17 @@ final class FeedMusic {
         }
     }
 
-    private void pick(boolean append){
+    private void pick(boolean append){pick(append,-1);}
+
+    private void pick(boolean append,int slot){
+        if(picking)return;
+        repairSlot=slot;
         beforePick=saved();
         appending=append;
         if(append&&beforePick.size()>=FeedTracks.LIMIT)
             message("Full playlist. Reselect an existing file to restore access or remove a track before adding new files.");
         Intent request=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
+                .setType("audio/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,slot<0)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY,true)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         picking=true;
@@ -104,7 +109,9 @@ final class FeedMusic {
         if(!beforePick.equals(saved())){pickerFeedback("Playlist changed. Choose files again.");return;}
         ClipData clip=data.getClipData();
         int size=clip==null?1:clip.getItemCount();
+        if(repairSlot>=0&&size!=1){pickerFeedback("Choose one file. Playlist unchanged.");return;}
         if(size>FeedTracks.LIMIT){pickerFeedback("Select up to 64 audio files.");return;}
+        List<String> originalGrants=grants();
         List<String> picked=new ArrayList<>();
         List<String> reserved=appending?new ArrayList<>(beforePick):new ArrayList<>();
         for(int i=0;i<size;i++){
@@ -118,13 +125,33 @@ final class FeedMusic {
                 if(!reserved.contains(uri.toString()))reserved.add(uri.toString());
             }catch(SecurityException ignored){/* Do not retain a temporary grant. */}
         }
-        List<String> accepted=FeedTracks.authorized(picked,grants());
+        List<String> available=grants();
+        if(!appending){
+            List<String> replacement;
+            try{
+                if(picked.size()!=size)throw new IllegalArgumentException("Some files could not be added.");
+                replacement=FeedTracks.replacement(beforePick,repairSlot,picked,available);
+            }catch(IllegalArgumentException rejected){
+                // Release only grants acquired by this failed selection.
+                for(String uri:picked)if(!originalGrants.contains(uri)){
+                    try{resolver.releasePersistableUriPermission(Uri.parse(uri),Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+                    catch(SecurityException ignored){}
+                }
+                pickerFeedback(rejected.getMessage()+" Playlist unchanged.");
+                return;
+            }
+            if(!replacement.equals(beforePick))replace(replacement);
+            pickerFeedback(repairSlot>=0?"Track "+(repairSlot+1)+" linked. Tap Play to listen.":
+                    "Playlist replaced with "+replacement.size()+" tracks.");
+            return;
+        }
+        List<String> accepted=FeedTracks.authorized(picked,available);
         if(accepted.isEmpty()){
-            pickerFeedback(appending&&beforePick.size()>=FeedTracks.LIMIT?
+            pickerFeedback(beforePick.size()>=FeedTracks.LIMIT?
                     "No change. Remove a track to make room.":"No lasting read access. Choose local audio files again.");
             return;
         }
-        List<String> updated=appending?FeedTracks.append(beforePick,accepted):accepted;
+        List<String> updated=FeedTracks.append(beforePick,accepted);
         if(!updated.equals(beforePick))replace(updated);
         pickerFeedback(accepted.size()+" of "+size+" selected tracks available. Playlist size: "+updated.size());
     }
@@ -230,7 +257,7 @@ final class FeedMusic {
             else start(tracks,null);
             if(refresh!=null)refresh.run();
         });
-        control(transport,"Next",()->{
+        android.widget.Button next=control(transport,"Next",()->{
             if(!current(tracks))return;
             if(player==null)message("Tap Play first.");
             else if(!queue.equals(FeedTracks.authorized(tracks,grants()))){
@@ -281,7 +308,9 @@ final class FeedMusic {
             int selected=index>=0&&index<queue.size()?tracks.indexOf(queue.get(index)):-1;
             String state=player==null?"Ready":player.isPlaying()?"Playing":player.getPlayWhenReady()?"Loading":"Paused";
             status.setText((selected>=0?state+" · "+labels.get(selected)+"\n":"")+
-                    allowed.size()+" of "+tracks.size()+" available · Music mutes video");
+                    allowed.size()+" of "+tracks.size()+" with access · Music mutes video"+
+                    (allowed.size()<tracks.size()?"\nTap a missing track to choose its file again.":""));
+            next.setEnabled(player!=null&&player.hasNextMediaItem());
             play.setText(player!=null&&player.getPlayWhenReady()?"Pause":"Play");
             shuffle.setText(prefs.getBoolean("shuffle",false)?"Shuffle on":"Shuffle off");
             loop.setText(prefs.getBoolean("loop",false)?"Loop on":"Loop off");
@@ -320,6 +349,8 @@ final class FeedMusic {
         if(FeedTracks.authorized(tracks,grants()).contains(tracks.get(index))){
             choices.add("Play from here · mute video");commands.add(()->start(tracks,tracks.get(index)));
         }
+        choices.add("Choose file for this track…");
+        commands.add(()->{if(current(tracks))pick(false,index);});
         if(index>0){choices.add("Move up");commands.add(()->edit(tracks,index,-1));}
         if(index+1<tracks.size()){choices.add("Move down");commands.add(()->edit(tracks,index,1));}
         choices.add("Remove from playlist");commands.add(()->edit(tracks,index,0));

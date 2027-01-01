@@ -16,7 +16,7 @@ printf '%s  %s\n' "$sha" "$apk" | sha256sum --check
 adb install "$apk"
 adb install -t apps/mobile-viewer/app/build/outputs/apk/debug/app-debug.apk
 adb shell dumpsys package org.mozilla.firefox | grep -F 'versionName=153.0'
-adb shell dumpsys package de.eaglemobile.viewer | grep -F 'versionName=0.10.46'
+adb shell dumpsys package de.eaglemobile.viewer | grep -F 'versionName=0.10.47'
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.mozilla.firefox/.App
 sleep 12
 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true

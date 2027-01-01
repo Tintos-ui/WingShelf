@@ -233,7 +233,7 @@ direct_upgrade() {
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
-if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 ]]; then
+if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 || "$current" == 949 ]]; then
   bash scripts/spikes/video-control.sh
   bash scripts/spikes/firefox-android.sh | tee "$out/firefox-control.log"
   adb uninstall org.mozilla.firefox
@@ -334,6 +334,7 @@ run_extra() {
     fi
     if [[ "$stage" == feedOffline ]]; then capture feed-offline; fi
     if [[ "$stage" == feedOffline ]] && (( current >= 918 )); then capture music-repair; fi
+    if [[ "$stage" == feedOffline ]] && (( current >= 949 )); then capture music-linked; fi
     if [[ "$stage" == insightsConnected ]]; then
       for name in insights-live insights-history insights-storage insights-untagged; do capture "$name"; done
     fi

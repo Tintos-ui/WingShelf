@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.47 · Unreleased
+
+Repair an individual playlist entry in place. Replace now keeps the old queue when any selected file lacks lasting access or the selection contains duplicates.
+
 ## v0.10.46 · Unreleased
 
 Resume each saved Android feed independently. Choose From start to begin with current results, or clear the position under Edit.

@@ -1109,17 +1109,72 @@ public final class DeviceLabTest {
             device.pressBack();
             assertTrue(device.wait(Until.gone(By.res("android","button2")),5000));
             checkMusic(scenario,false);
+            prefs.edit().putString("tracks",missing.toString()).apply();
+            verifyTrackRepair(scenario,prefs,missing);
         }finally{prefs.edit().remove("tracks").apply();}
+    }
+
+    private void verifyTrackRepair(ActivityScenario<MainActivity> scenario,android.content.SharedPreferences prefs,JSONArray missing)throws Exception{
+        String file="WingShelfTone.wav";
+        Uri fixture=tone(file);
+        try{
+            tapWebAction(scenario,"#feed-music");
+            for(int pass=0;pass<2;pass++){
+                assertTrue(device.wait(Until.hasObject(By.text("2. Missing permission")),10000));
+                tapNativeText("2. Missing permission");
+                assertTrue(device.wait(Until.hasObject(By.text("Choose file for this track…")),5000));
+                tapNativeText("Choose file for this track…");
+                assertTrue("Expected DocumentsUI",device.wait(Until.hasObject(By.pkg(
+                    java.util.regex.Pattern.compile("com[.](google[.])?android[.]documentsui"))),20000));
+                if(pass==0){
+                    device.pressBack();
+                    assertTrue("No return after cancel",device.wait(Until.hasObject(By.textContains("Selection canceled")),10000));
+                    assertEquals(missing.toString(),prefs.getString("tracks",""));
+                }
+            }
+            if(!device.wait(Until.hasObject(By.text(file)),5000)){
+                UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
+                assertNotNull("Missing Downloads drawer",roots);roots.click();
+                tapNativeText("Downloads");
+            }
+            UiObject2 audio=device.wait(Until.findObject(By.text(file)),12000);
+            assertNotNull("Synthetic WAV absent",audio);audio.click();
+            UiObject2 open=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)open"))),2000);
+            if(open!=null)open.click();
+            assertTrue("Track did not return to queue",device.wait(Until.hasObject(By.text("2. "+file)),15000));
+            JSONArray repaired=new JSONArray(prefs.getString("tracks","[]"));
+            assertEquals(2,repaired.length());assertEquals(missing.getString(0),repaired.getString(0));
+            Uri linked=Uri.parse(repaired.getString(1));
+            assertTrue(app.getContentResolver().getPersistedUriPermissions().stream().anyMatch(g->g.isReadPermission()&&linked.equals(g.getUri())));
+            checkMusic(scenario,false);
+            tapNativeText("Play");
+            checkMusic(scenario,true);
+            assertTrue(device.wait(Until.hasObject(By.textStartsWith("Playing · "+file)),10000));
+            capture("music-linked");
+            tapNativeText("Pause");
+            assertTrue(device.wait(Until.hasObject(By.textStartsWith("Paused · "+file)),8000));
+            UiObject2 entry=device.wait(Until.findObject(By.textEndsWith("2. "+file)),5000);
+            assertNotNull(entry);entry.click();
+            assertTrue(device.wait(Until.hasObject(By.text("Remove from playlist")),5000));
+            tapNativeText("Remove from playlist");
+            assertTrue(device.wait(Until.hasObject(By.text("1. Missing permission")),8000));
+            checkMusic(scenario,false);
+            assertFalse(app.getContentResolver().getPersistedUriPermissions().stream().anyMatch(g->linked.equals(g.getUri())));
+            assertEquals(new JSONArray().put(missing.getString(0)).toString(),prefs.getString("tracks",""));
+            device.pressBack();
+            assertTrue(device.wait(Until.gone(By.res("android","button2")),5000));
+        }finally{app.getContentResolver().delete(fixture,null,null);}
     }
 
     // A synthetic MediaStore row owned by this test exercises the actual audio
     // player independently of third-party picker UI and persisted SAF grants.
-    private Uri tone()throws Exception{
+    private Uri tone()throws Exception{return tone(null);}
+    private Uri tone(String download)throws Exception{
         android.content.ContentValues values=new android.content.ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME,"WingShelf lab "+System.nanoTime()+".wav");
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME,download!=null?download:"WingShelf lab "+System.nanoTime()+".wav");
         values.put(MediaStore.MediaColumns.MIME_TYPE,"audio/wav");
         values.put(MediaStore.MediaColumns.IS_PENDING,1);
-        Uri uri=app.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,values);
+        Uri uri=app.getContentResolver().insert(download==null?MediaStore.Audio.Media.EXTERNAL_CONTENT_URI:MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
         assertNotNull(uri);
         try{
             int samples=8000*60;

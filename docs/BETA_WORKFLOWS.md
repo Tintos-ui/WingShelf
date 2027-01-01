@@ -1,5 +1,9 @@
 # From public Beta 0.10.5 to candidate 0.10.42
 
+## v0.10.47 · Unreleased
+
+Select a missing track and cancel once. Choose a different local audio file, check its original position, play, pause and remove it. Verify that other entries and original files remain.
+
 ## v0.10.46 · Unreleased
 
 Open two saved search feeds in turn. Resume the first, change its filter to exclude the last item and check From start. Forget the position in Edit and verify the other search is unchanged.

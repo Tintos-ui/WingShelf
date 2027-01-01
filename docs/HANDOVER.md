@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.47 · Unreleased
+
+Review music-repair.png and music-linked.png together. DocumentsUI uses a generated WAV in Downloads. Samsung picker, real audio output and interruptions still need physical testing.
+
 ## v0.10.46 · Unreleased
 
 Check profile-resume.png and the two-image swipe, Android Back and resume in DeviceLabTest. The phone and real paired library still need acceptance.

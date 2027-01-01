@@ -33,6 +33,9 @@ Positions use only search and item IDs in local viewer storage, up to 50 pairs p
 
 ## Android music
 
+To fix a missing or moved track, tap the affected row → **Choose file for this track…**. Choose one local file and tap **Play**. Its position stays the same, even in a full queue. Cancel keeps the list. A file already used in another position cannot replace this one. **Replace…** changes the entire list only if all selections are distinct and have lasting read access. Access does not guarantee that a file still exists or can be decoded.
+
+
 1. Open **Options → Music playlist → Add music**. Choose up to 64 local audio files. The queue reopens after the picker. Cancel keeps saved tracks. MP3, AAC and FLAC support varies by device.
 2. Tap **Play**. Pause, skip, shuffle or repeat from the same sheet. Add music appends unique documents. Replace starts a new list. Close the sheet to swipe with music playing.
 3. Videos start muted during music. Unmuting a video gives it priority and stops music. Restart music explicitly to mute video again. Audio uses Android focus and pauses on headset disconnect. Backgrounding the activity or leaving the feed releases playback. Returning requires an explicit music restart.
@@ -53,7 +56,7 @@ The feed keeps at most five cards and two neighboring posters. It reuses neighbo
 
 - Start in Gallery actions and check Options, swipe, key navigation and Back in portrait and landscape. Saved searches must resolve only within the current library, both live and offline.
 - With disposable media, exercise repeat off and on, paused clips, GIF cycle timing, browser fallback and unavailable originals. Ensure auto stops in the background, the gallery returns intact and library edits stay unchanged.
-- On Android, pick two synthetic audio tracks. Check cancel, play, next, shuffle, loop, video priority, focus loss, headset disconnect, background and exit. Reopen after restart. Revoke or remove one test file and confirm visible recovery, then forget the playlist. The API 37 test uses missing-grant rows in the menu and a separate, generated WAV supplied directly to the Android player. It checks playback across cards and release on feed exit. Real picker grants, audio focus interruptions, headset routing and audible quality need separate evidence.
+- On Android, pick two synthetic audio tracks. Check cancel, play, next, shuffle, loop, video priority, focus loss, headset disconnect, background and exit. Reopen after restart. Revoke or remove one test file and confirm visible recovery, then forget the playlist. The API 37 test uses missing-grant rows in the menu and a separate, generated WAV supplied directly to the Android player. It checks playback across cards and release on feed exit. A separate DocumentsUI check cancels once, links a generated WAV, verifies its persisted grant, plays, pauses and removes it. Samsung picker behavior, audio focus interruptions, headset routing and audible quality need separate evidence.
 
 ## Published Beta acceptance
 

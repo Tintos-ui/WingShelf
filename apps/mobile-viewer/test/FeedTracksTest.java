@@ -29,6 +29,22 @@ public final class FeedTracksTest {
             queue=FeedTracks.edit(FeedTracks.edit(queue,pos,1),pos+1,-1);
         }
         assert queue.size()==64&&queue.get(0).equals("content://music/0");
+        assert FeedTracks.replacement(pair,0,Collections.singletonList(c),grants).equals(Arrays.asList(c,b));
+        assert FeedTracks.replacement(pair,0,Collections.singletonList(a),grants).equals(pair);
+        assert FeedTracks.replacement(pair,-1,Arrays.asList(c,a),grants).equals(Arrays.asList(c,a));
+        assert FeedTracks.replacement(queue,63,Collections.singletonList(c),grants).size()==64;
+        assert FeedTracks.replacement(queue,63,Collections.singletonList(c),grants).get(63).equals(c);
+        assert queue.get(63).equals("content://music/63");
+        for(List<String> bad:Arrays.asList(Arrays.asList(c,b),Arrays.asList(c,c),Arrays.asList(c,"file:///a"),
+                Collections.singletonList(b),Collections.<String>emptyList())){
+            try{FeedTracks.replacement(pair,-1,bad,grants);throw new AssertionError("partial replacement");}
+            catch(IllegalArgumentException expected){}
+        }
+        for(int pos:new int[]{-2,1,2}){
+            try{FeedTracks.replacement(pair,pos,Collections.singletonList(a),grants);throw new AssertionError("bad relink");}
+            catch(IllegalArgumentException expected){}
+        }
+        assert pair.equals(Arrays.asList(a,b));
         List<String> accepted=FeedTracks.authorized(picked,grants);
         if(!accepted.equals(Arrays.asList("content://music/a","content://music/c")))throw new AssertionError(accepted);
         if(!FeedTracks.authorized(picked,Collections.emptyList()).isEmpty())throw new AssertionError();

@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.47 · Unreleased
+
+Android supports [single-track repair](MEDIA_FEED.md#android-music). A partial set of grants can no longer replace the saved queue.
+
 ## v0.10.46 · Unreleased
 
 Android saved search feeds remember individual positions locally. See [Media Feed](MEDIA_FEED.md#saved-feed-profiles).
