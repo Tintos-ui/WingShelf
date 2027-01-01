@@ -40,7 +40,7 @@ jobs:
           def require(ok):
               if not ok: raise SystemExit('Beta tag guard failed')
           def get(path):
-              req = Request('https://api.github.com/repos/'+repo+'/'+path, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              req = Request('https://api.github.com/repos/'+repo+('/'+path if path else ''), headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
               return json.load(urlopen(req,timeout=30))
           def ref(path):
               data = get('git/ref/'+path)
@@ -115,7 +115,7 @@ jobs:
           def require(ok):
               if not ok: raise SystemExit('Beta tag guard failed')
           def get(path):
-              req = Request('https://api.github.com/repos/'+repo+'/'+path, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              req = Request('https://api.github.com/repos/'+repo+('/'+path if path else ''), headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
               return json.load(urlopen(req,timeout=30))
           def ref(path):
               data = get('git/ref/'+path)
