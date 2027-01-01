@@ -18,9 +18,18 @@ def shell(*args):
 
 
 def snapshot():
-    for _ in range(3):
+    for attempt in range(3):
         path = '/sdcard/control-' + str(time.monotonic_ns()) + '.xml'
-        message = shell('uiautomator dump ' + path)
+        try:
+            message = shell('uiautomator dump ' + path)
+        except subprocess.CalledProcessError as exc:
+            # AVD UIAutomator can crash while taking a snapshot. Retry only
+            # this read within the existing budget, never a tap or import.
+            if exc.returncode != 139 or attempt == 2:
+                raise
+            print('UIAutomator dump exited 139, retrying with a fresh snapshot')
+            time.sleep(1)
+            continue
         if 'dumped to:' in message:
             try:
                 return ElementTree.fromstring(adb('exec-out', 'cat', path))

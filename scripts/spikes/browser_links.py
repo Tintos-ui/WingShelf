@@ -130,7 +130,8 @@ def import_movie(native=False):
     else:
         target("^Send to WingShelf$")
         time.sleep(2)
-        if "Open" in labels() and any("WingShelf" in v for v in labels()):
+        prompt = labels()
+        if "Open" in prompt and any("WingShelf" in v for v in prompt):
             target("^Open$")
     assert target("^Web capture$", tap=False) == APP
     assert address in labels()
