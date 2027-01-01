@@ -1,7 +1,9 @@
-"""Ordinary page controls, no extension or network fetch of any candidate."""
+"""Ordinary Firefox controls without an installed add-on. Only the pinned synthetic MP4 may be fetched."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
+import hashlib
+import re
 import html
 import json
 import os
@@ -13,17 +15,22 @@ APP = 'de.eaglemobile.viewer'
 URLS = ['https://capture.example/' + s for s in ('coast.jpg', 'mountain.jpg', 'clip.mp4')]
 
 
-def anchor():
+# A different fixture from the MP4 in the preceding Files share control.
+MOVIE = 'https://raw.githubusercontent.com/Tintos-ui/WingShelf/e8528dd87fcde8d33fb1437fa77f99af7c86d4b2/apps/mobile-viewer/app/src/main/assets/diagnostics/avc.mp4'
+DIGEST = '3d3e714d6697c291d39d3da11a142d4a95b4fcda231758e79cc7edb4a9b5688d'
+
+
+def anchor(urls=URLS):
     script = """import {collectLinks} from './apps/browser-capture/capture.mjs';
         const items = JSON.parse(process.argv[1]).map(url => ({
             source:'https://capture.example/',url,title:url.split('/').pop()}));
         console.log(collectLinks('encode',items));"""
-    return subprocess.check_output(['node', '--input-type=module', '-e', script, json.dumps(URLS)], text=True).strip()
+    return subprocess.check_output(['node', '--input-type=module', '-e', script, json.dumps(urls)], text=True).strip()
 
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ('/cold', '/warm', '/share'):
+        if self.path not in ('/cold', '/warm', '/share', '/movie'):
             return self.send_error(404)
         data = ('<meta name="viewport" content="width=device-width"><meta charset="utf-8">'
                 '<style>a,button{display:block;font-size:30px;width:100%;padding:25vh 0}</style>')
@@ -34,7 +41,7 @@ class Page(BaseHTTPRequestHandler):
                      'button.onclick=()=>navigator.share({text:' + json.dumps('\n'.join(URLS)) +
                      '}).catch(e=>button.textContent=e.name)</script>')
         else:
-            data += '<a rel="noreferrer noopener" href="' + html.escape(link) + '">Send to WingShelf</a>'
+            data += '<a rel="noreferrer noopener" href="' + html.escape(movie if self.path == "/movie" else link) + '">Send to WingShelf</a>'
         body = data.encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
@@ -88,9 +95,66 @@ def exercise(mode):
     shell('input keyevent BACK')
 
 
+def catalogue():
+    roots = shell("run-as", APP, "find files/offline -name current").splitlines()
+    assert len(roots) == 1 and re.fullmatch(r"files/offline/[A-Za-z0-9_-]+/current", roots[0])
+    directory = roots[0].removesuffix("current")
+    snap = shell("run-as", APP, "cat", roots[0])
+    assert re.fullmatch(r"snapshot-[a-f0-9]+[.]json", snap)
+    data = json.loads(shell("run-as", APP, "cat", directory + snap))
+    assert data["localLibrary"] and data["deviceId"] == directory.split("/")[2]
+    return directory, {row["id"]: row["offlineFiles"]["media"]["revision"] for row in data["items"]}
+
+
+def import_movie():
+    directory, before = catalogue()
+    assert len(before) == 5
+    shell("am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8990/movie -p org.mozilla.firefox")
+    time.sleep(4)
+    target("^Send to WingShelf$")
+    time.sleep(2)
+    if "Open" in labels() and any("WingShelf" in v for v in labels()):
+        target("^Open$")
+    assert target("^Web capture$", tap=False) == APP
+    assert MOVIE in labels()
+    print("Firefox: pinned video URL staged")
+    target("^Load preview$")
+    for _ in range(15):
+        state = labels()
+        if any("No file imported" in line for line in state):
+            raise RuntimeError(next(x for x in state if "No file imported" in x))
+        if any("File downloaded for review" in line for line in state):
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("No reviewed download")
+    assert catalogue() == (directory, before)
+    print("Firefox: video downloaded, no item committed before review")
+    for _ in range(5):
+        if any(v.startswith("Save to ") for v in labels()):
+            break
+        shell("input swipe 800 1700 800 600 400")
+    target("^Save to .+")
+    for _ in range(15):
+        time.sleep(1)
+        root, after = catalogue()
+        if after == before:
+            continue
+        assert directory == root and before.items() <= after.items() and len(after) == len(before)+1
+        key, = after.keys()-before.keys()
+        filename = key + "-" + after[key] + ".bin"
+        assert re.fullmatch(r"[A-Za-z0-9_-]+[.]bin", filename)
+        raw = subprocess.check_output(["adb", "exec-out", "run-as", APP, "cat", root+"media/"+filename], timeout=20)
+        assert len(raw) == 13379 and hashlib.sha256(raw).hexdigest() == DIGEST
+        print("Firefox: reviewed HTTPS video committed once", len(raw), DIGEST)
+        return
+    raise RuntimeError("Reviewed video was not committed")
+
+
 if __name__ == '__main__':
     assert os.environ['RUNNER_ENVIRONMENT'] == 'github-hosted'
     assert shell('getprop ro.kernel.qemu') == '1' and shell('getprop ro.build.version.sdk') == '37'
+    movie = anchor([MOVIE])
     link = anchor()
     assert link.startswith('wingshelf://capture?')
     with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
@@ -109,6 +173,7 @@ if __name__ == '__main__':
                         target('^Cancel$')
             if failures:
                 raise RuntimeError(failures)
+            import_movie()
         finally:
             adb('reverse', '--remove', 'tcp:8990')
             server.shutdown()
