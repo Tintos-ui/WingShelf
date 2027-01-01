@@ -10,6 +10,7 @@ import androidx.test.uiautomator.*;
 import java.io.*;
 import java.nio.file.Files;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -59,9 +60,15 @@ public class VideoFilesTest {
                 tap("Load preview");
                 assertTrue(device.wait(Until.hasObject(By.textContains("No file imported")),60000));
                 tap("Choose a downloaded file");
-                assertTrue(device.wait(Until.hasObject(By.pkg("com.android.documentsui")),60000));
+                // AOSP and Google APIs images ship DocumentsUI under different package names.
+                UiObject2 picker=device.wait(Until.findObject(By.pkg(Pattern.compile(
+                    "com[.](google[.])?android[.]documentsui"))),60000);
+                assertNotNull("Expected the system document picker",picker);
+                android.util.Log.i("VideoLab","Document picker "+picker.getApplicationPackage());
                 if(!device.wait(Until.hasObject(By.text(name)),20000)){
-                    device.wait(Until.findObject(By.desc("Show roots")),10000).click();
+                    UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
+                    assertNotNull("No Downloads drawer",roots);
+                    roots.click();
                     tap("Downloads");
                 }
                 tap(name);

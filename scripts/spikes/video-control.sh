@@ -26,7 +26,7 @@ check VideoTransferTest -e fixtureCert "$(cat "$tmp/cert")"
 adb logcat -d -v brief VideoLab:I '*:S' | grep -F 'Reviewed and saved one MP4' | tee "$out/video-control.log"
 grep -Fq 'Reviewed and saved one MP4 53848 SHA256 918d62d6574a5fc8ae20ab733f27324e8031b325ae66f754702b278add8155b4' "$out/video-control.log"
 check VideoFilesTest -e disposable yes
-adb logcat -d -v brief VideoLab:I '*:S' | grep -F 'Files picker verified' | tee -a "$out/video-control.log"
+adb logcat -d -v brief VideoLab:I '*:S' | grep -E 'Document picker com[.]|Files picker verified' | tee -a "$out/video-control.log"
 grep -Fq 'Files picker verified 13379 bytes' "$out/video-control.log"
 adb uninstall "$pkg.test"
 adb uninstall "$pkg"
