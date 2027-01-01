@@ -262,10 +262,16 @@ final class DeviceLibraries {
         ProviderInfo info=a.getPackageManager().resolveContentProvider(uri.getAuthority(),0);
         return info==null||info.applicationInfo.uid!=a.getApplicationInfo().uid;
     }
+    void chooseFiles(){
+        a.pickDeviceFile(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),MEDIA);
+    }
     void importMenu(){
         if(!a.libraryReady())return;
         new AlertDialog.Builder(a).setTitle("Import into "+a.activeLibrary().displayName())
             .setItems(new String[]{"Photos and videos","Choose files","Paste media","Web capture","Import from Eagle"},(d,i)->{
+                if(i==1){chooseFiles();return;}
                 if(i==2){new PasteMedia(this).open();return;}
                 if(i==3){capture(null);return;}
                 if(i==4){importEagle();return;}
@@ -273,7 +279,7 @@ final class DeviceLibraries {
                 if(i==0&&Build.VERSION.SDK_INT>=33){
                     request=new Intent(MediaStore.ACTION_PICK_IMAGES)
                         .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX,MediaStore.getPickImagesMaxLimit());
-                }else request=new Intent(i==0?Intent.ACTION_GET_CONTENT:Intent.ACTION_OPEN_DOCUMENT)
+                }else request=new Intent(Intent.ACTION_GET_CONTENT)
                     .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
                 if(i==0 && Build.VERSION.SDK_INT<33)request.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});

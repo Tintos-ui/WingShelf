@@ -110,3 +110,78 @@ The self-distributed 0.10.5 extension uses the same capture intent as build 917.
 ## Evidence and remaining checks
 
 The host suites cover candidate extraction, address restrictions, bounded downloads, cancellation, truncated input, link encoding and extension permissions. The Android scenario opens both share intents, checks the review screen and cancels without adding media. It uses a reserved example address. Test a real public page, the extension handoff, redirects, file previews and duplicate handling on the target browser and phone before relying on site-specific behavior.
+
+### From a shared URL to a local file
+
+A selected link is a candidate. Once WingShelf receives it, **Load preview**
+requests the file without browser credentials. A successful response is staged
+on disk and checked before **Save to …** becomes available. A missing thumbnail
+does not prevent saving a validated file. Only a completed save adds a local
+copy. Changing the link discards the staged file.
+
+For ordinary complete downloads the reader accepts `application/mp4` as
+MP4 and `binary/octet-stream` as unspecified binary, alongside the existing
+`video/mp4` and `application/octet-stream`. Filename extensions do not establish
+file type. Signature, top-level box lengths, movie index and data checks still
+apply. HTTP 206, Content-Range, known playlists and segment URLs are refused.
+Redirects require another user decision. The 128 MiB limit remains in force.
+
+If a link fails, retry it or, if permitted and offered by Firefox, download
+the original and use **Choose a downloaded file**. The system file picker
+opens the normal local import review. This leaves the remaining link batch
+and does not carry its suggested metadata or folder into the file import.
+Alternatively share the actual file from Downloads. Sharing a page address
+does not grant access to the video. A blocked request does not establish
+whether the site has an accessible original.
+
+### Controlled transport check
+
+Run only on an empty disposable emulator. From the repository root, run
+`python3 scripts/ci/video_fixture.py > ./wingshelf-public-cert.txt` in
+a private test workspace (use a new path). The server binds only to loopback
+and creates a temporary one-day test certificate. Only its public portion
+goes to the instrumentation process. With debug and androidTest APKs installed:
+
+```sh
+adb reverse tcp:18343 tcp:18343
+adb shell am instrument -w -r -e class de.eaglemobile.viewer.VideoTransferTest \
+  -e fixtureCert "$(cat ./wingshelf-public-cert.txt)" \
+  de.eaglemobile.viewer.test/androidx.test.runner.AndroidJUnitRunner
+adb reverse --remove tcp:18343
+```
+
+Stop the server and discard the disposable emulator. The test substitutes
+the connection to the synthetic origin through the existing test transfer
+hook. Android TLS hostname and certificate verification stay enabled. No
+global trust configuration or production network rule is modified. It tests
+the HTTPS response reader, review dialog, cancellation and save path. It
+does not exercise public DNS, a Firefox add-on or a specific external site.
+
+For an independent fallback control, use the same disposable emulator with
+only the synthetic Video Lab library, or start with no libraries. The test
+creates a temporary diagnostic MP4 in Downloads, shares an unreachable
+example link, opens the system document picker from the failure screen,
+checks the explicit destination review and verifies the imported bytes.
+It removes the temporary Downloads entry. Discard the test library with the emulator.
+
+```sh
+adb shell am instrument -w -r -e class de.eaglemobile.viewer.VideoFilesTest -e disposable yes de.eaglemobile.viewer.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+### Browser integration options
+
+- Retain Firefox multi-selection. [Android extension downloads](https://raw.githubusercontent.com/mdn/browser-compat-data/main/webextensions/api/downloads.json)
+  and [Web Share files](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/Navigator.json)
+  cannot be assumed available. Native file share remains a separate path.
+- Android [WebView DownloadListener](https://developer.android.com/reference/android/webkit/DownloadListener)
+  reports a URL, MIME and other hints. [DownloadManager](https://developer.android.com/reference/android/app/DownloadManager.Request)
+  makes another HTTP(S) request. This alone does not recover missing bytes or
+  address session-bound pages. Never navigate arbitrary pages in the existing
+  privileged library WebView.
+- A separate, isolated GeckoView could surface [external responses](https://mozilla.github.io/geckoview/javadoc/mozilla-central/org/mozilla/geckoview/GeckoSession.ContentDelegate.html)
+  with an optional [response stream](https://mozilla.github.io/geckoview/javadoc/mozilla-central/org/mozilla/geckoview/WebResponse.html).
+  This callback is for content the browser cannot handle. Inline playable
+  videos need not trigger it. A future spike would need separate approval,
+  an ephemeral profile, explicit download review, isolation from the app
+  bridge, bounded cancellation and a browser security-update plan. No browser
+  dependency, session export, headers copied from Firefox or stream assembly.
