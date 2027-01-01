@@ -1121,8 +1121,24 @@ public final class DeviceLabTest {
             tapWebAction(scenario,"#feed-music");
             for(int pass=0;pass<2;pass++){
                 assertTrue(device.wait(Until.hasObject(By.text("2. Missing permission")),10000));
-                tapNativeText("2. Missing permission");
-                assertTrue(device.wait(Until.hasObject(By.text("Choose file for this track…")),5000));
+                // The returning picker animates over a scrolling sheet. Activate
+                // the actual accessible queue button, never stale screen coordinates.
+                device.waitForIdle(2000);
+                boolean activated=false;
+                long until=SystemClock.elapsedRealtime()+5000;
+                while(!activated&&SystemClock.elapsedRealtime()<until){
+                    android.view.accessibility.AccessibilityNodeInfo root=InstrumentationRegistry.getInstrumentation().getUiAutomation().getRootInActiveWindow();
+                    if(root!=null)for(android.view.accessibility.AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText("2. Missing permission")){
+                        if(node.isVisibleToUser()&&node.isEnabled()&&node.isClickable()&&"2. Missing permission".contentEquals(node.getText())){
+                            activated=node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                            break;
+                        }
+                    }
+                    if(!activated)SystemClock.sleep(100);
+                }
+                assertTrue("Inaccessible second row on pass "+pass,activated);
+                assertTrue("Missing repair action on pass "+pass,device.wait(Until.hasObject(By.text("Choose file for this track…")),5000));
+                device.waitForIdle(1500);
                 tapNativeText("Choose file for this track…");
                 assertTrue("Expected DocumentsUI",device.wait(Until.hasObject(By.pkg(
                     java.util.regex.Pattern.compile("com[.](google[.])?android[.]documentsui"))),20000));
@@ -1161,6 +1177,7 @@ public final class DeviceLabTest {
             Uri linked=Uri.parse(repaired.getString(1));
             assertTrue(app.getContentResolver().getPersistedUriPermissions().stream().anyMatch(g->g.isReadPermission()&&linked.equals(g.getUri())));
             checkMusic(scenario,false);
+            device.waitForIdle(1500);
             tapNativeText("Play");
             checkMusic(scenario,true);
             assertTrue(device.wait(Until.hasObject(By.textStartsWith("Playing · "+file)),10000));
