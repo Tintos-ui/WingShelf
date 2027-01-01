@@ -243,3 +243,81 @@ test('Saved searches → Feed reapplies the current library folder and type',asy
   assert(window.eagleMobileBack());
   assert.deepEqual(ids(),['CLIP']);
 });
+
+test('Saved feed resumes independently of other profiles and never opens a filtered-out bookmark',async t=>{
+ const {$,state,dialog,storage}=await fixture(t,{offline:true});
+ state.searches=[{id:'sea',name:'Ocean views',filter:{folder:'SEA'}},{id:'land',name:'Pines',filter:{folder:'LAND'}}];
+ const rows=()=>$('saved-list').querySelectorAll('.saved-row');
+ async function show(){
+   $('saved-open').click();
+   await until(()=>rows().length===2,'profiles');
+   await delay(25);
+ }
+ await show();
+ await rows()[0].querySelector('.saved-feed').click();
+ await $('feed-next').click();
+ assert.equal(dialog.dataset.active,'CLIP');
+ assert(window.eagleMobileBack());
+ await show();
+ assert(rows()[0].querySelector('.saved-resume'));
+ assert(!rows()[1].querySelector('.saved-resume'));
+ await rows()[1].querySelector('.saved-feed').click();
+ assert.equal(dialog.dataset.active,'PINE');
+ assert(window.eagleMobileBack());
+ await show();
+ await rows()[0].querySelector('.saved-resume').click();
+ assert.equal(dialog.dataset.active,'CLIP');
+ assert.equal($('feed-position').textContent,'2 / 3');
+ assert.equal(dialog.dataset.auto,'false');
+ assert(window.eagleMobileBack());
+ assert(!JSON.stringify([...storage]).includes('Ocean views'));
+ state.searches[0].filter.type='image';
+ await show();
+ await rows()[0].querySelector('.saved-resume').click();
+ assert(!dialog.open);
+ assert.match($('status').textContent,/outside/);
+ await show();
+ await rows()[0].querySelector('.saved-feed').click();
+ assert.equal(dialog.dataset.active,'COAST');
+ assert(window.eagleMobileBack());
+});
+
+test('Saved feed positions are bounded, scoped, removable and tolerate unavailable storage',async()=>{
+ const {profilePositions}=await import('../public/media-feed.mjs');
+ const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const a=profilePositions(store,'one');
+ for(let i=0;i<55;i++)a.remember('search-'+i,'item-'+i);
+ assert.equal(a.get('search-0'),null);
+ assert.equal(a.get('search-54'),'item-54');
+ assert.equal(profilePositions(store,'two').get('search-54'),null);
+ assert.equal(profilePositions(store,null).get('search-54'),null);
+ a.remember('search-54','https://example.test/');
+ assert.equal(a.get('search-54'),'item-54');
+ a.retain(['search-54']);assert.equal(a.get('search-53'),null);
+ a.forget('search-54');assert.equal(a.get('search-54'),null);
+ const key=[...data.keys()][0];data.set(key,'invalid');
+ assert.equal(a.get('search-54'),null);
+ assert.equal(profilePositions(null,'one').get('search-54'),null);
+});
+
+test('Renaming preserves a profile position and forgetting it leaves gallery Continue intact',async t=>{
+ const {$,state,dialog}=await fixture(t,{offline:true});
+ state.searches=[{id:'sea',name:'Ocean',filter:{folder:'SEA'}}];
+ const row=()=>$('saved-list').querySelector('.saved-row');
+ $('saved-open').click();
+ await until(row,'initial search');
+ await row().querySelector('.saved-feed').click();
+ await $('feed-next').click();
+ assert(window.eagleMobileBack());
+ state.searches[0].name='Coastline';
+ $('saved-open').click();
+ await until(()=>row()?.querySelector('.org-row-name').textContent==='Coastline','renamed profile');
+ assert(row().querySelector('.saved-resume'));
+ const buttons=node=>Array.from(node.querySelectorAll('button'));
+ buttons(row()).find(b=>b.textContent==='Edit').click();
+ buttons($('saved-list')).find(b=>b.textContent==='Forget feed position').click();
+ $('saved-close').click();$('saved-open').click();
+ assert(!row().querySelector('.saved-resume'));
+ $('saved-close').click();$('gallery-menu-open').click();
+ await $('feed-resume').click();assert.equal(dialog.dataset.active,'CLIP');
+});

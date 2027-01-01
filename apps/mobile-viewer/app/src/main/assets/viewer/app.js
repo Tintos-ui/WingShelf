@@ -7,7 +7,7 @@ import {animationPreviews,webpTimeline,webpFrames,parseGif,makeGifCompositor,mak
 import {baseZoom,clampZoom,zoomBetween,attachZoomGestures,videoInset} from './zoom.mjs';
 import {readOrder,saveOrder,orderedIds,mergeKnown,moveGroup,replaceFiltered,shuffleIds,restrictIds} from './gallery-order.mjs';
 import {attachGalleryDrag} from './gallery-drag.mjs';
-import {createMediaFeed,feedBookmark} from './media-feed.mjs';
+import {createMediaFeed,feedBookmark,profilePositions} from './media-feed.mjs';
 import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {nativeVideoBridge,videoProblem} from './native-video.mjs';
@@ -1272,7 +1272,12 @@ function feedStateChanged(){
   window.scrollTo(0,saved.y);
 }
 const mediaFeed=createMediaFeed({document,storage,nativeVideo,fetchRows:rowsForIds,getPreferences:()=>preferences,
-  onBookmark:id=>feedBookmark(storage,nativeStatus?.libraryKey,id),onState:feedStateChanged});
+  onBookmark:id=>{
+    const session=feedReturn;
+    if(!session||session.library!==nativeStatus?.libraryKey||session.generation!==generation)return;
+    feedBookmark(storage,session.library,id);
+    if(session.profile?.available())profilePositions(storage,session.library).remember(session.profile.id,id);
+  },onState:feedStateChanged});
 function finishFeedRequest(cancel=false){
   if(!feedRequest)return false;
   const pending=feedRequest;feedRequest=null;
@@ -1287,16 +1292,21 @@ function discardFeed(){
   feedReturn=null;
   mediaFeed.close();
 }
-async function openMediaFeed(resume=false){
+async function openMediaFeed(resume=false,profile=null){
   if(galleryBusy||$('detail').open||mediaWall.opened||mediaFeed.opened||!total)return;
   if(applyPendingSearch()){renderFilters();await reload();if(galleryBusy||!total)return}
-  const request=feedRequest={generation,y:window.scrollY,controller:new AbortController(),animations:[]};
+  const request=feedRequest={profile,library:nativeStatus?.libraryKey,generation,y:window.scrollY,controller:new AbortController(),animations:[]};
   galleryDrag.cancel();galleryBusy=true;updateSelectionUI();
   try{
     const ids=await idsForFilter({signal:request.controller.signal});
     if(request!==feedRequest||request.generation!==generation||$('app').hidden||document.querySelector('dialog[open]'))return;
     if(!ids.length){setStatus('No items available in this gallery.');return}
-    const bookmark=resume?feedBookmark(storage,nativeStatus?.libraryKey):null;
+    if(request.library!==nativeStatus?.libraryKey||profile&&!profile.available())return;
+    const bookmark=!resume?null:profile?profilePositions(storage,request.library).get(profile.id):feedBookmark(storage,request.library);
+    if(profile&&resume&&!ids.includes(bookmark)){
+      setStatus('Last item outside this search. Choose From start in Saved searches.');
+      return;
+    }
     if(resume&&!ids.includes(bookmark)){setStatus('The last feed item is outside this view. Open Media feed to start here.');return}
     // Off-screen animated thumbnails otherwise keep decoding under the modal.
     if(preferences.gifGallery){
@@ -1457,8 +1467,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.45':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.45':data.offline?'Offline library · v0.10.45':data.paired?'Paired device · v0.10.45':testMode?'Password-free test mode · v0.10.45':'Device settings · v0.10.45';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.46':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.46':data.offline?'Offline library · v0.10.46':data.paired?'Paired device · v0.10.46':testMode?'Password-free test mode · v0.10.46':'Device settings · v0.10.46';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2083,15 +2093,17 @@ function orgAction(node,request){
  };
 }
 async function refreshOrganization(force=false){
- const epoch=++orgEpoch,before=JSON.stringify([organization,profiles,decorations]);
+ const library=nativeStatus?.libraryKey,epoch=++orgEpoch,before=JSON.stringify([organization,profiles,decorations]);
  try{
   if(nativeMode){
    const r=await fetch('/__eagle_mobile/organization'+(force?'?refresh=1':''));if(!r.ok)throw Error('Tag catalog unavailable');
-   const data=await r.json();if(epoch!==orgEpoch)return;
+   const data=await r.json();if(epoch!==orgEpoch||library!==nativeStatus?.libraryKey)return;
    organization={...orgDefault(),...data.organization};profiles=normalizeSearches(data.searches);
    searchRevision=data.searchRevision??null;
    searchesLoaded=Array.isArray(data.searches)&&profiles.length===data.searches.length;
    decorations=normalizeDecorations(data.folderDecorations);
+   if(searchesLoaded&&searchRevision!==null)
+     profilePositions(storage,nativeStatus?.libraryKey).retain(profiles.map(p=>p.id));
   }else {
    searchesLoaded=false;
    const raw=storage.getItem('ws-saved-searches'),rows=JSON.parse(raw??'[]');
@@ -2100,8 +2112,9 @@ async function refreshOrganization(force=false){
    searchesLoaded=Array.isArray(rows)&&profiles.length===rows.length;
    decorations=normalizeDecorations(JSON.parse(storage.getItem('ws-folder-appearance')||'{}'));
   }
- }catch{}
+ }catch{return false}
  if(epoch===orgEpoch&&before!==JSON.stringify([organization,profiles,decorations])){renderFilters();updateNativeUI();if($('folder-manager-dialog').open)renderFolderManager();if($('saved-dialog').open&&!$('saved-tools').hidden)renderSaved();if($('tag-manager-dialog').open){renderManager();if(managerTab==='merge')renderMerge()}}
+ return epoch===orgEpoch&&searchesLoaded;
 }
 function organizationResult(result){
  if(result.kind==='searches-save'&&!result.ok)createdRule=null;
@@ -2223,10 +2236,23 @@ function editSearch(profile,describe){
  cancel.onclick=savedBack;
  const actions=el('div','saved-row-actions');
  actions.append(save,cancel,remove);
+ const positions=profilePositions(storage,library);
+ if(positions.get(profile.id)){
+   const forget=el('button','quiet','Forget feed position');
+   forget.onclick=()=>{
+     if(library!==nativeStatus?.libraryKey)return;
+     if(positions.forget(profile.id)){
+       forget.remove();name.focus();
+       $('saved-feedback').textContent='Position cleared for this search. Continue feed is unchanged.';
+     }else $('saved-feedback').textContent='Could not clear this position.';
+   };
+   actions.append(forget);
+ }
  remove.onclick=()=>{
   const confirm=el('a','offline-action danger-action','Delete search');
   orgAction(confirm,()=>request(null));
-  const undo=el('button','quiet','Keep search');undo.onclick=()=>{actions.replaceChildren(save,cancel,remove);remove.focus()};
+  const restore=[...actions.children];
+  const undo=el('button','quiet','Keep search');undo.onclick=()=>{actions.replaceChildren(...restore);remove.focus()};
   actions.replaceChildren(el('p','','Delete “'+profile.name+'”? Media stays in the library.'),undo,confirm);
   undo.focus();
  };
@@ -2260,6 +2286,7 @@ function renderSaved(){
   }catch{createdRule=null}
  }
  const q=($('saved-find').value||'').trim().toLowerCase();
+ const positions=profilePositions(storage,nativeStatus?.libraryKey).all();
  for(const profile of [...profiles].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name))){
   const summary=describe(profile);
   if(q&&!(profile.name+' '+summary).toLowerCase().includes(q))continue;
@@ -2273,12 +2300,29 @@ function renderSaved(){
   feed.setAttribute('aria-label','Open feed · '+profile.name);
   const library=nativeStatus?.libraryKey;
   const available=()=>nativeStatus?.libraryKey===library&&profiles.some(p=>p.id===profile.id&&JSON.stringify(p)===JSON.stringify(profile));
-  feed.onclick=async()=>{
+  const launch=async resume=>{
     if(!available())return;
+    if(resume){
+      const valid=await refreshOrganization();
+      if(!$('saved-dialog').open||document.hidden||library!==nativeStatus?.libraryKey)return;
+      if(!valid||!available()){
+        $('saved-feedback').textContent='Search changed or unavailable. Review the list and try again.';
+        return;
+      }
+    }
     const pending=loadProfile(profile),epoch=generation;
     await pending;
-    if(epoch===generation&&!document.hidden&&available())return openMediaFeed();
+    if(epoch===generation&&!document.hidden&&available())return openMediaFeed(resume,{id:profile.id,available});
   };
+  feed.onclick=()=>launch(false);
+  if(positions.has(profile.id)){
+    const resume=el('button','quiet saved-resume','Resume');
+    resume.setAttribute('aria-label','Resume feed · '+profile.name);
+    resume.onclick=()=>launch(true);
+    actions.append(resume);
+    feed.textContent='From start';
+    feed.setAttribute('aria-label','Start feed from first result · '+profile.name);
+  }
   actions.append(feed,pin,edit);row.classList.add('saved-row');
   row.append(load,el('small','muted saved-summary',summary),actions);list.append(row);
  }

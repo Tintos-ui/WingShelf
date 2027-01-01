@@ -23,6 +23,10 @@ Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY
 
 Use **Filters → Save or load a search** to save the current folder, tags, media type, other filters and sort order for this library. In **Saved searches → Manage**, tap **Feed** next to the search. WingShelf reapplies the search and opens the current results. Back returns to those results. The profile uses the existing saved search, so renaming or deleting it applies in both places.
 
+On Android, **Resume** returns to the last item viewed from that search. **From start** opens the first current result. Both reapply the filters, including rolling dates. If the last item is outside the results, the gallery stays open. **Edit → Forget feed position** clears that search’s position independently of Gallery actions → Continue feed.
+
+Positions use only search and item IDs in local viewer storage, up to 50 pairs per library. Live and offline origins have separate storage. Renaming a search keeps its ID. The position follows the item, not its old rank or video timestamp. Shuffle order, music playback and Auto do not resume. If storage is unavailable you can still start a feed normally.
+
 ## Timing
 
 **Options** pauses automatic navigation while you choose. The interval applies to stills and is the default for all media. **Wait for videos to finish** temporarily disables video looping during Auto. Start a paused video manually. **Precise GIFs** counts one to three observed frame cycles, including the final frame delay. Paused animations wait for Play. Basic playback and fallback images use the timer. Repeat, video timing and GIF cycle choices reset on a new feed.

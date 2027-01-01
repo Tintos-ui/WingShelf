@@ -1017,6 +1017,34 @@ public final class DeviceLabTest {
         "document.querySelector('#filters .selected')?.dataset.type,document.querySelector('#sort-select').value," +
         "document.querySelector('#shuffle-gallery').getAttribute('aria-pressed'),Math.round(scrollY)])";
 
+    private void reviewSavedPosition(ActivityScenario<MainActivity> scenario) throws Exception {
+        tapWebAction(scenario,"#filter-open");
+        tapWebAction(scenario,"#filter-saved-open");
+        waitForPage(scenario,"save feed profile","document.querySelector('#saved-dialog').open");
+        scenario.onActivity(a->web(a.getWindow().getDecorView()).evaluateJavascript("document.querySelector('#saved-name').value='Study pair'",null));
+        tapWebAction(scenario,"#saved-add");
+        waitForPage(scenario,"profile saved","document.querySelector('#saved-list .org-row-name')?.textContent==='Study pair'");
+        tapWebAction(scenario,"#saved-list .saved-feed");
+        String active="document.querySelector('#feed-dialog').open && document.querySelector('#feed-stream .feed-item[data-active=true] img')?.naturalWidth>0";
+        waitForPage(scenario,"profile first item",active+" && document.querySelector('#feed-position').textContent==='1 / 2'");
+        awaitFeedWindow(scenario);
+        int x=device.getDisplayWidth()/2,h=device.getDisplayHeight();
+        assertTrue(device.swipe(x,h*3/4,x,h/5,45));
+        waitForPage(scenario,"remember second card",active+" && document.querySelector('#feed-position').textContent==='2 / 2' && (window.__profileItem=document.querySelector('#feed-dialog').dataset.active)");
+        device.pressBack();
+        waitForPage(scenario,"profile gallery","!document.querySelector('#feed-dialog').open && document.querySelectorAll('#gallery .tile-hit').length===2");
+        tapWebAction(scenario,"#filter-open");
+        tapWebAction(scenario,"#filter-saved-open");
+        waitForPage(scenario,"resume choice","document.querySelector('#saved-list .saved-resume')?.offsetWidth>0");
+        waitForWebFrame(scenario,"resume choice ready");
+        capture("profile-resume");
+        tapWebAction(scenario,"#saved-list .saved-resume");
+        waitForPage(scenario,"resume same ID",active+" && document.querySelector('#feed-dialog').dataset.active===window.__profileItem && document.querySelector('#feed-position').textContent==='2 / 2' && document.querySelector('#feed-dialog').dataset.auto==='false'");
+        awaitFeedWindow(scenario);
+        device.pressBack();
+        waitForPage(scenario,"profile return","!document.querySelector('#feed-dialog').open && document.querySelectorAll('#gallery .tile-hit').length===2");
+    }
+
     private void waitForFeed(ActivityScenario<MainActivity> scenario, String id, String check) throws Exception {
         waitForPage(scenario, "active feed item " + id, "(()=>{" +
             "const d=document.querySelector('#feed-dialog'),stream=document.querySelector('#feed-stream')," +
@@ -2410,6 +2438,7 @@ public final class DeviceLabTest {
                     raw.recycle();copy.recycle();
                 }
 
+                reviewSavedPosition(scenario);
                 // Use the WebView selection and apply controls, then the native review dialog.
                 java.util.Map<String,JSONObject> prior=LocalTrashStore.rows(LocalLibrary.document(localStore));
                 tapWebAction(scenario,"#gallery-menu-open");

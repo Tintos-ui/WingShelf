@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.46 · Unreleased
+
+Android saved search feeds remember individual positions locally. See [Media Feed](MEDIA_FEED.md#saved-feed-profiles).
+
 ## v0.10.45 · Unreleased
 
 On-device selections support reviewed fill and append. See [Organization tools](ORGANIZATION_TOOLS.md). Paired editing remains unchanged.

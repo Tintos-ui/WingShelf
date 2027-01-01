@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.46 · Unreleased
+
+Check profile-resume.png and the two-image swipe, Android Back and resume in DeviceLabTest. The phone and real paired library still need acceptance.
+
 ## v0.10.45 · Unreleased
 
 Inspect note-review.png, the standalone cancel and undo flow, and the mixed selection tests in BulkMetadataTest and insights-ui.test.mjs. Physical A56 acceptance is pending.

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.46 · Unreleased
+
+Resume each saved Android feed independently. Choose From start to begin with current results, or clear the position under Edit.
+
 ## v0.10.45 · Unreleased
 
 Fill blank descriptions or source links across a selection without replacing existing entries. Append a shared note and review affected items before saving.

@@ -16,6 +16,48 @@ export function feedBookmark(storage,library,id){
     return uniqueIds([storage.getItem(key)])[0]||null;
   }catch{return null}
 }
+// Separate from Continue feed. Persist only pairs of search and item IDs.
+// Keep the most recently used 50, even if a search list is never refreshed.
+export function profilePositions(storage,library){
+  const key=settingsKey+':profiles:'+library;
+  const valid=id=>typeof id==='string'&&/^[a-z0-9-]{1,64}$/.test(id);
+  function read(){
+    const entries=new Map();
+    if(!library)return entries;
+    try{
+      const raw=storage.getItem(key);
+      if(!raw||raw.length>10000)return entries;
+      const pairs=JSON.parse(raw);
+      if(Array.isArray(pairs))for(const pair of pairs.slice(-50)){
+        if(Array.isArray(pair)&&pair.length===2&&valid(pair[0])&&uniqueIds([pair[1]]).length)
+          entries.set(pair[0],pair[1]);
+      }
+    }catch{}
+    return entries;
+  }
+  function save(entries){
+    if(!library)return false;
+    try{storage.setItem(key,JSON.stringify([...entries].slice(-50)));return true}catch{return false}
+  }
+  return {
+    get:id=>read().get(id)||null,
+    all:read,
+    remember(id,item){
+      if(!valid(id)||!uniqueIds([item]).length)return false;
+      const entries=read();
+      entries.delete(id);entries.set(id,item);return save(entries);
+    },
+    forget(id){
+      const entries=read();
+      return !entries.delete(id)||save(entries);
+    },
+    retain(ids){
+      const entries=read(),count=entries.size,keep=new Set(ids);
+      for(const id of entries.keys())if(!keep.has(id))entries.delete(id);
+      if(count!==entries.size)save(entries);
+    }
+  };
+}
 export function feedSettings(raw){
   return {
     fit:['cover','contain'].includes(raw?.fit)?raw.fit:null,

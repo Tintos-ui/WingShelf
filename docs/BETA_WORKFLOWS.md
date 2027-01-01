@@ -1,5 +1,9 @@
 # From public Beta 0.10.5 to candidate 0.10.42
 
+## v0.10.46 · Unreleased
+
+Open two saved search feeds in turn. Resume the first, change its filter to exclude the last item and check From start. Forget the position in Edit and verify the other search is unchanged.
+
 ## v0.10.45 · Unreleased
 
 Select media with mixed descriptions. Check which names appear under Fill and Keep. Cancel, retry, apply, then undo. Repeat with a source link and check that append is unavailable.
