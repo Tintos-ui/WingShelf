@@ -1,0 +1,172 @@
+# Only after independent private receipt, signature and upgrade review.
+# Commit only .github/wingshelf-beta.json (sorted compact JSON + LF).
+# Review the commit independently. Only then commit the approval file alone:
+# <full lock commit SHA> <SHA256 of exact lock bytes> followed by LF.
+# No private reports or binaries. Publication remains a separate decision.
+name: WingShelf reviewed Beta tag
+on:
+  push:
+    branches: ['ops/beta-tags']
+    paths: ['.github/wingshelf-beta.approve']
+permissions: {}
+concurrency: wingshelf-beta-tag
+jobs:
+  preflight:
+    if: ${{ github.repository == 'Tintos-ui/WingShelf' && github.actor_id == '371214725' && github.actor == 'Tintos-ui' && github.ref == 'refs/heads/ops/beta-tags' && github.run_attempt == 1 && !github.event.forced && !github.event.deleted && !github.event.created && !github.event.repository.private && !github.event.repository.fork }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: '1'
+        run: |
+          import os, re, json, hashlib, base64, subprocess, tempfile
+          from urllib.request import Request, urlopen
+          repo = 'Tintos-ui/WingShelf'
+          remote = 'https://github.com/Tintos-ui/WingShelf.git'
+          branch = 'ops/beta-tags'
+          sha = os.environ['GITHUB_SHA']
+          before = os.environ['BEFORE']
+          lock = '.github/wingshelf-beta.json'
+          seal = '.github/wingshelf-beta.approve'
+          required = ["Android 17 · Galaxy A56 display profile","Android host tests and build","Browser flows and visual regression","Catalog and media performance","Core tests and plugin package","Release checklist and independent evidence audit"]
+          def require(ok):
+              if not ok: raise SystemExit('Beta tag guard failed')
+          def get(path):
+              req = Request('https://api.github.com/repos/'+repo+'/'+path, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              return json.load(urlopen(req,timeout=30))
+          def ref(path):
+              data = get('git/ref/'+path)
+              require(data['ref']=='refs/'+path and data['object']['type']=='commit')
+              return data['object']['sha']
+          def file(path, rev):
+              data = get('contents/'+path+'?ref='+rev)
+              require(data['type']=='file' and data['encoding']=='base64' and data['size']<=2048)
+              return base64.b64decode(data['content'])
+          def single(rev,path):
+              c = get('commits/'+rev)
+              require(len(c['parents'])==1 and len(c['files'])==1 and c['files'][0]['filename']==path and c['files'][0]['status'] in ('added','modified'))
+              return c['parents'][0]['sha']
+          def parse(raw,approval):
+              require(approval==(before+' '+hashlib.sha256(raw).hexdigest()+'\n').encode())
+              data = json.loads(raw)
+              require(raw==(json.dumps(data,sort_keys=True,separators=(',',':'))+'\n').encode())
+              require(set(data)=={'tag','sha','run','receipt_sha256','signed','upgrade_tests','reviewed'})
+              require(all(data[key] is True for key in ('signed','upgrade_tests','reviewed')))
+              require(re.fullmatch('v0[.]10[.][1-9][0-9]{1,4}',data['tag']) and int(data['tag'].split('.')[-1])>41)
+              require(re.fullmatch('[0-9a-f]{40}',data['sha']) and re.fullmatch('[0-9a-f]{64}',data['receipt_sha256']))
+              require(type(data['run'])==int and data['run']>0)
+              return data
+          def guard():
+              require(single(sha,seal)==before)
+              single(before,lock)
+              d = parse(file(lock,before),file(seal,sha))
+              tag,target,run = d['tag'],d['sha'],str(d['run'])
+              m = get('')
+              require(m['full_name']==repo and not m['fork'] and m['visibility']=='public' and m['default_branch']=='main')
+              require(get('rulesets')==[])
+              require(ref('heads/main')=='7d489e560483f100e948a42e1f6d11580df78015' and ref('tags/v0.8.11')=='dea3e793a7e6a0df14fffc5dc7fad773a6ffe172' and get('releases/latest')['tag_name']=='v0.8.11')
+              require(ref('tags/v0.10.41')=='e8528dd87fcde8d33fb1437fa77f99af7c86d4b2' and target!='e8528dd87fcde8d33fb1437fa77f99af7c86d4b2')
+              r = get('actions/runs/'+run)
+              require(r['head_repository']['full_name']==repo and r['head_sha']==target and r['head_branch'] in ('release/beta','develop/'+tag))
+              require(r['path']=='.github/workflows/test-lab.yml' and r['event']=='push' and r['run_attempt']==1 and r['status']=='completed' and r['conclusion']=='success')
+              j = get('actions/runs/'+run+'/attempts/1/jobs')
+              require(j['total_count']==6 and sorted(x['name'] for x in j['jobs'])==required)
+              require(all(x['head_sha']==target and x['conclusion']=='success' and x['steps'] and all(y['conclusion']=='success' for y in x['steps']) for x in j['jobs']))
+              require(ref('heads/'+branch)==sha and ref('heads/release/beta')==target)
+              names=subprocess.check_output(['git','ls-remote','--tags','--refs',remote,'refs/tags/v0.10.*'],text=True).splitlines()
+              require(names and all(int(x.split('.')[-1])<int(tag.split('.')[-1]) for x in names))
+              return target,'refs/tags/'+tag
+          guard()
+  create:
+    needs: preflight
+    if: ${{ github.repository == 'Tintos-ui/WingShelf' && github.actor_id == '371214725' && github.actor == 'Tintos-ui' && github.ref == 'refs/heads/ops/beta-tags' && github.run_attempt == 1 && !github.event.forced && !github.event.deleted && !github.event.created && !github.event.repository.private && !github.event.repository.fork }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          GIT_TERMINAL_PROMPT: '0'
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: '1'
+        run: |
+          import os, re, json, hashlib, base64, subprocess, tempfile
+          from urllib.request import Request, urlopen
+          repo = 'Tintos-ui/WingShelf'
+          remote = 'https://github.com/Tintos-ui/WingShelf.git'
+          branch = 'ops/beta-tags'
+          sha = os.environ['GITHUB_SHA']
+          before = os.environ['BEFORE']
+          lock = '.github/wingshelf-beta.json'
+          seal = '.github/wingshelf-beta.approve'
+          required = ["Android 17 · Galaxy A56 display profile","Android host tests and build","Browser flows and visual regression","Catalog and media performance","Core tests and plugin package","Release checklist and independent evidence audit"]
+          def require(ok):
+              if not ok: raise SystemExit('Beta tag guard failed')
+          def get(path):
+              req = Request('https://api.github.com/repos/'+repo+'/'+path, headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']})
+              return json.load(urlopen(req,timeout=30))
+          def ref(path):
+              data = get('git/ref/'+path)
+              require(data['ref']=='refs/'+path and data['object']['type']=='commit')
+              return data['object']['sha']
+          def file(path, rev):
+              data = get('contents/'+path+'?ref='+rev)
+              require(data['type']=='file' and data['encoding']=='base64' and data['size']<=2048)
+              return base64.b64decode(data['content'])
+          def single(rev,path):
+              c = get('commits/'+rev)
+              require(len(c['parents'])==1 and len(c['files'])==1 and c['files'][0]['filename']==path and c['files'][0]['status'] in ('added','modified'))
+              return c['parents'][0]['sha']
+          def parse(raw,approval):
+              require(approval==(before+' '+hashlib.sha256(raw).hexdigest()+'\n').encode())
+              data = json.loads(raw)
+              require(raw==(json.dumps(data,sort_keys=True,separators=(',',':'))+'\n').encode())
+              require(set(data)=={'tag','sha','run','receipt_sha256','signed','upgrade_tests','reviewed'})
+              require(all(data[key] is True for key in ('signed','upgrade_tests','reviewed')))
+              require(re.fullmatch('v0[.]10[.][1-9][0-9]{1,4}',data['tag']) and int(data['tag'].split('.')[-1])>41)
+              require(re.fullmatch('[0-9a-f]{40}',data['sha']) and re.fullmatch('[0-9a-f]{64}',data['receipt_sha256']))
+              require(type(data['run'])==int and data['run']>0)
+              return data
+          def guard():
+              require(single(sha,seal)==before)
+              single(before,lock)
+              d = parse(file(lock,before),file(seal,sha))
+              tag,target,run = d['tag'],d['sha'],str(d['run'])
+              m = get('')
+              require(m['full_name']==repo and not m['fork'] and m['visibility']=='public' and m['default_branch']=='main')
+              require(get('rulesets')==[])
+              require(ref('heads/main')=='7d489e560483f100e948a42e1f6d11580df78015' and ref('tags/v0.8.11')=='dea3e793a7e6a0df14fffc5dc7fad773a6ffe172' and get('releases/latest')['tag_name']=='v0.8.11')
+              require(ref('tags/v0.10.41')=='e8528dd87fcde8d33fb1437fa77f99af7c86d4b2' and target!='e8528dd87fcde8d33fb1437fa77f99af7c86d4b2')
+              r = get('actions/runs/'+run)
+              require(r['head_repository']['full_name']==repo and r['head_sha']==target and r['head_branch'] in ('release/beta','develop/'+tag))
+              require(r['path']=='.github/workflows/test-lab.yml' and r['event']=='push' and r['run_attempt']==1 and r['status']=='completed' and r['conclusion']=='success')
+              j = get('actions/runs/'+run+'/attempts/1/jobs')
+              require(j['total_count']==6 and sorted(x['name'] for x in j['jobs'])==required)
+              require(all(x['head_sha']==target and x['conclusion']=='success' and x['steps'] and all(y['conclusion']=='success' for y in x['steps']) for x in j['jobs']))
+              require(ref('heads/'+branch)==sha and ref('heads/release/beta')==target)
+              names=subprocess.check_output(['git','ls-remote','--tags','--refs',remote,'refs/tags/v0.10.*'],text=True).splitlines()
+              require(names and all(int(x.split('.')[-1])<int(tag.split('.')[-1]) for x in names))
+              return target,'refs/tags/'+tag
+          target,refname=guard()
+          with tempfile.TemporaryDirectory() as d:
+              def git(*args):
+                  subprocess.run(['git','-C',d,'-c','core.hooksPath=/dev/null','-c','http.followRedirects=false','-c','credential.helper=','-c','credential.https://github.com.helper=!gh auth git-credential',*args],check=True)
+              git('init','--bare','--quiet')
+              git('fetch','--no-tags','--depth=1',remote,target)
+              git('cat-file','-e',target+'^{commit}')
+              require(guard()==(target,refname))
+              git('push','--no-follow-tags',remote,target+':'+refname)
+              require(ref(refname[5:])==target)
+              print(refname,target)
