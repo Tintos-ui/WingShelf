@@ -92,15 +92,20 @@ test('idle hides GIF controls even while paused, swiping or auto-advancing never
   feed.close();
 });
 
-test('interactive controls suspend the fade, pin survives reopen, and Back clears pending idle work',async()=>{
+test('interactive controls suspend the fade, always-visible preference survives reopen, and Back clears pending idle work',async()=>{
   const {feed,$,storage,idle,fade}=fixture();
   await feed.open(['A']);
   $('dialog').dispatch('pointerdown',{pointerId:1});
   assert.equal(idle.size,0);
   $('dialog').dispatch('pointercancel',{pointerId:1});
   assert.equal(idle.size,1);
-  $('pin').click();
-  assert.equal($('pin').getAttribute('aria-pressed'),'true');
+  $('more').click();
+  assert.equal($('keep-visible').checked,false);
+  assert($('dialog').querySelector('.feed-bar').inert);
+  $('keep-visible').checked=true;$('keep-visible').onchange();
+  $('done').click();
+  assert.equal(storage.getItem('eagle-mobile-viewer.feed.v1:pin'),'true');
+  assert(!$('dialog').querySelector('.feed-bar').inert);
   assert.equal(idle.size,0);
   feed.close();
   const next=fixture({storage});
@@ -108,7 +113,12 @@ test('interactive controls suspend the fade, pin survives reopen, and Back clear
   assert.equal(next.idle.size,0);
   next.$('stream').dispatch('click');
   assert.equal(next.$('dialog').dataset.controls,'visible');
-  next.$('pin').click();
+  next.$('more').click();
+  assert.equal(next.$('keep-visible').checked,true);
+  next.$('keep-visible').checked=false;next.$('keep-visible').onchange();
+  assert.equal(next.idle.size,0);
+  next.feed.back();
+  assert.equal(storage.getItem('eagle-mobile-viewer.feed.v1:pin'),'false');
   next.fade();
   assert.equal(next.$('dialog').dataset.controls,'hidden');
   next.$('dialog').dispatch('keydown',{key:'Tab'});
@@ -372,4 +382,21 @@ test('Feed options hide redundant navigation, wait for actual video end and repe
   $('auto').click();
   assert.equal(current().querySelector('video').loop,true);
   feed.close();
+});
+
+test('legacy pin setting, a failed preference write and session-scoped help',async()=>{
+ const storage={getItem:key=>key.endsWith(':pin')?'true':null,setItem:()=>{throw Error('quota')}};
+ const {feed,$,idle}=fixture({storage});
+ await feed.open(['A','B'],null,'selected');
+ $('more').click();
+ assert.equal($('keep-visible').checked,true);
+ assert.match($('resume-help').textContent,/One-time selection/);
+ $('keep-visible').checked=false;$('keep-visible').onchange();
+ assert.match($('controls-help').textContent,/this session/);
+ $('done').click();
+ assert.equal(idle.size,1);
+ feed.close();
+ await feed.open(['B']);
+ assert.doesNotMatch($('resume-help').textContent,/selection/);
+ feed.close();
 });

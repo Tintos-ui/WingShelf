@@ -91,8 +91,9 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   const options=$('options');
   function panel(show){
     options.hidden=!show;
-    if(show)$('navigation').open=false;
+    if(show){$('navigation').open=false;options.scrollTop=0}
     stream.inert=show;
+    for(const bar of dialog.querySelectorAll('.feed-bar'))bar.inert=show;
     $('more').setAttribute('aria-expanded',String(show));
     if(show){disarm();cancelIdle();$('done').focus()}
     else if(active()){$('more').focus();arm();restartIdle()}
@@ -112,6 +113,12 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   const active=()=>dialog.open&&ids.length&&foreground&&pageVisible&&!document.hidden;
   let idle=null,pinned=false,keyboard=false,dragged=false,press=null;
   try{pinned=storage.getItem(pinKey)==='true'}catch{}
+  let temporary=false;
+  function showPreference(){
+    $('keep-visible').checked=pinned;
+    const hint=pinned?'Controls stay on screen.':'Controls fade after 2.5 seconds. Tap to show them again.';
+    $('controls-help').textContent=hint+(temporary?' Could not save. Applies only to this session.':' Remembered here for future feeds.');
+  }
   function cancelIdle(){
     if(idle!==null)idleCancel(idle);
     idle=null;
@@ -133,7 +140,6 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     dialog.dataset.controls=show?'visible':'hidden';
     const video=stream.querySelector('video');
     if(video)video.controls=show;
-    pressed('pin',pinned,'Keep controls visible');
     restartIdle();
   }
   function remember(){
@@ -428,14 +434,20 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     remember();cancelIdle();press=null;keyboard=false;
     disarm();pointers.clear();auto=false;controls();clearWindow();
   }
-  function open(source,initialId){
+  function open(source,initialId,scope='gallery'){
     if(dialog.open)return;
     ids=uniqueIds(source);
     if(!ids.length)return;
     index=Math.max(0,ids.indexOf(initialId));
     origin=0;fit=prefs.fit||getPreferences().fit;
     auto=false;
+    showPreference();
+    $('resume-help').textContent=scope==='selected'?'One-time selection · Back returns to your selection. No feed positions change.':
+      scope==='profile'?'Saved search · Each search keeps its own Resume position. Continue feed also follows your last item.':
+      scope==='session'?'This session only · Back returns to the gallery.':
+      'Gallery · Continue feed returns to this item if it matches your current filters.';
     options.hidden=true;stream.inert=false;
+    for(const bar of dialog.querySelectorAll('.feed-bar'))bar.inert=false;
     $('more').setAttribute('aria-expanded','false');
     $('music').hidden=!nativeVideo?.connected;
     repeat=$('repeat').checked=false;
@@ -512,9 +524,10 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
   win?.addEventListener('resize',resize);
   if(win?.ResizeObserver)new win.ResizeObserver(resize).observe(stream);
   $('close').onclick=close;
-  $('pin').onclick=()=>{
-    pinned=!pinned;
-    try{storage.setItem(pinKey,String(pinned))}catch{}
+  $('keep-visible').onchange=()=>{
+    pinned=$('keep-visible').checked;
+    try{storage.setItem(pinKey,String(pinned));temporary=false}catch{temporary=true}
+    showPreference();
     showControls(true);
   };
   $('more').onclick=()=>panel(options.hidden);

@@ -152,6 +152,9 @@ final class CaptureSource {
     private static boolean stream(URI uri){
         String path=uri.getPath().toLowerCase(Locale.ROOT);
         if(path.matches(".*\\.(m3u8?|mpd|m4s|cmfv|cmfa|ts)"))return true;
+        return partial(uri);
+    }
+    static boolean partial(URI uri){
         String query=uri.getRawQuery();
         return query!=null&&PARTIAL.matcher(query).find();
     }
@@ -164,7 +167,7 @@ final class CaptureSource {
     private static final class Choices {
         final LinkedHashSet<URI> links=new LinkedHashSet<>();
         final Set<URI> videos=new HashSet<>(),posters=new HashSet<>();
-        boolean embedded;
+        boolean embedded,videoOnly;
         void offer(URI page,String raw,boolean anchor,boolean video,boolean poster){
             if(raw==null||raw.trim().isEmpty()||raw.length()>4096)return;
             String value=raw.trim();
@@ -172,8 +175,10 @@ final class CaptureSource {
             try{
                 URI candidate=checked(page.resolve(value).toASCIIString());
                 if(page.equals(candidate))return;
-                if(stream(candidate)){embedded=true;return;}
-                boolean file=videoFile(candidate);
+                boolean playlist=videoOnly&&!poster&&HlsVod.playlist(candidate);
+                if(stream(candidate)&&!playlist){embedded=true;return;}
+                boolean file=videoFile(candidate)||playlist;
+                if(videoOnly&&(poster||(!video&&!file)))return;
                 if(anchor&&!file)return;
                 boolean movie=!poster&&(video||file);
                 if(!links.contains(candidate)&&links.size()==MAX_CHOICES){
@@ -191,8 +196,15 @@ final class CaptureSource {
         }
     }
     private static Preview inspect(URI page,String text,String mime){
+        return inspect(page,text,mime,false);
+    }
+    static Preview videoPage(URI page,String text){
+        return inspect(page,text,"text/html",true);
+    }
+    private static Preview inspect(URI page,String text,String mime,boolean videoOnly){
         String title="",description="";
         Choices choices=new Choices();
+        choices.videoOnly=videoOnly;
         Set<URI> links=choices.links;
         Map<URI,String> variants=new LinkedHashMap<>();
         if(text.length()>MAX_PAGE)text=text.substring(0,MAX_PAGE);
@@ -244,7 +256,7 @@ final class CaptureSource {
                 if(video)choices.offer(page,attrs.get("poster"),false,false,true);
             }
         }
-        for(URI variant:variants.keySet()){
+        if(!videoOnly)for(URI variant:variants.keySet()){
             if(links.size()==MAX_CHOICES)break;
             links.add(variant);
         }
@@ -301,7 +313,7 @@ final class CaptureSource {
         Preview(String mime,List<URI> links,String title,String description,String source,Map<URI,String> variants){
             this(mime,links,title,description,source,variants,null);
         }
-        private Preview(String mime,List<URI> links,String title,String description,String source,Map<URI,String> variants,String digest){
+        Preview(String mime,List<URI> links,String title,String description,String source,Map<URI,String> variants,String digest){
             this.digest=digest;
             this.mime=mime;this.links=links;this.title=title;this.description=description;this.source=source;
             this.variants=variants;
@@ -314,7 +326,7 @@ final class CaptureSource {
         }
         String label(URI uri){
             String hint=variants.getOrDefault(uri,""),path=uri.getRawPath();
-            String kind=videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
+            String kind=HlsVod.playlist(uri)?"HLS playlist · ":videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
             return kind+uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
                     (path.length()>90?"…"+path.substring(path.length()-90):path);
         }
@@ -324,9 +336,25 @@ final class CaptureSource {
         if(c!=null)new Thread(c::disconnect,"Cancel web capture").start();
     }
     Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
-        if(cancelled.getAsBoolean())throw new InterruptedIOException();
+        return preview(address,file,cancelled,progress,false);
+    }
+    Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly)throws IOException{
         URI uri=checked(address.toASCIIString());
         if(stream(uri))throw new Problem(STREAM_HELP);
+        HttpsURLConnection c=open(uri,cancelled);
+        try{return response(c,uri,file,cancelled,progress,videoOnly);}
+        finally{active=null;c.disconnect();}
+    }
+    int fetch(URI address,OutputStream out,int max,BooleanSupplier stop,IntConsumer progress)throws IOException{
+        URI uri=checked(address.toASCIIString());
+        HttpsURLConnection c=open(uri,stop);
+        try{
+            c.setRequestProperty("Accept","application/vnd.apple.mpegurl, application/x-mpegURL, video/mp2t, application/octet-stream");
+            return HlsVod.copy(c,HlsVod.playlist(uri),out,max,stop,progress);
+        }finally{active=null;c.disconnect();}
+    }
+    private HttpsURLConnection open(URI uri,BooleanSupplier cancelled)throws IOException{
+        if(cancelled.getAsBoolean())throw new InterruptedIOException();
         InetAddress[] addresses=InetAddress.getAllByName(uri.getHost());
         if(addresses.length==0)throw new Problem("Could not resolve this site.");
         for(InetAddress ip:addresses)if(!external(ip))throw new Problem("Private network addresses are not supported.");
@@ -339,11 +367,14 @@ final class CaptureSource {
             c.setRequestProperty("Accept","image/*, video/*, text/html;q=0.8, application/octet-stream;q=0.6");
             c.setRequestProperty("Accept-Encoding","identity");
             if(cancelled.getAsBoolean())throw new InterruptedIOException();
-            return response(c,uri,file,cancelled,progress);
-        }finally{active=null;c.disconnect();}
+            return c;
+        }catch(IOException|RuntimeException e){active=null;c.disconnect();throw e;}
     }
     // Process a single HTTPS response. Redirects require another explicit review.
     static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
+        return response(c,uri,file,cancelled,progress,false);
+    }
+    private static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly)throws IOException{
         int status=c.getResponseCode();
         if(status==301||status==302||status==303||status==307||status==308){
             String target=c.getHeaderField("Location");
@@ -356,7 +387,7 @@ final class CaptureSource {
         String mime=c.getContentType();
         mime=mime==null?"application/octet-stream":mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
         try(InputStream in=new BufferedInputStream(c.getInputStream())){
-            return read(uri,mime,c.getContentLengthLong(),in,file,cancelled,progress);
+            return read(uri,mime,c.getContentLengthLong(),in,file,cancelled,progress,videoOnly);
         }
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled)throws IOException{
@@ -364,6 +395,10 @@ final class CaptureSource {
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
                         IntConsumer progress)throws IOException{
+        return read(uri,mime,knownSize,in,file,cancelled,progress,false);
+    }
+    private static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
+                                IntConsumer progress,boolean videoOnly)throws IOException{
         if(stream(uri)||mime.equals("application/vnd.apple.mpegurl")||mime.equals("application/x-mpegurl")||
                 mime.equals("application/dash+xml")||mime.equals("video/mp2t"))throw new Problem(STREAM_HELP);
         // Normalize transport labels only. ImportQueue still checks the signature,
@@ -403,7 +438,8 @@ final class CaptureSource {
         }
         if(html){
             if(total<MAX_PAGE&&knownSize>=0&&total!=knownSize)throw new Problem("Incomplete page. Try again.");
-            Preview preview=inspect(uri,new String(page.toByteArray(),StandardCharsets.UTF_8),mime);
+            Preview preview=inspect(uri,new String(page.toByteArray(),StandardCharsets.UTF_8),mime,videoOnly);
+            if(videoOnly&&preview.links.isEmpty())throw new Problem("No direct video or finite HLS link in this page. Browser-only players and protected streams cannot be imported.");
             if(preview.links.isEmpty()&&preview.embedded)throw new Problem(STREAM_HELP);
             if(preview.links.isEmpty())throw new Problem("No public media links found. Share a file or a direct media link.");
             return preview;

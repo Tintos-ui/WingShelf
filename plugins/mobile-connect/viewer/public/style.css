@@ -884,7 +884,10 @@ footer.feed-bar{bottom:0;justify-content:center;gap:clamp(7px,3vw,24px);padding-
 #feed-options :is(div,label){display:flex;align-items:center;gap:10px;min-height:48px}
 #feed-options div{justify-content:space-between;flex-wrap:wrap}
 #feed-options :is(a,button,select){min-height:44px;padding:10px;color:white;border-radius:10px;background:#303947}
-#feed-options input{width:20px;height:20px}
+#feed-options input{width:22px;height:22px;accent-color:#93c5fd}
+#feed-options .feed-section{position:sticky;top:-14px;background:#171d27;padding-block:4px;z-index:1}
+#feed-options p{font-size:.86rem;color:#c2d0e3;line-height:1.4;margin:0 0 8px}
+#feed-resume-help{border-left:3px solid #93c5fd;padding:8px 10px;background:#202c3e}
 #feed-options a:not([hidden]){display:block;background:#305689;text-align:center;margin-top:8px}
 .feed-timer{display:flex;align-items:center}
 #feed-auto{display:flex;align-items:center;gap:7px;padding-inline:13px;border-radius:12px 0 0 12px}
@@ -926,6 +929,12 @@ footer.feed-bar{bottom:0;justify-content:center;gap:clamp(7px,3vw,24px);padding-
 #local-actions a,#review-actions button{min-height:44px;flex:1 0 auto}
 #review-actions button{padding-inline:10px}
 #local-actions a{margin:0}
+#bulk-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#bulk-fields button{min-height:46px;font-size:.91rem;padding:8px;white-space:normal}
+#bulk-fields button[aria-pressed=true]{background:var(--accentbg);border-color:var(--accent);color:var(--accent);font-weight:650}
+#bulk-fields button[aria-pressed=true]::before{content:'✓ ';speak:never}
+#bulk-metadata-dialog #bulk-clear-confirm{flex-direction:row;align-items:center;gap:10px;min-height:48px;color:var(--text)}
+#bulk-metadata-dialog #bulk-confirm{width:22px;height:22px;flex:none}
 #bulk-folder-controls{display:grid;gap:10px}
 #bulk-metadata-dialog .action-body>*{min-width:0;overflow-wrap:anywhere}
 #bulk-metadata-dialog textarea{display:block;width:100%;resize:vertical;font:inherit;padding:12px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px}

@@ -1328,7 +1328,7 @@ async function openMediaFeed(resume=false,profile=null,selected=false){
     }
     feedReturn=request;
     finishFeedRequest();
-    await mediaFeed.open(ids,bookmark);
+    await mediaFeed.open(ids,bookmark,selected?'selected':!request.library?'session':profile?'profile':'gallery');
   }catch(e){
     if(request.generation===generation&&(feedRequest===request||feedReturn===request))setStatus(e.message);
   }finally{
@@ -1474,8 +1474,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.49':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.49':data.offline?'Offline library · v0.10.49':data.paired?'Paired device · v0.10.49':testMode?'Password-free test mode · v0.10.49':'Device settings · v0.10.49';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.50':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.50':data.offline?'Offline library · v0.10.50':data.paired?'Paired device · v0.10.50':testMode?'Password-free test mode · v0.10.50':'Device settings · v0.10.50';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2876,7 +2876,7 @@ function quickActions(){
     remove.setAttribute('aria-label','Remove '+title);
     remove.onclick=()=>commit(presets.filter(p=>p!==action));
     use.onclick=()=>{
-      $('bulk-field').value=field;
+      bulkField=field;
       $('bulk-folder-mode').value='add';
       $(field==='tags'?'bulk-tag-values':field==='folders'?'bulk-folder':'bulk-rating').value=field==='tags'?value.join(', '):String(value);
       reviewBulkMetadata();
@@ -2885,7 +2885,7 @@ function quickActions(){
   }
   $('quick-save').onclick=()=>{
     try{
-      const field=$('bulk-field').value;
+      const field=bulkField;
       if(!['tags','folders','rating'].includes(field)||field==='folders'&&($('bulk-folder-mode').value!=='add'||!$('bulk-folder').value))
         throw Error('Choose a rating, folder addition or tags.');
       const value=field==='tags'?reviewedTagValues():field==='folders'?$('bulk-folder').value:Number($('bulk-rating').value);
@@ -2927,15 +2927,24 @@ function reviewTitles(){
   titles.preview=JSON.stringify(changes);
   return changes;
 }
+let bulkField;
+const bulkFields=['name','tags','annotation','url','folders','rating'];
 function textReview(field){
   if(!bulkScope?.rows)throw Error('Loading selection…');
-  return planTextBatch(bulkScope.rows,field,$('bulk-text-mode').value,$('bulk-'+field).value.trim());
+  const mode=$('bulk-text-mode').value;
+  return planTextBatch(bulkScope.rows,field,mode,mode==='clear'?'':$('bulk-'+field).value.trim());
 }
 function reviewBulkMetadata(){
-  const field=$('bulk-field').value,mode=$('bulk-folder-mode').value;
-  $('bulk-folder-controls').hidden=field!=='folders';
-  for(const key of ['rating','annotation','url','name','tags'])$('bulk-'+key+'-controls').hidden=field!==key;
+  const field=bulkField,mode=$('bulk-folder-mode').value;
   const text=field==='annotation'||field==='url';
+  const clear=text&&$('bulk-text-mode').value==='clear';
+  for(const key of bulkFields){
+    const button=$('bulk-choose-'+key);
+    button.setAttribute('aria-pressed',String(field===key));
+    $(button.getAttribute('aria-controls')).hidden=field!==key||clear;
+  }
+  $('bulk-clear-confirm').hidden=true;
+  $('quick-save').hidden=text||field==='name';
   $('bulk-text-controls').hidden=!text;
   $('bulk-append').hidden=$('bulk-append').disabled=field!=='annotation';
   if(text){
@@ -2948,6 +2957,17 @@ function reviewBulkMetadata(){
       review.textContent=count+' of '+lines.length+' will change · '+(lines.length-count)+' kept\n'+lines.join('\n');
       review.scrollTop=0;
       if(count){
+        if(clear){
+          const label=field==='url'?'source link':'description';
+          const target=count+' '+label+(count>1?'s':'');
+          $('bulk-clear-confirm').hidden=false;
+          $('bulk-confirm-label').textContent='I reviewed the '+target+' to remove.';
+          apply.textContent='Clear '+target;
+          if(!$('bulk-confirm').checked)return;
+          bulkScope.textReview=JSON.stringify(action);
+          apply.hidden=false;
+          return;
+        }
         bulkScope.textReview=JSON.stringify(action);
         apply.textContent=(action.mode==='replace'?'Replace on ':action.mode==='append'?'Append to ':'Fill ')+count+(count===1?' item':' items');
         apply.hidden=false;
@@ -2986,7 +3006,8 @@ function openBulkMetadata(repeat=null){
   if(chosen.size>100){setStatus('Select up to 100 items for metadata changes.');return}
   bulkScope={ids:[...chosen],libraryKey:nativeStatus.libraryKey,version:nativeStatus.metadataVersion};
   $('bulk-metadata-count').textContent=nativeStatus.libraryName+' · '+chosen.size+' selected';
-  $('bulk-field').value=folders.length?'folders':'rating';
+  $('bulk-confirm').checked=false;
+  bulkField=folders.length?'folders':'rating';
   $('bulk-text-mode').value='fill';
   $('bulk-rating').value='5';$('bulk-folder-mode').value='add';
   $('bulk-annotation').value=$('bulk-url').value='';
@@ -3001,7 +3022,7 @@ function openBulkMetadata(repeat=null){
   $('bulk-folder').replaceChildren(...options);
   $('bulk-folder').value=folders[0]?.id||'';
   if(repeat){
-    $('bulk-field').value=repeat.field;
+    bulkField=repeat.field;
     $(repeat.field==='folders'?'bulk-folder':'bulk-rating').value=String(repeat.value);
   }
   Object.defineProperty(bulkScope,'textReview',{value:null,writable:true});
@@ -3031,8 +3052,16 @@ function openBulkMetadata(repeat=null){
 $('bulk-metadata-open').onclick=()=>openBulkMetadata();
 $('bulk-repeat').onclick=()=>openBulkMetadata(repeatMetadata());
 for(const key of ['bulk-annotation','bulk-url','rename-start','rename-digits','rename-suffix','rename-find','rename-replacement','bulk-name','bulk-tag-values','bulk-rating','bulk-folder'])$(key).oninput=reviewBulkMetadata;
-$('bulk-field').onchange=()=>{$('bulk-text-mode').value='fill';reviewBulkMetadata()};
-$('bulk-text-mode').onchange=$('rename-mode').onchange=$('bulk-folder-mode').onchange=reviewBulkMetadata;
+for(const key of bulkFields)$('bulk-choose-'+key).onclick=()=>{
+  if(bulkField===key)return;
+  bulkField=key;
+  $('bulk-confirm').checked=false;
+  $('bulk-text-mode').value='fill';
+  reviewBulkMetadata();
+};
+$('bulk-text-mode').onchange=()=>{$('bulk-confirm').checked=false;reviewBulkMetadata()};
+$('bulk-confirm').onchange=reviewBulkMetadata;
+$('rename-mode').onchange=$('bulk-folder-mode').onchange=reviewBulkMetadata;
 $('bulk-metadata-dialog').onclose=()=>{bulkScope=null;$('bulk-metadata-review').textContent='';$('bulk-annotation').value=$('bulk-url').value=''};
 $('bulk-metadata-close').onclick=closeActionMenus;
 orgAction($('bulk-metadata-apply'),()=>{
@@ -3041,7 +3070,7 @@ orgAction($('bulk-metadata-apply'),()=>{
   if(!bulkScope||bulkScope.libraryKey!==nativeStatus.libraryKey||bulkScope.version!==nativeStatus.metadataVersion||
     bulkScope.ids.length!==chosen.size||bulkScope.ids.some(id=>!chosen.has(id)||trashHidden.has(id)))
     throw Error('Your selection changed. Reopen Edit metadata.');
-  const field=$('bulk-field').value;
+  const field=bulkField;
   if(field==='name'||field==='tags'){
     recentChange=null;
     if(field==='name'){
@@ -3055,7 +3084,7 @@ orgAction($('bulk-metadata-apply'),()=>{
   }
   if(field==='annotation'||field==='url'){
     const {action}=textReview(field);
-    if(!action.ids.length||JSON.stringify(action)!==bulkScope.textReview)throw Error('Review the changed fields again.');
+    if((action.mode==='clear'&&!$('bulk-confirm').checked)||!action.ids.length||JSON.stringify(action)!==bulkScope.textReview)throw Error('Review the changed fields again.');
     recentChange=null;
     return {kind:'bulk-metadata',...bulkScope,...action};
   }
@@ -3227,7 +3256,6 @@ $('shuffle-gallery').onclick=shuffleGallery;$('detail-shuffle').onclick=$('focus
 actionIcon($('feed-open'),'feed','Media feed');
 actionIcon($('feed-resume'),'refresh','Continue feed');
 actionIcon($('collection-save'),'star','Save as dynamic collection');
-iconButton($('feed-pin'),'pin');
 actionIcon($('feed-auto'),'timer','Auto');
 for(const [id,name] of [['feed-close','back'],['feed-shuffle','shuffle']])iconButton($(id),name);
 $('feed-selection').onclick=()=>openMediaFeed(false,null,true);

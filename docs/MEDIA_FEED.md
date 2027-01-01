@@ -7,7 +7,7 @@ Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY
 ## View without controls
 
 - Tap the image to show or hide controls. They fade after 2.5 seconds of inactivity. This includes the caption, navigation, GIF switch and video player controls, even when playback is paused. The media keeps the same layout as the overlays fade.
-- Swipe or use automatic advance to move through the feed with the controls still hidden. A tap reveals the controls again. Use the pin button to keep them visible across sessions. Unpin to restore automatic hiding.
+- Swipe or use automatic advance to move through the feed with the controls still hidden. A tap reveals the controls again. Enable **Options → Keep controls visible** across sessions. Disable it to restore automatic hiding.
 - **Pause GIF** holds the displayed frame. **Play GIF** continues from there. **Basic** playback offers **Still image** to display the poster. The first still is generated on the device for a local GIF. The detail viewer also supports stepping, loop and speed settings.
 - When using a keyboard, pressing a key reveals the controls and keeps them visible during keyboard navigation. Touching the feed again restores touch behavior.
 
@@ -64,4 +64,4 @@ The feed keeps at most five cards and two neighboring posters. It reuses neighbo
 
 ## Published Beta acceptance
 
-The [test plan](../test-lab/versions/0.10.5.json) maps the current release checks. During physical acceptance, pause a local GIF, wait for the controls to fade and swipe to a video. Check that the first tap reveals the controls, the pin keeps them visible and Back restores the gallery. Verify playback and scrolling comfort with typical phone media. See [project status](PROJECT_STATUS.md) for released versions.
+The [test plan](../test-lab/versions/0.10.5.json) maps the current release checks. During physical acceptance, pause a local GIF, wait for the controls to fade and swipe to a video. Check that the first tap reveals the controls, the visibility preference keeps them visible and Back restores the gallery. Verify playback and scrolling comfort with typical phone media. See [project status](PROJECT_STATUS.md) for released versions.

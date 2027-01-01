@@ -97,7 +97,7 @@ test('standalone actions, offline editors, dynamic review collection and a versi
   assert(!$('bulk-metadata-open').hidden);
   assert($('remove-offline-selection').hidden);
   $('bulk-metadata-open').click();
-  $('bulk-field').value='rating';$('bulk-field').onchange();
+  $('bulk-choose-rating').click();
   $('bulk-rating').value='4';
   $('bulk-metadata-apply').click();
   assert.deepEqual(window.eagleMobileTakeAction(),{kind:'bulk-metadata',libraryKey:'demo',
@@ -275,15 +275,15 @@ test('selection previews names and quick tags before an explicit local commit',a
   $('edit-gallery').click();
   await $('select-all').click();
   $('bulk-metadata-open').click();
-  $('bulk-field').value='name';$('bulk-field').onchange();
+  $('bulk-choose-name').click();
   $('bulk-name').value='Field';$('bulk-name').oninput();
   await until(()=>$('bulk-metadata-review').textContent.includes('Field 003'));
   assert.match($('bulk-metadata-review').textContent,/Pines → Field 001/);
-  $('bulk-field').value='tags';$('bulk-field').onchange();
+  $('bulk-choose-tags').click();
   $('bulk-tag-values').value='Travel, Travel';$('bulk-tag-values').oninput();
   $('quick-save').click();
   assert.equal(window.eagleMobileTakeAction(),null);
-  $('bulk-field').value='rating';$('bulk-field').onchange();
+  $('bulk-choose-rating').click();
   $('quick-list').querySelector('button').click();
   assert.equal(window.eagleMobileTakeAction(),null);
   $('bulk-metadata-apply').click();
@@ -413,7 +413,7 @@ test('local title replacement previews only matches, refuses a collision and sen
   $('edit-gallery').click();
   await $('select-all').click();
   $('bulk-metadata-open').click();
-  $('bulk-field').value='name';$('bulk-field').onchange();
+  $('bulk-choose-name').click();
   $('rename-mode').value='replace';$('rename-mode').onchange();
   $('rename-find').value='Pines';$('rename-replacement').value='DUNES';$('rename-find').oninput();
   await until(()=>$('bulk-metadata-review').textContent.includes('already in use'));
@@ -785,7 +785,7 @@ test('organization and health share scope but expose different actions',async t=
 for(const field of ['annotation','url'])test('Fill only missing '+field+' after explicit review',async t=>{
  const {$}=await setup(t,true,true);
  $('edit-gallery').click();await $('select-all').click();$('bulk-metadata-open').click();
- $('bulk-field').value=field;$('bulk-field').onchange();
+ $('bulk-choose-'+field).click();
  const input=$('bulk-'+field),value=field==='annotation'?'Field note':'https://example.test/new';
  assert.equal($('bulk-text-mode').value,'fill');
  assert($('bulk-metadata-apply').hidden);
@@ -814,4 +814,46 @@ test('Text batch has a hard selection bound, skips repeated final notes and reje
  assert.throws(()=>plan(rows,'url','append','https://example.test/'));
  assert.throws(()=>plan(rows,'url','fill','file:///bad'));
  assert.equal(JSON.stringify(rows),before);
+});
+
+test('all six edit actions are visible before choosing, with one active editor and no edits',async t=>{
+ const {$}=await setup(t,true,true);
+ $('edit-gallery').click();await $('select-all').click();$('bulk-metadata-open').click();
+ const buttons=$('bulk-fields').querySelectorAll('button');
+ assert.equal(buttons.length,6);
+ for(const field of ['name','tags','annotation','url','folders','rating']){
+   const button=$('bulk-choose-'+field);
+   assert(!button.hidden);
+   button.click();
+   assert.equal(button.getAttribute('aria-pressed'),'true');
+   assert.equal(buttons.filter(el=>el.getAttribute('aria-pressed')==='true').length,1);
+   assert(!$(button.getAttribute('aria-controls')).hidden);
+   assert.equal(window.eagleMobileTakeAction(),null);
+ }
+ $('bulk-metadata-close').click();
+ assert.equal(window.eagleMobileTakeAction(),null);
+});
+
+for(const field of ['annotation','url'])test('Clear only reviewed nonempty '+field+' with explicit confirmation',async t=>{
+ const {$}=await setup(t,true,true);
+ $('edit-gallery').click();await $('select-all').click();$('bulk-metadata-open').click();
+ $('bulk-choose-'+field).click();
+ $('bulk-text-mode').value='clear';$('bulk-text-mode').onchange();
+ await until(()=>$('bulk-metadata-review').textContent.includes('Clear · Pines'));
+ assert.match($('bulk-metadata-review').textContent,/1 of 3/);
+ assert($('bulk-metadata-apply').hidden);
+ $('bulk-metadata-apply').click();
+ assert.equal(window.eagleMobileTakeAction(),null);
+ $('bulk-confirm').checked=true;$('bulk-confirm').onchange();
+ assert(!$('bulk-metadata-apply').hidden);
+ $('bulk-choose-rating').click();
+ $('bulk-choose-'+field).click();
+ assert.equal($('bulk-text-mode').value,'fill');
+ $('bulk-text-mode').value='clear';$('bulk-text-mode').onchange();
+ assert(!$('bulk-confirm').checked);
+ $('bulk-confirm').checked=true;$('bulk-confirm').onchange();
+ $('bulk-metadata-apply').click();
+ const action=window.eagleMobileTakeAction();
+ assert.equal(action.mode,'clear');assert.equal(action.value,'');assert.equal(action.field,field);
+ assert.deepEqual(action.ids,['LOCAL']);
 });

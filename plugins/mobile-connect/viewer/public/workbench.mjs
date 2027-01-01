@@ -77,15 +77,16 @@ export function related(item,rows){
 
 export function planTextBatch(rows,field,mode,value){
   if(!['url','annotation'].includes(field)||!rows?.length||rows.length>100)throw Error('Choose 1–100 items.');
-  if(!value)throw Error(field==='url'?'Enter a source link.':'Enter a description.');
-  if(field==='url'&&!/^https?:\/\/[^\s]+$/i.test(value))throw Error('Enter an HTTP or HTTPS source link.');
-  if(!['replace','fill'].includes(mode)&&!(mode==='append'&&field==='annotation'))throw Error('Choose a valid update.');
+  const clear=mode==='clear'&&value==='';
+  if(!clear&&!value)throw Error(field==='url'?'Enter a source link.':'Enter a description.');
+  if(!clear&&field==='url'&&!/^https?:\/\/[^\s]+$/i.test(value))throw Error('Enter an HTTP or HTTPS source link.');
+  if(!clear&&!['replace','fill'].includes(mode)&&!(mode==='append'&&field==='annotation'))throw Error('Choose a valid update.');
   const ids=[],lines=[],limit=field==='url'?4096:65536;
   for(const row of rows){
     const old=row[field];
     if(typeof old!=='string')throw Error('Missing field data. Reopen the selection.');
     const change=mode==='fill'?old==='':mode==='append'?old!==value&&!old.endsWith('\n'+value):old!==value;
-    const label=change?(mode==='append'&&old?'Append':old?'Replace':'Fill'):'Keep';
+    const label=change?(clear?'Clear':mode==='append'&&old?'Append':old?'Replace':'Fill'):'Keep';
     if(change){
       if(value.length+(mode==='append'&&old?old.length+1:0)>limit)
         throw Error('Text too long for '+row.name+'. Shorten it before applying.');

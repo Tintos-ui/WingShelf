@@ -95,7 +95,9 @@ final class BulkMetadata {
                 throw new IOException("Choose 1–100 items.");
             String field = action.getString("field"), mode = action.getString("mode");
             Object value = action.get("value");
-            boolean fill="fill".equals(mode) && ("annotation".equals(field)||"url".equals(field));
+            boolean text="annotation".equals(field)||"url".equals(field);
+            boolean fill="fill".equals(mode) && text;
+            boolean clear="clear".equals(mode) && text && "".equals(value);
             boolean append="append".equals(mode) && "annotation".equals(field);
             boolean folder = "folders".equals(field);
             boolean rename = "name".equals(field), tag = "tags".equals(field);
@@ -120,9 +122,9 @@ final class BulkMetadata {
                     !(value instanceof String) || !parents.containsKey((String)value))
                     throw new IOException("Choose an existing folder.");
             } else {
-                if ((!fill && !append && !"replace".equals(mode)) || !Arrays.asList("annotation","url","rating").contains(field))
+                if ((!clear && !fill && !append && !"replace".equals(mode)) || !Arrays.asList("annotation","url","rating").contains(field))
                     throw new IOException("Unsupported metadata change.");
-                if (value instanceof String && ((String)value).trim().isEmpty())
+                if (!clear && value instanceof String && ((String)value).trim().isEmpty())
                     throw new IOException("Enter a new value.");
                 InlineEdit.validateType(field,value,true);
             }
@@ -154,9 +156,10 @@ final class BulkMetadata {
                 }
                 JSONObject row=rows.get(id);
                 Object prior=row.opt(field),modified=row.opt("modifiedAt");
-                if(fill || append){
+                if(fill || append || clear){
                     if(!(prior instanceof String))throw new IOException("Missing field data. Reopen the selection.");
                     String old=(String)prior;
+                    if(clear && old.isEmpty())throw new IOException("Field already empty. Review the selection again.");
                     if(fill && !old.isEmpty())throw new IOException("Field already filled. Review the selection again.");
                     if(append && !old.isEmpty()){
                         if(old.equals(value)||old.endsWith("\n"+value))

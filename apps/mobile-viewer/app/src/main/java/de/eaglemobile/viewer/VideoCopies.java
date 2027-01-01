@@ -52,29 +52,49 @@ final class VideoCopies {
         }
     }
 
-    /** No transcoding. Begin at a sync frame inside the selection. Keep original A/V offset. */
+    private static String[] types(MediaExtractor extractor){
+        String[] result=new String[extractor.getTrackCount()];
+        for(int i=0;i<result.length;i++)
+            result[i]=extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+        return result;
+    }
+
+    static final class Trim {
+        final long startUs;
+        final boolean audio;
+        Trim(long startUs,boolean audio){this.startUs=startUs;this.audio=audio;}
+    }
+
     static long trim(File source,File target,VideoSelection range,Progress progress)throws IOException{
-        if(!range.canTrim())throw new IOException();
+        return trim(source,target,range,false,progress).startUs;
+    }
+
+    /** Only write to a fresh scratch file. Keep the original stream timestamps relative to the first sync frame. */
+    static Trim trim(File source,File target,VideoSelection range,boolean removeAudio,Progress progress)throws IOException{
+        if(!range.canTrim()||target.length()!=0||source.getCanonicalFile().equals(target.getCanonicalFile()))
+            throw new IOException();
+        boolean finished=false;
+        try{
+            Trim result=remux(source,target,range,removeAudio,progress);
+            MediaFormats.verifyMovie(target);
+            progress.report(100,100);
+            finished=true;
+            return result;
+        }finally{if(!finished)target.delete();}
+    }
+
+    private static Trim remux(File source,File target,VideoSelection range,boolean removeAudio,Progress progress)throws IOException{
         MediaExtractor extractor=new MediaExtractor();
         MediaMuxer mux=null;
+        Mp4Tracks tracks;
+        long base;
         try{
             extractor.setDataSource(source.getAbsolutePath());
-            int video=-1,audio=-1;
-            for(int i=0;i<extractor.getTrackCount();i++){
-                String mime=extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
-                if(mime==null)throw new IOException();
-                if(mime.startsWith("video/")){
-                    if(video>=0||!("video/avc".equals(mime)||"video/hevc".equals(mime)))throw new IOException();
-                    video=i;
-                }else if(mime.startsWith("audio/")){
-                    if(audio>=0||!"audio/mp4a-latm".equals(mime))throw new IOException();
-                    audio=i;
-                }
-            }
-            if(video<0)throw new IOException();
+            tracks=Mp4Tracks.select(removeAudio,types(extractor));
+            int video=tracks.video,audio=tracks.audio;
             extractor.selectTrack(video);
             extractor.seekTo(range.start*1000L,MediaExtractor.SEEK_TO_NEXT_SYNC);
-            long base=extractor.getSampleTime();
+            base=extractor.getSampleTime();
             if(base<range.start*1000L||base>=range.end*1000L||
                     (extractor.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)==0)throw new IOException();
             mux=new MediaMuxer(target.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -119,11 +139,22 @@ final class VideoCopies {
                 if(count==0)throw new IOException();
             }
             mux.stop();
-            progress.report(100,100);
-            return base;
+
         }finally{
             extractor.release();
             if(mux!=null)mux.release();
         }
+        MediaExtractor copy=new MediaExtractor();
+        try{
+            copy.setDataSource(target.getAbsolutePath());
+            tracks.verify(types(copy));
+            for(int i=0;i<copy.getTrackCount();i++){
+                copy.selectTrack(i);
+                copy.seekTo(0,MediaExtractor.SEEK_TO_NEXT_SYNC);
+                if(copy.getSampleTrackIndex()!=i||copy.getSampleTime()<0)throw new IOException();
+                copy.unselectTrack(i);
+            }
+        }finally{copy.release();}
+        return new Trim(base,tracks.audio>=0);
     }
 }

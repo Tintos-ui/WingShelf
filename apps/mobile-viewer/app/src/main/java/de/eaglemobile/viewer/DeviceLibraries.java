@@ -277,11 +277,16 @@ final class DeviceLibraries {
     void importMenu(){
         if(!a.libraryReady())return;
         new AlertDialog.Builder(a).setTitle("Import into "+a.activeLibrary().displayName())
-            .setItems(new String[]{"Photos and videos","Choose files","Paste media","Web capture","Import from Eagle"},(d,i)->{
+            .setItems(new String[]{"Photos and videos","Choose files","Paste media","Web capture","Import from Eagle","Web video downloader"},(d,i)->{
                 if(i==1){chooseFiles();return;}
                 if(i==2){new PasteMedia(this).open();return;}
                 if(i==3){capture(null);return;}
                 if(i==4){importEagle();return;}
+                if(i==5){
+                    if(a.libraryReady()&&a.activeStorage()!=null)
+                        WebCapture.video(a,a.activeStorage(),a.deviceExecutor(),a::refreshDeviceGallery,null);
+                    return;
+                }
                 Intent request;
                 if(i==0&&Build.VERSION.SDK_INT>=33){
                     request=new Intent(MediaStore.ACTION_PICK_IMAGES)

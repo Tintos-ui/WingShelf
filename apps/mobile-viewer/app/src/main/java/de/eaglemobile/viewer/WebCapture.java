@@ -23,6 +23,8 @@ final class WebCapture extends MediaSheet {
     private static final class Filing {
         final CaptureSource.Deferred skipped=new CaptureSource.Deferred();
         Transfer transfer;
+        boolean video;
+        HlsVod.Fetch parts;
         LocalLibrary.CaptureFolder selected;
         CaptureSource.Preview parent;
     }
@@ -51,6 +53,12 @@ final class WebCapture extends MediaSheet {
         return Intent.ACTION_VIEW.equals(intent.getAction())&&data!=null&&data.isHierarchical()
                 &&"wingshelf".equals(data.getScheme())&&"capture".equals(data.getAuthority())
                 &&(data.getPath()==null||data.getPath().isEmpty()||"/".equals(data.getPath()));
+    }
+    static WebCapture video(Activity owner,OfflineStore store,Executor io,Runnable saved,HlsVod.Fetch parts){
+        Filing filing=new Filing();
+        filing.video=true;
+        filing.parts=parts;
+        return review(owner,store,io,saved,Collections.singletonList(new CaptureSource.Item("","","","")),0,filing);
     }
     static void show(Activity owner,OfflineStore store,Intent intent,Executor io,Runnable saved){
         if(store==null||owner.isFinishing()||owner.isDestroyed()||showing(owner))return;
@@ -129,7 +137,7 @@ final class WebCapture extends MediaSheet {
         return new WebCapture(owner,store,io,completed,items.get(index),index,items.size(),next,resume,filing);
     }
     private WebCapture(Activity a,OfflineStore store,Executor io,Runnable saved,CaptureSource.Item item,int index,int count,Runnable next,Runnable resume,Filing filing){
-        super(a,store,true,io,saved,"Web capture"+(count>1?" · "+(index+1)+" of "+count:""));
+        super(a,store,true,io,saved,(filing.video?"Web video downloader":"Web capture")+(count>1?" · "+(index+1)+" of "+count:""));
         sharedTags=item.tags;this.filing=filing;single=count==1&&filing.parent==null;page=filing.parent;
         if(count>1){
             label("Review each link separately. Close discards the remaining links. Saved items stay in your library.");
@@ -139,11 +147,12 @@ final class WebCapture extends MediaSheet {
                 transition(next);
             });
         }
-        message.setText(R.string.capture_intro);
+        if(filing.video)message.setText("Paste a public page, video file or .m3u8 link. Only download media you have permission to save. No browser logins.");
+        else message.setText(R.string.capture_intro);
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        Button batchEntry=count==1&&item.url.isEmpty()?button("Paste a list of links",()->{
+        Button batchEntry=!filing.video&&count==1&&item.url.isEmpty()?button("Paste a list of links",()->{
             String initial=link.getText().toString();
             dialog.dismiss();
             owner.getWindow().getDecorView().post(()->{
@@ -182,6 +191,11 @@ final class WebCapture extends MediaSheet {
         origin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         tags=field("Tags, separated by commas",2048);notes=field("Description",4096);
         save=button("Save to library",this::save);
+        if(filing.video){
+            body.removeView(save);
+            body.addView(save,body.indexOfChild(summary)+1);
+            save.setMinHeight(dp(52));
+        }
         if(!item.source.isEmpty())provenance="Shared source (unverified) · "+item.source;
         tags.setText(item.tags);title.setText(clean(item.title));origin.setText(item.source);notes.setText(item.description);
         link.addTextChangedListener(new TextWatcher(){
@@ -199,7 +213,14 @@ final class WebCapture extends MediaSheet {
                     if(!item.tags.contentEquals(tags.getText()))tags.setText("");
                     message.setText(R.string.capture_check);
                 }
-                try{target.setText(owner.getString(R.string.capture_host,CaptureSource.checked(s.toString()).getHost()));}
+                try{
+                    URI address=CaptureSource.checked(s.toString());
+                    target.setText(owner.getString(R.string.capture_host,address.getHost()));
+                    if(HlsVod.playlist(address)){
+                        loadButton.setText("Download HLS for review");
+                        target.append("\nComplete, unencrypted AVC video only · same site · up to 48 TS parts, 5 min and 128 MiB. No live or adaptive streams.");
+                    }
+                }
                 catch(Exception e){target.setText(R.string.capture_https);}
             }
         });
@@ -378,7 +399,11 @@ final class WebCapture extends MediaSheet {
                                       java.util.function.IntConsumer progress)throws IOException;
     }
     private void load(){
-        Transfer transfer=filing.transfer==null?source::preview:filing.transfer;
+        Transfer transfer=filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
+            if(HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
+                    filing.parts==null?source::fetch:filing.parts,()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
+            return source.preview(address,file,stop,progress,filing.video);
+        };
         if(busy||closed)return;
         final URI uri;
         try{uri=CaptureSource.checked(link.getText().toString());}
@@ -403,6 +428,15 @@ final class WebCapture extends MediaSheet {
                 final String ext;
                 try{ext=ImportQueue.format(file,preview.mime);MediaFormats.verifyIncoming(file,ext);}
                 catch(Exception e){throw new CaptureSource.Problem("No complete supported file at this link. Try another media link.");}
+                boolean video=ImportQueue.mimeFor(ext).startsWith("video/");
+                if(filing.video&&!video)throw new CaptureSource.Problem("This link returned an image or poster, not a video.");
+                String details="";
+                if(video)try{details="\n"+WebVideo.details(file,0);}
+                catch(IOException e){
+                    if(filing.video)throw new CaptureSource.Problem("Cannot verify the video dimensions and duration. Choose another file.");
+                    details="\nVideo details unavailable";
+                }
+                final String technical=details;
                 Bitmap thumbnail=thumbnail(file,ext);
                 requireActive();
                 final File result=file;
@@ -422,9 +456,14 @@ final class WebCapture extends MediaSheet {
                             android.text.format.Formatter.formatFileSize(owner,result.length()),
                             thumbnail==null?" · "+owner.getString(R.string.capture_unavailable):"",
                             provenance.isEmpty()?"":"\n"+provenance));
+                    summary.append(technical);
+                    if(HlsVod.playlist(uri))summary.append("\nHLS → MP4 · ready to save");
                     if(page!=null&&(!page.title.isEmpty()||!page.description.isEmpty()))suggest.setVisibility(View.VISIBLE);
                     save.setText(owner.getString(R.string.capture_save,destination));
                     for(View v:new View[]{summary,title,origin,tags,notes,save})v.setVisibility(View.VISIBLE);
+                    if(filing.video)summary.post(()->{
+                        if(!closed&&ready==result)((ScrollView)body.getParent()).scrollTo(0,Math.max(0,image.getTop()-dp(12)));
+                    });
                 });
                 file=null;
             }catch(Exception e){

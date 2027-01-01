@@ -17,10 +17,24 @@ items resets the view. This leaves the original and exports unchanged.
 Media Feed retains vertical scrolling. The HTML player fallback offers
 zoom only when the browser supports source cropping with `object-view-box`.
 
-## Editor in v0.10.5 Beta
+## Choose an output
+
+- **GIF** renders a silent loop for review before saving.
+- **Trim** prepares an MP4 copy. Check the actual first keyframe and audio choice before saving.
+- **Frames** saves one JPEG at the playhead or samples the selected range for a six-frame storyboard or ZIP.
+
+The modes share the same selection. Drag **Start** and **End** on their
+separate tracks. The highlighted band shows the selected time. **Play range**
+plays the original interval once, muted, at normal speed. The moving line
+shows playback progress. **Stop preview** returns to the inspection frame
+without moving the export point. Playback stops when the editor loses focus.
+Device codec support may limit playback. The source preview does not simulate
+GIF direction, compression, keyframe rounding or exported audio.
+
+## Inspect frames and set a range
 
 Tap one of five thumbnails to jump across the video. Drag the seek bar,
-step by 100 ms or choose **Exact…** for a time in seconds with up to three
+open **Timing & markers** to step by 100 ms or choose **Exact…** for a time in seconds with up to three
 decimals. The decoder shows the closest available frame. Choose **Start here**
 and **End here**, or enter both endpoints in **Range…**. The end is exclusive.
 Selecting the last position as the end includes that frame.
@@ -39,7 +53,7 @@ Use **Delete marker** to remove an entry.
    (480 px, 12 fps). The maximum is 720 frames per loop. Allow extra storage and processing time at high quality. Check the estimate before starting. Actual size depends on content. Smaller inputs keep their size.
 3. Choose **Create GIF preview**. The frame counter tracks progress.
    **Stop rendering** stops at a frame boundary. **Discard GIF preview**
-   removes a finished preview. **Retry GIF preview** keeps the range and quality.
+   removes a finished preview and unlocks mode switching. **Retry GIF preview** keeps the range and quality.
 4. **GIF ready · Not saved** means the copy is still temporary. Tap to replay.
    **Save & open GIF** writes one new item in the current on-device library
    and opens it. A temporary gallery can show it outside a startup filter.
@@ -49,7 +63,7 @@ Use **Delete marker** to remove an entry.
 
 ### Fine timing and GIF loops
 
-In build 913, seek near a cut and enable **Fine timing**. The same slider now covers up to two seconds around that position. Its label shows the window. Use the 10 ms steps to move past either edge, tap a thumbnail to jump farther, or switch off fine timing for the whole video. Mark the start and end as before. Positions are requested times. Several steps can show the same decoded frame. Check both sides of a cut before exporting.
+Seek near a cut and enable **Timing & markers → Fine timing**. The same slider now covers up to two seconds around that position. Its label shows the window. Use the 10 ms steps to move past either edge, tap a thumbnail to jump farther, or switch off fine timing for the whole video. Mark the start and end as before. Positions are requested times. Several steps can show the same decoded frame. Check both sides of a cut before exporting.
 
 Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. Check the planned frame count and loop time before creating the preview. Reverse uses the forward samples in reverse order. Ping-pong fits both directions into one loop, so movement is faster with fewer samples per direction. It uses an even number of frames without repeating the turning points. A two-frame loop simply alternates. The frame budget is up to 720 and GIF delays round to hundredths of a second. Changing direction discards the previous temporary GIF. Frame extraction, storyboards and MP4 trim keep their original order.
 
@@ -63,8 +77,16 @@ Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. 
   of samples. Check the actual start before saving. A video keyframe must
   occur inside the selection. The last frame or audio sample can shift the
   effective end. Supported tracks are one AVC or HEVC video and optionally
-  one AAC audio track. Other audio formats and multiple audio tracks prevent
-  export. Subtitles and metadata tracks are omitted.
+  one AAC audio track. Keep audio by default or select **Remove audio from MP4 copy**
+  when an audio track is detected. This omits every audio track, including
+  unsupported tracks that would otherwise block the copy. Subtitles and
+  metadata tracks are omitted. No video upscaling or re-encoding occurs.
+- Review the first frame decoded from the new MP4, measured duration, file
+  size, requested interval and actual keyframe start. **No audio track** means
+  the file contains only video. **AAC audio included** describes a track,
+  which may itself contain silence. Choose **Discard** to adjust the range
+  or audio choice. Use **Save to library** or **Export…** to keep the result.
+  Files with no keyframe in range need a wider interval or an earlier start.
 
 On-device libraries receive new items. Downloaded Eagle originals export via
 Android Files. ZIP always uses Android Files. Use Back during rendering to
@@ -73,6 +95,12 @@ retry. The editor checks library and file identity before export. It never
 sends copies to Eagle. Playback, rotation and timing depend on device codecs.
 
 ## Development acceptance plan
+
+On a synthetic variable-timing clip, set 0.200–2.100 seconds in Trim,
+play through the selection, switch to Frames, then return to Trim. Check that
+the range survives and that only the relevant actions appear. Review both
+the AAC and silent copies. The fixture repeats an image and uses silent AAC.
+It cannot verify motion quality or audible synchronization.
 
 From **Video tools**, select a timestamp thumbnail and change the range, then
 preview and save a longer GIF. Check decoded timing independently. Repeat on

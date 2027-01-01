@@ -211,6 +211,7 @@ test('continue feed resumes by ID, honors the current filter and restores native
   assert($('feed-resume').hidden);
   $('gallery-menu-close').click();
   await open();
+  assert.match($('feed-resume-help').textContent,/Continue feed/);
   await until(()=>focus.at(-1)===true,'native focus');
   await $('feed-next').click();
   assert.equal(dialog.dataset.active,'CLIP');
@@ -255,6 +256,7 @@ test('Saved feed resumes independently of other profiles and never opens a filte
  }
  await show();
  await rows()[0].querySelector('.saved-feed').click();
+ assert.match($('feed-resume-help').textContent,/Saved search/);
  await $('feed-next').click();
  assert.equal(dialog.dataset.active,'CLIP');
  assert(window.eagleMobileBack());
@@ -389,6 +391,7 @@ test('offline selected feed retains saved positions and closes on library change
   assert.equal(dialog.dataset.active,'MOTION');
   await $('feed-next').click();
   assert.equal(dialog.dataset.active,'CLIP');
+  assert.match($('feed-resume-help').textContent,/One-time selection/);
   state.libraryKey='elsewhere';
   await window.eagleMobileRefreshStatus();
   assert(!dialog.open);

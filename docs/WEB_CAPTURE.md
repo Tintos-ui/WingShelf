@@ -7,6 +7,14 @@ From a browser, share a link with **WingShelf**. Choose an on-device library or 
 3. Review the still preview when available, file type and size. Edit the title, source, comma-separated tags and description. The source defaults to the original page or media address without query parameters and fragments. Clear the source if its path contains private information.
 4. Choose **Save to** for the selected local library. A matching original is detected within that library. Closing the preview discards the temporary copy. An Eagle transfer is a separate, explicit action.
 
+## Web video downloader
+
+In a local library choose **Add media → Web video downloader**. Paste an HTTPS page or direct file. Select the video on a page, then load it. Check the destination, decoded preview if available, dimensions, file size, duration and audio track before **Save**. Close discards an unsaved download. A poster is never a video. An audio track does not guarantee audible sound.
+
+For a public .m3u8 media playlist use **Download HLS for review**. This action fetches the list and its same-host TS parts, checks continuous AVC video and optional embedded AAC, and creates an MP4 without re-encoding. Limits are 48 parts, five minutes, 128 MiB of input and 128 MiB of output. Allow space for both. The saved file is the reviewed MP4, not a byte-for-byte copy of the transport. Shared playlist links also require this explicit action.
+
+No adaptive master playlists, DASH, fragmented MP4, separate renditions, live playlists, encryption, redirects inside playlists, sign-in or script execution. Only use media you have permission to save. Where the browser permits a file download, share that file or choose it from Files. The mixed Web capture page scanner continues to omit playlists.
+
 ## Interrupted video downloads
 
 Build 919 checks incoming WebM and Matroska container headers, declared lengths, track containers and media block boundaries with a one-million-element scan limit. It also accepts the video/mkv alias. If the download is incomplete or the temporary copy changes after review, load a fresh preview. The app compares SHA-256 during import before publishing a new local catalog. The check works without a Content-Length header. A structurally valid stream can still be incomplete when its length is unknown. This check cannot guarantee playback or verify the origin of a file. Existing backup identification stays unchanged.
@@ -29,7 +37,7 @@ The HTML reader considers up to 15,000 tags, 1,500 media tags and 256 responsive
 
 Starting with build 925 the Android page reader also considers up to 1,500 ordinary anchors ending in a supported video extension. It keeps at most 24 choices. Up to six later video candidates may replace image slots on crowded pages. The labels **Video link** and **Poster image** describe the source. Check the complete address including the query before loading. File checks still apply.
 
-If a selected link redirects in single-page review, choose **Page links** to return to the last page without a network request. Known HLS and DASH manifests, fragments and explicit byte ranges are unsuitable for file import. Try a complete public file or share a permitted local file. A poster can be saved separately as an image.
+If a selected link redirects in single-page review, choose **Page links** to return to the last page without a network request. The mixed scanner excludes manifests, fragments and explicit byte ranges. Try a complete public file or share a permitted local file. A poster can be saved separately as an image.
 
 ## Supported sources
 
@@ -79,7 +87,7 @@ Video candidates include video elements, source children, direct file links and 
 
 The page can suggest untrusted metadata. After loading a public HTML page and choosing media, **Review page metadata** shows available Open Graph or Twitter titles, page descriptions and the actual page URL without query or fragment. **Use suggestions** edits the preview only. Check each field before saving. The existing metadata inspector compares embedded values from a local original separately. It does not contact the source site.
 
-A direct HTTPS video must be a complete supported file. A video-only track can be silent. There is no separate audio retrieval, stream assembly, protected playback capture, browser cookie export or login bypass. The extension skips blob URLs and common streaming manifest suffixes. Reddit and Instagram compatibility is unverified. Screenshots are outside this build.
+A direct HTTPS video must be a complete supported file. A video-only track can be silent. The extension has no separate audio retrieval, stream assembly, protected playback capture, browser cookie export or login bypass. The extension skips blob URLs and common streaming manifest suffixes. Reddit and Instagram compatibility is unverified. Screenshots are outside this build.
 
 The [Firefox consent declaration](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/) covers the selected website addresses and content sent outside the browser by the user. It does not grant background host access. Only share sources you have permission to use. No telemetry is included.
 

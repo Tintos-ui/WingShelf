@@ -1440,9 +1440,12 @@ public final class DeviceLabTest {
                 waitForWebFrame(scenario, "immersive feed");
                 tapWebAction(scenario, "#feed-stream");
                 waitForPage(scenario, "single tap reveals controls", "document.querySelector('#feed-dialog').dataset.controls==='visible'");
-                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#feed-pin")).perform(webClick());
-                waitForPage(scenario, "pin visible controls", "document.querySelector('#feed-pin').getAttribute('aria-pressed')==='true'");
-                tapWebAction(scenario, "#feed-more");
+                onWebView().withElement(findElement(Locator.CSS_SELECTOR, "#feed-more")).perform(webClick());
+                tapWebAction(scenario, "#feed-keep-visible");
+                waitForPage(scenario, "persist visible controls", "document.querySelector('#feed-keep-visible').checked && "+
+                    "localStorage.getItem('eagle-mobile-viewer.feed.v1:pin')==='true'");
+                waitForWebFrame(scenario, "feed options ready");
+                capture("feed-options");
                 tapWebAction(scenario, "#feed-music");
                 assertTrue("Native music chooser unavailable", device.wait(
                         Until.hasObject(By.res("android","button2")), 8000));
@@ -1711,14 +1714,14 @@ public final class DeviceLabTest {
     private String variableClip(OfflineStore store,File source)throws Exception{
         File file=File.createTempFile("timing-", ".mp4",app.getCacheDir());
         try{
-            timedSource(source,file,40);
+            timedSource(source,file,40,true);
             try(InputStream data=Files.newInputStream(file.toPath())){
                 return LocalLibrary.add(store,data,"Window test.mp4","video/mp4",null,file.length()).getString("id");
             }
         }finally{file.delete();}
     }
 
-    private void timedSource(File source,File file,int samples)throws Exception{
+    private void timedSource(File source,File file,int samples,boolean withAudio)throws Exception{
         android.media.MediaExtractor input=new android.media.MediaExtractor();
         try{
             input.setDataSource(source.getPath());
@@ -1733,15 +1736,163 @@ public final class DeviceLabTest {
                 android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             try{
                 int out=mux.addTrack(input.getTrackFormat(track));
+                int audio=-1;
+                if(withAudio){
+                    android.media.MediaFormat format=android.media.MediaFormat.createAudioFormat("audio/mp4a-latm",48000,1);
+                    format.setByteBuffer("csd-0",java.nio.ByteBuffer.wrap(new byte[]{0x11,(byte)0x88}));
+                    audio=mux.addTrack(format);
+                }
                 mux.start();
                 android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
                 for(int i=0;i<samples;i++){
                     info.set(0,size,300000L*(i/2)+100000L*(i%2),android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME);
                     frame.rewind();mux.writeSampleData(out,frame,info);
                 }
+                if(withAudio){
+                    // One synthetic silent AAC-LC access unit (48 kHz mono, 1024 samples).
+                    java.nio.ByteBuffer silent=java.nio.ByteBuffer.allocateDirect(4);
+                    silent.put(new byte[]{1,24,32,7});
+                    for(int i=0;i<280;i++){
+                        info.set(0,4,i*1024000000L/48000,android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME);
+                        silent.rewind();mux.writeSampleData(audio,silent,info);
+                    }
+                }
                 mux.stop();
             }finally{mux.release();}
         }finally{input.release();}
+    }
+
+    private void verifyTrim(File file,boolean keep)throws Exception{
+        android.media.MediaExtractor check=new android.media.MediaExtractor();
+        try{
+            check.setDataSource(file.getPath());
+            assertEquals(keep?2:1,check.getTrackCount());
+            for(int track=0;track<check.getTrackCount();track++){
+                android.media.MediaFormat format=check.getTrackFormat(track);
+                String mime=format.getString("mime");
+                assertTrue(track==0?("video/avc".equals(mime)||"video/hevc".equals(mime)):"audio/mp4a-latm".equals(mime));
+                check.selectTrack(track);
+                check.seekTo(0,android.media.MediaExtractor.SEEK_TO_NEXT_SYNC);
+                int samples=0;
+                long first=check.getSampleTime(),last=-1;
+                do{
+                    long pts=check.getSampleTime();
+                    assertTrue(pts>=0&&pts>last&&pts<1801000);
+                    last=pts;
+                    if(track==1){
+                        java.nio.ByteBuffer bytes=java.nio.ByteBuffer.allocate(64);
+                        assertEquals(4,check.readSampleData(bytes,0));
+                        assertArrayEquals(new byte[]{1,24,32,7},Arrays.copyOf(bytes.array(),4));
+                    }
+                    samples++;
+                }while(check.advance());
+                if(track==0){
+                    assertEquals(12,samples);assertEquals(0L,first);
+                    assertTrue(Math.abs(last-1600000L)<=1000);
+                }else assertTrue(samples>=82&&first<22000&&last>1750000);
+                android.util.Log.i("WingShelfLab","MP4 copy "+mime+" samples="+samples+" firstUs="+first+" lastUs="+last);
+                check.unselectTrack(track);
+            }
+        }finally{check.release();}
+        android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
+        try{
+            reader.setDataSource(file.getPath());
+            long length=Long.parseLong(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            assertTrue("MP4 duration "+length,length>=1690&&length<=1830);
+            Bitmap poster=reader.getFrameAtTime(0);assertNotNull(poster);poster.recycle();
+            android.util.Log.i("WingShelfLab","MP4 copy keep="+keep+" measuredMs="+length);
+        }finally{reader.release();}
+    }
+
+    private void reviewMp4(ActivityScenario<MainActivity> scenario,Connection local,String longer,byte[] sourceVideo)throws Exception{
+        OfflineStore before=new OfflineStore(directory("offline"),local.deviceId);
+        File source=before.target(before.current.ref(longer,"media"));
+        VideoSelection range=new VideoSelection(6000,200,2100);
+        File temp=File.createTempFile("policy-",".mp4",app.getCacheDir());
+        try{
+            int[] progress={-1};
+            assertEquals(300000L,VideoCopies.trim(source,temp,range,(n,total)->{
+                assertEquals(100,total);assertTrue(n>progress[0]);progress[0]=n;
+            }));
+            assertEquals(100,progress[0]);
+            verifyTrim(temp,true);
+        }finally{temp.delete();}
+        File aborted=File.createTempFile("cancel-",".mp4",app.getCacheDir());
+        try{
+            VideoCopies.trim(source,aborted,range,true,(n,total)->{
+                if(n>=20)throw new java.io.InterruptedIOException();
+            });
+            fail("Cancelled MP4 continued");
+        }catch(java.io.InterruptedIOException expected){assertFalse(aborted.exists());}
+        File invalid=File.createTempFile("no-sync-",".mp4",app.getCacheDir());
+        try{
+            VideoCopies.trim(source,invalid,new VideoSelection(6000,130,250),true,(n,total)->{});
+            fail("Range contains no sync sample");
+        }catch(IOException expected){assertFalse(invalid.exists());}
+        String tile="#gallery [data-item-id='"+longer+"'] .tile-hit";
+        tapWebAction(scenario,tile);
+        waitForPage(scenario,"MP4 tools","document.querySelector('#media-tools')?.offsetWidth>0");
+        tapWebAction(scenario,"#media-tools");
+        assertTrue(device.wait(Until.hasObject(By.desc("Selected video frame")),30000));
+        tapNativeText("Trim");
+        assertFalse(device.hasObject(By.text("Create GIF preview")));
+        tapNativeText("Range…");
+        device.wait(Until.findObject(By.desc("Start in seconds")),5000).setText("0.2");
+        device.findObject(By.desc("End in seconds (exclusive)")).setText("2.1");
+        device.findObject(By.res("android","button1")).click();
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("0.200 – 2.100 s")),5000));
+        // A real local decoder must render and finish the requested interval.
+        tapNativeText("Play range");
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("Preview finished")),20000));
+        assertTrue(device.hasObject(By.textStartsWith("0.200 – 2.100 s")));
+        tapNativeText("Frames");
+        assertTrue(device.wait(Until.hasObject(By.text("Save frame to library")),5000));
+        assertTrue(device.hasObject(By.textStartsWith("0.200 – 2.100 s")));
+        assertFalse(device.hasObject(By.text("Prepare MP4 trim")));
+        androidx.test.uiautomator.UiScrollable editor=new androidx.test.uiautomator.UiScrollable(
+            new androidx.test.uiautomator.UiSelector().scrollable(true));
+        editor.scrollToEnd(3);
+        assertTrue(device.hasObject(By.text("Save storyboard to library")));
+        assertTrue(device.hasObject(By.text("Export 6 JPEG frames as ZIP…")));
+        capture("editor-frames");
+        editor.scrollToBeginning(3);
+        tapNativeText("Trim");
+        editor.scrollToEnd(3);
+        assertTrue(device.wait(Until.hasObject(By.text("Prepare MP4 trim")),5000));
+        assertFalse(device.hasObject(By.text("Save frame to library")));
+        assertTrue(device.hasObject(By.textContains("first keyframe in the range")));
+        capture("editor-trim");
+        tapNativeText("Prepare MP4 trim");
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("AAC audio included")),20000));
+        assertTrue(device.hasObject(By.desc("First frame of MP4 copy")));
+        capture("mp4-audio");
+        device.findObject(By.res("android","button2")).click();
+        assertTrue(device.wait(Until.gone(By.text("Save MP4 copy?")),5000));
+        assertEquals(before.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+        tapNativeText("Remove audio from MP4 copy");
+        tapNativeText("Prepare MP4 trim");
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("No audio track")),20000));
+        assertTrue(device.hasObject(By.textContains("Keyframe start 0.300000 s")));
+        assertTrue(device.hasObject(By.textContains("before or after the requested cut")));
+        capture("mp4-silent");
+        confirmNativeDialog("Save MP4 copy?");
+        long deadline=SystemClock.elapsedRealtime()+20000;
+        AtomicBoolean visible=new AtomicBoolean(true);
+        while(visible.get()&&SystemClock.elapsedRealtime()<deadline){
+            scenario.onActivity(a->visible.set(MediaSheet.showing(a)));
+            if(visible.get())SystemClock.sleep(100);
+        }
+        assertFalse("MP4 save did not finish",visible.get());
+        OfflineStore after=new OfflineStore(directory("offline"),local.deviceId);
+        java.util.Set<String> added=new java.util.HashSet<>(after.current.index.keySet());
+        added.removeAll(before.current.index.keySet());
+        assertEquals(before.current.count+1,after.current.count);assertEquals(1,added.size());
+        String id=added.iterator().next();
+        OfflineStore.Ref ref=after.current.ref(id,"media");
+        assertEquals("video/mp4",ref.type);
+        verifyTrim(after.target(ref),false);
+        assertArrayEquals(sourceVideo,Files.readAllBytes(after.target(after.current.ref(longer,"media")).toPath()));
+        waitForPage(scenario,"new silent MP4 visible","document.querySelector(\"#gallery [data-item-id='"+id+"'] .tile-hit\")?.offsetWidth>0");
     }
 
     @Test public void longGifOffline()throws Exception{
@@ -1755,7 +1906,7 @@ public final class DeviceLabTest {
         android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
         StringBuilder report=new StringBuilder();
         try{
-            timedSource(source,temp,404);
+            timedSource(source,temp,404,false);
             reader.setDataSource(temp.getPath());
             int duration=Integer.parseInt(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
             assertTrue(duration>=60000);
@@ -1794,6 +1945,62 @@ public final class DeviceLabTest {
     }
     // Substitute only the network transfer. Exercise review, destination,
     // retry and the real Save action with an unknown-length synthetic response.
+    private void webVideoReview(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
+        byte[] clip;
+        try(InputStream input=InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("stream-lab.ts")){
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            byte[] block=new byte[4096];
+            for(int n;(n=input.read(block))!=-1;)bytes.write(block,0,n);
+            clip=bytes.toByteArray();
+        }
+        OfflineStore old=new OfflineStore(directory("offline"),local.deviceId);
+        int before=old.current.count;
+        java.util.Set<String> existing=new java.util.HashSet<>(old.current.index.keySet());
+        CountDownLatch saved=new CountDownLatch(1);
+        WebCapture[] sheet=new WebCapture[1];
+        for(boolean commit:new boolean[]{false,true}){
+            java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
+            scenario.onActivity(a->{
+                sheet[0]=WebCapture.video(a,a.activeStorage(),a.deviceExecutor(),()->{
+                    a.refreshDeviceGallery();saved.countDown();
+                },(uri,out,max,stop,progress)->{
+                    int i=requests.getAndIncrement();
+                    assertEquals(Arrays.asList("/clip.m3u8","/one.ts","/two.ts").get(i),uri.getPath());
+                    byte[] response=i==0?"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\none.ts\n#EXTINF:1,\ntwo.ts\n#EXT-X-ENDLIST\n".getBytes("UTF-8"):
+                            i==1?Arrays.copyOfRange(clip,0,188*134):Arrays.copyOfRange(clip,188*134,clip.length);
+                    out.write(response);
+                    progress.accept(response.length);
+                    return response.length;
+                });
+                assertNotNull(sheet[0]);
+                ((android.widget.EditText)sheet[0].body.getChildAt(1)).setText("https://media.example/clip.m3u8");
+            });
+            tapNativeText("Download HLS for review");
+            assertTrue("MP4 review with audio",device.wait(Until.hasObject(By.textContains("Audio track")),15000));
+            assertEquals(3,requests.get());
+            assertTrue(device.hasObject(By.textContains("160 × 96")));
+            if(!commit){
+                device.pressBack();
+                assertTrue(device.wait(Until.gone(By.text("Web video downloader")),5000));
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.count);
+            }else{
+                capture("video-download");
+                tapNativeText("Save to "+local.displayName());
+                assertTrue(saved.await(15,TimeUnit.SECONDS));
+                OfflineStore after=new OfflineStore(directory("offline"),local.deviceId);
+                assertEquals(before+1,after.current.count);
+                java.util.Set<String> added=new java.util.HashSet<>(after.current.index.keySet());
+                added.removeAll(existing);
+                assertEquals(1,added.size());
+                OfflineStore.Ref ref=after.current.ref(added.iterator().next(),"media");
+                assertEquals("video/mp4",ref.type);
+                String meta=WebVideo.details(after.target(ref),2000);
+                assertTrue(meta.contains("160 × 96")&&meta.contains("Audio track"));
+            }
+        }
+    }
+
     private void retryVideoCapture(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
         byte[] bytes;
         try(InputStream asset=app.getAssets().open("diagnostics/vp9.webm")){
@@ -1979,6 +2186,13 @@ public final class DeviceLabTest {
         registry.save(local);
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitForLibrary(scenario,local,false);
+            // Check actual menu wiring first, without giving an external host any test traffic.
+            tapNativeText("Add media");
+            tapNativeText("Web video downloader");
+            assertTrue(device.wait(Until.hasObject(By.text("Load preview")),5000));
+            device.pressBack();
+            assertTrue(device.wait(Until.gone(By.text("Web video downloader")),5000));
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync();
             for(boolean commit:new boolean[]{false,true}){
                 tapNativeText("Add media");
                 tapNativeText("Paste media");
@@ -2723,7 +2937,7 @@ public final class DeviceLabTest {
                 for(int pass=0;pass<2;pass++){
                     tapWebAction(scenario,"#bulk-metadata-open");
                     waitForPage(scenario,"append note preview","(()=>{const set=(id,v,e)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event(e))};"+
-                        "if(!document.querySelector('#bulk-metadata-dialog').open)return false;set('bulk-field','annotation','change');"+
+                        "if(!document.querySelector('#bulk-metadata-dialog').open)return false;document.querySelector('#bulk-choose-annotation').click();"+
                         "set('bulk-text-mode','append','change');set('bulk-annotation','Field study','input');return true})()");
                     waitForPage(scenario,"two reviewed notes","(()=>{const review=document.querySelector('#bulk-metadata-review');"+
                         "review.scrollIntoView({block:'center'});return review.textContent.includes('2 of 2')&&!document.querySelector('#bulk-metadata-apply').hidden})()");
@@ -2756,7 +2970,9 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#select-all");
                 waitForPage(scenario,"restore selection","document.querySelector('#selection-count').textContent==='2 selected'");
                 tapWebAction(scenario,"#bulk-metadata-open");
-                waitForPage(scenario,"review five stars","(()=>{const f=document.querySelector('#bulk-field');if(!f.closest('dialog').open)return false;f.value='rating';f.dispatchEvent(new Event('change'));return document.querySelector('#bulk-rating').value==='5'})()");
+                tapWebAction(scenario,"#bulk-choose-rating");
+                waitForPage(scenario,"review five stars","document.querySelector('#bulk-metadata-dialog').open && "+
+                    "document.querySelector('#bulk-choose-rating').getAttribute('aria-pressed')==='true' && document.querySelector('#bulk-rating').value==='5'");
                 tapWebAction(scenario,"#bulk-metadata-apply");
                 waitForPage(scenario,"batch saved","!document.querySelector('#bulk-metadata-dialog').open&&!document.querySelector('#undo-batch').hidden");
                 localStore=new OfflineStore(directory("offline"),local.deviceId);
@@ -2814,7 +3030,7 @@ public final class DeviceLabTest {
                 assertEquals(beforePicking,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
                 tapWebAction(scenario,"#bulk-metadata-open");
                 waitForPage(scenario,"configure replacement","(()=>{const set=(id,v,e)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event(e))};"+
-                    "if(!document.querySelector('#bulk-metadata-dialog').open)return false;set('bulk-field','name','change');"+
+                    "if(!document.querySelector('#bulk-metadata-dialog').open)return false;document.querySelector('#bulk-choose-name').click();"+
                     "set('rename-mode','replace','change');set('rename-find',' - edited','input');return true})()");
                 waitForPage(scenario,"protect unchanged title","document.querySelector('#bulk-metadata-apply').hidden&&document.querySelector('#bulk-metadata-review').textContent.includes('already in use')");
                 waitForPage(scenario,"review replacement","(()=>{const el=document.querySelector('#rename-replacement');el.value=' - print';el.dispatchEvent(new Event('input'));"+
@@ -2951,6 +3167,7 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#media-tools");
                 assertTrue(device.wait(Until.hasObject(By.desc("Selected video frame")),30000));
                 assertTrue(device.wait(Until.hasObject(By.desc("Seek to 0.000 s")),30000));
+                tapNativeText("Timing & markers");
                 tapNativeText("Fine timing");
                 assertTrue(device.wait(Until.hasObject(By.text("Fine timing · 0.000–2.000 s")),5000));
                 UiObject2 last=device.wait(Until.findObject(By.desc(java.util.regex.Pattern.compile("Seek to [56][.][0-9]{3} s")).enabled(true)),15000);
@@ -3023,7 +3240,9 @@ public final class DeviceLabTest {
                 capture("gif-saved");
                 device.pressBack();
                 waitForPage(scenario,"leave saved GIF","!document.querySelector('#detail').open");
+                reviewMp4(scenario,local,longer,sourceVideo);
                 retryVideoCapture(scenario,local);
+                webVideoReview(scenario,local);
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
                 assertNotNull(appMenu);
@@ -3998,6 +4217,7 @@ public final class DeviceLabTest {
     }
 
     @Test public void videoToolsOffline() throws Exception {
+        StreamMuxLab.run(app);
         Connection c = new Connection.Store(app).load();
         assertNotNull(c);
         assertFalse(c.local());
@@ -4060,6 +4280,7 @@ public final class DeviceLabTest {
                 device.click(first.left+4,first.centerY());
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("0.000 – ")),5000));
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.000 /")),5000));
+                tapNativeText("Timing & markers");
                 tapNativeText("+100 ms");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.100 /")),5000));
                 tapNativeText("−100 ms");
@@ -4070,7 +4291,7 @@ public final class DeviceLabTest {
                 tapNativeText("−10 ms");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("Frame 0.000 /")),5000));
                 capture("fine-timing");
-                new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true)).scrollIntoView(new androidx.test.uiautomator.UiSelector().text("Create GIF preview"));
+                new androidx.test.uiautomator.UiScrollable(new androidx.test.uiautomator.UiSelector().scrollable(true)).scrollToEnd(4);
                 device.wait(Until.findObject(By.desc("GIF playback direction")),5000).click();
                 tapNativeText("Ping-pong");
                 assertTrue(device.wait(Until.hasObject(By.textContains("both ways in one loop")),5000));

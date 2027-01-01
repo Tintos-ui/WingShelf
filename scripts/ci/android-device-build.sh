@@ -9,19 +9,11 @@ wrapper="$PWD/$project/gradlew"
 echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
 current=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' "$project/app/build.gradle")
 [[ "$current" =~ ^[0-9]+$ ]]
-previous=""
-while read -r tag; do
-  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
-  code=$(git show "$tag:$project/app/build.gradle" | sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p')
-  if [[ "$code" =~ ^[0-9]+$ ]] && (( code < current )); then
-    previous="$tag"
-    break
-  fi
-done < <(git tag --merged HEAD --sort=-version:refname)
-[[ -n "$previous" ]] || { echo "No previous version tag. Fetch complete release history." >&2; exit 1; }
+pin=$(python scripts/ci/predecessor.py "$current")
+read -r previous pinned_commit <<< "$pin"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-git archive "$previous" "$project" | tar -x -C "$tmp"
+git archive "$pinned_commit" "$project" | tar -x -C "$tmp"
 previous_args=()
 if [[ "${GITHUB_ACTIONS:-}" == true && "$previous" == v0.8.11 ]]; then
   previous_args=(--init-script "$PWD/scripts/ci/previous-central.gradle")

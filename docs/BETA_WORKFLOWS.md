@@ -1,6 +1,12 @@
-# From public Beta 0.10.5 to candidate 0.10.49
+# From public Beta 0.10.5 to candidate 0.10.50
 
-## v0.10.49 · Unreleased
+## v0.10.50 · Unreleased
+
+[Media workflow review](MEDIA_MILESTONE.md) covers the video downloader, video export modes, feed controls and reviewed batch edits.
+
+Video tools → Trim → Range… → Prepare MP4 trim. Review the first frame and measured duration. Discard, select Remove audio from MP4 copy and prepare again. Check No audio track before saving. The original stays in place.
+
+## [v0.10.49 · Beta](https://github.com/Tintos-ui/WingShelf/releases/tag/v0.10.49)
 
 Add media → Paste media. Review reported file types and destination before importing. For selections over 32, the breakdown covers only the first 32. File validation occurs on import. Check whether the keyboard offers an original animation or only a still, then reopen offline.
 

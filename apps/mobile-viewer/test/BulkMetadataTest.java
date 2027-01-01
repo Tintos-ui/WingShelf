@@ -47,6 +47,7 @@ public final class BulkMetadataTest {
                 String existing=field.equals("url")?"https://example.test/first":"Green";
                 String note=field.equals("url")?"https://example.test/new":"Field note";
                 BulkMetadata.applyReviewed(store,request(store,new JSONArray().put(first),field,"replace",existing));
+                reject(store,request(store,ids,field,"clear",""));
                 JSONObject fill=request(store,new JSONArray().put(second),field,"fill",note);
                 reject(store,request(store,new JSONArray().put(second).put(first),field,"fill",note));
                 reject(store,request(store,ids,field,"fill",note).put("libraryKey","foreign"));
@@ -67,6 +68,19 @@ public final class BulkMetadataTest {
                     filled.restore(store);
                     assert store.row(second).getString(field).isEmpty();
                 }
+                if(field.equals("url"))
+                    BulkMetadata.applyReviewed(store,request(store,new JSONArray().put(second),field,"fill",note));
+                reject(store,request(store,ids,field,"replace",""));
+                reject(store,request(store,ids,field,"clear",note));
+                reject(store,request(store,ids,"rating","clear",""));
+                JSONObject clear=request(store,ids,field,"clear","");
+                reject(store,request(store,ids,field,"clear","").put("libraryKey","foreign"));
+                BulkMetadata.Undo cleared=BulkMetadata.applyReviewed(store,clear);
+                assert cleared.count()==2 && store.row(first).getString(field).isEmpty()
+                        && store.row(second).getString(field).isEmpty();
+                reject(store,clear);
+                cleared.restore(store);
+                assert store.row(first).getString(field).equals(existing) && store.row(second).getString(field).equals(note);
             }
             String title=store.row(first).getString("name");
             String otherTitle=store.row(second).getString("name");
