@@ -38,11 +38,24 @@ const aspectPresets=new Set(['16:9','9:16','4:3','3:4','3:2','2:3','4:5','5:4'])
 const allowedType=['all','image','gif','video','other'];
 function decimal(v,min,max){if(v===''||v==null)return '';const n=Number(v);return Number.isFinite(n)&&n>=min&&n<=max?String(n):''}
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';const d=new Date(v+'T00:00:00Z');return Number.isFinite(+d)&&d.toISOString().slice(0,10)===v?v:''}
+const windows=new Set([1,7,30,90]);
+export const periodLabel=days=>days===1?'Today (UTC)':'Last '+days+' days (UTC)';
+// Resolve once per gallery or saved-feed opening. Subsequent pages and
+// pending local edits share those exact inclusive UTC dates across midnight.
+export function rollingFilter(input,days,now=Date.now()){
+ if(!windows.has(days))throw Error('Invalid import window.');
+ const iso=time=>new Date(time).toISOString().slice(0,10);
+ return normalizeFilter({...input,days,from:iso(now-(days-1)*86400000),to:iso(now)});
+}
+export function undoCreatedSearch(rows,receipt,key){
+ if(!key||receipt?.key!==key||!receipt.added)throw Error('Reopen the original library.');
+ return changeSearch(rows,receipt.added,null);
+}
 export function normalizeFilter(v={}){
  if(!v||typeof v!=='object')v={};
  const include=tagValues(v.include),exclude=tagValues(v.exclude).filter(t=>!hasTag(include,t));
  const minRating=decimal(v.minRating,0,5),maxRating=decimal(v.maxRating,0,5);
- return {field:validField(v.field)?v.field:"",q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
+ return {...(windows.has(v.days)?{days:v.days}:{}),field:validField(v.field)?v.field:"",q:typeof v.q==='string'?v.q.slice(0,1024):'',folder:typeof v.folder==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v.folder)?v.folder:'',
   include,exclude,match:v.match==='any'?'any':'all',type:allowedType.includes(v.type)?v.type:'all',minRating,maxRating,
   minSize:decimal(v.minSize,0,1e9),maxSize:decimal(v.maxSize,0,1e9),from:date(v.from),to:date(v.to),untagged:v.untagged===true,missingSource:v.missingSource===true,missingDescription:v.missingDescription===true,uncategorized:v.uncategorized===true,extension:typeof v.extension==='string'&&/^[a-z0-9]{1,16}$/i.test(v.extension.trim().replace(/^\./,''))?v.extension.trim().replace(/^\./,'').toLowerCase():'',orientation:aspectPresets.has(v.orientation)||['portrait','landscape','square'].includes(v.orientation)?v.orientation:'',minWidth:decimal(v.minWidth,1,1000000),minHeight:decimal(v.minHeight,1,1000000),maxWidth:decimal(v.maxWidth,1,1000000),maxHeight:decimal(v.maxHeight,1,1000000),offlineOnly:v.offlineOnly===true};
 }
@@ -131,6 +144,8 @@ export function normalizeSearches(raw){
  const ids=new Set(),out=[];
  for(const a of raw.slice(0,50)){
   if(!a||typeof a.id!=='string'||!/^[a-z0-9-]{1,64}$/.test(a.id)||ids.has(a.id)||typeof a.name!=='string'||!a.name.trim()||a.name.length>100)continue;
+  if(a.filter?.days!==undefined && (!windows.has(a.filter.days)||!date(a.filter.from)||!date(a.filter.to)||
+      Date.parse(a.filter.to)-Date.parse(a.filter.from)!==(a.filter.days-1)*86400000))continue;
   const filter=normalizeFilter(a.filter);
   try{filterParams(filter)}catch{continue}
   ids.add(a.id);out.push({id:a.id,name:a.name.trim(),favorite:a.favorite===true,filter,sort:typeof a.sort==='string'?a.sort:'import-desc'});
@@ -151,9 +166,11 @@ export function describeSearch({filter:f,sort},folders=new Map(),sorts=new Map()
  if(f.missingDescription)parts.push('Missing description');
  if(f.uncategorized)parts.push('No folders');
  if(f.offlineOnly)parts.push('Offline only');
+ if(f.days)parts.push(periodLabel(f.days));
  for(const [key,label] of [['extension','Format'],['orientation','Shape'],['minWidth','Width ≥'],['maxWidth','Width ≤'],
    ['minHeight','Height ≥'],['maxHeight','Height ≤'],['minRating','Stars ≥'],['maxRating','Stars ≤'],
    ['minSize','MiB ≥'],['maxSize','MiB ≤'],['from','Imported from'],['to','Imported through']]){
+  if(f.days&&(key==='from'||key==='to'))continue;
   if(f[key]!=='')parts.push(label+' '+f[key]);
  }
  return [...(parts.length?parts:['All media']),sorts.get(sort)||sort].join(' · ');

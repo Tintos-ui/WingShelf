@@ -1,5 +1,9 @@
 # From public Beta 0.10.5 to candidate 0.10.42
 
+## v0.10.44 · Unreleased
+
+Save a local search with Last 7 days and Missing description. Clear it and reopen after UTC midnight. Check both boundaries, Undo new search, then compare a paired fixed range.
+
 ## v0.10.42 · Unreleased
 
 - **Manage libraries → Export backup → Include labels** now includes saved People & Characters combinations. Review the counts and keep the unencrypted ZIP private. Restore as a new library with 0.10.42 or later. Choosing **Without labels** excludes names from this overlay and its rules. Ordinary metadata may still contain names.

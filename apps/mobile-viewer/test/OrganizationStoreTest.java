@@ -10,6 +10,7 @@ public final class OrganizationStoreTest {
    String a=OfflineSyncTest.repeat("a",64),b=OfflineSyncTest.repeat("b",64);
    OrganizationStore store=new OrganizationStore(root,a);
    JSONObject filter=new JSONObject().put("q","coastal").put("include",new JSONArray().put("Nature")).put("exclude",new JSONArray());
+   filter.put("days",7).put("from","2024-02-24").put("to","2024-03-01");
    JSONArray searches=new JSONArray().put(new JSONObject().put("id","test-1").put("name","Saved").put("sort","import-desc").put("filter",filter));
    store.saveSearches(searches);store.saveFavorites(new JSONArray().put("Nature"));store.saveCatalog(new JSONObject().put("groups",new JSONArray()).put("counts",new JSONObject().put("Nature",1)));
    String rev=store.searchSnapshot().getString("searchRevision");
@@ -21,6 +22,7 @@ public final class OrganizationStoreTest {
    store.saveSearches(searches,a,store.searchSnapshot().getString("searchRevision"));
    OrganizationStore reopened=new OrganizationStore(root,a);
    assert reopened.searches().getJSONObject(0).getJSONObject("filter").getString("q").equals("coastal");
+   assert reopened.searches().getJSONObject(0).getJSONObject("filter").getInt("days")==7;
    assert reopened.favorites().getString(0).equals("Nature");
    assert reopened.catalog().getJSONObject("counts").getInt("Nature")==1;
    assert new OrganizationStore(root,b).searches().length()==0;

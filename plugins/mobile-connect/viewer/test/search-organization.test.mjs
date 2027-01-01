@@ -370,3 +370,37 @@ test('unsupported legacy tags cannot broaden an untagged filter',async()=>{
  assert.deepEqual(tagPage([...invalid,valid],'',null,0).names,[valid]);
  assert.deepEqual(setTag(filter,valid,'include').include,[valid]);
 });
+
+test('Rolling imports revisit UTC boundaries, keep metadata rules and use ordinary fixed-date queries',async()=>{
+ const {rollingFilter,describeSearch,hasFilter}=await import('../public/search.mjs');
+ const first=rollingFilter({missingDescription:true,folder:'F',include:['Nature']},7,Date.UTC(2028,2,2,23,59));
+ assert.deepEqual([first.from,first.to],['2028-02-25','2028-03-02']);
+ const saved={id:'recent',name:'Inbox',filter:first,sort:'import-desc'};
+ const [profile]=normalizeSearches(JSON.parse(JSON.stringify([saved])));
+ assert.match(describeSearch(profile),/Last 7 days/);
+ const next=rollingFilter(profile.filter,profile.filter.days,Date.UTC(2028,2,3));
+ assert.deepEqual([next.from,next.to],['2028-02-26','2028-03-03']);
+ assert.equal(profile.filter.from,'2028-02-25');
+ const dates=[0,Date.UTC(2028,1,25,23,59,59,999),Date.UTC(2028,1,26),Date.UTC(2028,2,3,23,59,59,999),Date.UTC(2028,2,4)];
+ const rows=dates.map((importedAt,id)=>({importedAt,id,folders:['F'],tags:['Nature'],annotation:''}));
+ rows.push({...rows[2],id:5,annotation:'Done'},{...rows[2],id:6,folders:['Other']},{...rows[2],id:7,tags:[]});
+ const query=filterParams(next);
+ assert.equal(query.has('days'),false);
+ for(const f of [next,readFilter(query)])assert.deepEqual(rows.filter(makePredicate(f)).map(x=>x.id),[2,3]);
+ assert.ok(hasFilter(next));
+ assert.equal(normalizeSearches([{...saved,filter:{days:3666}}]).length,0);
+ assert.throws(()=>rollingFilter(first,-1));
+ const fixed=normalizeFilter({from:'2026-01-20',to:'2026-01-21'});
+ assert.deepEqual(normalizeSearches([{...saved,filter:fixed}])[0].filter,fixed);
+});
+
+test('Rolling search undo only removes its exact unchanged rule from the original library',async()=>{
+ const {undoCreatedSearch,rollingFilter}=await import('../public/search.mjs');
+ const previous={id:'old',name:'Archive',filter:normalizeFilter(),sort:'import-desc',favorite:true};
+ const added={...previous,id:'new',name:'Week',filter:rollingFilter({},7)};
+ const snapshot={key:'one',added};
+ assert.deepEqual(undoCreatedSearch([previous,added],snapshot,'one'),[previous]);
+ assert.throws(()=>undoCreatedSearch([previous,added],snapshot,'two'));
+ assert.throws(()=>undoCreatedSearch([previous,{...added,name:'Changed'}],snapshot,'one'));
+ assert.throws(()=>undoCreatedSearch([previous],snapshot,'one'));
+});

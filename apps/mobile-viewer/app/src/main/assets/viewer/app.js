@@ -12,7 +12,7 @@ import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {nativeVideoBridge,videoProblem} from './native-video.mjs';
 import {createVideoPreviews} from './video-previews.mjs';
-import {validFilterTag,tagPage,fieldLabels,storeSearches,describeSearch,changeSearch,validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
+import {rollingFilter,periodLabel,undoCreatedSearch,validFilterTag,tagPage,fieldLabels,storeSearches,describeSearch,changeSearch,validPixelLimit,normalizeFilter,filterParams as encodeFilter,hasFilter,makePredicate,setTag,normalizeSearches,tagKey,hasTag,uniqueTagNames,canonicalTagName} from './search.mjs';
 import {createMetadataInspector} from './metadata-inspector.mjs';
 import {createShortlist,createInsights,collectionFilter} from './insights-ui.mjs';
 import {createOfflineApi} from './offline-api.mjs';
@@ -31,6 +31,7 @@ const viewerTotal=()=>trashDeck?.length??total;
 const detailAsset=(variant,id)=>viewingTrash()?'/api/trash/'+variant+'/'+id:variant==='item'?'/api/item/'+id:mediaAsset(viewerRows().find(x=>x.id===id)||{id},variant);
 const managerCollapsed=new Set();
 let searchRevision=null,searchesLoaded=false;
+let createdRule=null;
 let searchExtras=normalizeFilter(),organization={groups:[],counts:{},recent:[]},profiles=[],orgPending=false,orgEpoch=0;
 const expandedGroups=new Set();
 let generation=0,detailGen=0,viewerEpoch=0,loadingPromise=null,searchTimer=null;
@@ -681,7 +682,7 @@ function showLogin(){
   cancelPendingSearch();loadingPromise=null;
   closeDetail(false);closeConnection();closeSettings();closeActionMenus();closeSidebar();mediaWall.close();discardFeed();
   $('app').hidden=true;$('gallery').replaceChildren();$('tags').replaceChildren();$('folders').replaceChildren();
-  items=[];folders=[];tags=[];total=0;folder=query='';type='all';searchExtras=normalizeFilter();profiles=[];searchRevision=null;searchesLoaded=false;orgEpoch++;organization={groups:[],counts:{}};
+  items=[];folders=[];tags=[];total=0;folder=query='';type='all';searchExtras=normalizeFilter();profiles=[];createdRule=null;searchRevision=null;searchesLoaded=false;orgEpoch++;organization={groups:[],counts:{}};
   resetGalleryMode();viewIds=null;galleryBusy=false;orderReady=false;shuffled=false;
   $('search').value='';syncSearchField();
   $('boot').hidden=true;$('login').hidden=false;$('password').value='';setPasswordVisible(false);$('password').focus();
@@ -704,7 +705,8 @@ function renderActiveFilters(){
   if(f.missingDescription)chip('Missing description',()=>setActiveFilter({...activeFilter(),missingDescription:false}));
   if(f.uncategorized)chip('No folders',()=>setActiveFilter({...activeFilter(),uncategorized:false}));
   for(const [k,l] of [['extension','Format'],['orientation',f.orientation.includes(':')?'Ratio':'Orientation'],['minWidth','Width ≥'],['minHeight','Height ≥'],['maxWidth','Width ≤'],['maxHeight','Height ≤']])if(f[k])chip(l+' '+f[k],()=>setActiveFilter({...activeFilter(),[k]:''}));
-  for(const [k,l] of [['minRating','Stars ≥'],['maxRating','Stars ≤'],['minSize','MiB ≥'],['maxSize','MiB ≤'],['from','Imported from'],['to','Imported through']])if(f[k]!=='')chip(l+' '+f[k],()=>setActiveFilter({...activeFilter(),[k]:''}));
+  if(f.days)chip(periodLabel(f.days),()=>setActiveFilter({...f,days:undefined,from:'',to:''}));
+  for(const [k,l] of [['minRating','Stars ≥'],['maxRating','Stars ≤'],['minSize','MiB ≥'],['maxSize','MiB ≤'],['from','Imported from'],['to','Imported through']])if(f[k]!==''&&!(f.days&&(k==='from'||k==='to')))chip(l+' '+f[k],()=>setActiveFilter({...activeFilter(),[k]:''}));
   if(offlineOnly)chip('Offline only',()=>{offlineOnly=false;nativeRefreshPending=false});
   $('clear').hidden=!hasFilter(f);
   active.hidden=!active.children.length;
@@ -1455,8 +1457,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.43':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.43':data.offline?'Offline library · v0.10.43':data.paired?'Paired device · v0.10.43':testMode?'Password-free test mode · v0.10.43':'Device settings · v0.10.43';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.44':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.44':data.offline?'Offline library · v0.10.44':data.paired?'Paired device · v0.10.44':testMode?'Password-free test mode · v0.10.44':'Device settings · v0.10.44';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2009,7 +2011,14 @@ function renderTagTree(){
 }
 function renderSearchControls(){
  const f=activeFilter();
- const counts=[['tags',f.include.length+f.exclude.length+Number(f.untagged)],['properties',['extension','orientation','minWidth','minHeight','maxWidth','maxHeight','missingSource','missingDescription','uncategorized'].filter(k=>!!f[k]).length],['rating',['minRating','maxRating','minSize','maxSize','from','to'].filter(k=>f[k]!=='').length]];
+ for(const b of $('import-window').querySelectorAll('[data-days]'))
+  b.setAttribute('aria-pressed',String(f.days===Number(b.dataset.days)));
+ $('window-fixed').hidden=!f.days;
+ for(const k of ['from','to'])$('filter-'+k).disabled=!!f.days;
+ $('window-preview').textContent=f.days ?
+  periodLabel(f.days)+' · '+f.from+' – '+f.to+'. '+(standalone()?'Saved searches recalculate when opened.':'Use fixed dates to save in this library.') :
+  'Choose a rolling range including today, or set fixed dates below.';
+ const counts=[['tags',f.include.length+f.exclude.length+Number(f.untagged)],['properties',['extension','orientation','minWidth','minHeight','maxWidth','maxHeight','missingSource','missingDescription','uncategorized'].filter(k=>!!f[k]).length],['rating',['minRating','maxRating','minSize','maxSize'].filter(k=>f[k]!=='').length+(f.days?1:Number(!!f.from)+Number(!!f.to))]];
  for(const [key,n] of counts){const label=$('filter-section-'+key);label.textContent=label.dataset.label+(n?' · '+n:'')}
  for(const k of ['field','match','minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight','maxWidth','maxHeight'])if(document.activeElement!==$('filter-'+k))$('filter-'+k).value=f[k];
  for(const k of ['missingSource','missingDescription'])$('filter-'+k).checked=f[k];
@@ -2095,6 +2104,7 @@ async function refreshOrganization(force=false){
  if(epoch===orgEpoch&&before!==JSON.stringify([organization,profiles,decorations])){renderFilters();updateNativeUI();if($('folder-manager-dialog').open)renderFolderManager();if($('saved-dialog').open&&!$('saved-tools').hidden)renderSaved();if($('tag-manager-dialog').open){renderManager();if(managerTab==='merge')renderMerge()}}
 }
 function organizationResult(result){
+ if(result.kind==='searches-save'&&!result.ok)createdRule=null;
  if(result.kind==='searches-save'&&result.ok){
   searchesLoaded=false;
   $('saved-name').value='';
@@ -2153,7 +2163,7 @@ function organizationResult(result){
   refreshMetadataGallery();
  }if(result.kind==='bulk-tags'){refreshNativeStatus();refreshMetadataGallery()};refreshOrganization(result.kind==='tag-command')}
 }
-function loadProfile(profile){hideSearchSuggestions();if(selectionView)returnGallery();resetGalleryMode();setActiveFilter(profile.filter);preferences.sort=sortOptions.some(x=>x[0]===profile.sort)?profile.sort:'import-desc';shuffled=false;savePreferences(storage,preferences);closeActionMenus();closeSidebar();renderFilters();return reload()}
+function loadProfile(profile){hideSearchSuggestions();if(selectionView)returnGallery();resetGalleryMode();setActiveFilter(profile.filter.days?rollingFilter(profile.filter,profile.filter.days):profile.filter);preferences.sort=sortOptions.some(x=>x[0]===profile.sort)?profile.sort:'import-desc';shuffled=false;savePreferences(storage,preferences);closeActionMenus();closeSidebar();renderFilters();return reload()}
 function renderQuickAccess(){
  const root=$('quick-access');root.replaceChildren();
  for(const f of folders.filter(f=>decorations[f.id]?.pinned)){
@@ -2175,6 +2185,8 @@ function currentSearchRules(){
  if(selectionView&&!selectionView.rule)throw Error('Return to the library to save a search.');
  applyPendingSearch();
  const filter=collectionFilter(activeFilter(),selectionView?.rule);
+ if(filter.days&&(!standalone()||searchRevision===null||!nativeStatus?.libraryKey))
+  throw Error('Save rolling dates in an on-device library. Choose Keep these dates fixed for a paired search.');
  if(filter.field&&!filter.q.trim())throw Error('Enter search text before saving a field search.');
  if(filter.field&&!standalone())throw Error('Save field searches in an on-device library. Older paired viewers may ignore the field.');
  // Older paired viewers cannot restore these fields.
@@ -2236,6 +2248,17 @@ function renderSaved(){
  const list=$('saved-list');list.replaceChildren();
  const names=new Map(folders.map(f=>[f.id,f.name])),sorts=new Map(sortOptions);
  const describe=p=>describeSearch(p,names,sorts);
+ const f=activeFilter();
+ $('saved-preview').hidden=!f.days;
+ $('saved-preview').textContent=f.days?'Save a rolling rule · '+describe({filter:f,sort:preferences.sort})+' · '+f.from+' – '+f.to:'';
+ $('saved-undo').hidden=true;
+ if(createdRule&&searchesLoaded&&searchRevision!==null){
+  try{
+   undoCreatedSearch(profiles,createdRule,nativeStatus?.libraryKey);
+   $('saved-undo').textContent='Undo new search · '+createdRule.added.name;
+   $('saved-undo').hidden=false;
+  }catch{createdRule=null}
+ }
  const q=($('saved-find').value||'').trim().toLowerCase();
  for(const profile of [...profiles].sort((a,b)=>Number(b.favorite)-Number(a.favorite)||a.name.localeCompare(b.name))){
   const summary=describe(profile);
@@ -2269,7 +2292,13 @@ orgAction($('saved-add'),()=>{
  if(!name)throw Error('Enter a search name.');
  if(profiles.length>=50)throw Error('Maximum 50 saved searches.');
  const rules=currentSearchRules();
- return {kind:'searches-save',searches:[...profiles,{id:crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,...rules,favorite:false}]};
+ const added={id:crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2),name,...rules,favorite:false};
+ createdRule=rules.filter.days?{key:nativeStatus.libraryKey,added:normalizeSearches([added])[0]}:null;
+ return {kind:'searches-save',searches:[...profiles,added]};
+});
+orgAction($('saved-undo'),()=>{
+ if(searchRevision===null||!$('saved-dialog').open)throw Error('Reopen saved searches.');
+ return {kind:'searches-save',searches:undoCreatedSearch(profiles,createdRule,nativeStatus?.libraryKey)};
 });
 let managerEdit=null,members=new Set(),bulkTags=new Set();
 function canOrganize(){return nativeMode&&nativeStatus?.editing&&(standalone()||nativeStatus.online&&!offlineMode)}
@@ -2966,6 +2995,14 @@ function renderBulk(){
  if(q&&!hasTag(catalog,q)&&!hasTag(bulkTags,q)&&adding)options.unshift(q);
  for(const t of options){const b=el('button','tag',adding?'+ '+t:'− '+t+' · '+counts.get(tagKey(t)).count+'/'+chosen.size);b.onclick=()=>{if(bulkTags.size<40&&!hasTag(bulkTags,t))bulkTags.add(t);renderBulk()};$('bulk-tags-options').append(b)}
 }
+for(const button of $('import-window').querySelectorAll('[data-days]')){
+ button.onclick=()=>{
+  const days=Number(button.dataset.days);
+  const {from,to}=rollingFilter({},days);
+  updateFilter(activeFilter().days===days?{days:undefined,from:'',to:''}:{days,from,to});
+ };
+}
+$('window-fixed').onclick=()=>updateFilter({days:undefined});
 $('filter-tag-mode').onchange=renderFilterTags;
 for(const k of ['field','match','minRating','maxRating','minSize','maxSize','from','to','extension','orientation','minWidth','minHeight'])$('filter-'+k).onchange=()=>updateFilter({[k]:$('filter-'+k).value});
 for(const key of ['maxWidth','maxHeight']){

@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.44 · Unreleased
+
+Run the API 37 standalone save, reopen and undo flow. Compare rolling-search.png with the rule summary. Verify a real phone after UTC midnight separately.
+
 ## v0.10.43 · Unreleased
 
 - In a Web Capture batch, **Review skipped** brings earlier skipped links back before the current item. Saved items stay out of the queue. Original links replace unsaved edits. Closing discards all pending links.

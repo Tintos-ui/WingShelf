@@ -1,5 +1,11 @@
 # Organizing an on-device library
 
+## v0.10.44 · Unreleased
+
+Open Filters → Rating, size & date. Choose today or the last 7, 30 or 90 UTC calendar days including today. Combine this with Missing description, for example. On-device saved searches refresh the dates on opening. Paging keeps the same dates. Undo new search removes the unchanged rule in its original library without changing any media.
+
+Paired libraries can filter the current window. Choose Keep these dates fixed before saving there for compatibility. Check the date boundary on a phone and with a real Eagle library separately.
+
 ## Undo a batch
 
 In Gallery actions, choose **Select & manage**, select up to 100 items, then open **Edit metadata**. Review and apply one change. To restore the previous values, open Gallery actions → **Undo last batch**. Check the library, field and number of changed items. Choose **Undo** to confirm or go back to keep the changes and the option to undo.

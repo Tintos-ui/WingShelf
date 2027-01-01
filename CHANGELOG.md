@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.44 · Unreleased
+
+Filter recent imports by UTC day and save dynamic 7, 30 or 90 day searches in on-device libraries. Undo a newly saved rule without changing media.
+
 ## v0.10.43 · Unreleased
 
 - In a Web Capture batch, **Review skipped** brings earlier skipped links back before the current item. Saved items stay out of the queue. Original links replace unsaved edits. Closing discards all pending links.

@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.44 · Unreleased
+
+Rolling import dates use the existing date filters. Only on-device libraries can persist dynamic rules. See [Organization tools](ORGANIZATION_TOOLS.md).
+
 ## v0.10.43 · Unreleased
 
 - In a Web Capture batch, **Review skipped** brings earlier skipped links back before the current item. Saved items stay out of the queue. Original links replace unsaved edits. Closing discards all pending links.
