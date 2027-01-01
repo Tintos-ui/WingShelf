@@ -368,37 +368,25 @@ final class DeviceLibraries {
                     a.refreshDeviceGallery();notice(summary);
                 },()->stop.set(true),progress);
             }).show();
-        // Metadata only. A slow or revoked provider must not block review or require
-        // opening the originals.
-        if(uris.size()>1){
-            AtomicBoolean closed=new AtomicBoolean();
-            review.setOnDismissListener(d->closed.set(true));
-            review.setMessage(selectionText+"\n\nChecking file types…");
-            java.util.concurrent.ForkJoinPool.commonPool().execute(()->{
-                int gifs=0,images=0,videos=0,other=0,checked=0;
-                for(Uri uri:uris){
-                    if(closed.get()||checked==32)break;
-                    String type=null;
-                    try{type=a.getContentResolver().getType(uri);}catch(RuntimeException unavailable){}
-                    if("image/gif".equalsIgnoreCase(type))gifs++;
-                    else if(type!=null&&type.toLowerCase(Locale.ROOT).startsWith("image/"))images++;
-                    else if(type!=null&&type.toLowerCase(Locale.ROOT).startsWith("video/"))videos++;
-                    else other++;
-                    checked++;
-                }
-                List<String> parts=new ArrayList<>();
-                if(gifs>0)parts.add(gifs+(gifs==1?" GIF":" GIFs"));
-                if(images>0)parts.add(images+(images==1?" other image":" other images"));
-                if(videos>0)parts.add(videos+(videos==1?" video":" videos"));
-                if(other>0)parts.add(other+" other or unknown");
-                String detail=(checked<uris.size()?"Reported types (first "+checked+" only)":"Reported types")
-                    +"\n"+android.text.TextUtils.join(" · ",parts);
-                a.runOnUiThread(()->{
-                    if(!closed.get()&&review.isShowing()&&off==a.activeStorage())
-                        review.setMessage(selectionText+"\n\n"+detail);
-                });
+        if(uris.size()>1)describeImport(review,selectionText,uris);
+    }
+
+    private static void describeImport(AlertDialog review,String text,Set<Uri> uris){
+        // No Activity, dialog or keyboard grant retained by a blocked provider call.
+        ContentResolver resolver=review.getContext().getApplicationContext().getContentResolver();
+        java.lang.ref.WeakReference<AlertDialog> ref=new java.lang.ref.WeakReference<>(review);
+        AtomicBoolean closed=new AtomicBoolean();
+        review.setOnDismissListener(d->closed.set(true));
+        review.setMessage(text+"\n\nChecking file types…");
+        if(!ImportBreakdown.submit(()->{
+            String detail=ImportBreakdown.describe(uris,resolver::getType,closed);
+            if(detail==null)return;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+                AlertDialog dialog=ref.get();
+                if(!closed.get()&&dialog!=null&&dialog.isShowing())
+                    dialog.setMessage(text+"\n\n"+detail);
             });
-        }
+        }))review.setMessage(text+"\n\nFile types unavailable.");
     }
     TextView progress(){
         TextView view=a.label("Preparing…",15,TEXT);int pad=a.dp(24);view.setPadding(pad,pad,pad,pad);return view;

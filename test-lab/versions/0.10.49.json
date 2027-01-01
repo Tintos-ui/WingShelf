@@ -937,7 +937,8 @@
     {
       "name": "Review mixed pasted media and retain original files after revocation",
       "tests": [
-        "device:standalone-offline"
+        "device:standalone-offline",
+        "java:ImportBreakdownTest"
       ],
       "device": "Try keyboard and context-menu GIF paste. Check which original the provider offers.",
       "coverage": {
@@ -960,6 +961,11 @@
             "scenario": "A still poster and three-frame GIF",
             "expected": "Preserve both types and all bytes",
             "evidence": "device:standalone-offline"
+          },
+          {
+            "scenario": "500 URIs with missing and denied types",
+            "expected": "Only the first 32 described, all 500 retained",
+            "evidence": "java:ImportBreakdownTest"
           }
         ],
         "safety": [
@@ -967,6 +973,11 @@
             "scenario": "Cancel review",
             "expected": "No catalog item",
             "evidence": "device:standalone-offline"
+          },
+          {
+            "scenario": "Close during a delayed provider response",
+            "expected": "No further calls or stale result",
+            "evidence": "java:ImportBreakdownTest"
           }
         ],
         "recovery": [
