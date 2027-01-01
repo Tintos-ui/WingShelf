@@ -32,7 +32,7 @@ final class VideoTools extends MediaSheet {
     private final View band;
     private int sourceWidth,sourceHeight;
     private final Spinner quality,direction;
-    private final CheckBox fine;
+    private final CheckBox fine,removeAudio;
     private final Button backStep,nextStep;
     private final TextView estimate;
     private VideoSelection window;
@@ -158,6 +158,10 @@ final class VideoTools extends MediaSheet {
         button(local?"Save frame to library":"Export frame…",()->produce(false));
         button(local?"Save storyboard to library":"Export storyboard…",()->sequence(false));
         button("Export 6 JPEG frames as ZIP…",()->sequence(true));
+        removeAudio=add(new CheckBox(a));
+        removeAudio.setText("Remove audio from MP4 copy");
+        removeAudio.setMinHeight(dp(48));
+        removeAudio.setVisibility(View.GONE);
         trim=button("Prepare MP4 trim",this::trim);
         label("Trim starts at the next video keyframe. Check the actual start before saving. Supported MP4 tracks only.");
         working(true,false);message.setText(R.string.video_read);
@@ -167,6 +171,7 @@ final class VideoTools extends MediaSheet {
                 requireActive();
                 reader.setDataSource(source().getAbsolutePath());
                 int length=value(reader,MediaMetadataRetriever.METADATA_KEY_DURATION);
+                boolean sound="yes".equals(reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
                 if(length<=0)throw new IOException();
                 sourceWidth=value(reader,MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
                 sourceHeight=value(reader,MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
@@ -175,6 +180,7 @@ final class VideoTools extends MediaSheet {
                 title=item.optString("name","Video").replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]"," ").trim();
                 if(title.length()>140)title=title.substring(0,140);
                 ui(()->{
+                    removeAudio.setVisibility(sound?View.VISIBLE:View.GONE);
                     duration=length;end=Math.min(duration,3000);
                     configureSeek();working(false,false);
                     previewFrame();loadStrip();
@@ -414,9 +420,61 @@ final class VideoTools extends MediaSheet {
                 }).setNegativeButton("Close",null).show();
     }
     private void sequence(boolean zip){copyRange(zip?"Frames":"Storyboard",zip?".zip":".jpg",false,zip);}
-    private void trim(){copyRange("Trim",".mp4",true,false);}
+    private void trim(){copyRange(removeAudio.isChecked()?"Silent trim":"Trim",".mp4",true,false);}
+
+    private static final class ClipReview {
+        final VideoCopies.Trim copy;
+        final int durationMs;
+        final Bitmap first;
+        ClipReview(File result,VideoCopies.Trim copy)throws Exception{
+            this.copy=copy;
+            MediaMetadataRetriever reader=new MediaMetadataRetriever();
+            try{
+                reader.setDataSource(result.getAbsolutePath());
+                durationMs=value(reader,MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if(durationMs<=0)throw new IOException();
+                first=extract(reader,0,480);
+            }finally{releaseReader(reader);}
+        }
+    }
+
+    private void reviewClip(File result,String suffix,VideoSelection selection,ClipReview clip){
+        if(pending!=null)pending.delete();
+        pending=result;
+        message.setText(R.string.trim_ready);
+        LinearLayout content=new LinearLayout(owner);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24),dp(8),dp(24),dp(8));
+        ImageView first=new ImageView(owner);
+        first.setImageBitmap(clip.first);
+        first.setContentDescription("First frame of MP4 copy");
+        first.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        content.addView(first,new LinearLayout.LayoutParams(-1,dp(136)));
+        TextView details=new TextView(owner);
+        details.setTextSize(16);
+        String sound=clip.copy.audio?"AAC audio included":"No audio track";
+        details.setText(String.format(Locale.ROOT,
+            "%s · %.3f s · %s\nRequested %.3f–%.3f s\nKeyframe start %.6f s\n%s",
+            sound,clip.durationMs/1000d,android.text.format.Formatter.formatFileSize(owner,result.length()),
+            selection.start/1000d,selection.end/1000d,clip.copy.startUs/1000000d,
+            standalone?"Save a new item in "+destination:"Choose a new file in Android Files"));
+        content.addView(details);
+        ScrollView scroll=new ScrollView(owner);scroll.addView(content);
+        new AlertDialog.Builder(owner).setTitle("Save MP4 copy?").setView(scroll)
+            .setPositiveButton(standalone?"Save to library":"Export…",(d,w)->sendCopy(result,suffix,"video/mp4"))
+            .setNegativeButton("Discard",(d,w)->discardClip(result))
+            .setOnCancelListener(d->discardClip(result))
+            .setOnDismissListener(d->first.setImageDrawable(null)).show();
+    }
+
+    private void discardClip(File result){
+        if(pending==result)pending=null;
+        result.delete();
+        message.setText(R.string.trim_discarded);
+    }
     private void copyRange(String label,String ext,boolean mp4,boolean zip){
         VideoSelection range=selection();
+        boolean silent=mp4&&removeAudio.isChecked();
         seek.removeCallbacks(seekPreview);
         generation++;
         if(gif!=null)preview.frame(null);
@@ -435,11 +493,14 @@ final class VideoTools extends MediaSheet {
                     ui(()->message.setText(owner.getString(R.string.video_progress,label,done,total)));
                 };
                 long actual;
+                ClipReview clip;
                 if(mp4){
-                    actual=VideoCopies.trim(video,temp,range,progress);
-                    MediaFormats.verifyMovie(temp);
-                }
-                else{
+                    VideoCopies.Trim copy=VideoCopies.trim(video,temp,range,silent,progress);
+                    actual=copy.startUs;
+                    requireActive();
+                    clip=new ClipReview(temp,copy);
+                }else{
+                    clip=null;
                     VideoCopies.sequence(video,temp,range,zip,progress);
                     actual=range.start*1000L;
                 }
@@ -453,21 +514,16 @@ final class VideoTools extends MediaSheet {
                         sendCopy(result,suffix,zip?"application/zip":"image/jpeg");
                         return;
                     }
-                    if(pending!=null)pending.delete();
-                    pending=result;
-                    message.setText(R.string.trim_ready);
-                    new AlertDialog.Builder(owner).setTitle("Save MP4 copy?")
-                            .setMessage(String.format(Locale.ROOT,
-                                    "Keyframe start %.6f s. Cut before %.3f s. The last sample may end slightly earlier or later. Only video and supported audio are copied.",
-                                    actual/1000000d,range.end/1000d))
-                            .setPositiveButton(standalone?"Save to library":"Export…",(d,w)->sendCopy(result,suffix,"video/mp4"))
-                            .setNegativeButton("Discard",(d,w)->{result.delete();message.setText(R.string.trim_discarded);})
-                            .setOnCancelListener(d->{result.delete();message.setText(R.string.trim_discarded);}).show();
+                    reviewClip(result,suffix,range,clip);
                 });
                 temp=null;
             }catch(Exception e){
                 ui(()->{
                     working(false,false);
+                    if(mp4&&"Unsupported audio".equals(e.getMessage())&&removeAudio.getVisibility()==View.VISIBLE){
+                        message.setText("Cannot copy this audio. Select Remove audio to make a silent MP4.");
+                        return;
+                    }
                     message.setText(mp4?"Cannot trim. Include a keyframe and use AVC or HEVC with optional AAC, up to 256 MiB."
                             :"Could not decode all frames. Try a different range.");
                 });

@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.50 · Unreleased
+
+[Video tools](VIDEO_TOOLS.md#other-copies) can omit audio from an MP4 copy. Review its first decoded frame, measured duration, actual keyframe start and track status before saving.
+
 ## v0.10.49 · Unreleased
 
 Local multi-file reviews summarize provider-reported types for up to 32 distinct content URIs. The total covers the full selection. No originals are copied until confirmation.

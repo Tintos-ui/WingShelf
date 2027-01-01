@@ -1,4 +1,8 @@
-# From public Beta 0.10.5 to candidate 0.10.49
+# From public Beta 0.10.5 to candidate 0.10.50
+
+## v0.10.50 · Unreleased
+
+Video tools → Range… → Prepare MP4 trim. Review the first frame and measured duration. Discard, select Remove audio from MP4 copy and prepare again. Check No audio track before saving. The original stays in place.
 
 ## v0.10.49 · Unreleased
 

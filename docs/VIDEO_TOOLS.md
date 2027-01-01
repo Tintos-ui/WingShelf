@@ -63,8 +63,16 @@ Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. 
   of samples. Check the actual start before saving. A video keyframe must
   occur inside the selection. The last frame or audio sample can shift the
   effective end. Supported tracks are one AVC or HEVC video and optionally
-  one AAC audio track. Other audio formats and multiple audio tracks prevent
-  export. Subtitles and metadata tracks are omitted.
+  one AAC audio track. Keep audio by default or select **Remove audio from MP4 copy**
+  when an audio track is detected. This omits every audio track, including
+  unsupported tracks that would otherwise block the copy. Subtitles and
+  metadata tracks are omitted. No video upscaling or re-encoding occurs.
+- Review the first frame decoded from the new MP4, measured duration, file
+  size, requested interval and actual keyframe start. **No audio track** means
+  the file contains only video. **AAC audio included** describes a track,
+  which may itself contain silence. Choose **Discard** to adjust the range
+  or audio choice. Use **Save to library** or **Export…** to keep the result.
+  Files with no keyframe in range need a wider interval or an earlier start.
 
 On-device libraries receive new items. Downloaded Eagle originals export via
 Android Files. ZIP always uses Android Files. Use Back during rendering to

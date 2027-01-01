@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.50 · Unreleased
+
+Check mp4-audio.png and mp4-silent.png with the MP4 copy log lines in standaloneOffline. The synthetic source contains repeated video keyframes with variable timestamps and silent AAC. Verify audible sync, rotation and exported documents separately on hardware.
+
 ## v0.10.49 · Unreleased
 
 Check rich-import.png and the final richCopies step in standaloneOffline. A separate test APK grants read-only access to a three-frame GIF and PNG, then revokes both after cancel and import. The API 37 receiver test injects ContentInfo. Real keyboard and context-menu delivery remain hardware checks.

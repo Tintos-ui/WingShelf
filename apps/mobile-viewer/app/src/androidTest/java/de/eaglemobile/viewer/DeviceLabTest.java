@@ -1711,14 +1711,14 @@ public final class DeviceLabTest {
     private String variableClip(OfflineStore store,File source)throws Exception{
         File file=File.createTempFile("timing-", ".mp4",app.getCacheDir());
         try{
-            timedSource(source,file,40);
+            timedSource(source,file,40,true);
             try(InputStream data=Files.newInputStream(file.toPath())){
                 return LocalLibrary.add(store,data,"Window test.mp4","video/mp4",null,file.length()).getString("id");
             }
         }finally{file.delete();}
     }
 
-    private void timedSource(File source,File file,int samples)throws Exception{
+    private void timedSource(File source,File file,int samples,boolean withAudio)throws Exception{
         android.media.MediaExtractor input=new android.media.MediaExtractor();
         try{
             input.setDataSource(source.getPath());
@@ -1733,15 +1733,139 @@ public final class DeviceLabTest {
                 android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             try{
                 int out=mux.addTrack(input.getTrackFormat(track));
+                int audio=-1;
+                if(withAudio){
+                    android.media.MediaFormat format=android.media.MediaFormat.createAudioFormat("audio/mp4a-latm",48000,1);
+                    format.setByteBuffer("csd-0",java.nio.ByteBuffer.wrap(new byte[]{0x11,(byte)0x88}));
+                    audio=mux.addTrack(format);
+                }
                 mux.start();
                 android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
                 for(int i=0;i<samples;i++){
                     info.set(0,size,300000L*(i/2)+100000L*(i%2),android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME);
                     frame.rewind();mux.writeSampleData(out,frame,info);
                 }
+                if(withAudio){
+                    // One synthetic silent AAC-LC access unit (48 kHz mono, 1024 samples).
+                    java.nio.ByteBuffer silent=java.nio.ByteBuffer.allocateDirect(4);
+                    silent.put(new byte[]{1,24,32,7});
+                    for(int i=0;i<280;i++){
+                        info.set(0,4,i*1024000000L/48000,android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME);
+                        silent.rewind();mux.writeSampleData(audio,silent,info);
+                    }
+                }
                 mux.stop();
             }finally{mux.release();}
         }finally{input.release();}
+    }
+
+    private void verifyTrim(File file,boolean keep)throws Exception{
+        android.media.MediaExtractor check=new android.media.MediaExtractor();
+        try{
+            check.setDataSource(file.getPath());
+            assertEquals(keep?2:1,check.getTrackCount());
+            for(int track=0;track<check.getTrackCount();track++){
+                android.media.MediaFormat format=check.getTrackFormat(track);
+                String mime=format.getString("mime");
+                assertTrue(track==0?("video/avc".equals(mime)||"video/hevc".equals(mime)):"audio/mp4a-latm".equals(mime));
+                check.selectTrack(track);
+                check.seekTo(0,android.media.MediaExtractor.SEEK_TO_NEXT_SYNC);
+                int samples=0;
+                long first=check.getSampleTime(),last=-1;
+                do{
+                    long pts=check.getSampleTime();
+                    assertTrue(pts>=0&&pts>last&&pts<1801000);
+                    last=pts;
+                    if(track==1){
+                        java.nio.ByteBuffer bytes=java.nio.ByteBuffer.allocate(64);
+                        assertEquals(4,check.readSampleData(bytes,0));
+                        assertArrayEquals(new byte[]{1,24,32,7},Arrays.copyOf(bytes.array(),4));
+                    }
+                    samples++;
+                }while(check.advance());
+                if(track==0){
+                    assertEquals(12,samples);assertEquals(0L,first);
+                    assertTrue(Math.abs(last-1600000L)<=1000);
+                }else assertTrue(samples>=82&&first<22000&&last>1750000);
+                android.util.Log.i("WingShelfLab","MP4 copy "+mime+" samples="+samples+" firstUs="+first+" lastUs="+last);
+                check.unselectTrack(track);
+            }
+        }finally{check.release();}
+        android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
+        try{
+            reader.setDataSource(file.getPath());
+            long length=Long.parseLong(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
+            assertTrue("MP4 duration "+length,length>=1690&&length<=1830);
+            Bitmap poster=reader.getFrameAtTime(0);assertNotNull(poster);poster.recycle();
+            android.util.Log.i("WingShelfLab","MP4 copy keep="+keep+" measuredMs="+length);
+        }finally{reader.release();}
+    }
+
+    private void reviewMp4(ActivityScenario<MainActivity> scenario,Connection local,String longer,byte[] sourceVideo)throws Exception{
+        OfflineStore before=new OfflineStore(directory("offline"),local.deviceId);
+        File source=before.target(before.current.ref(longer,"media"));
+        VideoSelection range=new VideoSelection(6000,200,2100);
+        File temp=File.createTempFile("policy-",".mp4",app.getCacheDir());
+        try{
+            int[] progress={-1};
+            assertEquals(300000L,VideoCopies.trim(source,temp,range,(n,total)->{
+                assertEquals(100,total);assertTrue(n>progress[0]);progress[0]=n;
+            }));
+            assertEquals(100,progress[0]);
+            verifyTrim(temp,true);
+        }finally{temp.delete();}
+        File aborted=File.createTempFile("cancel-",".mp4",app.getCacheDir());
+        try{
+            VideoCopies.trim(source,aborted,range,true,(n,total)->{
+                if(n>=20)throw new java.io.InterruptedIOException();
+            });
+            fail("Cancelled MP4 continued");
+        }catch(java.io.InterruptedIOException expected){assertFalse(aborted.exists());}
+        File invalid=File.createTempFile("no-sync-",".mp4",app.getCacheDir());
+        try{
+            VideoCopies.trim(source,invalid,new VideoSelection(6000,130,250),true,(n,total)->{});
+            fail("Range contains no sync sample");
+        }catch(IOException expected){assertFalse(invalid.exists());}
+        String tile="#gallery [data-item-id='"+longer+"'] .tile-hit";
+        tapWebAction(scenario,tile);
+        waitForPage(scenario,"MP4 tools","document.querySelector('#media-tools')?.offsetWidth>0");
+        tapWebAction(scenario,"#media-tools");
+        assertTrue(device.wait(Until.hasObject(By.desc("Selected video frame")),30000));
+        tapNativeText("Range…");
+        device.wait(Until.findObject(By.desc("Start in seconds")),5000).setText("0.2");
+        device.findObject(By.desc("End in seconds (exclusive)")).setText("2.1");
+        device.findObject(By.res("android","button1")).click();
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("0.200 – 2.100 s")),5000));
+        tapNativeText("Prepare MP4 trim");
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("AAC audio included")),20000));
+        assertTrue(device.hasObject(By.desc("First frame of MP4 copy")));
+        capture("mp4-audio");
+        device.findObject(By.res("android","button2")).click();
+        assertTrue(device.wait(Until.gone(By.text("Save MP4 copy?")),5000));
+        assertEquals(before.current.file.getName(),new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+        tapNativeText("Remove audio from MP4 copy");
+        tapNativeText("Prepare MP4 trim");
+        assertTrue(device.wait(Until.hasObject(By.textStartsWith("No audio track")),20000));
+        assertTrue(device.hasObject(By.textContains("Keyframe start 0.300000 s")));
+        capture("mp4-silent");
+        confirmNativeDialog("Save MP4 copy?");
+        long deadline=SystemClock.elapsedRealtime()+20000;
+        AtomicBoolean visible=new AtomicBoolean(true);
+        while(visible.get()&&SystemClock.elapsedRealtime()<deadline){
+            scenario.onActivity(a->visible.set(MediaSheet.showing(a)));
+            if(visible.get())SystemClock.sleep(100);
+        }
+        assertFalse("MP4 save did not finish",visible.get());
+        OfflineStore after=new OfflineStore(directory("offline"),local.deviceId);
+        java.util.Set<String> added=new java.util.HashSet<>(after.current.index.keySet());
+        added.removeAll(before.current.index.keySet());
+        assertEquals(before.current.count+1,after.current.count);assertEquals(1,added.size());
+        String id=added.iterator().next();
+        OfflineStore.Ref ref=after.current.ref(id,"media");
+        assertEquals("video/mp4",ref.type);
+        verifyTrim(after.target(ref),false);
+        assertArrayEquals(sourceVideo,Files.readAllBytes(after.target(after.current.ref(longer,"media")).toPath()));
+        waitForPage(scenario,"new silent MP4 visible","document.querySelector(\"#gallery [data-item-id='"+id+"'] .tile-hit\")?.offsetWidth>0");
     }
 
     @Test public void longGifOffline()throws Exception{
@@ -1755,7 +1879,7 @@ public final class DeviceLabTest {
         android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
         StringBuilder report=new StringBuilder();
         try{
-            timedSource(source,temp,404);
+            timedSource(source,temp,404,false);
             reader.setDataSource(temp.getPath());
             int duration=Integer.parseInt(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
             assertTrue(duration>=60000);
@@ -3023,6 +3147,7 @@ public final class DeviceLabTest {
                 capture("gif-saved");
                 device.pressBack();
                 waitForPage(scenario,"leave saved GIF","!document.querySelector('#detail').open");
+                reviewMp4(scenario,local,longer,sourceVideo);
                 retryVideoCapture(scenario,local);
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
