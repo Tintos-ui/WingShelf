@@ -567,6 +567,58 @@
           }
         ]
       }
+    },
+    {
+      "name": "Reviewed complete video import and Android document recovery",
+      "tests": [
+        "java:CaptureSourceTest",
+        "device:standalone-offline"
+      ],
+      "device": "On a phone, send permitted links and check the chosen destination. Compare source bytes after direct save and after choosing an existing download. Check picker cancellation.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Review and save a complete extensionless MP4",
+            "expected": "Reopen one original identical to the staged bytes",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Receive an ordered image and MP4 pair via the capture intent",
+            "expected": "Preserve order and source metadata without implicitly downloading",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "MP4 and generic binary transport labels",
+            "expected": "Check signatures and container structure independently of the suffix",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "HTML or truncated content labelled as MP4",
+            "expected": "Reject before import",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Preview failed on a permitted ordinary file",
+            "expected": "Choose an existing download and review before importing",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "File changes after preview",
+            "expected": "Do not add an item when the reviewed digest differs",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ]
+      }
     }
   ]
 }

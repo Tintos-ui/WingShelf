@@ -22,6 +22,27 @@ class AuditTests(unittest.TestCase):
         self.sha = "a" * 40
         self.jobs = dict.fromkeys(audit.JOBS, "success")
 
+    def test_capture_requires_imported_bytes_and_browser_handoff(self):
+        for control in ("VideoTransferTest", "VideoFilesTest"):
+            (self.root / (control + ".log")).write_text("OK (1 test)\n")
+        video = self.root / "video-control.log"
+        movie = "Reviewed and saved one MP4 53848 SHA256 918d62d6574a5fc8ae20ab733f27324e8031b325ae66f754702b278add8155b4"
+        video.write_text(movie)
+        with self.assertRaisesRegex(ValueError, "imported-byte"):
+            audit.capture_controls(self.root)
+        video.write_text(movie + "\nFiles picker verified 13379 bytes")
+        firefox = self.root / "firefox-control.log"
+        modes = [f"Firefox native share reviewed and byte verified {mode}\n"
+                 f"{mode} all three staged, order verified, no downloads" for mode in ("cold", "warm")]
+        firefox.write_text(modes[0])
+        with self.assertRaisesRegex(ValueError, "warm"):
+            audit.capture_controls(self.root)
+        firefox.write_text("\n".join(modes + ["Web Share text retained all three URLs"]))
+        audit.capture_controls(self.root)
+        (self.root / "VideoFilesTest.log").write_text("FAILURES!!!\nOK (1 test)\n")
+        with self.assertRaisesRegex(ValueError, "VideoFilesTest"):
+            audit.capture_controls(self.root)
+
     def test_release_specific_scenarios_are_opt_in(self):
         scope={"deviceStages":[{"stage":"newFlow", "check":"new-flow", "phase":"connected"}]}
         self.assertEqual(extra_stages(scope)[0]["check"], "new-flow")

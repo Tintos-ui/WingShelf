@@ -233,7 +233,7 @@ direct_upgrade() {
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
-if [[ "$current" == 944 && "${GITHUB_REF_NAME:-}" == develop/0.10.42-import* ]]; then
+if [[ "$current" == 944 ]]; then
   bash scripts/spikes/video-control.sh
   bash scripts/spikes/firefox-android.sh | tee "$out/firefox-control.log"
   adb uninstall org.mozilla.firefox

@@ -141,6 +141,22 @@ def reference_display(path, api):
             "Missing Android Emulator revision")
 
 
+def capture_controls(path):
+    for control in ("VideoTransferTest", "VideoFilesTest"):
+        evidence = (path / (control + ".log")).read_text()
+        require(evidence.splitlines().count("OK (1 test)") == 1 and "FAILURES" not in evidence,
+                "Missing video control " + control)
+    imports = (path / "video-control.log").read_text()
+    require("Reviewed and saved one MP4 53848 SHA256 918d62d6574a5fc8ae20ab733f27324e8031b325ae66f754702b278add8155b4" in imports
+            and "Files picker verified 13379 bytes" in imports, "Missing imported-byte evidence")
+    browser = (path / "firefox-control.log").read_text()
+    for mode in ("cold", "warm"):
+        require("Firefox native share reviewed and byte verified " + mode in browser
+                and mode + " all three staged, order verified, no downloads" in browser,
+                "Incomplete Firefox handoff " + mode)
+    require("Web Share text retained all three URLs" in browser, "Missing Web Share control")
+
+
 def emulator(folder, api, sha, previous, current, extra=()):
     path = folder / f"device-{api}"
     reference_display(path, api)
@@ -226,6 +242,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
             prior_beta = ("v0.10.31", "933")
         if int(current) >= 936:
             prior_beta = ("v0.10.33", "935")
+        if current == "944":
+            capture_controls(path)
         if int(current)>=944:
             require(screenshot(path / "people-batch-landscape.png").size==(2340,1080),"Missing landscape batch review")
         if int(current)>=943:
