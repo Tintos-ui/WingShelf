@@ -2,6 +2,8 @@
 
 ## v0.10.47 · Unreleased
 
+Check gif-saved.png after Save & open. The saved GIF now opens in a fresh viewer without a competing metadata reload.
+
 Review music-repair.png and music-linked.png together. DocumentsUI uses a generated WAV in Downloads. Samsung picker, real audio output and interruptions still need physical testing.
 
 ## v0.10.46 · Unreleased

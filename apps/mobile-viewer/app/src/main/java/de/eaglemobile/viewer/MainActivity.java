@@ -291,7 +291,9 @@ public final class MainActivity extends Activity {
         previousNativeState="";
         showOfflineViewer();
         displayedSnapshot=offlineStore.current;
-        viewerCommand("window.eagleMobileMetadataChanged&&window.eagleMobileMetadataChanged()");
+        // A new saved-GIF document reads the updated snapshot at startup. A
+        // concurrent metadata reload can invalidate its detail navigation.
+        if(openingGif==null)viewerCommand("window.eagleMobileMetadataChanged&&window.eagleMobileMetadataChanged()");
         pushStatus();
     }
     void pickDeviceFile(Intent request,int code){
@@ -1722,7 +1724,7 @@ public final class MainActivity extends Activity {
     private void showLiveViewer(){if(!online){showConnection("PC is unreachable.");return;}if(offlineView){disposeViewer();offlineView=false;}showViewer();}
     private void showOfflineViewer(){
         if(!offlineAvailable()){showConnection("No offline copy yet.");return;}
-        if(!offlineView||displayedSnapshot!=offlineStore.current&&!OfflineStore.sameMedia(displayedSnapshot,offlineStore.current)){
+        if(openingGif!=null||!offlineView||displayedSnapshot!=offlineStore.current&&!OfflineStore.sameMedia(displayedSnapshot,offlineStore.current)){
             boolean replaced=displayedSnapshot!=null;disposeViewer();offlineView=true;
             if(replaced&&!syncing){OfflineStore off=offlineStore;syncExecutor.execute(()->off.prune(null));}
         }

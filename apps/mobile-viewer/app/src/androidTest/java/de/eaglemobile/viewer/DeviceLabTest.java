@@ -2872,6 +2872,9 @@ public final class DeviceLabTest {
                     instanceof android.graphics.drawable.AnimatedImageDrawable);
                 assertArrayEquals(sourceVideo,Files.readAllBytes(gifAfter.target(gifAfter.current.ref(longer,"media")).toPath()));
                 waitForPage(scenario,"opened exact saved GIF","document.querySelector('#detail').open && document.querySelector('#media')?.dataset.itemId==="+JSONObject.quote(newGif));
+                // A late gallery refresh must not replace the saved detail.
+                waitForWebFrame(scenario,"saved GIF detail settled");
+                waitForPage(scenario,"saved GIF remains open after startup","!location.hash && document.querySelector('#detail').open && document.querySelector('#media')?.dataset.itemId==="+JSONObject.quote(newGif));
                 capture("gif-saved");
                 device.pressBack();
                 waitForPage(scenario,"leave saved GIF","!document.querySelector('#detail').open");
