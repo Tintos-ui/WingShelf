@@ -51,12 +51,17 @@ with sync_playwright() as playwright:
     page.locator("#choices input").check()
     page.locator("#share").click()
     assert page.evaluate("shared.url") == "https://photos.example/p.gif"
+    assert "canceled" in page.locator("#delivery").inner_text()
+    assert page.locator("#choices input").is_checked()
+    assert not page.locator("#open").is_visible()
+    page.evaluate("void (navigator.share=async data=>{window.shared=data})")
     page.locator("#collect").click()
     page.locator("#kind").select_option("Video")
     page.locator("#minimum").select_option("1080")
     assert page.locator("#choices input").count() == 0
     page.locator("#minimum").select_option("0")
     page.locator("#choices input").check()
+    page.locator("#alternative summary").click()
     page.locator("#include").check()
     query = parse_qs(urlsplit(page.locator("#open").get_attribute("href")).query)
     assert query["url"] == ["https://photos.example/p.gif", "https://photos.example/clip.mp4"]
@@ -64,6 +69,16 @@ with sync_playwright() as playwright:
     assert query["description"] == ["Description"]
     page.locator("#share").click()
     assert page.evaluate("shared.text") == "\n".join(query["url"])
+    assert "unconfirmed" in page.locator("#delivery").inner_text()
+    page.evaluate("void (navigator.share=async ()=>{throw new Error('denied')})")
+    page.locator("#share").click()
+    assert "unavailable" in page.locator("#delivery").inner_text()
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}})")
+    page.locator("#copy").click()
+    assert page.evaluate("copied") == "\n".join(query["url"])
+    if os.getenv('CAPTURE_SHOTS'):
+        page.locator('#share').scroll_into_view_if_needed()
+        page.screenshot(path=Path(os.environ["CAPTURE_SHOTS"]) / (engine+"-share.png"))
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.evaluate("window.denied=true")
     page.locator("#scan").click()

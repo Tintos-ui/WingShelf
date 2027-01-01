@@ -31,3 +31,11 @@ Use a disposable local library. Check the destination before and after restart, 
 Firefox Android 153 on the API 37 emulator accepted the signed 0.10.7 package. On a local HTTP fixture the collector rejected the URL and the popup incorrectly reported a page change. The separate [native sharing run](https://github.com/Tintos-ui/WingShelf/actions/runs/52962628617) exercised Firefox image sharing, Files and ordered Web Share links. Those controls do not establish an installed-extension video import.
 
 0.10.8 separates unsupported addresses, failed injection and actual navigation. The popup and gallery tests exercise synthetic HTTPS documents with the extension API bridged in Playwright. The gallery checks direct image selection and mixed image/video ordering. The Node tests cover a standalone MP4, mismatched MIME, protected video and picker navigation. A signed Android run is still required. No new permissions, signing or update host.
+
+## 0.10.9 mobile delivery checks
+
+In Firefox Android 153 on API 37 with signed 0.10.7, the popup app link stayed in the popup in a single-video trial. Share link opened Android and the exact HTTPS address arrived in WingShelf. The isolated test hostname was available only in Firefox. The app could not fetch it. Browser playback also reported a decoder error following HTTP 206. Neither establishes that a public MP4 is broken.
+
+The [Web Share API](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share) can report handoff to a target on Android. The extension cannot verify which target or a subsequent save. [Android receiving intents](https://developer.android.com/training/sharing/receive) distinguish shared text from shared file URIs. No downloads, host access or Web Share file support is required.
+
+The hosted emulator uses two controls from a loopback fixture page without an installed extension. One anchor uses the real capture encoder. A separate Share link button calls navigator.share with a single HTTPS URL. Each targets a different pinned synthetic project MP4. Verify the exact address, an unchanged catalog during review, one new item after Save and matching original bytes. The separate multiline sharing control checks order. Normal Firefox installation of a signed successor and physical acceptance remain separate.

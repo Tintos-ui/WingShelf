@@ -20,6 +20,10 @@ MOVIE = 'https://raw.githubusercontent.com/Tintos-ui/WingShelf/e8528dd87fcde8d33
 DIGEST = '3d3e714d6697c291d39d3da11a142d4a95b4fcda231758e79cc7edb4a9b5688d'
 
 
+SHARED = MOVIE.replace('/avc.mp4', '/hevc.mp4')
+SHARED_DIGEST = '1da4807e51ef991858d30974f10ca7a8131a7e58bb35c6f9eaae48ee2a6b09c9'
+
+
 def anchor(urls=URLS):
     script = """import {collectLinks} from './apps/browser-capture/capture.mjs';
         const items = JSON.parse(process.argv[1]).map(url => ({
@@ -30,11 +34,16 @@ def anchor(urls=URLS):
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ('/cold', '/warm', '/share', '/movie'):
+        if self.path not in ('/cold', '/warm', '/share', '/movie', '/single'):
             return self.send_error(404)
         data = ('<meta name="viewport" content="width=device-width"><meta charset="utf-8">'
                 '<style>a,button{display:block;font-size:30px;width:100%;padding:25vh 0}</style>')
-        if self.path == '/share':
+        if self.path == '/single':
+            data += ('<button id="share">Share link</button><script>'
+                     'const button=document.getElementById("share");'
+                     'button.onclick=()=>navigator.share({url:' + json.dumps(SHARED) +
+                     '}).catch(e=>button.textContent=e.name)</script>')
+        elif self.path == '/share':
             data += ('<button id="send">Share selection</button><script>'
                      'let button=document.getElementById("send");'
                      'if(!navigator.share)button.textContent="Web Share unavailable";'
@@ -106,18 +115,26 @@ def catalogue():
     return directory, {row["id"]: row["offlineFiles"]["media"]["revision"] for row in data["items"]}
 
 
-def import_movie():
+def import_movie(native=False):
     directory, before = catalogue()
-    assert len(before) == 5
-    shell("am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8990/movie -p org.mozilla.firefox")
+    assert len(before) == (6 if native else 5)
+    path = "single" if native else "movie"
+    address = SHARED if native else MOVIE
+    digest = SHARED_DIGEST if native else DIGEST
+    prefix = "Web Share:" if native else "Firefox:"
+    shell("am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8990/"+path+" -p org.mozilla.firefox")
     time.sleep(4)
-    target("^Send to WingShelf$")
-    time.sleep(2)
-    if "Open" in labels() and any("WingShelf" in v for v in labels()):
-        target("^Open$")
+    if native:
+        target("^Share link$")
+        target("^WingShelf$")
+    else:
+        target("^Send to WingShelf$")
+        time.sleep(2)
+        if "Open" in labels() and any("WingShelf" in v for v in labels()):
+            target("^Open$")
     assert target("^Web capture$", tap=False) == APP
-    assert MOVIE in labels()
-    print("Firefox: pinned video URL staged")
+    assert address in labels()
+    print(prefix, "pinned video URL staged")
     target("^Load preview$")
     for _ in range(15):
         state = labels()
@@ -129,7 +146,7 @@ def import_movie():
     else:
         raise RuntimeError("No reviewed download")
     assert catalogue() == (directory, before)
-    print("Firefox: video downloaded, no item committed before review")
+    print(prefix, "video downloaded, no item committed before review")
     for _ in range(5):
         if any(v.startswith("Save to ") for v in labels()):
             break
@@ -145,8 +162,8 @@ def import_movie():
         filename = key + "-" + after[key] + ".bin"
         assert re.fullmatch(r"[A-Za-z0-9_-]+[.]bin", filename)
         raw = subprocess.check_output(["adb", "exec-out", "run-as", APP, "cat", root+"media/"+filename], timeout=20)
-        assert len(raw) == 13379 and hashlib.sha256(raw).hexdigest() == DIGEST
-        print("Firefox: reviewed HTTPS video committed once", len(raw), DIGEST)
+        assert len(raw) == (14851 if native else 13379) and hashlib.sha256(raw).hexdigest() == digest
+        print(prefix, "reviewed HTTPS video committed once", len(raw), digest)
         return
     raise RuntimeError("Reviewed video was not committed")
 
@@ -174,6 +191,7 @@ if __name__ == '__main__':
             if failures:
                 raise RuntimeError(failures)
             import_movie()
+            import_movie(native=True)
         finally:
             adb('reverse', '--remove', 'tcp:8990')
             server.shutdown()

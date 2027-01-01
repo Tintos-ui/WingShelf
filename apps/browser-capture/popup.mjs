@@ -36,13 +36,18 @@ function update() {
   }
   get('url').value = items.map(item => item.url).join('\n')
   get('open').hidden = true
+  get('alternative').hidden = true
   get('open').removeAttribute('href')
   get('share').textContent = items.length > 1 ? 'Share selection…' : 'Share link…'
   get('share').hidden = !items.length || typeof navigator.share !== 'function'
+  get('delivery').textContent = get('share').hidden ?
+    'Copy these links into Web capture or try direct opening.' :
+    'Choose WingShelf, check the count and load each preview. Save in the app to finish.'
   if (!items.length) return
   try {
     get('open').href = captureLink(items, get('include').checked ? links[0].description : '')
     get('open').hidden = false
+    get('alternative').hidden = false
   } catch {
     get('count').textContent += ' · Links too long. Select fewer items.'
   }
@@ -57,7 +62,7 @@ function preview(item) {
   }
   const fallback = document.createElement('span')
   fallback.className = 'fallback'
-  fallback.textContent = item.kind === 'Page' ? 'Page link' : 'No preview'
+  fallback.textContent = item.kind === 'Page' ? 'Page link' : item.kind === 'Video' ? 'Video · No frame' : 'No preview'
   return fallback
 }
 
@@ -96,7 +101,7 @@ function render() {
     details.onclick = () => {
       get('large').replaceChildren(preview(item))
       get('detail-name').textContent = name
-      get('address').textContent = caption + (item.alternate ? ' (alternate source, not playing)' : '') + ' · ' + size + '\n' + item.url
+      get('address').textContent = (item.kind === 'Video' ? 'File candidate · Check in WingShelf\n' : '') + caption + (item.alternate ? ' (alternate source, not playing)' : '') + ' · ' + size + '\n' + item.url
       get('toggle').textContent = input.checked ? 'Deselect' : 'Select'
       get('toggle').disabled = input.disabled
       get('toggle').onclick = () => { input.click(); get('details').close() }
@@ -171,7 +176,7 @@ async function scan(scroll) {
     const picked = links.filter(item => item.picked)
     get('video').hidden = !videos.length && !links[0].blockedVideo && !links[0].missed
     get('video').textContent = [
-      videos.length ? videos.length + (videos.length===1?' video link.':' video links.') + ' Verify complete files in WingShelf.' : '',
+      videos.length ? videos.length + (videos.length===1?' video link.':' video links.') + ' Check each file in WingShelf. For missing frames, play and scan again.' : '',
       links[0].blockedVideo || links[0].missed ? 'Embedded or unavailable media detected. Streams and blobs cannot be imported. Share a permitted page link or a saved file instead.' : ''
     ].filter(Boolean).join(' ')
     if (scroll) page = Math.floor((visible().length - 1) / pageSize)
@@ -214,14 +219,32 @@ get('post').onclick = () => {
   update()
 }
 get('clear').onclick = () => { selected.clear(); update() }
+const delivery = get('delivery')
+get('copy').onclick = async () => {
+  const text = get('url').value
+  if (!text || text.length > 16384) { delivery.textContent = 'Choose fewer links to paste.'; return }
+  try {
+    await navigator.clipboard.writeText(text)
+    if (text === get('url').value) delivery.textContent = 'Copied. In Web capture, choose Paste a list of links.'
+  } catch {
+    get('url').focus()
+    get('url').select()
+    delivery.textContent = 'Copy the selected addresses manually.'
+  }
+}
 get('share').onclick = async () => {
   const text = get('url').value
-  if (!text || text.length > 16384) { status.textContent = 'Choose fewer links for Android sharing.'; return }
+  const button = get('share')
+  if (button.disabled) return
+  if (!text || text.length > 16384) { delivery.textContent = 'Choose fewer links for Android sharing.'; return }
+  button.disabled = true
+  delivery.textContent = 'Choose WingShelf. Only links are shared.'
   try {
     await navigator.share(selected.size === 1 ? {url:text} : {text})
-    status.textContent = 'Verify the count in WingShelf. Missing links? Copy the list.'
+    if (text === get('url').value) delivery.textContent = 'Import unconfirmed. Check the count in WingShelf, load previews and save.'
   } catch (e) {
-    status.textContent = e.name === 'AbortError' ? 'Share canceled. Your selection is unchanged.' : 'Sharing unavailable. Copy the address instead.'
-  }
+    if (text === get('url').value) delivery.textContent = e.name === 'AbortError' ?
+      'Share canceled. Your selection is unchanged.' : 'Sharing unavailable. Copy links or share a saved file from Downloads.'
+  } finally { button.disabled = false }
 }
 scan(false)

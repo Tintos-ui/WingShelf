@@ -43,15 +43,22 @@
     </div>
     <strong id="count" aria-live="polite"></strong>
     <section id="selection" hidden>
+      <div id="handoff">
+        <button id="share" type="button" hidden>Share link…</button>
+        <p id="delivery" role="status"></p>
+      </div>
       <p id="source"></p>
-      <label id="metadata"><input id="include" type="checkbox"> Include page description
-        <span id="description"></span>
-      </label>
-      <label>Links to copy (one per line)<textarea id="url" rows="4" readonly></textarea></label>
-      <p>Check every address for private details. Choose a local library and review each preview in WingShelf.</p>
-      <button id="share" type="button" hidden>Share link…</button>
-      <a id="open" hidden>Open in WingShelf</a>
-      <p>Check the count in WingShelf. If links are missing, copy the list into Web capture → Paste a list of links.</p>
+      <label>Check links before sharing<textarea id="url" rows="2" readonly></textarea></label>
+      <button id="copy" type="button">Copy links</button>
+      <p>Missing links? Paste the list in Web capture. If a video cannot load, share a permitted saved file from Downloads.</p>
+      <details id="alternative">
+        <summary>Try opening directly</summary>
+        <p>Firefox may stay here. Share link sends URLs only. Direct opening can also include page details.</p>
+        <label id="metadata"><input id="include" type="checkbox"> Include page description
+          <span id="description"></span>
+        </label>
+        <a id="open" hidden>Open in WingShelf</a>
+      </details>
     </section>
   </section>
 </body>

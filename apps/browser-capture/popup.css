@@ -41,3 +41,10 @@ h2 { font-size: 16px }
 #description { color: #bcc7d7; font-size: 13px }
 #selection { margin-top: 10px }
 [hidden] { display: none !important }
+
+#handoff { position: sticky; bottom: 0; z-index: 1; background: #111318; padding: 5px 0 }
+#share { background: #80e1cd; color: #10263a; margin: 0 }
+#delivery { margin: 6px 0; color: #dce6f4 }
+summary { min-height: 46px; cursor: pointer; padding: 12px 0; font-weight: bold }
+#open { background: #202734; color: #e8ebf3 }
+@media (max-height: 440px) { #handoff { position: static } }

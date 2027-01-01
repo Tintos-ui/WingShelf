@@ -125,6 +125,7 @@ async def run(engine):
     assert await media.evaluate("delivery") == [href,True,False]
     await media.get_by_role("button",name="Share selection").tap()
     assert await media.evaluate("shared.text") == "\n".join(urls)
+    await media.get_by_text("Import unconfirmed",exact=False).wait_for()
     await media.get_by_role("button",name="Copy links").tap()
     assert await media.evaluate("copied") == "\n".join(urls)
     await media.touchscreen.tap(240, 74)
@@ -234,7 +235,12 @@ async def run(engine):
 
 async def main():
     async with async_playwright() as pw:
+        selected = os.getenv("CAPTURE_BROWSER")
+        if selected not in (None, "firefox", "chromium"):
+            raise ValueError("Expected CAPTURE_BROWSER=chromium or firefox")
         for browser_type in (pw.chromium, pw.firefox):
+            if selected and browser_type.name != selected:
+                continue
             await run(browser_type)
 
 

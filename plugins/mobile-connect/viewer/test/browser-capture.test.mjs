@@ -212,3 +212,45 @@ test('An HTTPS media document is a selectable file only with matching document t
     }
   }
 })
+
+test('Capture rejects declared manifests, chunk sources and HTML even on MP4-looking links',()=>{
+ const href='https://demo.example/'
+ const nodes=[
+   {tagName:'A',type:'text/html',href:'/embed.mp4'},
+   {tagName:'SOURCE',type:'application/vnd.apple.mpegurl',src:'/playlist.mp4'},
+   {tagName:'SOURCE',type:'application/dash+xml',src:'/dash'},
+   {tagName:'VIDEO',currentSrc:'https://demo.example/playlist.mp4',
+     querySelectorAll:()=>[{src:'https://demo.example/playlist.mp4',type:'application/x-mpegURL'}]},
+   {tagName:'A',type:'video/mp4; codecs="avc1.42E01E"',href:'/complete'},
+   {tagName:'A',href:'/chunk.m4s'}, {tagName:'A',href:'/file.mp4?segment=2'}]
+ const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+ const results=scan({baseURI:href,querySelectorAll:()=>nodes},{href})
+ assert.deepEqual(results.slice(1).map(i=>i.url),[href+'complete'])
+ assert.ok(results[0].blockedVideo)
+})
+
+test('A tainted frame falls back to the already loaded poster, then a rescan prefers a decoded frame',async()=>{
+ const {merge}=await import('../../../../apps/browser-capture/capture.mjs')
+ const href='https://demo.example/'
+ const poster={complete:true,naturalWidth:50,naturalHeight:80,src:href+'poster.jpg'}
+ const video={tagName:'VIDEO',currentSrc:href+'a.mp4',videoWidth:320,videoHeight:180,readyState:2,poster:poster.src}
+ let taint=true
+ const doc={baseURI:href,images:[poster],querySelectorAll:()=>[video],createElement:()=>{
+   let drawn
+   return {getContext:()=>({drawImage:img=>{drawn=img}}),toDataURL:()=>{
+     if(taint && drawn===video) throw Error('SecurityError')
+     return drawn===poster?'poster':'frame'
+   }}
+ }}
+ const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+ const first=scan(doc,{href})
+ assert.equal(first[1].thumbnail,'poster')
+ assert.equal(first[1].poster,true)
+ assert.equal(first[1].url,video.currentSrc)
+ assert.equal(first[1].width,320)
+ taint=false
+ const better=merge(first,scan(doc,{href}))
+ assert.equal(better[1].thumbnail,'frame')
+ assert.equal(better[1].poster,false)
+ assert.equal(merge(better,first)[1].thumbnail,'frame')
+})

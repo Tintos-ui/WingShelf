@@ -745,4 +745,13 @@ def main():
 
 
 if __name__ == "__main__":
+    # Exercise the extension UI with the same installed Chrome as the viewer.
+    import shutil
+    import sys
+    chrome = os.environ.get("CHROMIUM_PATH") or shutil.which("google-chrome")
+    require(chrome, "Chrome missing for capture tests")
+    for scenario in ("test_popup.py", "test_gallery.py"):
+        subprocess.run([sys.executable, str(ROOT / "apps/browser-capture" / scenario)],
+                       env=dict(os.environ, CHROMIUM=chrome, CAPTURE_BROWSER="chromium"),
+                       check=True, timeout=90)
     raise SystemExit(main())

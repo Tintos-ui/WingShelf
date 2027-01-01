@@ -44,7 +44,15 @@ The Android share target works without an extension. [WingShelf Web Capture](../
 
 Open the extension on a public HTTPS page. Choose **Type** and a minimum **Long edge** in pixels. Unknown dimensions appear only under **Any size**. Capture 0.10.6 shows up to twelve cards per page. Tap a thumbnail to select it or **View** to enlarge it and inspect the address. Previews use already decoded images, video frames or an already loaded matching poster when canvas access permits. **No preview** often means cross-origin protection. No remote thumbnails are requested.
 
-### Capture 0.10.8 candidate (unsigned)
+### Capture 0.10.9 candidate (unsigned)
+
+Select one or more cards, check the addresses and use **Share link** or **Share selection**. Pick WingShelf in Android. One address travels as a URL, multiple addresses as lines of text. Check the count before loading previews. Only the destination app can confirm a save. Canceling keeps the selection while the popup remains open.
+
+**Copy links** also works when native sharing is unavailable. Paste into Web capture. **Try opening directly** retains the optional page description and app link for browsers that support it. Firefox may remain in the popup. Never assume a link was imported or automatically send it twice.
+
+A video card is a candidate. A poster can stand in for a missing frame only when an already decoded matching image is readable in the page. Play the video and scan again to try for a frame. A missing frame says nothing about file availability. Explicit playlist and segment types are excluded even when their paths look like MP4 files. If a complete file cannot be fetched independently, use an authorized saved file via Android Downloads.
+
+### Capture 0.10.8 (parked, unsigned)
 
 Open a public HTTPS page or a directly displayed image or video. A matching media document and browser element now produce one selectable file even without a filename extension. Check the type, size and destination in WingShelf before saving. A link alone does not establish that the server offers a complete download.
 

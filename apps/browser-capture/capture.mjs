@@ -39,10 +39,17 @@ export function collectLinks(mode, items, description) {
     const img = images[i]
     if (img.complete && img.naturalWidth) posters.set(img.currentSrc || img.src, img)
   }
-  function add(raw, kind, title, node, linked = false, alternate = false) {
+  function add(raw, kind, title, node, linked = false, alternate = false, declared = node?.type) {
     const url = publicUrl(raw)
     if (kind === 'Video') {
-      if (linked && (!url || (!file(url) && !/^video\/(mp4|webm|quicktime)$/i.test(node?.type)))) return
+      const mime = (declared || '').split(';')[0].trim().toLowerCase()
+      const supported = /^video\/(mp4|webm|quicktime|x-m4v|x-matroska)$/.test(mime)
+      const stream = /mpegurl|dash\+xml|mp2t|iso\.segment/.test(mime)
+      if (linked && !supported && !stream && !(url && file(url))) return
+      if (stream || (mime && !supported && mime !== 'application/octet-stream')) {
+        links.get(page.href).blockedVideo = true
+        return
+      }
       if (!url || /\.(m4s|ts|cmfv|cmfa|m4a|aac|mp3|html?)$/i.test(url.pathname) ||
           /[?&](bytestart|byteend|range|segment)=/i.test(url.search) ||
           (node?.tagName === 'META' && !file(url))) {
@@ -70,13 +77,18 @@ export function collectLinks(mode, items, description) {
     const name = Array.from((title || document.title || page.hostname).trim()).slice(0, 180).join('')
     const width = node?.naturalWidth || node?.videoWidth || 0
     const height = node?.naturalHeight || node?.videoHeight || 0
-    if (prior?.picked || !direct && prior && (!width || !height || prior.thumbnail)) return
+    if (prior?.picked || !direct && prior && ((!width || !height) && !node?.poster || prior.thumbnail && !prior.poster)) return
     let thumbnail = ''
-    const poster = kind === 'Video' && !(node?.readyState >= 2) && posters.get(node?.poster)
-    const frame = poster || node
-    const w = poster?.naturalWidth || width, h = poster?.naturalHeight || height
-    // Draw only a decoded image already present in this document. Tainted canvases stay private.
-    if (poster || (width && height && ((kind === 'Image' && node?.complete) || (kind === 'Video' && node?.readyState >= 2)))) {
+    // Only reuse pixels already decoded in the tab. A failed draw/read may
+    // taint a canvas, so the optional matching poster gets a fresh canvas.
+    const image = kind === 'Image' && node?.complete
+    const video = kind === 'Video' && node?.readyState >= 2 && !node.error
+    const fallback = kind === 'Video' && posters.get(node?.poster)
+    let poster = false
+    for (const frame of [image || video ? node : null, fallback]) {
+      if (!frame) continue
+      const w = frame.naturalWidth || frame.videoWidth, h = frame.naturalHeight || frame.videoHeight
+      if (!w || !h) continue
       try {
         const canvas = document.createElement('canvas')
         const scale = Math.min(1, 256 / Math.max(w, h))
@@ -84,9 +96,14 @@ export function collectLinks(mode, items, description) {
         canvas.height = Math.max(1, Math.round(h * scale))
         canvas.getContext('2d').drawImage(frame, 0, 0, canvas.width, canvas.height)
         const data = canvas.toDataURL('image/jpeg', 0.74)
-        if (data.length <= 65536) thumbnail = data
-      } catch { /* Cross-origin or unavailable canvas. */ }
+        if (data && data.length <= 65536) {
+          thumbnail = data
+          poster = frame === fallback
+          break
+        }
+      } catch { /* No extra request for inaccessible pixels. */ }
     }
+    if (prior?.thumbnail && !thumbnail) return
     links.set(url.href, { ...prior, kind, title: name, url: url.href, source, width, height, thumbnail, alternate, post:!!prior?.post, poster:!!(poster && thumbnail) })
   }
   add(page.href, 'Page')
@@ -109,7 +126,9 @@ export function collectLinks(mode, items, description) {
       // Never associate a decoded frame with an alternate rendition.
       const active = media?.currentSrc || media?.src
       const alternate = !!active && active !== raw
-      add(raw, 'Video', media?.title, alternate ? null : media, false, alternate)
+      const declared = node.tagName === 'SOURCE' ? node.type :
+        Array.from(media?.querySelectorAll?.('source[type]') || []).find(child=>child.src===raw)?.type
+      add(raw, 'Video', media?.title, alternate ? null : media, false, alternate, declared)
     }
   }
 
@@ -160,6 +179,7 @@ export function collectLinks(mode, items, description) {
     bar.insertBefore(manual,send)
     share.style.background = '#80e1cd'
     share.style.color = '#10263a'
+    share.style.flex = '1.7'
     send.style.background = '#243852'
     send.style.color = 'white'
     send.style.marginTop = '6px'
@@ -293,14 +313,22 @@ export function collectLinks(mode, items, description) {
       message.textContent = 'Choose WingShelf and verify the count. Still here? Try sharing or copying.'
     }
     function lines() { return [...selected.keys()].join('\n') }
+    let sharing = false
     share.onclick = async e=>{
       if (!e.isTrusted || !active() || !selected.size) return
+      if (sharing) return
       const text = lines()
       if (text.length > 16384) return update('Too long for Android sharing. Select fewer links.')
+      sharing = true
+      share.disabled = true
+      message.textContent = 'Choose WingShelf. Only links are shared.'
       try {
         await navigator.share(selected.size===1 ? {url:text} : {text})
-        message.textContent = 'Check the count in WingShelf. Missing links? Use Copy links.'
-      } catch { message.textContent = 'Share canceled or unavailable. Selection kept.' }
+        if (text === lines()) message.textContent = 'Check the count in WingShelf. Load preview, then Save. Import unconfirmed.'
+      } catch (err) {
+        if (text === lines()) message.textContent = err.name === 'AbortError' ?
+          'Share canceled. Selection kept.' : 'Cannot share here. Copy links or share a saved file from Downloads.'
+      } finally { sharing = false; share.disabled = false }
     }
     copy.onclick = async e=>{
       if (!e.isTrusted || !active() || !selected.size) return
@@ -434,7 +462,10 @@ export function merge(previous, incoming, selected = new Set()) {
       const last = entries.reverse().find(row => row.kind === 'Image' && !row.picked && !selected.has(row.url))
       if (last && entries.filter(row => row.kind === 'Video').length < 12) links.delete(last.url)
     }
-    if (links.size < 81 || prior) links.set(item.url, {...item, thumbnail:item.thumbnail || prior?.thumbnail || ''})
+    if (links.size < 81 || prior) {
+      const keep = prior?.thumbnail && (!item.thumbnail || (item.poster && !prior.poster))
+      links.set(item.url, keep ? {...item,thumbnail:prior.thumbnail,poster:prior.poster} : item)
+    }
   }
   return [...links.values()]
 }
