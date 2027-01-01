@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.45 · Unreleased
+
+Fill blank descriptions or source links across a selection without replacing existing entries. Append a shared note and review affected items before saving.
+
 ## v0.10.44 · Unreleased
 
 Filter recent imports by UTC day and save dynamic 7, 30 or 90 day searches in on-device libraries. Undo a newly saved rule without changing media.

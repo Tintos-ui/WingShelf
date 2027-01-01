@@ -2460,6 +2460,42 @@ public final class DeviceLabTest {
                 }
                 waitForPage(scenario,"return to portrait selection","innerWidth<innerHeight && document.querySelector('#selection-count').textContent==='2 selected'");
                 android.util.Log.i("WingShelfViewer","Offline after label batches ms="+(SystemClock.elapsedRealtime()-offlineStart));
+                String beforeNotes=new OfflineStore(directory("offline"),local.deviceId).current.file.getName();
+                for(int pass=0;pass<2;pass++){
+                    tapWebAction(scenario,"#bulk-metadata-open");
+                    waitForPage(scenario,"append note preview","(()=>{const set=(id,v,e)=>{const el=document.getElementById(id);el.value=v;el.dispatchEvent(new Event(e))};"+
+                        "if(!document.querySelector('#bulk-metadata-dialog').open)return false;set('bulk-field','annotation','change');"+
+                        "set('bulk-text-mode','append','change');set('bulk-annotation','Field study','input');return true})()");
+                    waitForPage(scenario,"two reviewed notes","(()=>{const review=document.querySelector('#bulk-metadata-review');"+
+                        "review.scrollIntoView({block:'center'});return review.textContent.includes('2 of 2')&&!document.querySelector('#bulk-metadata-apply').hidden})()");
+                    if(pass==0){
+                        waitForWebFrame(scenario,"note review ready");
+                        capture("note-review");
+                        tapWebAction(scenario,"#bulk-metadata-close");
+                        waitForPage(scenario,"cancel notes","!document.querySelector('#bulk-metadata-dialog').open");
+                        assertEquals(beforeNotes,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+                    }
+                }
+                tapWebAction(scenario,"#bulk-metadata-apply");
+                waitForPage(scenario,"notes saved","!document.querySelector('#bulk-metadata-dialog').open&&!document.querySelector('#undo-batch').hidden");
+                localStore=new OfflineStore(directory("offline"),local.deviceId);
+                for(String key:prior.keySet()){
+                    String priorNote=prior.get(key).getString("annotation");
+                    assertEquals(priorNote.isEmpty()?"Field study":priorNote+"\nField study",localStore.row(key).getString("annotation"));
+                    assertEquals(prior.get(key).getJSONArray("tags").toString(),localStore.row(key).getJSONArray("tags").toString());
+                }
+                tapWebAction(scenario,"#selection-done");
+                tapWebAction(scenario,"#gallery-menu-open");
+                tapWebAction(scenario,"#undo-batch");
+                confirmNativeDialog("Undo last batch?");
+                waitForPage(scenario,"notes restored","document.querySelector('#undo-batch').hidden&&!document.querySelector('#gallery-dialog').open");
+                localStore=new OfflineStore(directory("offline"),local.deviceId);
+                for(String key:prior.keySet())assertEquals(prior.get(key).getString("annotation"),localStore.row(key).getString("annotation"));
+                tapWebAction(scenario,"#gallery-menu-open");
+                tapWebAction(scenario,"#edit-gallery");
+                tapWebAction(scenario,"#selection-more");
+                tapWebAction(scenario,"#select-all");
+                waitForPage(scenario,"restore selection","document.querySelector('#selection-count').textContent==='2 selected'");
                 tapWebAction(scenario,"#bulk-metadata-open");
                 waitForPage(scenario,"review five stars","(()=>{const f=document.querySelector('#bulk-field');if(!f.closest('dialog').open)return false;f.value='rating';f.dispatchEvent(new Event('change'));return document.querySelector('#bulk-rating').value==='5'})()");
                 tapWebAction(scenario,"#bulk-metadata-apply");

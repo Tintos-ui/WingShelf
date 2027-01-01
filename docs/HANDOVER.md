@@ -1,5 +1,9 @@
 # Handover and session workflow
 
+## v0.10.45 · Unreleased
+
+Inspect note-review.png, the standalone cancel and undo flow, and the mixed selection tests in BulkMetadataTest and insights-ui.test.mjs. Physical A56 acceptance is pending.
+
 ## v0.10.44 · Unreleased
 
 Run the API 37 standalone save, reopen and undo flow. Compare rolling-search.png with the rule summary. Verify a real phone after UTC midnight separately.

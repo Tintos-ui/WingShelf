@@ -1,5 +1,9 @@
 # From public Beta 0.10.5 to candidate 0.10.42
 
+## v0.10.45 · Unreleased
+
+Select media with mixed descriptions. Check which names appear under Fill and Keep. Cancel, retry, apply, then undo. Repeat with a source link and check that append is unavailable.
+
 ## v0.10.44 · Unreleased
 
 Save a local search with Last 7 days and Missing description. Clear it and reopen after UTC midnight. Check both boundaries, Undo new search, then compare a paired fixed range.

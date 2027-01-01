@@ -1,5 +1,9 @@
 # WingShelf project status
 
+## v0.10.45 · Unreleased
+
+On-device selections support reviewed fill and append. See [Organization tools](ORGANIZATION_TOOLS.md). Paired editing remains unchanged.
+
 ## v0.10.44 · Unreleased
 
 Rolling import dates use the existing date filters. Only on-device libraries can persist dynamic rules. See [Organization tools](ORGANIZATION_TOOLS.md).

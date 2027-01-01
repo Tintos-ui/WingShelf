@@ -1,5 +1,9 @@
 # Organizing an on-device library
 
+## v0.10.45 · Unreleased
+
+In an on-device library select 1–100 media → Edit metadata → Description or Source link. **Fill empty fields only** protects every nonempty value, including whitespace. **Append note on a new line** preserves existing descriptions and skips an exact duplicate final note. **Replace existing values** is an explicit choice. Review names, existing excerpts and counts before applying. Close to cancel. Gallery actions → Undo last batch restores the previous values until another catalog change, library switch or activity recreation. No Eagle write or source download occurs.
+
 ## v0.10.44 · Unreleased
 
 Open Filters → Rating, size & date. Choose today or the last 7, 30 or 90 UTC calendar days including today. Combine this with Missing description, for example. On-device saved searches refresh the dates on opening. Paging keeps the same dates. Undo new search removes the unchanged rule in its original library without changing any media.

@@ -43,6 +43,31 @@ public final class BulkMetadataTest {
                 }
             }
             String first=ids.getString(0),second=ids.getString(1);
+            for(String field:new String[]{"annotation","url"}){
+                String existing=field.equals("url")?"https://example.test/first":"Green";
+                String note=field.equals("url")?"https://example.test/new":"Field note";
+                BulkMetadata.applyReviewed(store,request(store,new JSONArray().put(first),field,"replace",existing));
+                JSONObject fill=request(store,new JSONArray().put(second),field,"fill",note);
+                reject(store,request(store,new JSONArray().put(second).put(first),field,"fill",note));
+                reject(store,request(store,ids,field,"fill",note).put("libraryKey","foreign"));
+                assert store.row(second).getString(field).isEmpty();
+                BulkMetadata.Undo filled=BulkMetadata.applyReviewed(store,fill);
+                assert filled.count()==1 && store.row(second).getString(field).equals(note);
+                assert store.row(first).getString(field).equals(existing);
+                reject(store,fill);
+                if(field.equals("annotation")){
+                    reject(store,request(store,ids,field,"append",note));
+                    reject(store,request(store,ids,field,"append",OfflineSyncTest.repeat("z",65536)));
+                    BulkMetadata.Undo appended=BulkMetadata.applyReviewed(store,request(store,ids,field,"append","Sentinel"));
+                    assert appended.count()==2 && store.row(first).getString(field).equals("Green\nSentinel");
+                    appended.restore(store);
+                    assert store.row(first).getString(field).equals(existing);
+                }else{
+                    reject(store,request(store,ids,field,"append",note));
+                    filled.restore(store);
+                    assert store.row(second).getString(field).isEmpty();
+                }
+            }
             String title=store.row(first).getString("name");
             String otherTitle=store.row(second).getString("name");
             JSONArray onlyFirst=new JSONArray().put(first);

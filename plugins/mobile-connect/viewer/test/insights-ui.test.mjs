@@ -781,3 +781,37 @@ test('organization and health share scope but expose different actions',async t=
  assert.equal($('insights-overview').hidden,true);
  assert.equal($('insights-device').hidden,true);
 });
+
+for(const field of ['annotation','url'])test('Fill only missing '+field+' after explicit review',async t=>{
+ const {$}=await setup(t,true,true);
+ $('edit-gallery').click();await $('select-all').click();$('bulk-metadata-open').click();
+ $('bulk-field').value=field;$('bulk-field').onchange();
+ const input=$('bulk-'+field),value=field==='annotation'?'Field note':'https://example.test/new';
+ assert.equal($('bulk-text-mode').value,'fill');
+ assert($('bulk-metadata-apply').hidden);
+ input.value=value;input.oninput();
+ await until(()=>$('bulk-metadata-review').textContent.includes('2 of 3'));
+ assert.match($('bulk-metadata-review').textContent,/Keep · Pines/);
+ assert.equal(window.eagleMobileTakeAction(),null);
+ input.value='unreviewed';$('bulk-metadata-apply').click();
+ assert.equal(window.eagleMobileTakeAction(),null);
+ $('bulk-text-mode').value='replace';input.value=value;$('bulk-text-mode').onchange();
+ assert.match($('bulk-metadata-review').textContent,/3 of 3/);
+ $('bulk-text-mode').value='fill';$('bulk-text-mode').onchange();$('bulk-metadata-apply').click();
+ assert.deepEqual(window.eagleMobileTakeAction(),{kind:'bulk-metadata',field,value,mode:'fill',ids:['OTHER','V'],version:'snapshot-01.json',libraryKey:'demo'});
+});
+
+test('Text batch has a hard selection bound, skips repeated final notes and rejects partial input',async()=>{
+ const {planTextBatch:plan}=await import('../public/workbench.mjs');
+ const rows=Array.from({length:100},(_,i)=>({id:String(i),name:'Plate '+i,annotation:i%2?'':'Origin\nNote',url:''}));
+ const before=JSON.stringify(rows);
+ assert.equal(plan(rows,'annotation','append','Note').action.ids.length,50);
+ assert.equal(plan(rows,'url','fill','https://example.test/').action.ids.length,100);
+ assert.equal(plan([{...rows[0],annotation:' '}],'annotation','fill','new').action.ids.length,0);
+ assert.throws(()=>plan([...rows,rows[0]],'annotation','fill','x'));
+ assert.throws(()=>plan([{}],'annotation','fill','x'));
+ assert.throws(()=>plan(rows,'annotation','append','x'.repeat(65536)));
+ assert.throws(()=>plan(rows,'url','append','https://example.test/'));
+ assert.throws(()=>plan(rows,'url','fill','file:///bad'));
+ assert.equal(JSON.stringify(rows),before);
+});

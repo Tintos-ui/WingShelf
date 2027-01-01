@@ -1,4 +1,4 @@
-import {renamePlan,suggestions,related} from './workbench.mjs';
+import {planTextBatch,renamePlan,suggestions,related} from './workbench.mjs';
 import {imageExts,videoExts,preloadOriginal,mediaAsset} from './navigation.mjs';
 import {attachGestures} from './gestures.mjs';
 import {shortcutKeys,moveShortcut,defaults,sortOptions,normalizePreferences,readPreferences,savePreferences,gifGallerySource,applyVideoPreferences,folderColors,folderSymbols,folderDecoration,normalizeDecorations,normalizeHistory,galleryColumns} from './preferences.mjs';
@@ -1457,8 +1457,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.44':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.44':data.offline?'Offline library · v0.10.44':data.paired?'Paired device · v0.10.44':testMode?'Password-free test mode · v0.10.44':'Device settings · v0.10.44';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.45':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.45':data.offline?'Offline library · v0.10.45':data.paired?'Paired device · v0.10.45':testMode?'Password-free test mode · v0.10.45':'Device settings · v0.10.45';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2876,15 +2876,38 @@ function reviewTitles(){
   titles.preview=JSON.stringify(changes);
   return changes;
 }
+function textReview(field){
+  if(!bulkScope?.rows)throw Error('Loading selection…');
+  return planTextBatch(bulkScope.rows,field,$('bulk-text-mode').value,$('bulk-'+field).value.trim());
+}
 function reviewBulkMetadata(){
   const field=$('bulk-field').value,mode=$('bulk-folder-mode').value;
   $('bulk-folder-controls').hidden=field!=='folders';
   for(const key of ['rating','annotation','url','name','tags'])$('bulk-'+key+'-controls').hidden=field!==key;
-  const label={rating:'ratings',annotation:'descriptions',url:'source links'}[field];
+  const text=field==='annotation'||field==='url';
+  $('bulk-text-controls').hidden=!text;
+  $('bulk-append').hidden=$('bulk-append').disabled=field!=='annotation';
+  if(text){
+    const review=$('bulk-metadata-review'),apply=$('bulk-metadata-apply');
+    apply.hidden=true;
+    $('bulk-metadata-feedback').textContent='';
+    if(bulkScope)bulkScope.textReview=null;
+    try{
+      const {action,lines}=textReview(field),count=action.ids.length;
+      review.textContent=count+' of '+lines.length+' will change · '+(lines.length-count)+' kept\n'+lines.join('\n');
+      review.scrollTop=0;
+      if(count){
+        bulkScope.textReview=JSON.stringify(action);
+        apply.textContent=(action.mode==='replace'?'Replace on ':action.mode==='append'?'Append to ':'Fill ')+count+(count===1?' item':' items');
+        apply.hidden=false;
+      }
+    }catch(e){review.textContent=e.message}
+    return;
+  }
   const note=field==='folders'?(folders.length?
     mode==='remove'?'Only this folder assignment will be removed. The files stay in the library.':
     'Existing folder assignments will be kept.':'Create a folder in Folder Manager first.'):
-    'Existing '+label+' will be replaced for all selected items.';
+    'Existing ratings will be replaced for all selected items.';
   const review=$('bulk-metadata-review');
   review.textContent=note;
   if(field==='name'||field==='tags'){
@@ -2913,6 +2936,7 @@ function openBulkMetadata(repeat=null){
   bulkScope={ids:[...chosen],libraryKey:nativeStatus.libraryKey,version:nativeStatus.metadataVersion};
   $('bulk-metadata-count').textContent=nativeStatus.libraryName+' · '+chosen.size+' selected';
   $('bulk-field').value=folders.length?'folders':'rating';
+  $('bulk-text-mode').value='fill';
   $('bulk-rating').value='5';$('bulk-folder-mode').value='add';
   $('bulk-annotation').value=$('bulk-url').value='';
   const names=new Map(folders.map(f=>[f.id,f]));
@@ -2929,6 +2953,7 @@ function openBulkMetadata(repeat=null){
     $('bulk-field').value=repeat.field;
     $(repeat.field==='folders'?'bulk-folder':'bulk-rating').value=String(repeat.value);
   }
+  Object.defineProperty(bulkScope,'textReview',{value:null,writable:true});
   Object.defineProperty(bulkScope,'titles',{value:{}});
   $('rename-mode').value='number';$('rename-start').value='1';$('rename-digits').value='3';
   $('rename-suffix').value=$('rename-find').value=$('rename-replacement').value='';
@@ -2954,9 +2979,10 @@ function openBulkMetadata(repeat=null){
 }
 $('bulk-metadata-open').onclick=()=>openBulkMetadata();
 $('bulk-repeat').onclick=()=>openBulkMetadata(repeatMetadata());
-for(const key of ['rename-start','rename-digits','rename-suffix','rename-find','rename-replacement','bulk-name','bulk-tag-values','bulk-rating','bulk-folder'])$(key).oninput=reviewBulkMetadata;
-$('rename-mode').onchange=$('bulk-field').onchange=$('bulk-folder-mode').onchange=reviewBulkMetadata;
-$('bulk-metadata-dialog').onclose=()=>{bulkScope=null;$('bulk-annotation').value=$('bulk-url').value=''};
+for(const key of ['bulk-annotation','bulk-url','rename-start','rename-digits','rename-suffix','rename-find','rename-replacement','bulk-name','bulk-tag-values','bulk-rating','bulk-folder'])$(key).oninput=reviewBulkMetadata;
+$('bulk-field').onchange=()=>{$('bulk-text-mode').value='fill';reviewBulkMetadata()};
+$('bulk-text-mode').onchange=$('rename-mode').onchange=$('bulk-folder-mode').onchange=reviewBulkMetadata;
+$('bulk-metadata-dialog').onclose=()=>{bulkScope=null;$('bulk-metadata-review').textContent='';$('bulk-annotation').value=$('bulk-url').value=''};
 $('bulk-metadata-close').onclick=closeActionMenus;
 orgAction($('bulk-metadata-apply'),()=>{
   if(!standalone()||!nativeStatus.bulkMetadata||!nativeStatus.editing||nativeStatus.syncing||nativeStatus.metadataBusy)
@@ -2976,11 +3002,15 @@ orgAction($('bulk-metadata-apply'),()=>{
     }
     return {kind:'bulk-metadata',...bulkScope,field,mode:'add',value:reviewedTagValues()};
   }
+  if(field==='annotation'||field==='url'){
+    const {action}=textReview(field);
+    if(!action.ids.length||JSON.stringify(action)!==bulkScope.textReview)throw Error('Review the changed fields again.');
+    recentChange=null;
+    return {kind:'bulk-metadata',...bulkScope,...action};
+  }
   const mode=field==='folders'?$('bulk-folder-mode').value:'replace';
   const value=field==='folders'?$('bulk-folder').value:field==='rating'?Number($('bulk-rating').value):$('bulk-'+field).value.trim();
   if(field==='folders'&&!folders.some(f=>f.id===value))throw Error('Choose a folder.');
-  if(field==='url'&&!/^https?:\/\/[^\s]+$/i.test(value))throw Error('Enter an HTTP or HTTPS source link.');
-  if(field==='annotation'&&!value)throw Error('Enter a description.');
   recentChange=field==='rating'||field==='folders'&&mode==='add'?{field,value,libraryKey:bulkScope.libraryKey}:null;
   return {kind:'bulk-metadata',...bulkScope,field,mode,value};
 });

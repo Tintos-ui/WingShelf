@@ -233,7 +233,7 @@ direct_upgrade() {
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
-if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 ]]; then
+if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 ]]; then
   bash scripts/spikes/video-control.sh
   bash scripts/spikes/firefox-android.sh | tee "$out/firefox-control.log"
   adb uninstall org.mozilla.firefox
@@ -284,6 +284,7 @@ run_extra() {
       capture labels-combine
       capture saved-combination
       if (( current >= 939 )); then capture jpeg-review; fi
+      if (( current >= 947 )); then capture note-review; fi
       if (( current >= 946 )); then capture rolling-search; fi
       if (( current >= 944 )); then capture people-batch-landscape; fi
       if (( current >= 943 )); then capture people-batch; fi
