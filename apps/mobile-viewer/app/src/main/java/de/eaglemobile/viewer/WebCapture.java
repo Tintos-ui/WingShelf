@@ -136,8 +136,7 @@ final class WebCapture extends MediaSheet {
             if(next!=null)button("Skip this link",()->{
                 if(closed)return;
                 filing.skipped.add(item);
-                dialog.dismiss();
-                owner.getWindow().getDecorView().post(next);
+                transition(next);
             });
         }
         message.setText(R.string.capture_intro);
@@ -157,8 +156,7 @@ final class WebCapture extends MediaSheet {
         files=button(count>1?"Leave link batch and choose a file":"Choose a downloaded file",()->{
             if(!(owner instanceof MainActivity))return;
             MainActivity activity=(MainActivity)owner;
-            dialog.dismiss();
-            owner.getWindow().getDecorView().post(()->{
+            transition(()->{
                 if(!activity.isDestroyed()&&!activity.isFinishing()&&activity.activeStorage()==store
                         &&activity.activeLibrary()!=null&&activity.activeLibrary().local()&&activity.libraryReady())
                     activity.deviceLibrariesForExport().chooseFiles();
@@ -171,8 +169,7 @@ final class WebCapture extends MediaSheet {
             label("Restore original links before this one. Unsaved edits are discarded. Closing ends this review.");
             button("Review skipped ("+filing.skipped.size()+")",()->{
                 if(closed)return;
-                dialog.dismiss();
-                owner.getWindow().getDecorView().post(resume);
+                transition(resume);
             });
         }
         choose=button("Choose media link",this::chooseLink);
@@ -218,7 +215,21 @@ final class WebCapture extends MediaSheet {
         image.setImageDrawable(null);
         for(View v:new View[]{files,image,summary,suggest,title,origin,tags,notes,save})v.setVisibility(View.GONE);
     }
-    @Override void release(){source.cancel();if(picker!=null)picker.dismiss();reset();}
+    // libraryReady checks the sheet registry. Only advance after OnDismiss
+    // removes our token and the previous temporary preview is gone.
+    private Runnable afterClose;
+    private void transition(Runnable action){
+        if(closed||!dialog.isShowing()||afterClose!=null)return;
+        afterClose=action;
+        dialog.dismiss();
+    }
+    @Override void release(){
+        source.cancel();if(picker!=null)picker.dismiss();reset();
+        Runnable action=afterClose;
+        afterClose=null;
+        if(action!=null&&!owner.isDestroyed()&&!owner.isFinishing())
+            owner.getWindow().getDecorView().post(action);
+    }
     private void folderLabel(){
         folderButton.setText(filing.selected==null?owner.getString(R.string.capture_folder):
                 owner.getString(R.string.capture_folder_selected,filing.selected.label));

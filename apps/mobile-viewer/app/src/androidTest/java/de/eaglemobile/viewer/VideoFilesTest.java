@@ -63,7 +63,12 @@ public class VideoFilesTest {
                 // AOSP and Google APIs images ship DocumentsUI under different package names.
                 UiObject2 picker=device.wait(Until.findObject(By.pkg(Pattern.compile(
                     "com[.](google[.])?android[.]documentsui"))),60000);
-                assertNotNull("Expected the system document picker",picker);
+                if(picker==null){
+                    activity.onActivity(a->android.util.Log.e("VideoLab","Picker missing, sheet="+MediaSheet.showing(a)
+                            +" ready="+a.libraryReady()+" finishing="+a.isFinishing()));
+                    fail("Expected the system document picker, current package "+device.getCurrentPackageName()
+                            +", retry visible "+device.hasObject(By.text("Retry preview")));
+                }
                 android.util.Log.i("VideoLab","Document picker "+picker.getApplicationPackage());
                 if(!device.wait(Until.hasObject(By.text(name)),20000)){
                     UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
