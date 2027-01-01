@@ -13,14 +13,14 @@ Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY
 
 ## Browse the current selection
 
-Choose **Gallery actions → Organize**, select items and tap **Play selected in Media Feed**. Only the selected IDs play, in current gallery order across pages. **Auto** stops on the last item by default. Back restores the selection and scroll position. This session leaves **Continue feed**, saved search positions and the music queue unchanged. If the selection changes during loading, review it before starting again. Switching libraries cancels the session.
+Choose **Gallery actions → Organize**, select items and tap **Play selected in Media Feed**. Only the selected IDs play, in current gallery order across pages. **Auto** stops on the last item by default. Back restores the selection and scroll position in an unchanged gallery. A pending metadata refresh can return the gallery to the top and clear filtered selections to prevent actions on hidden items. This session leaves **Continue feed**, saved search positions and the music queue unchanged. If the selection changes during loading, review it before starting again. Switching libraries cancels the session.
 
 For manual ordering, use **Open gallery** first and arrange the temporary gallery.
 
 - The feed starts with the current library, folder, filters and display order. A feed shuffle rearranges only this session.
 - Swipe vertically, press Up or Down, or choose **Options → Navigate without swiping → Previous / Next**. Turn on snapping to align one item with the viewport. Fit shows the whole frame. Fill covers the available area and can crop edges.
 - Automatic advance starts off. Choose an interval of 3, 5, 10, 15 or 30 seconds, then start it explicitly. It stops at the last item unless you choose **Options → Repeat feed after last item**. Each pass visits unique items in order. Manual navigation and a fresh shuffle can revisit them. A paused or closed feed does not continue a hidden slideshow.
-- Close the feed or press Android Back to return to the gallery. The underlying order and selection are preserved.
+- Close the feed or press Android Back to return to the gallery. The feed itself does not reorder or edit the gallery.
 - Choose **Continue feed** in **Gallery actions** to return to the last item in this library. This uses the current gallery order. If the ID is filtered out or unavailable, the gallery stays open. Use **Media feed** to start from the first item instead. WingShelf remembers one item ID per library in the current viewer's local storage when leaving the feed or moving the app into the background. Live and offline viewer origins have separate storage.
 
 ## Saved feed profiles

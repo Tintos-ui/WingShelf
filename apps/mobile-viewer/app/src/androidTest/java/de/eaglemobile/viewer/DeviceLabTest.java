@@ -2281,7 +2281,12 @@ public final class DeviceLabTest {
                 capture("people");
                 tapNativeText("Combine labels");
                 tapNativeText("Choose Nova");
+                // Each choice replaces the search field. Typing rebuilds every row,
+                // including an already visible Mica, so wait for the new view state.
+                assertTrue(device.wait(Until.hasObject(By.text("First: Nova · Choose a different label")),5000));
                 device.wait(Until.findObject(By.desc("Find a name or alias")),10000).setText("Mica");
+                assertTrue(device.wait(Until.hasObject(By.desc("Find a name or alias").text("Mica")),5000));
+                device.waitForIdle(1000);
                 tapNativeText("Choose Mica");
                 assertTrue(device.wait(Until.hasObject(By.text("Both (1)")),5000));
                 tapNativeText("First without second (0)");

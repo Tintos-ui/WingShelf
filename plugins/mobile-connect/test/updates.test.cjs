@@ -5,10 +5,10 @@ const {EventEmitter}=require('events'),{Readable}=require('stream'),vm=require('
 const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
 const b64=b=>Buffer.from(b).toString('base64');
 const needed=['manifest.json','index.html','logo.png','style.css','js/plugin.js','js/updates.cjs','js/update-install.cjs','viewer/managed-worker.mjs','viewer/server.mjs','viewer/public/index.html'];
-function fixture(extra={},version='0.7.5'){
+function fixture(extra={},version='0.7.5',channel=undefined){
  const files=Object.fromEntries(needed.map(n=>[n,b64(n==='manifest.json'?JSON.stringify({id:U.ID,version}):n)]));Object.assign(files,extra);
  const desktop=Buffer.from(JSON.stringify(files)),apk=Buffer.from('test apk');
- const m={schema:1,pluginId:U.ID,packageId:U.PACKAGE,version,versionCode:705,notes:'Test',desktopSha256:U.sha(desktop),desktopBytes:desktop.length,apkSha256:U.sha(apk),apkBytes:apk.length};
+ const m={schema:1,pluginId:U.ID,packageId:U.PACKAGE,version,channel,versionCode:705,notes:'Test',desktopSha256:U.sha(desktop),desktopBytes:desktop.length,apkSha256:U.sha(apk),apkBytes:apk.length};
  const raw=Buffer.from(JSON.stringify(m)),e={manifest:b64(raw),signature:b64(crypto.sign('sha256',raw,privateKey)),desktop:b64(desktop),apk:b64(apk)};
  return {e,raw:Buffer.from(JSON.stringify(e))};
 }
@@ -101,9 +101,13 @@ test('Connect distinguishes a current redistribution, a newer Beta and an older 
  // Fixed historical inputs, independent of the current manifest and UI mocks.
  const installed='0.10.48';
  function release(version,id,prerelease){
-   const sample=fixture({},version);
+   const channel=prerelease?'beta':'stable';
+   const sample=fixture({},version,channel);
    const pkg=U.verifyPackage(sample.raw,publicKey);
    assert.equal(pkg.m.version,version);
+   assert.equal(pkg.m.channel,channel);
+   const changed={...sample.e,manifest:b64(JSON.stringify({...pkg.m,channel:prerelease?'stable':'beta'}))};
+   assert.throws(()=>U.verifyPackage(Buffer.from(JSON.stringify(changed)),publicKey),/signatur/);
    assert.throws(()=>U.verifyPackage(sample.raw),/signatur/);
    return {tag_name:'v'+version,prerelease,draft:false,
      assets:[{name:'WingShelf-v'+version+'.emcupdate',id,state:'uploaded',size:sample.raw.length}]};
