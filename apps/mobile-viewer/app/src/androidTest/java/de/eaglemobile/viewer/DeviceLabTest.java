@@ -92,11 +92,37 @@ public final class DeviceLabTest {
         assertTrue("Screenshot failed", device.takeScreenshot(directory(label + ".png")));
     }
 
+    // ActivityScenario.onActivity from the instrumentation thread first waits for
+    // process-wide idle, which can starve while an animated gallery is rendering.
+    // Only for capture/restore, post a FIFO barrier to the real main queue. Run
+    // the same scenario lifecycle checks there and propagate every assertion.
+    private boolean capturePhase;
+    private void captureUi(ActivityScenario<MainActivity> scenario,
+            ActivityScenario.ActivityAction<MainActivity> action) throws Exception {
+        if (!capturePhase) {
+            scenario.onActivity(action);
+            return;
+        }
+        java.util.concurrent.FutureTask<Void> task = new java.util.concurrent.FutureTask<>(() -> {
+            scenario.onActivity(action);
+            return null;
+        });
+        long start = SystemClock.elapsedRealtime();
+        assertTrue(new android.os.Handler(android.os.Looper.getMainLooper()).post(task));
+        try {
+            task.get(5, TimeUnit.SECONDS);
+        } finally {
+            task.cancel(false);
+            long ms = SystemClock.elapsedRealtime() - start;
+            if (ms >= 500) checkpoint("capture-main-ms-" + ms);
+        }
+    }
+
     // DOM availability precedes the Android render. Wait for the compositor
     // and a submitted Android frame after scrolling or opening a new dialog.
     private void waitForWebFrame(ActivityScenario<MainActivity> scenario, String label) throws Exception {
         CountDownLatch submitted = new CountDownLatch(1);
-        scenario.onActivity(activity -> {
+        captureUi(scenario, activity -> {
             WebView view = web(activity.getWindow().getDecorView());
             assertNotNull("Missing WebView at " + label, view);
             view.postVisualStateCallback(1, new WebView.VisualStateCallback() {
@@ -295,7 +321,7 @@ public final class DeviceLabTest {
         while (SystemClock.elapsedRealtime() < end) {
             CountDownLatch ready = new CountDownLatch(1);
             AtomicBoolean matched = new AtomicBoolean();
-            activity.onActivity(a -> {
+            captureUi(activity, a -> {
                 WebView view = web(a.getWindow().getDecorView());
                 if (view == null) { ready.countDown(); return; }
                 view.evaluateJavascript("Boolean(" + predicate + ")", value -> {
@@ -2063,7 +2089,7 @@ public final class DeviceLabTest {
         for(boolean commit:new boolean[]{false,true}){
         checkpoint("hls-begin");
             java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
-            scenario.onActivity(a->{
+            captureUi(scenario, a->{
                 sheet[0]=WebCapture.video(a,a.activeStorage(),a.deviceExecutor(),()->{
                     a.refreshDeviceGallery();saved.countDown();
                 },(uri,out,max,stop,progress)->{
@@ -2115,8 +2141,23 @@ public final class DeviceLabTest {
                 device.pressBack();
                 assertTrue(device.wait(Until.gone(By.text("Web video downloader")),5000));
                 checkpoint("hls-cancelled");
-                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-                checkpoint("hls-idle");
+                // Wait for this dialog's actual OnDismiss and release, not global idle.
+                long deadline=SystemClock.elapsedRealtime()+5000;
+                while(!sheet[0].closed && SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(20);
+                captureUi(scenario,a->{
+                    assertTrue(sheet[0].closed);
+                    assertFalse(sheet[0].dialog.isShowing());
+                    assertFalse(MediaSheet.showing(a));
+                    assertNull(a.videoEditor);
+                    // Observe the first idle pass independently of UI progress.
+                    long start=SystemClock.elapsedRealtime();
+                    android.os.Looper.myQueue().addIdleHandler(()->{
+                        android.util.Log.i("WingShelfViewer","Capture queue idle after seconds="+
+                            ((SystemClock.elapsedRealtime()-start)/1000.0));
+                        return false;
+                    });
+                });
+                checkpoint("hls-released");
                 assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.count);
             }else{
                 capture("video-download");
@@ -2158,7 +2199,7 @@ public final class DeviceLabTest {
         java.util.Set<String> existing=new java.util.HashSet<>(old.current.index.keySet());
         CountDownLatch saved=new CountDownLatch(1);
         java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
-        scenario.onActivity(a->{
+        captureUi(scenario, a->{
             WebCapture sheet=WebCapture.video(a,a.activeStorage(),a.deviceExecutor(),()->{
                 a.refreshDeviceGallery();saved.countDown();
             },(uri,out,max,stop,progress)->{
@@ -2253,7 +2294,7 @@ public final class DeviceLabTest {
         checkpoint("split-tile");
         // WebView was replaced during save. A rendered gallery need not own
         // keyboard focus until focus is moved from the native toolbar.
-        scenario.onActivity(activity->{
+        captureUi(scenario, activity->{
             WebView gallery=web(activity.getWindow().getDecorView());
             assertNotNull(gallery);
             assertTrue(gallery.hasWindowFocus());
@@ -3604,10 +3645,13 @@ public final class DeviceLabTest {
                 waitForLibrary(scenario,local,false);
                 retryVideoCapture(scenario,local);
                 checkpoint("retry-saved");
-                webVideoReview(scenario,local);
-                checkpoint("hls-saved");
-                splitVideoReview(scenario,local);
-                checkpoint("split-saved");
+                capturePhase=true;
+                try {
+                    webVideoReview(scenario,local);
+                    checkpoint("hls-saved");
+                    splitVideoReview(scenario,local);
+                    checkpoint("split-saved");
+                } finally { capturePhase=false; }
 
                 androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("App menu"))
                     .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
