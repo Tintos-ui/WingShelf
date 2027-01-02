@@ -38,7 +38,10 @@ selection)
   grep -q Ready "$RUNNER_TEMP/fixture.log"
   run 'LocalPreviewTest#libraryPreview'
   wait "$server"
+  grep "Fixture host minus guest seconds" "$RUNNER_TEMP/fixture.log"
   grep 'PASS three' "$RUNNER_TEMP/fixture.log"
+  ;;
+decode)
   run 'DecodeMatrixTest#decode'
   run 'DecodeMatrixTest#mixedBatch'
   ;;

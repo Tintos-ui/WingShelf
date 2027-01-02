@@ -13,11 +13,12 @@ trim)
   sha256sum "$TRIM_ASSETS/source.mp4" |tee "$RUNNER_TEMP/source.sha"
   ;;
 selection)
+  args+=(-PwingShelfUsb=true);;
+decode)
   if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
   python -m pip install Pillow==11.2.1
   export FRAME_ASSETS="$RUNNER_TEMP/frameassets"
-  python tools/accept956/fixtures.py
-  args+=(-PwingShelfUsb=true);;
+  python tools/accept956/fixtures.py;;
 page)
   wheel="$RUNNER_TEMP/engine.whl"
   curl -fsS --proto '=https' -o "$wheel" https://files.pythonhosted.org/packages/c8/b0/648ddb4e9c0a03af66f85e363f8034def1ca281c48e73118238e00676299/yt_dlp-2026.12.12-py3-none-any.whl

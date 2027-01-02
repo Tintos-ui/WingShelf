@@ -1,5 +1,5 @@
 """Only an emulator-side synthetic metadata fixture. No hosted model or LAN."""
-import base64, hashlib, os, socket, subprocess
+import base64, hashlib, os, socket, subprocess, time
 from bridge import serve
 from provider import require
 
@@ -30,6 +30,19 @@ def adb(*args):
     return subprocess.check_output(['adb',*args],timeout=15).strip()
 require(os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted')
 require(adb('shell','getprop','ro.kernel.qemu')==b'1')
+def present(invitation):
+    # The self-signed test leaf starts at host time, to whole seconds. Wait
+    # for the guest to enter its validity window without changing either clock,
+    # certificate validity, pairing code, or the client's full pin and TLS checks.
+    issued=int(time.time())
+    for _ in range(10):
+        guest=int(adb("shell","date","+%s"))
+        print("Fixture host minus guest seconds",issued-guest,flush=True)
+        if guest>=issued:
+            control.sendall(invitation.encode("ascii"))
+            return
+        time.sleep(.15)
+    raise TimeoutError("Test clock behind certificate issuance")
 with socket.socket() as signal,socket.socket() as receiver:
     for s, port in [(signal,49524),(receiver,49523)]:
         s.bind(('127.0.0.1',0))
@@ -41,6 +54,6 @@ with socket.socket() as signal,socket.socket() as receiver:
         control.settimeout(8)
         require(control.recv(32)==b'neutral-lab')
         sim=Synthetic()
-        serve(receiver,sim,lambda invitation:control.sendall(invitation.encode('ascii')))
+        serve(receiver,sim,present)
         require(sim.seen==expected)
         print("PASS three matching synthetic JPEGs. No model inference.")
