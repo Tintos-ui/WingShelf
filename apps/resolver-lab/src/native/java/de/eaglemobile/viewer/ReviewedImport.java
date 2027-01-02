@@ -19,7 +19,8 @@ final class ReviewedImport implements AutoCloseable {
     private final OfflineStore.Snapshot snapshot;
     private final File scratch;
     private byte[] manifest;
-    private String choice;
+    private String choice,source;
+    private boolean direct;
     private File preview;
     private CaptureSource.Preview ready;
     private boolean consumed;
@@ -38,7 +39,15 @@ final class ReviewedImport implements AutoCloseable {
     }
     String review(String selected,boolean userSelected)throws Exception{
         active();
-        check(userSelected&&PAGE.equals(selected)&&requests()==0);
+        check(userSelected&&source==null&&requests()==0);
+        if(!PAGE.equals(selected)){
+            choice=network.select(context,selected,true,metadata);
+            active();
+            direct=true;
+            source=selected;
+            return choice;
+        }
+        source=selected;
         String html=new String(network.get(selected),StandardCharsets.UTF_8);
         CaptureSource.Preview page=CaptureSource.videoPage(URI.create(selected),html);
         check(page.links.equals(Collections.singletonList(URI.create(Resolver.DASH))));
@@ -55,9 +64,19 @@ final class ReviewedImport implements AutoCloseable {
     String preview(String accepted)throws Exception{
         active();
         check(choice!=null&&choice.equals(accepted)&&preview==null);
-        network.confirm();
+        if(!direct)network.confirm();
         preview=File.createTempFile("review-", ".mp4",scratch);
         try{
+            if(direct){
+                byte[] clip=network.preview(accepted);
+                ready=CaptureSource.read(URI.create(accepted),"video/mp4",clip.length,
+                        new ByteArrayInputStream(clip),preview,network::stopped);
+                active();
+                WebVideo.verify(preview,network::stopped);
+                String details=WebVideo.details(preview,0,false);
+                check(ready.digest.equals(ImportQueue.digest(preview,new SyncClient.Cancel())));
+                return details;
+            }
             ready=WebVideo.stage(URI.create(Resolver.DASH),preview,network::stopped,n->{},
                 (uri,out,max,stop,progress)->{
                     network.poll();
@@ -77,13 +96,14 @@ final class ReviewedImport implements AutoCloseable {
     JSONObject save(boolean explicit)throws Exception{
         active();
         check(explicit&&ready!=null);
-        JSONObject data=new JSONObject().put("name","Countdown").put("url",PAGE)
+        String name=direct?choice.substring(choice.lastIndexOf('/')+1,choice.length()-4):"Countdown";
+        JSONObject data=new JSONObject().put("name",name).put("url",source)
             .put("tags",new JSONArray()).put("annotation","");
         synchronized(library){
             active();
             consumed=true;
             try(InputStream in=new FileInputStream(preview)){
-                return LocalLibrary.add(library,in,"Countdown.mp4","video/mp4",data,
+                return LocalLibrary.add(library,in,name+".mp4","video/mp4",data,
                         preview.length(),ready.digest,network::stopped);
             }finally{close();}
         }

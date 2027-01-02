@@ -49,8 +49,21 @@ final class PublicFixture implements AutoCloseable {
         if(a.length==4)return (a[0]&255)==185&&(a[1]&255)==199&&(a[2]&252)==108&&(a[3]&255)==133;
         return ip.getHostAddress().matches("2606:50c0:800[0-3]:(0:0:0:0:|:)154");
     }
-    private InetAddress address()throws IOException{
-        Future<InetAddress[]> lookup=dns.submit(()->InetAddress.getAllByName(HOST));
+    static final String MDN="interactive-examples.mdn.mozilla.net";
+    static boolean permittedAddress(String host,InetAddress ip){
+        if(HOST.equals(host))return allowed(ip);
+        if(!MDN.equals(host)||!CaptureSource.external(ip))return false;
+        byte[] b=ip.getAddress();
+        if(b.length==4){
+            int x=b[0]&255,y=b[1]&255,z=b[2]&255;
+            return !(x==192&&(y==0||y==88&&z==99||y==31&&z==196||y==52&&z==193||y==175&&z==48));
+        }
+        // Exclude IETF special use and documentation, even on IPv6-only DNS.
+        return b.length==16&&!(b[0]==32&&b[1]==1&&(b[2]&254)==0)
+            &&!(b[0]==63&&(b[1]&240)==240);
+    }
+    private InetAddress address(String host)throws IOException{
+        Future<InetAddress[]> lookup=dns.submit(()->InetAddress.getAllByName(host));
         long deadline=SystemClock.elapsedRealtime()+8000;
         try{
             while(SystemClock.elapsedRealtime()<deadline){
@@ -60,7 +73,7 @@ final class PublicFixture implements AutoCloseable {
                     check(ips.length>0&&ips.length<=16);
                     InetAddress selected=ips[0];
                     for(InetAddress ip:ips){
-                        check(allowed(ip));
+                        check(permittedAddress(host,ip));
                         if(ip instanceof Inet4Address)selected=ip;
                     }
                     return selected;
@@ -77,7 +90,46 @@ final class PublicFixture implements AutoCloseable {
         check(count()==0?PAGE.equals(uri):count()==1?Resolver.DASH.equals(uri):confirmed);
         int length=lengths.get(uri);
         check(count()<8&&requested.add(uri)&&(bytes+=length)<=70000);
-        InetAddress ip=address();
+        return exchange(HOST,uri,length,hashes.get(uri),null);
+    }
+    private String mdnSelection;
+    private boolean reviewed;
+    static boolean media(String url){
+        return url!=null&&url.matches("https://interactive-examples[.]mdn[.]mozilla[.]net/media/cc0-videos/[A-Za-z0-9_-]{1,100}[.]mp4");
+    }
+    static boolean page(String url){
+        return url!=null&&url.matches("https://interactive-examples[.]mdn[.]mozilla[.]net/pages/tabbed/[A-Za-z0-9_-]{1,80}[.]html");
+    }
+    String select(android.content.Context context,String url,boolean explicit,Resolver.Token token)throws Exception{
+        poll();
+        check(explicit&&!reviewed&&count()==0&&(media(url)||page(url)));
+        reviewed=true;
+        if(media(url))mdnSelection=url;
+        else{
+            check(requested.add(url));
+            byte[] body=exchange(MDN,url,65536,null,"text/html");
+            bytes+=body.length;
+            String candidate=Resolver.publicPage(context,url,body,token);
+            check(media(candidate));
+            mdnSelection=candidate;
+        }
+        poll();
+        return mdnSelection;
+    }
+    byte[] preview(String accepted)throws IOException{
+        poll();
+        check(reviewed&&!confirmed&&media(accepted)&&accepted.equals(mdnSelection));
+        confirmed=true;
+        check(count()<2&&requested.add(accepted));
+        byte[] data=exchange(MDN,accepted,8*1024*1024,null,"video/mp4");
+        bytes+=data.length;
+        return data;
+    }
+    private byte[] exchange(String host,String uri,int length,String hash,String mime)throws IOException{
+        URI checked=CaptureSource.checked(uri);
+        check(checked.toASCIIString().equals(uri)&&host.equals(checked.getHost())&&checked.getPort()==-1
+                &&checked.getRawUserInfo()==null&&checked.getRawQuery()==null&&checked.getRawFragment()==null);
+        InetAddress ip=address(host);
         try(Socket plain=new Socket(Proxy.NO_PROXY)){
             active=plain;
             poll();
@@ -87,25 +139,25 @@ final class PublicFixture implements AutoCloseable {
                 check(ip.equals(plain.getInetAddress()));
                 plain.setSoTimeout(7000);
                 SSLSocketFactory factory=(SSLSocketFactory)SSLSocketFactory.getDefault();
-                try(SSLSocket tls=(SSLSocket)factory.createSocket(plain,HOST,443,true)){
+                try(SSLSocket tls=(SSLSocket)factory.createSocket(plain,host,443,true)){
                     SSLParameters p=tls.getSSLParameters();
                     p.setEndpointIdentificationAlgorithm("HTTPS");
-                    p.setServerNames(Collections.singletonList(new SNIHostName(HOST)));
+                    p.setServerNames(Collections.singletonList(new SNIHostName(host)));
                     tls.setSSLParameters(p);
                     tls.setEnabledProtocols(new String[]{"TLSv1.2"});
                     tls.setSoTimeout(7000);
                     tls.startHandshake();
                     poll();
-                    String req="GET "+URI.create(uri).getRawPath()+" HTTP/1.1\r\nHost: "+HOST+
+                    String req="GET "+URI.create(uri).getRawPath()+" HTTP/1.1\r\nHost: "+host+
                         "\r\nAccept-Encoding: identity\r\nUser-Agent: WingShelf-Android-Lab/1\r\nConnection: close\r\n\r\n";
                     tls.getOutputStream().write(req.getBytes(StandardCharsets.US_ASCII));
                     tls.getOutputStream().flush();
-                    return read(new BufferedInputStream(tls.getInputStream()),length,hashes.get(uri));
+                    return read(new BufferedInputStream(tls.getInputStream()),length,hash,mime);
                 }
             }finally{alarm.cancel(false);}
         }finally{active=null;}
     }
-    private byte[] read(InputStream in,int length,String hash)throws IOException{
+    private byte[] read(InputStream in,int length,String hash,String mime)throws IOException{
         StringBuilder header=new StringBuilder();
         while(true){
             int b=in.read();
@@ -116,7 +168,7 @@ final class PublicFixture implements AutoCloseable {
         }
         String[] lines=header.toString().split("\r\n");
         check(lines[0].startsWith("HTTP/1.1 200 "));
-        boolean exact=false;
+        boolean exact=false,typed=false;
         for(int i=1;i<lines.length;i++){
             int sep=lines[i].indexOf(':');
             check(sep>0);
@@ -125,12 +177,23 @@ final class PublicFixture implements AutoCloseable {
             String val=lines[i].substring(sep+1).trim();
             check(!key.equals("location")&&!key.equals("transfer-encoding")&&!key.equals("content-range")
                 &&!key.equals("set-cookie")&&(!key.equals("content-encoding")||val.equalsIgnoreCase("identity")));
-            if(key.equals("content-length")){check(!exact&&val.equals(""+length));exact=true;}
+            if(key.equals("content-type")){
+                check(!typed&&(mime==null||mime.equalsIgnoreCase(val.split(";",2)[0].trim())));
+                typed=true;
+            }
+            if(key.equals("content-length")){
+                check(!exact&&val.matches("[1-9][0-9]{0,7}"));
+                int actual=Integer.parseInt(val);
+                check(hash==null?actual<=length:actual==length);
+                length=actual;
+                exact=true;
+            }
         }
-        check(exact);
+        check(exact&&(mime==null||typed));
         byte[] body=new byte[length];
         new DataInputStream(in).readFully(body);
         poll();
+        if(hash==null)return body;
         try{MessageDigest sha=MessageDigest.getInstance("SHA-256");sha.update(body);check(hash.equals(ImportQueue.digest(sha)));}
         catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
         return body;

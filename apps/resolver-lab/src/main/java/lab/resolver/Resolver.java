@@ -102,5 +102,22 @@ public final class Resolver {
         }
         return info;
     }
+    public static String publicPage(Context context,String url,byte[] body,Token token)throws Exception{
+        if(Looper.myLooper()==Looper.getMainLooper()||body.length>65536)throw new IOException();
+        token.check();
+        String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(body)).toString();
+        Future<String> task=WORKER.submit(()->{
+            token.check();
+            if(!Python.isStarted())Python.start(new AndroidPlatform(context.getApplicationContext()));
+            return Python.getInstance().getModule("public_media").callAttr("resolve_page",url,text).toJava(String.class);
+        });
+        try{
+            while(true){
+                token.check();
+                try{String choice=task.get(100,TimeUnit.MILLISECONDS);token.check();return choice;}
+                catch(TimeoutException wait){ /* poll cancellation and deadline */ }
+            }
+        }finally{token.cancel();task.cancel(true);}
+    }
     private Resolver(){}
 }

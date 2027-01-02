@@ -41,6 +41,9 @@ for name in sys.argv[3 if native else 2:]:
         files=[n for n in wheelzip.namelist() if n.startswith('yt_dlp/') and not n.endswith('/')]
         assert all(wheelzip.read(n)==app.read(n) for n in files)
         assert app.read('resolver.py')==Path('src/main/python/resolver.py').read_bytes()
+        assert app.read('public_media.py')==Path('src/main/python/public_media.py').read_bytes()
+        for notice in Path('src/main/assets/licenses').iterdir():
+            assert z.read('assets/licenses/'+notice.name)==notice.read_bytes()
         assert len(align)>40
         print(apk.name,apk.stat().st_size,sha(apk.read_bytes()),len(align),'ELF libraries','zipalign/ELF 16K PASS',len(files),'wheel files exact, packed app.imy',len(inner),'INTERNET only' if native else 'no permissions')
         test=apk.with_name(apk.stem+'-test.apk')

@@ -1,1 +1,8 @@
-Fixture scope only. Chaquopy 17.2.0 (MIT), CPython 3.13.16 (PSF), yt-dlp Python wheel 2026.12.12 (Unlicense). See enclosed licenses. No redistribution approval. Runtime transitive notices require review before distribution. Project-created neutral VOD fixtures CC0.
+WingShelf Android resolver research module
+WingShelf 0.10.53 MIT. See Supplemental.txt.
+Chaquopy plugin/runtime 17.2.0 MIT (Chaquopy.txt).
+CPython 3.13.16-0 PSF and historical terms (Python.txt). Android build and dependency notices in Supplemental.txt.
+yt-dlp 2026.12.12 Python package from official PyPI wheel, Unlicense (yt-dlp.txt).
+No PyInstaller executable or FFmpeg included. AndroidX Media3 ExoPlayer 1.8.0 is test-only (Apache-2.0).
+Project fixtures CC0. MDN examples CC0 https://github.com/mdn/interactive-examples/blob/main/LICENSE
+The MDN demo video is not packaged in the app.

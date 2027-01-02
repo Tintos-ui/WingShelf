@@ -34,3 +34,5 @@ grep -Fxq 'INSTRUMENTATION_RESULT: cancel=2 metadata 0 segments 0 rows 0 staging
 grep -Fxq 'INSTRUMENTATION_RESULT: requests=8 GET 66390 bytes' <<<"$result"
 grep -Eq '^INSTRUMENTATION_RESULT: saved=1 row 0 staging files [0-9]+ bytes sha256=[a-f0-9]{64}$' <<<"$result"
 grep -Fxq 'INSTRUMENTATION_CODE: -1' <<<"$result"
+grep -Fxq 'INSTRUMENTATION_RESULT: direct=1 GET cancelled after preview 0 rows 0 staging files' <<<"$result"
+grep -Fxq 'INSTRUMENTATION_RESULT: mdn=2 GET 1 row 1128375 bytes sha256=0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451' <<<"$result"
