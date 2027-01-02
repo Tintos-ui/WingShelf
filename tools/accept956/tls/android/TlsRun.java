@@ -98,13 +98,22 @@ public final class TlsRun extends Instrumentation {
                     ((EditText)a.pane.getChildAt(i)).setText(code);
                 find(a.pane,"Einmalig koppeln").performClick();
             });
-            if(n!=8)waitText(a,"Fingerabdruck vergleichen");
+            if(n!=8){
+                waitText(a,"Fingerabdruck vergleichen");
+                // Only cancel a confirmed, in-flight TLS connection, never race TCP setup.
+                ok(ctl.getInputStream().read()==1);
+            }
             ok((a.getWindow().getAttributes().flags&SEC)!=0);
             if(n==9)runOnMainSync(()->find(a.pane,"Abbrechen").performClick());
             if(n==10){
                 getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
-                SystemClock.sleep(800);
-                ok(!a.foreground);
+                boolean[] paused={false};
+                long end=SystemClock.elapsedRealtime()+800;
+                do{
+                    runOnMainSync(()->paused[0]=!a.foreground);
+                    if(!paused[0])SystemClock.sleep(20);
+                }while(!paused[0]&&SystemClock.elapsedRealtime()<end);
+                ok(paused[0]);
                 runOnMainSync(a::finish);
                 waitForIdleSync();
                 mark("PASS background");
@@ -122,14 +131,43 @@ public final class TlsRun extends Instrumentation {
             ok((r.getWindow().getAttributes().flags&SEC)==0);
             if(n==8){
                 android.graphics.Bitmap pic=getUiAutomation().takeScreenshot();
-                ok(pic!=null);
+                ok(pic!=null&&pic.getWidth()>0&&pic.getHeight()>0);
+                mark("PASS sanitized screenshot "+pic.getWidth()+"x"+pic.getHeight());
                 // Capture only the fixed terminal diagnostic and never the pairing activity.
                 waitText(r,"WLAN-Test");
                 pic.recycle();
-                runOnMainSync(()->r.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
-                Activity rotated=m.waitForActivityWithTimeout(10000);
+                // Only accept a distinct, resumed Report with the opposite configuration.
+                // ActivityMonitor can still return the first instance from onResume.
+                int initial=r.getResources().getConfiguration().orientation;
+                ok(initial==1||initial==2);
+                int expected=initial==1?2:1;
+                int requested=expected==2?android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+                java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(1);
+                Activity[] next={null};
+                Application.ActivityLifecycleCallbacks observer=new Application.ActivityLifecycleCallbacks(){
+                    public void onActivityCreated(Activity a,Bundle b){}
+                    public void onActivityStarted(Activity a){}
+                    public void onActivityResumed(Activity a){
+                        if(a instanceof Report&&a!=r&&a.getResources().getConfiguration().orientation==expected){
+                            next[0]=a;ready.countDown();
+                        }
+                    }
+                    public void onActivityPaused(Activity a){}
+                    public void onActivityStopped(Activity a){}
+                    public void onActivitySaveInstanceState(Activity a,Bundle b){}
+                    public void onActivityDestroyed(Activity a){}
+                };
+                r.getApplication().registerActivityLifecycleCallbacks(observer);
+                try{
+                    runOnMainSync(()->r.setRequestedOrientation(requested));
+                    ok(ready.await(10,java.util.concurrent.TimeUnit.SECONDS));
+                }finally{r.getApplication().unregisterActivityLifecycleCallbacks(observer);}
+                Activity rotated=next[0];
                 ok(rotated!=null&&rotated!=r);waitText(rotated,"WLAN-Test");
+                ok((rotated.getWindow().getAttributes().flags&SEC)==0);
                 ok(summary.equals(rotated.getIntent().getStringExtra("summary")));
+                mark("PASS Report recreated "+initial+" to "+expected);
                 runOnMainSync(()->find(rotated.getWindow().getDecorView(),"Schließen").performClick());
             }else runOnMainSync(r::finish);
             removeMonitor(m);waitForIdleSync();

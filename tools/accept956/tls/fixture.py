@@ -58,6 +58,9 @@ def serve(listener,ctl,name):
             if name=='eof'+leg:
                 print(leg+'05 EOF');return
             if name in ('timeout','abort','background'):
+                if name!='timeout':
+                    assert take(raw,1)==b'\x16' # TLS handshake record
+                    ctl.sendall(b'\x01')
                 try:
                     while raw.recv(4096):pass
                 except ConnectionResetError:pass
