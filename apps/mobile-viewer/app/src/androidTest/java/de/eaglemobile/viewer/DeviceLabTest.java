@@ -4608,6 +4608,18 @@ public final class DeviceLabTest {
         }
     }
 
+    private void connectVisionFixture()throws Exception{
+            UiObject2 entry=device.wait(Until.findObject(By.desc("USB invitation")),10000);
+            assertNotNull(entry);
+            java.nio.file.Path invitation=directory("usb-ready").toPath();
+            for(int i=0;i<100&&!Files.isRegularFile(invitation);i++)Thread.sleep(100);
+            String code=new String(Files.readAllBytes(invitation),StandardCharsets.US_ASCII);
+            Files.delete(invitation);
+            entry.setText(code);
+            tapNativeText("Connect and check models");
+            tapNativeText("synthetic:vision · 888888888888");
+    }
+
     private void reviewTap(String text){
         androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(text))
             .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
@@ -4645,6 +4657,23 @@ public final class DeviceLabTest {
             device.waitForIdle(1500);
             tapNativeText("Open library");
             waitForPage(scenario,"independent media","document.querySelectorAll('#gallery .tile-hit').length===3");
+            assertFalse(DeviceAiStatus.labEnabled);
+            tapWebAction(scenario,"#open-sidebar");
+            tapWebAction(scenario,"#device-ai");
+            assertTrue(device.wait(Until.hasObject(By.text("Local AI · On this device")),10000));
+            assertTrue(device.hasObject(By.textContains("No library data is shared.")));
+            assertTrue(device.hasObject(By.textContains("Auto Tagger for phone files is unavailable")));
+            assertFalse(device.hasObject(By.text("Review sample")));
+            capture("ai-availability");
+            UiObject2 check=device.wait(Until.findObject(By.res("android","button1").enabled(true)),5000);
+            assertNotNull(check);
+            assertTrue("Test USB".equalsIgnoreCase(check.getText()));
+            check.click();
+            connectVisionFixture();
+            assertTrue(device.wait(Until.hasObject(By.textContains("loaded. No image or prompt sent.")),20000));
+            device.pressBack();
+            waitForPage(scenario,"back from model check","document.querySelector('#gallery .tile-hit') && !document.querySelector('#gallery-dialog').open");
+            assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
             tapWebAction(scenario,"#gallery-menu-open");
             tapWebAction(scenario,"#edit-gallery");
             tapWebAction(scenario,"#selection-more");
@@ -4654,15 +4683,7 @@ public final class DeviceLabTest {
             android.util.Log.i("VisionLab","selection");
             capture("vision-selection");
             tapWebAction(scenario,"#ai-review");
-            UiObject2 entry=device.wait(Until.findObject(By.desc("USB invitation")),10000);
-            assertNotNull(entry);
-            java.nio.file.Path invitation=directory("usb-ready").toPath();
-            for(int i=0;i<100&&!Files.isRegularFile(invitation);i++)Thread.sleep(100);
-            String code=new String(Files.readAllBytes(invitation),StandardCharsets.US_ASCII);
-            Files.delete(invitation);
-            entry.setText(code);
-            tapNativeText("Connect and check models");
-            tapNativeText("synthetic:vision · 888888888888");
+            connectVisionFixture();
             assertTrue("No review",device.wait(Until.hasObject(By.textContains("Review before sending")),20000));
             android.util.Log.i("VisionLab","paired");
             JSONArray hashes=new JSONArray();

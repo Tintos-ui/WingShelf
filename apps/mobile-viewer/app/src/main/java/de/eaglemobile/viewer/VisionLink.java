@@ -18,8 +18,8 @@ final class VisionLink implements Closeable {
     private int seq;
     private JSONObject model;
     private final int port;
-    VisionLink(){this(49523);}
-    VisionLink(int port){this.port=port;}
+    private final boolean allowMedia;
+    VisionLink(int port,boolean allowMedia){this.port=port;this.allowMedia=allowMedia;}
     static void require(boolean ok)throws IOException{if(!ok)throw new IOException("Invalid AI session");}
     public void close(){
         closed=true;
@@ -98,7 +98,7 @@ final class VisionLink implements Closeable {
         model=allowed;
     }
     JSONObject analyze(List<byte[]> images)throws Exception{
-        require(model!=null&&images.size()>=1&&images.size()<=3);
+        require(allowMedia&&model!=null&&images.size()>=1&&images.size()<=3);
         JSONArray encoded=new JSONArray();
         for(byte[] data:images){
             require(data.length<=240000);

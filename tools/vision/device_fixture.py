@@ -16,6 +16,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path=='/api/chat':
             require(body['model']==name)
             out=dict(model=name,done=True,done_reason='load')
+            if body['messages']==[]:self.server.loads+=1
             if body['messages']:
                 msg,=body['messages']
                 require(set(msg)=={'role','images','content'})
@@ -45,11 +46,16 @@ def main():
                        input=code.encode(),timeout=8,check=True)
     with HTTPServer(('127.0.0.1',0),Handler) as server,socket.socket() as sock:
         server.receipts=[]
+        server.loads=0
         threading.Thread(target=server.serve_forever,daemon=True).start()
         sock.bind(('127.0.0.1',0));sock.listen(2)
         subprocess.run(['adb','reverse','tcp:49523','tcp:'+str(sock.getsockname()[1])],check=True,timeout=8)
         try:
             serve(sock,Ollama(server.server_port,[model]),display)
+            require(not server.receipts and server.loads==1)
+            print('Connection check loaded only the selected model. Zero images and zero prompts.')
+            serve(sock,Ollama(server.server_port,[model]),display)
+            require(server.loads==2)
             expected=json.loads(subprocess.check_output(['adb','exec-out','run-as',pkg,'cat','files/usb-hashes'],timeout=8))
             require(server.receipts==expected and sorted(map(len,expected))==[1,2,3])
             print('Matched all six reviewed JPEGs in order at the HTTP test double. No model inference.')

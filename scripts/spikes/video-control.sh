@@ -44,7 +44,8 @@ adb shell am force-stop "$pkg"
     wait "$bridge_pid"
     trap - EXIT
     grep -Fxq 'Matched all six reviewed JPEGs in order at the HTTP test double. No model inference.' "$out/usb-vision.log"
-    for shot in vision-selection vision-applied; do
+    grep -Fxq 'Connection check loaded only the selected model. Zero images and zero prompts.' "$out/usb-vision.log"
+    for shot in ai-availability vision-selection vision-applied; do
         adb exec-out run-as "$pkg" cat "files/$shot.png" > "$out/$shot.png"
         test "$(head -c 8 "$out/$shot.png" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
     done

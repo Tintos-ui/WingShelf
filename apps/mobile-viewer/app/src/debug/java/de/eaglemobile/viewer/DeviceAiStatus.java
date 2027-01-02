@@ -25,6 +25,12 @@ final class DeviceAiStatus {
     DeviceAiStatus(MainActivity activity){
         owner=activity;
         library=owner.activeLibrary();
+        if(!labEnabled){
+            panel=null;
+            scroll=null;
+            dialog=DeviceAiInfo.open(owner);
+            return;
+        }
         panel=new LinearLayout(owner);
         panel.setOrientation(LinearLayout.VERTICAL);
         int pad=owner.dp(18);

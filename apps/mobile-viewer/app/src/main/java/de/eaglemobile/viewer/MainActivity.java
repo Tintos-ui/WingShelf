@@ -1026,7 +1026,7 @@ public final class MainActivity extends Activity {
         }
     }
     boolean visionCurrent(OfflineStore off,OfflineStore.Snapshot snap,List<String> ids){
-        if(!BuildConfig.USB_REVIEW||!foreground||destroyed||!"viewer".equals(screen)||!standalone()
+        if(Build.VERSION.SDK_INT<29||(!BuildConfig.USB_REVIEW&&!ids.isEmpty())||!foreground||destroyed||!"viewer".equals(screen)||!standalone()
                 ||!offlineView||offlineStore!=off||off.current!=snap||!snap.localLibrary||localTrash==null
                 ||!off.deviceId.equals(connection.deviceId)||librarySwitchBlocked()||!offlineReady
                 ||(!ids.isEmpty()&&!canEdit()))return false;
@@ -1038,7 +1038,7 @@ public final class MainActivity extends Activity {
         return true;
     }
     void applyVision(OfflineStore off,OfflineStore.Snapshot snap,List<String> ids,Map<String,JSONObject> edits){
-        if(!visionCurrent(off,snap,ids)||!ids.containsAll(edits.keySet()))return;
+        if(!BuildConfig.USB_REVIEW||!visionCurrent(off,snap,ids)||!ids.containsAll(edits.keySet()))return;
         Connection bound=connection;int epoch=generation;
         deviceWriting(true);
         syncExecutor.execute(()->{

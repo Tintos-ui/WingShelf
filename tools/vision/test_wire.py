@@ -21,7 +21,7 @@ def client_identity():
         b'test',key,cert,None,BestAvailableEncryption(pw.encode()))).decode()]
 
 class Wire(unittest.TestCase):
-    def run_peer(self,change=None,abort=False):
+    def run_peer(self,change=None,abort=False,check_only=False):
         s=endpoint()
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)
@@ -46,7 +46,7 @@ class Wire(unittest.TestCase):
         images=[frame(c) for c in ('red','green','blue')]
         with socket.socket() as listener:
             listener.bind(('127.0.0.1',0));listener.listen(2)
-            client=subprocess.Popen(['java','-cp',os.environ['VISION_CP'],'de.eaglemobile.viewer.WireTest'],
+            client=subprocess.Popen(['java','-cp',os.environ['VISION_CP'],'de.eaglemobile.viewer.WireTest']+(['check'] if check_only else []),
                 stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             def display(code):
                 client.stdin.write('\n'.join([str(listener.getsockname()[1]),change(code) if change else code,*client_identity(),*images])+'\n')
@@ -75,6 +75,11 @@ class Wire(unittest.TestCase):
     def test_disconnect_while_loading(self):
         status,calls,_=self.run_peer(abort=True)
         self.assertNotEqual(status,0)
+        self.assertEqual(calls,[[]])
+
+    def test_check_only_rejects_images_after_loading(self):
+        status,calls,_=self.run_peer(check_only=True)
+        self.assertEqual(status,0)
         self.assertEqual(calls,[[]])
 
     def test_wrong_pin(self):

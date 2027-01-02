@@ -6,11 +6,20 @@ This optional feature starts disabled. It uses an existing paired Eagle library 
 
 Open **Local AI → Libraries** to inspect existing connections or add a library. This closes the current dialog and discards any chat. Back returns without switching. A disconnected library requires pairing again. An offline PC must reconnect before model discovery.
 
-The gallery entry shows the current local library and its unpaired status.
+The gallery entry shows the local library and its unpaired status. In 0.10.53
+**Local AI → Test USB** checks one session on Android 10 or newer. Enter a
+private invitation from a trusted isolated runner. Verify the model and digest
+prefix before loading. This can consume PC memory. Loading ends the connection.
+This mode has no image or prompt permission. It does not enable Auto Tagger.
+
+The [runner](../tools/vision/README.md) requires Linux Ollama in its own
+network namespace. Having Windows Ollama or WSL alone is insufficient.
+No automatic installation, discovery, downloads or changes to the shared
+daemon are performed. Stop if the isolation or prerequisites are missing.
 A paired Eagle library grants no access to phone files. Independent pairing
 requires authenticated encrypted transport and proof of local-only execution.
 A cloud-enabled shared Ollama daemon remains unsupported. Opening this page
-does not change any settings or contact a server.
+does not contact a server until you explicitly connect.
 
 In debug builds on API 35 or later, **Review sample** verifies an explicit,
 non-exported isolated Android service before offering two generated pixels.

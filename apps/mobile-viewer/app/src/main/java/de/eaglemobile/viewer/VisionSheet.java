@@ -25,7 +25,7 @@ final class VisionSheet {
     private final AlertDialog dialog;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final VisionLink link=new VisionLink();
+    private final VisionLink link;
     private final String alias="wingshelf-usb-"+UUID.randomUUID();
     private final List<VisionFrames> batch=new ArrayList<>();
     private String provenance="";
@@ -34,11 +34,13 @@ final class VisionSheet {
     private AlertDialog confirm;
 
     VisionSheet(MainActivity activity,OfflineStore off,List<String> selected){
+        if(!BuildConfig.USB_REVIEW&&!selected.isEmpty())throw new IllegalArgumentException();
+        link=new VisionLink(49523,BuildConfig.USB_REVIEW&&!selected.isEmpty());
         owner=activity;store=off;snapshot=off.current;selection=selected;
         body=new LinearLayout(owner);body.setOrientation(LinearLayout.VERTICAL);
         int pad=dp(16);body.setPadding(pad,pad,pad,pad);
         scroll=new ScrollView(owner);scroll.addView(body);
-        dialog=new AlertDialog.Builder(owner).setTitle("Auto Tagger · "+owner.activeLibrary().displayName())
+        dialog=new AlertDialog.Builder(owner).setTitle(selection.isEmpty()?"Experimental USB check":"Auto Tagger · "+owner.activeLibrary().displayName())
                 .setView(scroll).setNegativeButton("Close",null).create();
         dialog.setOnDismissListener(d->close());
         dialog.show();
@@ -60,8 +62,8 @@ final class VisionSheet {
     private void home(){
         clear();
         label("USB · One session · No background access");
-        label("Start the isolated WingShelf runner on a trusted PC. Enter its private invitation. Pairing checks the local vision models. No images are sent yet.");
-        if(selection.isEmpty())label("To tag files, select 1–4 JPEG, PNG, GIF, MP4, MOV or WebM items in this library and choose Auto Tagger.");
+        label("Start the isolated WingShelf runner on a trusted PC. Enter its private invitation. Pairing checks local vision models before any other action.");
+        if(selection.isEmpty())label("Connection check only. No media, file names or prompts will be sent. Close to disconnect. Never enable USB debugging for an unknown computer.");
         EditText pin=new EditText(owner);
         pin.setContentDescription("USB invitation");pin.setHint("One-time invitation");pin.setSingleLine();
         pin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -97,7 +99,11 @@ final class VisionSheet {
                 run("Loading "+title,215,()->{
                     link.load(choice);
                     return ()->{
-                        if(selection.isEmpty()){clear();label(title+" is ready. No image transmitted.");}
+                        if(selection.isEmpty()){
+                            clear();label(title+" loaded. No image or prompt sent.");
+                            label("The runner confirmed model loading. Inference and image quality have not been tested.");
+                            new Thread(link::close).start();
+                        }
                         else run("Preparing private previews on this phone",60,()->{
                             List<VisionFrames> prepared=VisionFrames.prepare(store,snapshot,selection);
                             return ()->{batch.addAll(prepared);preview();};
@@ -128,6 +134,7 @@ final class VisionSheet {
     }
     private void analyze(int n){
         if(n==batch.size()){new Thread(link::close).start();review();return;}
+        if(!BuildConfig.USB_REVIEW){close();return;}
         VisionFrames sample=batch.get(n);
         run("Analyzing "+(n+1)+" of "+batch.size()+" · "+provenance,160,()->{
             JSONObject result=link.analyze(sample.frames);
@@ -158,7 +165,7 @@ final class VisionSheet {
                     next.run();
                 });
             }catch(Exception e){
-                ui.post(()->{if(!closed&&ticket==generation)fail(title+" failed. Check the USB session, model policy, file format and PC memory.");});
+                ui.post(()->{if(!closed&&ticket==generation)fail(title+" failed. Check the isolated Linux runner, invitation, eligible model and PC memory.");});
             }
         });
     }

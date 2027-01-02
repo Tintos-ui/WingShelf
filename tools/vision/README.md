@@ -1,7 +1,7 @@
 # Independent Auto Tagger · engineering preview
 
-A disposable Linux test host and a test phone are required. This connection is
-off in release builds. It is independent of Eagle. It cannot connect directly
+A disposable Linux test host and a test phone are required. The 0.10.53 release offers a session and model load check only.
+Phone library analysis remains disabled in release builds. It is independent of Eagle. It cannot connect directly
 to a shared, cloud-enabled Ollama instance. It is not a Windows installer.
 
 ## Trust and setup
@@ -12,7 +12,7 @@ to a shared, cloud-enabled Ollama instance. It is not a Windows installer.
   TLS 1.3 connection. A one-use 120-second invitation binds the server certificate
   and a random secret. The server then requires the same Android Keystore leaf
   via mutual TLS. Invitations are private. Do not log, upload or reuse them.
-* Build the debug client with the Gradle option `-PwingShelfUsb=true`. A normal
+* For image review only, build the debug client with the Gradle option `-PwingShelfUsb=true`. A normal
   release cannot enable this option. The dedicated host needs Python 3.11+,
   OpenSSL, iproute2, util-linux, available unprivileged user/network namespaces
   and Ollama with an existing authorized local model store. Do not change OS
@@ -30,7 +30,7 @@ to a shared, cloud-enabled Ollama instance. It is not a Windows installer.
 * Forward only the test target with `adb reverse --no-rebind tcp:49523 tcp:49523`.
   Run `python3 tools/vision/host.py /path/to/allowlist.json` in a private terminal.
   The host accepts one session. For a connection-only test choose Local AI →
-  USB connection test. To analyze, start a fresh session and use Gallery →
+  Test USB. To analyze, start a fresh session and use Gallery →
   Select & manage → select 1–4 local items → More → Auto Tagger. Enter the
   invitation, verify the displayed model and digest prefix and choose it.
   Loading allows 180 seconds at the provider, analysis 120 seconds per request.
