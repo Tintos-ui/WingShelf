@@ -114,3 +114,32 @@ must enforce process isolation, deny egress and prevent model swaps throughout
 inference. Inventory rechecks alone cannot prove this. No transport for a
 running daemon is included. Shared Ollama, production policy, model files,
 animated input, Android UI and external connections are outside this experiment.
+
+## Process isolation test
+
+Run `python3 -B -W error::ResourceWarning -m unittest test_frames test_tagger test_isolated_provider` on the disposable Linux host described above. No listener or network endpoint is opened. A child starts from pinned source with an empty environment and closed descriptors except for its standard streams. It installs the decoder's syscall allowlist before signaling readiness. The host checks for an additional seccomp filter, monitors process lifetime and terminates the child on cancellation, protocol error or timeout. Tests compare the pixel digest produced inside the separate child with the authenticated decoder receipt. No filename, library name, item identifier or prompt from a user enters the request.
+
+This measures a deterministic RGB function on two neutral samples. The child implements just the four request shapes needed for the Ollama contract over framed pipes. The advertised test identity and capability responses cannot attest to a real vision model. The measured source and filter count assume a trusted Linux parent and interpreter. They do not constitute remote attestation. The gate for an actual PC remains closed. A dedicated runtime would need verified executable and weight provenance, a resource and network policy covering its descendants and GPU operations, and a separately reviewed enrollment lifecycle. Do not point this test at the shared daemon.
+
+## Five sampled frames for one short action
+
+`python3 -B -m unittest -v test_action` uses two pinned, generated 3.6-second GIFs. Both open on the same robot, envelope and box. Four later frames are reversed between the clips. The opt-in short-action-en contract requests 3–5 English sentences about the main action, with abstention on unclear motion. It is independent of UI language. A still cannot enter this preset.
+
+The authenticated sandbox returns composition digests at 0, 720, 1440, 2160 and 2880 ms. The lab can only create payloads from the two fixed synthetic GIFs. It checks all five decoded pixel arrays against the receipt, strips metadata and passes five PNGs in order. A separate process returns a measurement of the ordered frames. The tests reject mismatched or missing frames and check that the two final digests differ. The worker is a pixel probe, **not** a description generator. Before enabling actual model inference, test whether a reviewed, isolated vision model correctly describes the two opposite actions without filename clues. No description quality has been established. Regeneration with make_action.py is for source review only. Review changes in Pillow output before changing any fixture digest.
+
+## Controlled motion inference
+
+Run `python3 -B -m unittest -v test_motion test_action test_isolated_provider` in this directory.
+An optional, pinned Linux child fits a five-neighbour classifier on 675 synthetic linear
+and arcing marker trajectories. Input is the decoded sequence, with a colour mask for
+one orange marker. The first image is a shared poster. The estimator uses displacements
+over the remaining four frames. It abstains on missing or ambiguous evidence. The
+poster's presence alone never authorizes a request. The tagger returns a merge preview
+and never saves tags.
+
+The two robot clips were development cases that motivated including arcs. They are
+not a blind validation set. Shifted circle sequences, static frames and reversed motion
+are controls. This test only distinguishes two motion directions under controlled
+conditions. It cannot infer the meaning of the action, recognize subjects, or describe
+ordinary collections. The API envelope is simulated. No Ollama instance, model weights,
+user media or app integration are involved. Production standalone tagging stays disabled.

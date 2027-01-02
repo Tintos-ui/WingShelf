@@ -7,7 +7,7 @@ import {animationPreviews,webpTimeline,webpFrames,parseGif,makeGifCompositor,mak
 import {baseZoom,clampZoom,zoomBetween,attachZoomGestures,videoInset} from './zoom.mjs';
 import {readOrder,saveOrder,orderedIds,mergeKnown,moveGroup,replaceFiltered,shuffleIds,restrictIds} from './gallery-order.mjs';
 import {attachGalleryDrag} from './gallery-drag.mjs';
-import {createMediaFeed,feedBookmark,profilePositions} from './media-feed.mjs';
+import {createMediaFeed,feedBookmark,fixedFeeds,profilePositions} from './media-feed.mjs';
 import {createMediaWall} from './media-wall.mjs';
 import {folderLocalLabel,mobileBack,bindTagPress,helpTopics} from './mobile-sync-ui.mjs';
 import {nativeVideoBridge,videoProblem} from './native-video.mjs';
@@ -200,10 +200,11 @@ const insights=createInsights({$,el,icon,api,offline:offlineMode,openMenu:openAc
   current:()=>({status:nativeStatus,hidden:trashHidden,
     knownTags:!offlineMode&&nativeStatus?.online&&organization.globalAllowed&&!organization.stale?
       Object.keys(organization.counts||{}):null}),
-  preview(ids,label,rule){
+  manualReview:()=>shortlist.manualReview(),
+  preview(ids,label,rule,comparison){
     if(galleryBusy||loadingPromise||selectionView)return false;
     cancelPendingSearch();
-    enterTemporaryGallery(ids,label,true,rule);
+    enterTemporaryGallery(ids,label,true,rule,null,comparison);
     return true;
   }
 });
@@ -541,7 +542,7 @@ async function refreshNativeStatus(){
   try{
     const r=await fetch('/__eagle_mobile/status');if(!r.ok)return;
     const next=await r.json();if(epoch!==nativeStatusEpoch||!Array.isArray(next.ids))return;
-    if(nativeStatus?.libraryKey&&next.libraryKey!==nativeStatus.libraryKey){shortlist.reset();insights.update(null);discardFeed();return}
+    if(nativeStatus?.libraryKey&&next.libraryKey!==nativeStatus.libraryKey){shortlist.reset();insights.update(null);discardFeed();fixedDetached=true;if($('gallery-dialog').open)$('gallery-dialog').close();return}
     if(next.libraryName&&!next.libraryKey)return;
     if(Number.isInteger(next.editRevision)&&next.editRevision<(nativeStatus?.editRevision??0))return;
     if(orderScope===null&&next.libraryKey){
@@ -560,6 +561,12 @@ async function refreshNativeStatus(){
       nativeStatus?.syncing!==next.syncing||nativeStatus?.offlineIndexReady!==next.offlineIndexReady||
       nativeStatus?.ready!==next.ready||nativeStatus?.libraryName!==next.libraryName);
     nativeStatus=next;localIds=new Set(next.ids);trashHidden=newTrashHidden;videoPreviews.refresh();trashVideoPreviews.refresh();if(organizationChanged&&!$('app').hidden)refreshOrganization();
+    if((feedRequest?.profile?.fixed||feedReturn?.profile?.fixed)&&
+        (changed||trashChanged||!fixedLibrary())){
+      cancelFeedRequest();
+      if(feedReturn)feedReturn.invalidated=true;
+      mediaFeed.close();
+    }
     const activeVideo=$('detail').open&&$('media').querySelector('video');
     if(!viewingTrash()&&!items[index]?.localRestoredOnly&&next.videoFrames&&activeVideo&&activeVideo.paused&&!preferences.videoAutoplay&&!activeVideo.hasAttribute('poster')&&!activeVideo.dataset.played&&activeVideo.currentTime<=.1)
       activeVideo.poster='/__eagle_mobile/frame/'+items[index].id;
@@ -960,11 +967,12 @@ function syncSortControl(){
   $('sort-select').value=shuffled?'':selectionView?selectionView.sort:preferences.sort;
 }
 const shortlist=createShortlist({$,el,api,
+  inGroup:()=>selectionView?.comparison===true,
   canSearch:()=>!selectionView&&offlineMode&&standalone()&&nativeStatus?.offlineIndexReady===true,
   allowed:id=>localIds.has(id)&&!trashHidden.has(id),
   showPicks(ids){
     cancelPendingSearch();
-    enterTemporaryGallery(ids,'Visual picks · Snapshot',true);
+    enterTemporaryGallery(ids,'Visual picks · Snapshot',true,null,null,true);
   },
   selection(){
     if(!offlineMode||!standalone()||!editMode||galleryBusy||!nativeStatus.libraryKey||
@@ -973,7 +981,7 @@ const shortlist=createShortlist({$,el,api,
     if(ids.some(id=>!/^[a-zA-Z0-9_-]{1,100}$/.test(id)||!localIds.has(id)||trashHidden.has(id)))return null;
     return {ids,key:JSON.stringify([nativeStatus.libraryKey,nativeStatus.metadataVersion,nativeStatus.editRevision,generation])};
   },
-  replace(ids){chosen=new Set(ids);updateSelectionUI()}
+  replace(ids){chosen=new Set(ids);selectionExpanded=true;updateSelectionUI()}
 });
 function updateSelectionUI(){
   shortlist.update(chosen.size,offlineMode&&standalone()&&editMode&&!galleryBusy);
@@ -1044,14 +1052,14 @@ async function openSelection(){
   }catch(e){if(g===generation)setStatus(e.message)}
   finally{if(g===generation){galleryBusy=false;updateSelectionUI()}}
 }
-async function enterTemporaryGallery(ids,groupName='',fromInsights=false,rule=null,initialFilter=null){
+async function enterTemporaryGallery(ids,groupName='',fromInsights=false,rule=null,initialFilter=null,comparison=false){
  const previous={items:[...items],total,viewIds,sort:preferences.sort,chosen:new Set(chosen),editMode,scroll:window.scrollY,orderReady,shuffled,orderWarning};
  // Insights covers the full selected catalog, independent of gallery filters.
  if(fromInsights){
   previous.insights={offlineOnly,revision:nativeStatus?.editRevision,version:nativeStatus?.metadataVersion};
   offlineOnly=false;
  }
- selectionView={ids,groupName,rule,query:'',folder:'',type:'all',searchExtras:normalizeFilter(),sort:'selection',previous};
+ selectionView={ids,groupName,rule,comparison,query:'',folder:'',type:'all',searchExtras:normalizeFilter(),sort:'selection',previous};
  if(initialFilter)setActiveFilter(initialFilter);
  shuffled=false;editMode=false;chosen.clear();closeSidebar();syncSearchField();renderFilters();
  await reload({keepSelection:true});
@@ -1275,7 +1283,13 @@ function feedStateChanged(){
 const mediaFeed=createMediaFeed({document,storage,nativeVideo,fetchRows:rowsForIds,getPreferences:()=>preferences,
   onBookmark:id=>{
     const session=feedReturn;
-    if(!session||session.selected||session.library!==nativeStatus?.libraryKey||session.generation!==generation)return;
+    if(!session||session.selected||session.temporary||session.invalidated||session.library!==nativeStatus?.libraryKey||session.generation!==generation)return;
+    if(session.profile?.fixed){
+      try{
+        if(!session.profile.available()||!session.profile.remember(id))setStatus('Saved feed changed. Position not saved.');
+      }catch{setStatus('Could not save this feed position. Check device storage.')}
+      return;
+    }
     feedBookmark(storage,session.library,id);
     if(session.profile?.available())profilePositions(storage,session.library).remember(session.profile.id,id);
   },onState:feedStateChanged});
@@ -1294,14 +1308,19 @@ function discardFeed(){
   mediaFeed.close();
 }
 async function openMediaFeed(resume=false,profile=null,selected=false){
-  if(galleryBusy||$('detail').open||mediaWall.opened||mediaFeed.opened||!total)return;
+  if(galleryBusy||$('detail').open||mediaWall.opened||mediaFeed.opened||(!total&&!profile?.fixed))return;
   if(selected&&(!editMode||!chosen.size))return;
   if(applyPendingSearch()){renderFilters();await reload();if(selected||galleryBusy||!total)return}
   const selection=selected?new Set(chosen):null;
-  const request=feedRequest={profile,selected,library:nativeStatus?.libraryKey,generation,y:window.scrollY,controller:new AbortController(),animations:[]};
+  const request=feedRequest={profile,selected,temporary:!!selectionView&&!profile,library:nativeStatus?.libraryKey,generation,y:window.scrollY,controller:new AbortController(),animations:[]};
   galleryDrag.cancel();galleryBusy=true;updateSelectionUI();
   try{
-    const ordered=await idsForFilter({signal:request.controller.signal});
+    const options={signal:request.controller.signal};
+    let ordered;
+    if(profile?.fixed){
+      ordered=await availableFixedOrder(profile.fixed,request.library,options);
+      if(!profile.available())return;
+    }else ordered=await idsForFilter(options);
     const ids=selected?ordered.filter(id=>selection.has(id)):ordered;
     if(request!==feedRequest||request.generation!==generation||$('app').hidden||document.querySelector('dialog[open]'))return;
     if(selected&&(!editMode||ids.length!==selection.size||chosen.size!==selection.size||ids.some(id=>!chosen.has(id)))){
@@ -1309,9 +1328,9 @@ async function openMediaFeed(resume=false,profile=null,selected=false){
     }
     if(!ids.length){setStatus('No items available in this gallery.');return}
     if(request.library!==nativeStatus?.libraryKey||profile&&!profile.available())return;
-    const bookmark=!resume?null:profile?profilePositions(storage,request.library).get(profile.id):feedBookmark(storage,request.library);
+    const bookmark=!resume?null:profile?.fixed?profile.fixed.last:profile?profilePositions(storage,request.library).get(profile.id):feedBookmark(storage,request.library);
     if(profile&&resume&&!ids.includes(bookmark)){
-      setStatus('Last item outside this search. Choose From start in Saved searches.');
+      setStatus(profile.fixed?'Last item unavailable. Choose From start in Saved feeds.':'Last item outside this search. Choose From start in Saved searches.');
       return;
     }
     if(resume&&!ids.includes(bookmark)){setStatus('The last feed item is outside this view. Open Media feed to start here.');return}
@@ -1328,7 +1347,7 @@ async function openMediaFeed(resume=false,profile=null,selected=false){
     }
     feedReturn=request;
     finishFeedRequest();
-    await mediaFeed.open(ids,bookmark,selected?'selected':!request.library?'session':profile?'profile':'gallery');
+    await mediaFeed.open(ids,bookmark,selected?'selected':request.temporary?'temporary':!request.library?'session':profile?.fixed?'fixed':profile?'profile':'gallery');
   }catch(e){
     if(request.generation===generation&&(feedRequest===request||feedReturn===request))setStatus(e.message);
   }finally{
@@ -1474,8 +1493,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.51':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.51':data.offline?'Offline library · v0.10.51':data.paired?'Paired device · v0.10.51':testMode?'Password-free test mode · v0.10.51':'Device settings · v0.10.51';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.52':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.52':data.offline?'Offline library · v0.10.52':data.paired?'Paired device · v0.10.52':testMode?'Password-free test mode · v0.10.52':'Device settings · v0.10.52';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -3187,9 +3206,106 @@ $('connection-dialog').onclose=()=>{if(!$('connection-dialog').open){connectionE
 $('adapter').onchange=selectAdapter;$('copy-url').onclick=copyConnection;
 $('open-sidebar').onclick=()=>{commitSearch();hideSearchSuggestions();$('sidebar').classList.add('open');document.body.classList.add('drawer-open');$('sidebar-backdrop').hidden=false};
 $('close-sidebar').onclick=$('sidebar-backdrop').onclick=closeSidebar;
+// A fixed feed never applies a new search or rewrites gallery order.
+let fixedDetached=false;
+const fixedLibrary=()=>!fixedDetached&&offlineMode&&standalone()&&nativeStatus.ready&&
+  nativeStatus.offlineIndexReady&&nativeStatus.localTrashReady&&nativeStatus.libraryKey;
+const fixedAvailable=id=>localIds.has(id)&&!trashHidden.has(id);
+async function availableFixedOrder(row,library,options){
+  // Read the bound native catalog again. A snapshot alone may still
+  // contain a trashed item after the gallery was opened.
+  const response=await fetch('/__eagle_mobile/status',options);
+  if(!response.ok)throw Error('Could not check the saved feed against this library.');
+  const status=await response.json();
+  if(!status.standalone||!status.ready||!status.offlineIndexReady||!status.localTrashReady||
+    status.libraryKey!==library||!Array.isArray(status.ids)||!Array.isArray(status.trashHidden))
+    throw Error('Library changed or unavailable. Reopen Saved feeds.');
+  const current=new Set(status.ids);
+  for(const id of status.trashHidden)current.delete(id);
+  return row.ids.filter(id=>current.has(id)&&fixedAvailable(id));
+}
+function resetFixedMenu(){
+  $('fixed-open').hidden=!fixedLibrary();
+  actionIcon($('fixed-open'),'feed',selectionView?'Save gallery as feed…':'Saved feeds');
+  $('fixed-open').setAttribute('aria-expanded','false');
+  $('fixed-panel').hidden=true;
+  $('fixed-list').replaceChildren();
+  $('fixed-name').value='';
+}
+$('fixed-open').onclick=()=>{
+  const library=fixedLibrary();
+  if(!library||!$('fixed-panel').hidden){resetFixedMenu();return}
+  const store=fixedFeeds(storage,library),epoch=generation;
+  const valid=()=>library===fixedLibrary()&&epoch===generation;
+  const status=message=>{$('fixed-status').textContent=message};
+  const guard=action=>()=>{
+    if(!valid()||galleryBusy||!$('gallery-dialog').open)return status('Gallery changed. Reopen Saved feeds.');
+    try{return action()}catch(e){status(e.message)}
+  };
+  $('fixed-open').setAttribute('aria-expanded','true');
+  $('fixed-panel').hidden=false;
+  const ids=selectionView&&viewIds?.slice(0,501);
+  $('fixed-editor').hidden=!ids;
+  $('fixed-save').disabled=!ids?.length||ids.length>500;
+  $('fixed-scope').textContent=ids?.length>500?'Filter to 500 items or fewer.':(ids?.length||0)+' items · Current filtered order';
+  function render(message=''){
+    const list=$('fixed-list');list.replaceChildren();
+    const feeds=store.list();
+    status(message||(!ids?'To save a new feed, select items and choose Open gallery.':!feeds.length?'No saved feeds yet.':''));
+    for(const row of feeds){
+      const live=row.ids.filter(fixedAvailable),missing=row.ids.length-live.length;
+      const card=el('div','fixed-row'),actions=el('div','fixed-actions');
+      const detail=el('p','muted',live.length+' available'+(missing?' · '+missing+' unavailable':''));
+      card.append(el('strong','',row.name),detail,actions);list.append(card);
+      function button(cls,label,action){
+        const node=el('button','fixed-'+cls,label);
+        node.type='button';node.setAttribute('aria-label',label+' · '+row.name);
+        node.onclick=guard(action);actions.append(node);return node;
+      }
+      function play(resume){
+        const current=store.current(row);
+        if(!current||current.last!==row.last)return render('Feed changed. Review it again.');
+        closeActionMenus();
+        return openMediaFeed(resume,{fixed:row,available:valid,remember:id=>store.remember(row,id)});
+      }
+      if(live.includes(row.last))button('resume','Resume',()=>play(true));
+      if(live.length)button('start','From start',()=>play(false));
+      if(live.length&&!selectionView)button('gallery','Open gallery',async()=>{
+        if(applyPendingSearch()){closeActionMenus();renderFilters();await reload();return}
+        const controller=new AbortController();
+        const pending=feedRequest={controller,generation:epoch,profile:{fixed:row}};
+        galleryBusy=true;updateSelectionUI();closeActionMenus();
+        try{
+          const order=await availableFixedOrder(row,library,{signal:controller.signal});
+          if(feedRequest!==pending||!valid()||selectionView||$('app').hidden||document.querySelector('dialog[open]'))return;
+          if(!store.current(row))return setStatus('Feed changed. Reopen Saved feeds.');
+          if(!order.length)return setStatus('No items available in this feed.');
+          finishFeedRequest();
+          await enterTemporaryGallery(order,row.name+' · Working copy',true);
+        }catch(e){
+          if(feedRequest===pending&&valid())setStatus(e.message);
+        }finally{if(feedRequest===pending)finishFeedRequest()}
+      });
+      button('remove','Remove',()=>{
+        detail.textContent='Remove this feed and its position? Media stays in your library.';
+        actions.replaceChildren();
+        button('cancel','Cancel',()=>render()).focus();
+        button('confirm','Remove feed',()=>render(store.remove(row)?'Feed removed.':'Feed already removed.'));
+      });
+    }
+  }
+  $('fixed-save').onclick=guard(()=>{
+    if(!selectionView||!ids||ids.length!==viewIds?.length||!ids.every((id,i)=>fixedAvailable(id)&&viewIds[i]===id))
+      return status('Gallery changed. Reopen Saved feeds.');
+    store.create($('fixed-name').value,ids);
+    $('fixed-name').value='';
+    render('Feed saved.');
+  });
+  try{render()}catch(e){status(e.message)}
+};
 $('filter-open').onclick=()=>{tagIndex=0;$('filter-tag-search').value=$('tag-scope').value='';openActionMenu('filter-dialog');renderSearchControls();for(const section of $('filter-dialog').querySelectorAll('details'))if(section.querySelector('summary')?.textContent.includes(' · '))section.open=true};$('gallery-menu-open').onclick=()=>{
-  openActionMenu('gallery-dialog');
-  $('feed-resume').hidden=!feedBookmark(storage,nativeStatus?.libraryKey);
+  openActionMenu('gallery-dialog');resetFixedMenu();
+  $('feed-resume').hidden=!!selectionView||!feedBookmark(storage,nativeStatus?.libraryKey);
   $('collection-save').hidden=selectionView?!selectionView.rule:!hasFilter(activeFilter());
 };
 $('filter-close').onclick=$('filter-done').onclick=$('gallery-menu-close').onclick=closeActionMenus;

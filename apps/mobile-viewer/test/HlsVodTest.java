@@ -118,6 +118,30 @@ public class HlsVodTest {
             index.replace("mp4a.40.2","ec-3"),index.replace(",mp4a.40.2",""),index.replace("audio.m3u8","audio.mp4")}){
             try{HlsVod.master(page,bad);throw new AssertionError(bad);}catch(CaptureSource.Problem expected){}
         }
+        String english=group.replace("Main","English").replace("DEFAULT=YES","LANGUAGE=\"en\",DEFAULT=YES")
+                .replace("audio.m3u8","unused.m3u8?sig=SECRET");
+        String german=group.replace("Main","Deutsch").replace("DEFAULT=YES","LANGUAGE=\"de\",DEFAULT=NO");
+        String bilingual=index.replace(group,english+german);
+        HlsVod both=HlsVod.master(page,bilingual);
+        assert both.choices.size()==2;
+        CaptureSource.Preview menu=CaptureSource.Preview.qualities(both);
+        assert menu.links.size()==2 && menu.optionLabel(0).contains("AAC · en") && menu.optionLabel(1).contains("AAC · de");
+        assert menu.qualities.get(1).audioLink.equals(page.resolve("audio.m3u8"));
+        assert !menu.label(menu.links.get(0)).contains("AAC");
+        assert both.choices.get(0).link.equals(both.choices.get(1).link);
+        assert both.choices.get(0).label.contains("AAC · en")&&!both.choices.get(0).label.contains("SECRET");
+        assert both.choices.get(1).label.contains("AAC · de");
+        for(String malformed:new String[]{bilingual.replace("Deutsch","English"),bilingual.replace("\"de\"","\"EN\""),
+                bilingual.replace("DEFAULT=NO","DEFAULT=YES"),bilingual.replace("unused.m3u8?sig=SECRET","audio.m3u8"),
+                bilingual.replace("LANGUAGE=\"de\",",""),bilingual.replace("audio.m3u8","//other.example/a.m3u8"),
+                bilingual.replace("\"de\"","\"de?secret\""),bilingual.replace("GROUP-ID=\"aac\",NAME=\"Deutsch","GROUP-ID=\"unused\",NAME=\"Deutsch")}){
+            try{HlsVod.master(page,malformed);throw new AssertionError(malformed);}catch(CaptureSource.Problem expected){}
+        }
+        String expanded=bilingual;
+        for(int number=2;number<=6;number++)expanded+=quality+",AUDIO=\"aac\"\nclip"+number+".m3u8\n";
+        assert HlsVod.master(page,expanded).choices.size()==12;
+        try{HlsVod.master(page,expanded+quality+"\nextra.m3u8\n");throw new AssertionError();}
+        catch(CaptureSource.Problem expected){}
         HlsVod.Variant choice=HlsVod.master(page,index).choices.get(0);
         assert choice.audio && choice.label.contains("Separate AAC");
         String picture="#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"v.mp4\"\n#EXTINF:2,\nv.m4s\n#EXT-X-ENDLIST\n";
@@ -164,6 +188,9 @@ public class HlsVodTest {
             catch(InterruptedIOException expected){assert seen.size()==4;}
             seen.clear();
             assert HlsVod.pull(page,video,()->false,n->{},fixture,choice,audio).milliseconds==2000;
+            assert seen.equals(java.util.Arrays.asList("clip.m3u8","audio.m3u8","v.mp4","v.m4s","a.mp4","a.m4s"));
+            seen.clear();
+            assert HlsVod.pull(page,video,()->false,n->{},fixture,both.choices.get(1),audio).milliseconds==2000;
             assert seen.equals(java.util.Arrays.asList("clip.m3u8","audio.m3u8","v.mp4","v.m4s","a.mp4","a.m4s"));
             assert "v.mp4v.m4s".equals(new String(java.nio.file.Files.readAllBytes(video.toPath()),StandardCharsets.UTF_8));
             assert "a.mp4a.m4s".equals(new String(java.nio.file.Files.readAllBytes(audio.toPath()),StandardCharsets.UTF_8));

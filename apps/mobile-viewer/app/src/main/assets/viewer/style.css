@@ -1007,13 +1007,15 @@ body.native-playing #detail .details{background:var(--bg)}
 .saved-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 
 #shortlist-controls:not([hidden]){display:grid;gap:10px}
-#shortlist-controls>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#shortlist-controls>div:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #shortlist article{display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;font-size:14px}
 #shortlist img,.shortlist-missing{width:100%;height:clamp(96px,20dvh,210px);object-fit:contain;background:#0002}
 #shortlist button{min-height:44px;white-space:normal}
-#shortlist button[aria-pressed=true]{outline:2px solid currentColor}
+#shortlist button[aria-pressed=true]{outline:2px solid var(--accent);background:var(--accentbg)}
 #shortlist button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
 #shortlist p{margin:0}
+#shortlist-help summary{cursor:pointer;min-height:44px;padding-block:12px}
+#shortlist-help p{margin-bottom:8px}
 
 #coverage-details summary{cursor:pointer;min-height:44px;padding-block:12px}
 #coverage-report{display:block;width:100%;margin:10px 0;padding:10px;resize:vertical;font:inherit;font-size:.9rem;line-height:1.4;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;user-select:text}
@@ -1052,3 +1054,11 @@ body.native-playing #detail .details{background:var(--bg)}
 .window-options button[aria-pressed=true]{outline:2px solid currentColor;font-weight:700;background:var(--accent);color:#101620}
 #window-preview,#saved-preview{overflow-wrap:anywhere;margin:10px 0;line-height:1.45}
 #saved-undo[hidden],#window-fixed[hidden]{display:none}
+
+#fixed-panel{padding:12px;border:1px solid var(--border);border-radius:16px;overflow-wrap:anywhere}
+#fixed-panel p,#fixed-status{font-size:14px;line-height:1.4;margin:8px 0}
+#fixed-name{display:block;margin-top:6px;width:100%;min-height:46px}
+.fixed-row{border-top:1px solid var(--border);padding:12px 0 4px}
+.fixed-actions{display:flex;flex-wrap:wrap;gap:6px}
+#fixed-panel button{justify-content:center;text-align:center}
+.fixed-actions button{width:auto;flex:1 0 90px;font-size:14px;padding:8px}

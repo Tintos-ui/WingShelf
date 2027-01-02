@@ -16,7 +16,7 @@ async function until(check,label){
   }
   assert.fail('Timed out waiting for '+label);
 }
-async function fixture(t,{offline=false,custom=false,extra=0}={}){
+async function fixture(t,{offline=false,custom=false,extra=0,standalone=false}={}){
   const media=[
     ['COAST','Shore','jpg','SEA'],['CLIP','Blue hour','mp4','SEA'],
     ['MOTION','Blue waves','gif','SEA'],['PINE','Blue spruce','jpg','LAND']
@@ -29,6 +29,10 @@ async function fixture(t,{offline=false,custom=false,extra=0}={}){
   };
   const state={ready:true,online:!offline,libraryKey:'demo',libraryName:'Demo',folders:{},
     ids:offline?snapshot.items.map(x=>x.id):['COAST','MOTION'],edits:{},editRevision:1};
+  if(standalone){
+    state.standalone=state.offlineIndexReady=state.localTrashReady=snapshot.localLibrary=true;state.trashHidden=[];
+    state.metadataVersion='fixture-1';
+  }
   const prefs={sort:custom?'custom':'import-desc',videoAutoplay:false,videoLoop:true,videoMuted:true,
     videoRate:1.5,gifDetail:false,gifGallery:true,fit:'cover',keepAwake:true};
   const storage=new Map([[settingsKey,JSON.stringify(prefs)],[rankKey,JSON.stringify(['PINE','MOTION','COAST','CLIP'])]]);
@@ -45,7 +49,7 @@ async function fixture(t,{offline=false,custom=false,extra=0}={}){
     matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:cb=>setTimeout(cb,0),
     async fetch(url,options){
       calls.push({url,options});
-      if(url==='/__eagle_mobile/status')return Response.json(state);
+      if(url==='/__eagle_mobile/status'){if(options?.signal)await hooks.status?.(options);return Response.json(state)}
       if(url==='/__eagle_mobile/organization')return Response.json({searches:state.searches});
       if(url==='/api/offline/snapshot')return Response.json(snapshot);
       if(url.startsWith('/api/item-ids?'))await hooks.ids?.(options);
@@ -397,4 +401,245 @@ test('offline selected feed retains saved positions and closes on library change
   assert(!dialog.open);
   assert.deepEqual([storage.get(bookmark),storage.get(positions)],before);
   assert(!storage.has('eagle-mobile-viewer.feed.v1:last:elsewhere'));
+});
+
+async function temporary($,picks){
+  $('edit-gallery').click();
+  if(picks)for(const i of picks)$('gallery').children[i].querySelector('.tile-hit').click();
+  else await $('select-all').click();
+  await $('open-selection').click();
+  assert(!$('return-gallery').hidden);
+}
+function fixedMenu($){
+  $('gallery-menu-open').click();
+  assert(!$('fixed-open').hidden);
+  $('fixed-open').click();
+  assert(!$('fixed-panel').hidden);
+  return $('fixed-list').querySelectorAll('.fixed-row');
+}
+function saveFixed($,name){
+  $('fixed-name').value=name;
+  $('fixed-save').click();
+  return $('fixed-list').querySelector('.fixed-row');
+}
+
+test('a named feed preserves reordered local IDs, resumes independently, and Back restores both galleries',async t=>{
+  const {$,storage,dialog,ids,calls}=await fixture(t,{offline:true,standalone:true});
+  const key='eagle-mobile-viewer.feed.v1:last:demo',profiles='eagle-mobile-viewer.feed.v1:profiles:demo';
+  storage.set(key,'PINE');storage.set(profiles,'[["travel","CLIP"]]');
+  const before=[storage.get(key),storage.get(profiles),storage.get(rankKey)];
+  await temporary($,[2,0,1]);
+  $('edit-gallery').click();
+  $('gallery').children[1].querySelector('.tile-hit').click();
+  await $('move-up').click();
+  $('selection-done').click();
+  assert.deepEqual(ids(),['CLIP','COAST','MOTION']);
+  window.scrollY=112;
+  assert.equal(fixedMenu($).length,0);
+  const row=saveFixed($,'Weekend');
+  assert.match(row.textContent,/Weekend/);
+  assert.equal(row.querySelector('.fixed-resume'),null);
+  await row.querySelector('.fixed-start').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  assert.match($('feed-resume-help').textContent,/Saved feed/);
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'COAST');
+  assert(window.eagleMobileBack());
+  assert.equal(window.scrollY,112);
+  assert.deepEqual(ids(),['CLIP','COAST','MOTION']);
+  assert(window.eagleMobileBack());
+  await until(()=>$('selection-count').textContent==='3 selected','selection restored');
+  $('selection-done').click();
+  $('search').value='spruce';$('search').oninput();
+  await until(()=>ids().length===1,'different filter');
+  const [saved]=fixedMenu($);
+  assert($('fixed-editor').hidden);
+  const offset=calls.length;
+  await saved.querySelector('.fixed-resume').click();
+  assert.equal(dialog.dataset.active,'COAST');
+  assert.equal($('feed-position').textContent,'2 / 3');
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'MOTION');
+  assert($('feed-next').disabled);
+  assert(window.eagleMobileBack());
+  assert.deepEqual(ids(),['PINE']);
+  assert.equal($('search').value,'spruce');
+  assert.deepEqual([storage.get(key),storage.get(profiles),storage.get(rankKey)],before);
+  assert(calls.slice(offset).every(({url})=>!url.includes('PINE')));
+});
+
+test('fixed feed saves the whole visible order beyond the loaded page',async t=>{
+  const {$,ids,dialog}=await fixture(t,{offline:true,standalone:true,extra:64});
+  await temporary($);
+  assert.equal(ids().length,60);
+  fixedMenu($);
+  assert.match($('fixed-scope').textContent,/68 items/);
+  const row=saveFixed($,'All picks');
+  await row.querySelector('.fixed-start').click();
+  assert.equal($('feed-position').textContent,'1 / 68');
+  assert.equal(dialog.dataset.active,'COAST');
+  assert(window.eagleMobileBack());
+  fixedMenu($);
+  saveFixed($,' all PICKS ');
+  assert.match($('fixed-status').textContent,/already/);
+  assert.equal($('fixed-list').querySelectorAll('.fixed-row').length,1);
+});
+
+test('saved feed excludes Trash, distinguishes missing positions and supports deliberate removal',async t=>{
+  const {$,dialog,state,storage,ids}=await fixture(t,{offline:true,standalone:true});
+  await temporary($,[0,1,2]);
+  fixedMenu($);
+  await saveFixed($,'Study').querySelector('.fixed-start').click();
+  await $('feed-next').click();
+  assert(window.eagleMobileBack());
+  state.trashHidden=['CLIP'];
+  await window.eagleMobileRefreshStatus();
+  await until(()=>ids().length===2&&!$('feed-open').disabled,'refreshed');
+  const [row]=fixedMenu($);
+  assert.match(row.textContent,/1 unavailable/);
+  assert(!row.querySelector('.fixed-resume'));
+  await row.querySelector('.fixed-start').click();
+  assert.equal($('feed-position').textContent,'1 / 2');
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'MOTION');
+  assert(window.eagleMobileBack());
+  const [again]=fixedMenu($);
+  again.querySelector('.fixed-remove').click();
+  again.querySelector('.fixed-cancel').click();
+  assert.match($('fixed-list').textContent,/Study/);
+  $('fixed-list').querySelector('.fixed-remove').click();
+  $('fixed-list').querySelector('.fixed-confirm').click();
+  assert.equal($('fixed-list').querySelector('.fixed-row'),null);
+  assert(!JSON.stringify([...storage]).includes('Study'));
+});
+
+test('saved feed launch cancels during a scope change and cannot cross libraries',async t=>{
+  const {$,dialog,state,hooks,storage}=await fixture(t,{offline:true,standalone:true});
+  await temporary($,[0,1]);
+  fixedMenu($);
+  const row=saveFixed($,'Before');
+  const before=[...storage];
+  const pending=Promise.withResolvers();
+  let signal;
+  hooks.status=options=>{signal=options.signal;return pending.promise};
+  const launch=row.querySelector('.fixed-start').click();
+  await until(()=>signal,'new catalog intersection');
+  state.libraryKey='other';await window.eagleMobileRefreshStatus();
+  assert(signal.aborted);
+  pending.resolve();await launch;
+  assert(!dialog.open);
+  assert.deepEqual([...storage],before);
+});
+
+for(const options of [{},{offline:true},{standalone:true}])test('no fixed feed storage outside a standalone offline origin '+JSON.stringify(options),async t=>{
+  const {$}=await fixture(t,options);
+  $('gallery-menu-open').click();
+  assert($('fixed-open').hidden);
+});
+
+test('saved feed checks current native scope at launch and closes on revocation',async t=>{
+  const {$,dialog,state,storage}=await fixture(t,{offline:true,standalone:true});
+  await temporary($,[0,1,2]);
+  fixedMenu($);
+  const row=saveFixed($,'Private');
+  const before=[...storage];
+  state.libraryKey='other';
+  await row.querySelector('.fixed-start').click();
+  assert(!dialog.open);
+  assert.match($('status').textContent,/unavailable/);
+  state.libraryKey='demo';
+  state.ids=['MOTION','COAST','PINE','LATER'];
+  const [saved]=fixedMenu($);
+  await saved.querySelector('.fixed-start').click();
+  assert.equal(dialog.dataset.active,'COAST');
+  assert.equal($('feed-position').textContent,'1 / 2');
+  await $('feed-next').click();
+  assert.equal(dialog.dataset.active,'MOTION');
+  state.offlineIndexReady=false;
+  await window.eagleMobileRefreshStatus();
+  assert(!dialog.open);
+  assert.deepEqual([...storage],before);
+  $('gallery-menu-open').click();
+  assert($('fixed-open').hidden);
+});
+
+test('unsaved temporary playback leaves Continue alone and a saved filtered subset stays fixed',async t=>{
+  const {$,ids,storage,dialog,open}=await fixture(t,{offline:true,standalone:true});
+  const key='eagle-mobile-viewer.feed.v1:last:demo';
+  storage.set(key,'PINE');
+  await temporary($,[0,1,2]);
+  await open();
+  assert($('feed-resume').hidden);
+  assert.match($('feed-resume-help').textContent,/Temporary gallery/);
+  assert(window.eagleMobileBack());
+  assert.equal(storage.get(key),'PINE');
+  $('search').value='hour';$('search').oninput();
+  await until(()=>ids().length===1,'temporary filter');
+  fixedMenu($);
+  const row=saveFixed($,'Only the clip');
+  await row.querySelector('.fixed-start').click();
+  assert.equal(dialog.dataset.active,'CLIP');
+  assert.equal($('feed-position').textContent,'1 / 1');
+  assert(window.eagleMobileBack());
+  assert.equal(storage.get(key),'PINE');
+});
+
+test('open saved order as a working copy, filter unavailable items and restore original search without changing the saved feed',async t=>{
+  const {$,storage,state,ids}=await fixture(t,{offline:true,standalone:true});
+  await temporary($,[0,1,2]);
+  fixedMenu($);
+  const draft=saveFixed($,'Field notes');
+  assert(!draft.querySelector('.fixed-gallery'),'no nested temporary gallery');
+  window.eagleMobileBack();
+  window.eagleMobileBack();
+  await until(()=>$('selection-count').textContent==='3 selected','selection restored');
+  $('selection-done').click();
+  $('search').value='spruce';$('search').oninput();
+  await until(()=>ids().length===1,'unrelated filter');
+  const key='eagle-mobile-viewer.feed.v1:fixed:demo',before=storage.get(key);
+  const [saved]=fixedMenu($);
+  state.trashHidden=['CLIP'];
+  await saved.querySelector('.fixed-gallery').click();
+  assert.deepEqual(ids(),['COAST','MOTION']);
+  assert(!$('return-gallery').hidden);
+  fixedMenu($);
+  const copy=saveFixed($,'Available');
+  assert.match(copy.textContent,/2 available/);
+  const data=JSON.parse(storage.get(key));
+  assert.deepEqual(data.feeds[0].ids,['COAST','MOTION']);
+  assert.deepEqual(data.feeds[1],JSON.parse(before).feeds[0]);
+  window.eagleMobileBack();
+  window.eagleMobileBack();
+  assert.equal($('search').value,'spruce');
+  assert.deepEqual(ids(),['PINE']);
+  const [current]=fixedMenu($);
+  state.libraryKey='another';
+  await current.querySelector('.fixed-gallery').click();
+  assert($('return-gallery').hidden);
+  assert.deepEqual(ids(),['PINE']);
+  assert.match($('status').textContent,/unavailable/);
+});
+
+test('revocation cancels an in-flight working copy even if the catalog later recovers',async t=>{
+  const {$,state,hooks,storage}=await fixture(t,{offline:true,standalone:true});
+  await temporary($,[0,1]);
+  fixedMenu($);
+  saveFixed($,'Before');
+  window.eagleMobileBack();window.eagleMobileBack();
+  await until(()=>!$('selection-done').hidden,'selection');
+  $('selection-done').click();
+  const [row]=fixedMenu($);
+  const pending=Promise.withResolvers(),before=[...storage];
+  let signal;
+  hooks.status=options=>{signal=options.signal;return pending.promise};
+  const launch=row.querySelector('.fixed-gallery').click();
+  await until(()=>signal,'new catalog intersection');
+  state.localTrashReady=false;
+  await window.eagleMobileRefreshStatus();
+  const cancelled=signal.aborted;
+  state.localTrashReady=true;
+  pending.resolve();await launch;
+  assert(cancelled);
+  assert($('return-gallery').hidden);
+  assert.deepEqual([...storage],before);
 });

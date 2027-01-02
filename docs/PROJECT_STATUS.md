@@ -1,4 +1,7 @@
 # WingShelf project status
+## v0.10.52 · Development
+
+Save an ordered temporary gallery as a separate device feed. Resume it without moving the ordinary Continue position. Open a working copy to reorder items. Compare & pick appears in duplicate and similarity reviews. For supported separate HLS tracks choose an explicitly labelled audio language before downloading. Language labels come from the source. Check real speech and audio sync separately.
 
 ## v0.10.51 · Development
 

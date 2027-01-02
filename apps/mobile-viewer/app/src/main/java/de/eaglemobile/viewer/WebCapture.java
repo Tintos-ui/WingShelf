@@ -325,7 +325,7 @@ final class WebCapture extends MediaSheet {
         List<URI> choices=selected.links;
         String[] options=new String[choices.size()];
         for(int i=0;i<options.length;i++){
-            options[i]=(i+1)+". "+selected.label(choices.get(i));
+            options[i]=(i+1)+". "+selected.optionLabel(i);
         }
         boolean redirect="redirect".equals(selected.mime);
         int heading=redirect?R.string.capture_redirect_title:
@@ -338,7 +338,7 @@ final class WebCapture extends MediaSheet {
                 // Keep the original source and query intact. Only the Download
                 // button can start a fetch, and edits invalidate the choice.
                 reset();
-                quality=selected.qualities.get(choices.get(i));
+                quality=selected.qualities.get(i);
                 target.setText(owner.getString(R.string.capture_host,quality.link.getHost())+"\n"+options[i]);
                 message.setText("Check the downloaded file before saving. Playlist details can differ.");
                 loadButton.setText("Download selected quality");

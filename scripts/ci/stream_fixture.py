@@ -12,7 +12,8 @@ def responses():
     root = Path('docs/spikes/split_tracks/fixture')
     files = {'/master.m3u8': b'''#EXTM3U
 #EXT-X-VERSION:7
-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="Main",DEFAULT=YES,AUTOSELECT=YES,URI="audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="unused-audio.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",NAME="German",LANGUAGE="de",DEFAULT=NO,AUTOSELECT=YES,URI="audio.m3u8"
 #EXT-X-STREAM-INF:BANDWIDTH=1999000,RESOLUTION=160x96,CODECS="avc1.42c00a,mp4a.40.2",AUDIO="aac"
 video.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=4500000

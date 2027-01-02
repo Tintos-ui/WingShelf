@@ -15,13 +15,23 @@ Open **Gallery actions** and choose **Media feed**. A [Library Insights](LIBRARY
 
 Choose **Gallery actions → Organize**, select items and tap **Play selected in Media Feed**. Only the selected IDs play, in current gallery order across pages. **Auto** stops on the last item by default. Back restores the selection and scroll position in an unchanged gallery. A pending metadata refresh can return the gallery to the top and clear filtered selections to prevent actions on hidden items. This session leaves **Continue feed**, saved search positions and the music queue unchanged. If the selection changes during loading, review it before starting again. Switching libraries cancels the session.
 
-For manual ordering, use **Open gallery** first and arrange the temporary gallery.
+For manual ordering, use **Open gallery** first and arrange the temporary gallery. Playing directly from the temporary gallery leaves **Continue feed** unchanged.
 
 - The feed starts with the current library, folder, filters and display order. A feed shuffle rearranges only this session.
 - Swipe vertically, press Up or Down, or choose **Options → Navigate without swiping → Previous / Next**. Turn on snapping to align one item with the viewport. Fit shows the whole frame. Fill covers the available area and can crop edges.
 - Automatic advance starts off. Choose an interval of 3, 5, 10, 15 or 30 seconds, then start it explicitly. It stops at the last item unless you choose **Options → Repeat feed after last item**. Each pass visits unique items in order. Manual navigation and a fresh shuffle can revisit them. A paused or closed feed does not continue a hidden slideshow.
 - Close the feed or press Android Back to return to the gallery. The feed itself does not reorder or edit the gallery.
 - Choose **Continue feed** in **Gallery actions** to return to the last item in this library. This uses the current gallery order. If the ID is filtered out or unavailable, the gallery stays open. Use **Media feed** to start from the first item instead. WingShelf remembers one item ID per library in the current viewer's local storage when leaving the feed or moving the app into the background. Live and offline viewer origins have separate storage.
+
+## Keep a temporary gallery as a saved feed
+
+In a standalone on-device library, choose **Gallery actions → Organize**, select media and tap **Open gallery**. Arrange the temporary gallery, then choose **Gallery actions → Save gallery as feed…**. Check the item count, enter a name and tap **Save this order**. The snapshot includes the entire filtered order across pages, including offscreen items. Later imports, filter changes and playback shuffles leave this order intact.
+
+Open **Gallery actions → Saved feeds** in the original library. **From start** plays the first available item. **Resume** returns to the last viewed item if it remains available. Each feed keeps its own position independently of **Continue feed** and saved searches. Saved feeds play outside the current gallery filters and skip unavailable or trashed items. Back returns to the gallery. **Remove → Remove feed** forgets the list and position while keeping the media.
+
+Choose **Open gallery** to edit a working copy of the available items in their saved order. Reorder or filter the copy, then save it under a new name. The original feed and its position remain intact. Back restores the prior search and selection. Only one temporary gallery can be open at a time.
+
+Each library can store up to 12 lists of 500 items each. Names, ordered item IDs and positions stay in local viewer storage on this device. Clearing app data removes them. Library backups and Eagle sync exclude these lists. Playback requires a ready local catalog and Trash index.
 
 ## Saved feed profiles
 

@@ -1108,8 +1108,35 @@ public final class DeviceLabTest {
         device.pressBack();
         waitForPage(scenario,"return to selected tiles","!"+dialog+".open && Math.abs(scrollY-__atPick)<2 && localStorage.getItem("+key+")===__keep && "+
             "JSON.stringify([...document.querySelectorAll('#gallery .tile-hit[aria-pressed=true]')].map(e=>e.closest('[data-item-id]').dataset.itemId))===JSON.stringify(__picks)");
-        waitForPage(scenario,"restore fixture position","(()=>{if(__oldBookmark===null)localStorage.removeItem("+key+");else localStorage.setItem("+key+",__oldBookmark);return true})()");
+        // Save the explicit temporary gallery, then play it outside that gallery.
+        tapWebAction(scenario,"#open-selection");
+        waitForPage(scenario,"ordered temporary gallery","!document.querySelector('#return-gallery').hidden && "+
+            "JSON.stringify([...document.querySelectorAll('#gallery [data-item-id]')].map(e=>e.dataset.itemId))===JSON.stringify(__picks)");
+        tapWebAction(scenario,"#gallery-menu-open");
+        tapWebAction(scenario,"#fixed-open");
+        waitForPage(scenario,"fixed feed name","(()=>{const e=document.querySelector('#fixed-name');if(!e.offsetWidth)return false;e.value='Neutral trio';return true})()");
+        tapWebAction(scenario,"#fixed-save");
+        waitForPage(scenario,"new feed without position","document.querySelector('#fixed-list .fixed-start') && !document.querySelector('#fixed-list .fixed-resume')");
+        tapWebAction(scenario,"#fixed-list .fixed-start");
+        waitForPage(scenario,"fixed first",dialog+".open && "+dialog+".dataset.active===__picks[0]");
+        awaitFeedWindow(scenario);
+        int cx=device.getDisplayWidth()/2,h=device.getDisplayHeight();
+        assertTrue(device.swipe(cx,h*3/4,cx,h/5,45));
+        waitForPage(scenario,"fixed second",dialog+".dataset.active===__picks[1] && document.querySelector('#feed-position').textContent==='2 / 3'");
+        device.pressBack();
+        waitForPage(scenario,"back to fixed source","!"+dialog+".open && !document.querySelector('#return-gallery').hidden && localStorage.getItem("+key+")===__keep");
+        device.pressBack();
+        waitForPage(scenario,"fixed selection restored","document.querySelector('#return-gallery').hidden && document.querySelectorAll('#gallery .tile-hit[aria-pressed=true]').length===3");
         tapWebAction(scenario,"#selection-done");
+        tapWebAction(scenario,"#gallery-menu-open");
+        tapWebAction(scenario,"#fixed-open");
+        waitForPage(scenario,"fixed resume available","document.querySelector('#fixed-editor').hidden && !!document.querySelector('#fixed-list .fixed-resume')");
+        capture("feed-fixed");
+        tapWebAction(scenario,"#fixed-list .fixed-resume");
+        waitForPage(scenario,"resume exact media",dialog+".open && "+dialog+".dataset.active===__picks[1] && document.querySelector('#feed-position').textContent==='2 / 3'");
+        device.pressBack();
+        waitForPage(scenario,"normal position unchanged","!"+dialog+".open && localStorage.getItem("+key+")===__keep");
+        waitForPage(scenario,"restore fixture position","(()=>{if(__oldBookmark===null)localStorage.removeItem("+key+");else localStorage.setItem("+key+",__oldBookmark);return true})()");
         waitForPage(scenario,"leave selection","document.querySelector('#selection-bar').hidden");
     }
 
@@ -2110,8 +2137,10 @@ public final class DeviceLabTest {
             ((android.widget.EditText)sheet.body.getChildAt(1)).setText("https://media.example/master.m3u8");
         });
         tapNativeText("Download HLS for review");
-        UiObject2 variant=device.wait(Until.findObject(By.textContains("1999000 bit/s")),10000);
+        assertTrue(device.wait(Until.hasObject(By.textContains("Separate AAC · en")),10000));
+        UiObject2 variant=device.wait(Until.findObject(By.textContains("Separate AAC · de")),10000);
         assertNotNull("Missing separate audio quality",variant);
+        assertTrue(variant.getText().contains("1999000 bit/s"));
         assertTrue(variant.getText().contains("Separate AAC"));
         capture("video-quality");
         variant.click();
@@ -3188,7 +3217,11 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#select-all");
                 waitForPage(scenario,"select the pair","document.querySelector('#selection-count').textContent==='2 selected'");
                 String beforePicking=localStore.current.file.getName();
-                tapWebAction(scenario,"#shortlist-open");
+                waitForPage(scenario,"no generic comparison action","document.querySelector('#shortlist-open').hidden");
+                tapWebAction(scenario,"#open-sidebar");
+                tapWebAction(scenario,"#open-organization");
+                waitForPage(scenario,"manual duplicate review","!document.querySelector('#compare-selection').hidden&&document.querySelector('#insights-dialog').open");
+                tapWebAction(scenario,"#compare-selection");
                 waitForPage(scenario,"two bounded posters","document.querySelector('#shortlist').open&&document.querySelectorAll('#shortlist img').length===2&&Array.from(document.querySelectorAll('#shortlist img')).every(i=>i.complete&&i.naturalWidth>0)");
                 tapWebAction(scenario,"#shortlist-pick-right");
                 waitForPage(scenario,"one marked candidate","document.querySelector('#shortlist-pick-right').getAttribute('aria-pressed')==='true'&&!document.querySelector('#shortlist-apply').disabled");
@@ -3277,7 +3310,11 @@ public final class DeviceLabTest {
                 waitForPage(scenario,"video comparison fixtures","document.querySelector("+JSONObject.quote(firstVideo)+")&&!!document.querySelector("+JSONObject.quote(secondVideo)+")");
                 waitForPage(scenario,"select two clips","(()=>{const click=s=>document.querySelector(s).click();"+
                         "click('#edit-gallery');click('#selection-more');click("+JSONObject.quote(firstVideo)+");click("+JSONObject.quote(secondVideo)+");return true})()");
-                tapWebAction(scenario,"#shortlist-open");
+                waitForPage(scenario,"no generic comparison action","document.querySelector('#shortlist-open').hidden");
+                tapWebAction(scenario,"#open-sidebar");
+                tapWebAction(scenario,"#open-organization");
+                waitForPage(scenario,"manual duplicate review","!document.querySelector('#compare-selection').hidden&&document.querySelector('#insights-dialog').open");
+                tapWebAction(scenario,"#compare-selection");
                 waitForPage(scenario,"two local video frames","document.querySelectorAll('#shortlist img').length===2&&Array.from(document.querySelectorAll('#shortlist img')).every(i=>i.src.includes('/__eagle_mobile/frame/')&&i.complete&&i.naturalWidth>0)");
                 device.pressBack();
                 waitForPage(scenario,"discard video picks","!document.querySelector('#shortlist').open&&document.querySelector('#selection-count').textContent==='2 selected'");
@@ -3411,6 +3448,77 @@ public final class DeviceLabTest {
                 device.pressBack();
                 waitForPage(scenario,"leave saved GIF","!document.querySelector('#detail').open");
                 reviewMp4(scenario,local,longer,sourceVideo);
+                // Continue in a fresh process on the same disposable library. Only
+                // synthetic test bytes and a one-way binding stay in app-private cache.
+                File state=new File(app.getCacheDir(),"standalone.state");
+                assertTrue(state.createNewFile());
+                try(java.io.DataOutputStream out=new java.io.DataOutputStream(new java.io.FileOutputStream(state))){
+                    out.writeUTF(local.deviceId);
+                    out.writeInt(new OfflineStore(directory("offline"),local.deviceId).current.count);
+                    out.writeUTF(previous.deviceId);
+                    out.writeUTF(testPairBinding(previous));
+                    out.writeInt(edits);
+                    out.writeUTF(mountain);
+                    out.writeUTF(id);
+                    out.writeInt(old.current.count);
+                    out.writeInt(backup.length);
+                    out.write(backup);
+                    out.writeUTF(fixtureDigest(backup));
+                }
+                checkpoint("local-saved");
+                android.util.Log.i("TestRunner","Closing completed WingShelf scenario");
+            } catch (Exception | AssertionError failure) {
+                try { capture("failed"); } catch (Exception | AssertionError secondary) { failure.addSuppressed(secondary); }
+                throw failure;
+            }
+        }
+    }
+
+    private static String fixtureDigest(byte[] bytes)throws Exception{
+        java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
+        md.update(bytes);
+        return ImportQueue.digest(md);
+    }
+    private static String testPairBinding(Connection c)throws Exception{
+        return fixtureDigest(new org.json.JSONArray().put(c.deviceId).put(c.serverId).put(c.base)
+            .put(c.token).toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test public void captureRestoreOffline()throws Exception{
+        measureStart=SystemClock.elapsedRealtime();
+        File state=new File(app.getCacheDir(),"standalone.state");
+        Connection.Store registry=new Connection.Store(app);
+        Connection local=registry.load();
+        assertTrue(local!=null && local.local());
+        Connection previous;
+        int edits;
+        String mountain,id;
+        byte[] backup;
+        OfflineStore old;
+        try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.FileInputStream(state))){
+            assertEquals(in.readUTF(),local.deviceId);
+            OfflineStore saved=new OfflineStore(directory("offline"),local.deviceId);
+            assertEquals(in.readInt(),saved.current.count);
+            String peerId=in.readUTF();
+            previous=registry.list().stream().filter(c->!c.local()&&peerId.equals(c.deviceId)).findFirst().get();
+            assertEquals(in.readUTF(),testPairBinding(previous));
+            edits=in.readInt();
+            mountain=in.readUTF();
+            id=in.readUTF();
+            assertTrue(saved.current.index.containsKey(id));
+            old=new OfflineStore(directory("offline"),previous.deviceId);
+            assertEquals(in.readInt(),old.current.count);
+            int n=in.readInt();
+            assertTrue(n>0 && n<state.length());
+            backup=new byte[n];
+            in.readFully(backup);
+            assertEquals(in.readUTF(),fixtureDigest(backup));
+            assertEquals(-1,in.read());
+        }
+        assertTrue(state.delete());
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            try{
+                waitForLibrary(scenario,local,false);
                 retryVideoCapture(scenario,local);
                 checkpoint("retry-saved");
                 webVideoReview(scenario,local);

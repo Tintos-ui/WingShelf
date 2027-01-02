@@ -439,11 +439,47 @@ test('name conflicts include other active local titles but never come from paire
  assert.throws(()=>paired('/api/local-title-index',{exclude:[]}));
 });
 
+async function reviewSelection($){
+  assert($('shortlist-open').hidden);
+  await $('shortlist-open').click();
+  assert(!$('shortlist').open);
+  $('open-sidebar').click();
+  await $('open-organization').click();
+  assert(!$('compare-selection').hidden);
+  await $('compare-selection').click();
+  assert(!$('insights-dialog').open);
+}
+
+test('duplicate review context follows the result source and expires on Back',async t=>{
+  const {$,ids}=await setup(t,true,true,true);
+  $('open-sidebar').click();
+  await $('open-organization').click();
+  assert($('compare-selection').hidden);
+  $('insights-duplicates').querySelector('[data-key="duplicates-1"]').click();
+  await until(()=>ids().join()==='LOCAL,V');
+  $('review-organize').click();
+  await $('select-all').click();
+  assert(!$('shortlist-open').hidden);
+  await $('shortlist-open').click();
+  assert($('shortlist').open);
+  assert($('shortlist-nav').hidden);
+  assert($('shortlist-pin').hidden);
+  assert.match($('shortlist-note').textContent,/selection/);
+  $('shortlist-cancel').click();
+  $('selection-done').click();
+  $('return-gallery').click();
+  await until(()=>ids().length===3);
+  $('edit-gallery').click();await $('select-all').click();
+  assert($('shortlist-open').hidden);
+  await $('shortlist-open').click();
+  assert(!$('shortlist').open);
+});
+
 test('shortlist compares two local posters, pins and narrows only after confirmation',async t=>{
   const {$,calls,update}=await setup(t,true,true);
   $('edit-gallery').click();await $('select-all').click();
   assert.equal($('selection-count').textContent,'3 selected');
-  await $('shortlist-open').click();
+  await reviewSelection($);
   assert($('shortlist').open);
   assert($('shortlist-apply').disabled);
   const left=$('shortlist-left'),right=$('shortlist-right');
@@ -463,21 +499,45 @@ test('shortlist compares two local posters, pins and narrows only after confirma
   window.eagleMobileBack();
   assert(!$('shortlist').open);
   assert.equal($('selection-count').textContent,'3 selected');
-  await $('shortlist-open').click();
+  await reviewSelection($);
   $('shortlist-pick-right').click();$('shortlist-apply').click();
   assert.equal($('selection-count').textContent,'1 selected');
   assert(!calls.some(c=>c.options?.method==='POST'));
+  assert(!$('selection-secondary').hidden);
   $('shortlist-undo').click();
   assert.equal($('selection-count').textContent,'3 selected');
   assert($('shortlist-undo').hidden);
-  await $('shortlist-open').click();
+  await reviewSelection($);
   $('shortlist-pick-left').click();
   await update({editRevision:2});
   assert(!$('shortlist').open);
-  await until(()=>!$("shortlist-open").hidden&&!$("shortlist-open").disabled);
+  assert($('shortlist-open').hidden);
+  await reviewSelection($);
+  await until(()=>$('shortlist').open&&!$('shortlist-controls').hidden);
+  assert(!$('shortlist-nav').hidden);
+  assert(!$('shortlist-pin').hidden);
+  $('shortlist-cancel').click();
   assert.equal($('selection-count').textContent,'3 selected');
 
 });
+test('duplicate review rejects a stale selection and stays out of metadata results',async t=>{
+  const {$,ids}=await setup(t,true,true);
+  $('edit-gallery').click();await $('select-all').click();
+  $('open-sidebar').click();await $('open-organization').click();
+  const stale=$('compare-selection').onclick;
+  $('deselect-all').click();
+  await stale();
+  assert(!$('shortlist').open);
+  assert($('compare-selection').hidden);
+  assert.match($('insights-status').textContent,/Selection changed/);
+  $('insights-suggestions').querySelector('[data-key="untagged"]').click();
+  await until(()=>ids().length===2);
+  $('review-organize').click();await $('select-all').click();
+  assert($('shortlist-open').hidden);
+  await $('shortlist-open').click();
+  assert(!$('shortlist').open);
+});
+
 test('shortlist stays unavailable in paired and downloaded Eagle views',async t=>{
   const {$}=await setup(t,true);
   $('edit-gallery').click();await $('select-all').click();
@@ -495,7 +555,7 @@ test('shortlist reads two cards at once in a 20k library, guards late responses 
   let mode='delay',resolve,chosen;
   const selection=()=>({ids,key:'local-v1'});
   const el=(tag,cls,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
-  const view=createShortlist({$,el,selection,replace:next=>{chosen=next},
+  const view=createShortlist({$,el,selection,inGroup:()=>true,replace:next=>{chosen=next},
     api:url=>mode==='delay'?new Promise(r=>{resolve=r}):mode==='missing'?{items:[]}:local(url)});
   view.update(100,true);
   const pending=$('shortlist-open').click();
@@ -578,7 +638,7 @@ test('one local reference reaches Compare & pick and opens picks without changin
  $('edit-gallery').click();$('selection-more').click();
  $('gallery').querySelector('[data-item-id="LOCAL"]').querySelector('.tile-hit').click();
  const toggleOther=()=>$('gallery').querySelector('[data-item-id="OTHER"]').querySelector('.tile-hit').click();
- toggleOther();await $('shortlist-open').click();
+ toggleOther();await reviewSelection($);
  assert($('shortlist-next').disabled);
  $('shortlist-cancel').click();toggleOther();
  assert.equal($('shortlist-open').textContent,'Find similar images');

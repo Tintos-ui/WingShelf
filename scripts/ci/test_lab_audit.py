@@ -332,6 +332,15 @@ class AuditTests(unittest.TestCase):
         self.assertIn("teardown", warnings[0])
         self.assertEqual(audit.check_logcat(log, "37"), [])
 
+    def test_capture_requires_prior_offline_state(self):
+        first = dict(stage="standaloneOffline", check="standalone-offline", phase="offline")
+        second = dict(stage="captureRestoreOffline", check="capture-restore-offline", phase="offline")
+        audit.require_capture_phase([first, second])
+        for phases in ([first], [second], [second, first], [first, second, second],
+                       [first, dict(second, phase="connected")], [first, dict(second, check="other")]):
+            with self.assertRaisesRegex(ValueError, "capture and restore"):
+                audit.require_capture_phase(phases)
+
     def test_standalone_renderer_lifetime(self):
         def review(events):
             start = "run started: 1 tests\nI/TestRunner( 123): started: standaloneOffline(de.eaglemobile.viewer.DeviceLabTest)\n"
@@ -411,6 +420,7 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(audit_packages.diagnostics("0.10.49"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.50"), files)
         self.assertEqual(audit_packages.diagnostics("0.10.51"), files)
+        self.assertEqual(audit_packages.diagnostics("0.10.52"), files)
         self.assertEqual(len(files), 5)
         self.assertLess(sum(p.stat().st_size for p in files.values()), 120 * 1024)
         for file, markers in (("avc.mp4", (b"avc1", b"mp4a")), ("hevc.mp4", (b"hvc1", b"mp4a")),

@@ -49,32 +49,45 @@ final class HlsVod {
         return value.substring(1,value.length()-1);
     }
 
-    // One unambiguous, explicitly referenced audio rendition per group.
-    private static void rendition(URI page,String metadata,Map<String,URI> groups)throws CaptureSource.Problem{
-        Map<String,String> fields=attributes(metadata);
-        if(!"AUDIO".equals(fields.remove("TYPE")))throw new CaptureSource.Problem(MASTER_ERROR);
-        String id=quoted(fields.remove("GROUP-ID"));
-        quoted(fields.remove("NAME"));
-        URI link=resource(page,quoted(fields.remove("URI")));
-        if(fields.containsKey("LANGUAGE"))quoted(fields.remove("LANGUAGE"));
-        if(fields.containsKey("CHANNELS"))quoted(fields.remove("CHANNELS"));
-        for(String key:new String[]{"DEFAULT","AUTOSELECT"})
-            if(fields.containsKey(key)&&!fields.remove(key).matches("YES|NO"))throw new CaptureSource.Problem(MASTER_ERROR);
-        if(!fields.isEmpty()||!playlist(link)||groups.size()>=MAX_VARIANTS||groups.put(id,link)!=null)
-            throw new CaptureSource.Problem(MASTER_ERROR);
+    private static final class Audio {
+        final URI link;
+        final String name,language;
+        final boolean primary;
+        Audio(URI page,String metadata,Map<String,List<Audio>> groups,Set<URI> links)throws CaptureSource.Problem{
+            Map<String,String> fields=attributes(metadata);
+            if(!"AUDIO".equals(fields.remove("TYPE")))throw new CaptureSource.Problem(MASTER_ERROR);
+            String id=quoted(fields.remove("GROUP-ID"));
+            name=quoted(fields.remove("NAME"));
+            link=resource(page,quoted(fields.remove("URI")));
+            language=fields.containsKey("LANGUAGE")?quoted(fields.remove("LANGUAGE")):"";
+            if(!language.isEmpty()&&!language.matches("[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}"))
+                throw new CaptureSource.Problem(MASTER_ERROR);
+            if(fields.containsKey("CHANNELS"))quoted(fields.remove("CHANNELS"));
+            primary="YES".equals(fields.get("DEFAULT"));
+            if(primary&&"NO".equals(fields.get("AUTOSELECT")))throw new CaptureSource.Problem(MASTER_ERROR);
+            for(String key:new String[]{"DEFAULT","AUTOSELECT"})
+                if(fields.containsKey(key)&&!fields.remove(key).matches("YES|NO"))throw new CaptureSource.Problem(MASTER_ERROR);
+            if(!fields.isEmpty()||!playlist(link)||links.size()>=MAX_VARIANTS||!links.add(link))
+                throw new CaptureSource.Problem(MASTER_ERROR);
+            List<Audio> options=groups.computeIfAbsent(id,key->new ArrayList<>());
+            // Never show raw names or URLs. Multiple tracks need distinct language labels.
+            for(Audio other:options)
+                if(language.isEmpty()||other.language.isEmpty()||language.equalsIgnoreCase(other.language)
+                        ||name.equalsIgnoreCase(other.name)||primary&&other.primary)
+                    throw new CaptureSource.Problem(MASTER_ERROR);
+            options.add(this);
+        }
     }
 
     static final class Variant {
         final URI master,link,audioLink;
         final String label;
         final boolean audio;
-        private Variant(URI parent,URI child,String metadata,Map<String,URI> groups)throws CaptureSource.Problem{
+        private Variant(URI parent,URI child,Map<String,String> metadata,Audio track)throws CaptureSource.Problem{
             master=parent;
             link=child;
-            Map<String,String> fields=attributes(metadata);
-            String group=fields.remove("AUDIO");
-            audioLink=group==null?null:groups.get(quoted(group));
-            if(group!=null&&audioLink==null)throw new CaptureSource.Problem(MASTER_ERROR);
+            Map<String,String> fields=new HashMap<>(metadata);
+            audioLink=track==null?null:track.link;
             String bandwidth=fields.remove("BANDWIDTH");
             String resolution=fields.remove("RESOLUTION");
             String codecs=fields.remove("CODECS");
@@ -93,7 +106,7 @@ final class HlsVod {
             if(audioLink!=null&&!audio)throw new CaptureSource.Problem(MASTER_ERROR);
             label="Advertised · "+(resolution==null?"Size not declared":resolution.replace("x"," × "))
                     +" · "+bandwidth+" bit/s\n"+(codecs==null?"Codecs not declared":
-                    codecs.substring(1,codecs.length()-1)+(audioLink!=null?" · Separate AAC":audio?" · AAC":" · No audio advertised"));
+                    codecs.substring(1,codecs.length()-1)+(track!=null?" · Separate AAC"+(track.language.isEmpty()?"":" · "+track.language):audio?" · AAC":" · No audio advertised"));
         }
     }
 
@@ -109,11 +122,12 @@ final class HlsVod {
         String[] lines=text.split("\\r?\\n");
         if(text.length()>MAX_LIST||lines.length==0||!"#EXTM3U".equals(lines[0]))
             throw new CaptureSource.Problem(MASTER_ERROR);
-        Map<String,URI> groups=new HashMap<>();
+        Map<String,List<Audio>> groups=new HashMap<>();
+        Set<URI> tracks=new HashSet<>();
         String media="#EXT-X-MEDIA:";
         for(String line:lines)if(line.startsWith(media)){
             if(line.length()>4096)throw new CaptureSource.Problem(MASTER_ERROR);
-            rendition(page,line.substring(media.length()),groups);
+            new Audio(page,line.substring(media.length()),groups,tracks);
         }
         Set<URI> links=new HashSet<>();
         String pending=null;
@@ -128,13 +142,18 @@ final class HlsVod {
                 pending=row.substring(INFO.length());
             }else{
                 URI child=resource(page,row);
-                if(!playlist(child)||groups.containsValue(child)||!links.add(child))throw new CaptureSource.Problem(MASTER_ERROR);
-                plan.choices.add(new Variant(page,child,pending,groups));
+                if(!playlist(child)||tracks.contains(child)||!links.add(child))throw new CaptureSource.Problem(MASTER_ERROR);
+                Map<String,String> fields=attributes(pending);
+                String group=fields.remove("AUDIO");
+                List<Audio> options=group==null?Collections.singletonList(null):groups.get(quoted(group));
+                if(options==null||plan.choices.size()+options.size()>MAX_VARIANTS)
+                    throw new CaptureSource.Problem(MASTER_ERROR);
+                for(Audio option:options)plan.choices.add(new Variant(page,child,fields,option));
                 pending=null;
             }
         }
-        for(Variant variant:plan.choices)groups.values().remove(variant.audioLink);
-        if(!groups.isEmpty()||pending!=null||links.isEmpty())throw new CaptureSource.Problem(MASTER_ERROR);
+        for(Variant variant:plan.choices)tracks.remove(variant.audioLink);
+        if(!tracks.isEmpty()||pending!=null||links.isEmpty())throw new CaptureSource.Problem(MASTER_ERROR);
         return plan;
     }
 

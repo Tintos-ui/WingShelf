@@ -120,7 +120,7 @@ async function localPoster(id,signal) {
   }finally{frame.close();}
 }
 
-export function createInsights({$, el, icon, api, offline, current, openMenu, nativeLink, preview}) {
+export function createInsights({$, el, icon, api, offline, current, openMenu, nativeLink, preview, manualReview}) {
   const dialog = $('insights-dialog'), opener = $('open-insights'), status = $('insights-status');
   const sections = ['overview','coverage','review','breakdown','device'].map(key => $('insights-' + key));
   const lists = ['types','suggestions','sources','formats','folders','tags','history','duplicates','empty-list','unused-list'].map(key => $('insights-' + key));
@@ -148,6 +148,8 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
 
   function reset() {
     clearVisual();
+    $('compare-selection').hidden=$('compare-help').hidden=true;
+    $('compare-selection').onclick=null;
     $('coverage-groups').replaceChildren();
     $('coverage-report').value=$('coverage-note').textContent='';
     $('coverage-details').open=false;
@@ -184,7 +186,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       button.onclick = () => {
         if (!dialog.open || request !== token || current().status?.libraryKey !== scope) return;
         const label=section==='coverage'?stat.label+' · Snapshot':stat.label;
-        if (preview(stat.ids.slice(), label, ruleFor(section,stat))) close();
+        if (preview(stat.ids.slice(), label, ruleFor(section,stat), section==='duplicates'||section==='similar')) close();
         else status.textContent = 'The gallery is loading. Try again in a moment.';
       };
     }
@@ -421,8 +423,26 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
       $('insights-overview').hidden=$('insights-coverage').hidden=$('insights-breakdown').hidden=true;
       $('people-library').hidden=!state.standalone||!state.localTrashReady||!ok;
       if(!$('people-library').hidden)nativeLink($('people-library'),'people',[],'People & Characters',!state.metadataBusy);
+      if(ok&&state.standalone){
+        const manual=manualReview(),button=$('compare-selection');
+        $('compare-help').hidden=false;
+        if(manual){
+          button.hidden=false;
+          button.textContent='Compare & pick · '+number(manual.count)+' selected';
+          button.onclick=()=>{
+            if(!dialog.open||request!==token)return;
+            if(!manual.valid()){
+              button.hidden=true;
+              status.textContent='Selection changed. Refresh to review it.';
+              return;
+            }
+            close();
+            return manual.start();
+          };
+        }
+      }
       $('organization-help').textContent=state.standalone?
-        'Select one image in the gallery for Find similar images, or 2–100 items for Compare & pick. Use selection actions for tags and bulk rename.':
+        'Select one image in the gallery for Find similar images. Use selection actions for tags and bulk rename.':
         offline?'Check downloaded previews only. Compare & pick requires an on-device library.':
         'Review authorized catalog metadata. Open downloaded media offline for color search. Local comparisons require an on-device library.';
     }else{
@@ -462,7 +482,7 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
 
 // A temporary selection, never a catalog mutation. Reuse the gallery's local
 // snapshot, including its revision and hidden-item checks, even in Insights.
-export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,allowed,showPicks}){
+export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,inGroup=()=>false,allowed,showPicks}){
   const motion=$('motion-scan'),hint=$('motion-note');
   const search=$('reference-search'),more=$('reference-more'),review=$('reference-review');
   const note=$('shortlist-note'),originalNote=note.textContent;
@@ -492,8 +512,8 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
   function update(count,available){
     if(history&&!current(history.after)){history=null;undo.hidden=true}
     if(session&&!current(session.scope))close();
-    open.hidden=!available;
     const single=count===1&&available&&canSearch();
+    open.hidden=!single&&(!available||!inGroup()||count<2);
     open.textContent=single?'Find similar images':'Compare & pick (2–100)';
     open.disabled=!single&&(count<2||count>100);
   }
@@ -517,11 +537,13 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
         el('span','',String(row.ext||'').toUpperCase()+' · '+size(row.size)),
         el('span','',row.rating?row.rating+' / 5':'Unrated'));
     }
-    status.textContent=picks.size+' of '+rows.length+' picked. Reference '+(ref+1)+' · Candidate '+(index+1)+'.';
+    status.textContent=picks.size+' of '+rows.length+' picked.'+
+      (rows.length>2?' Reference '+(ref+1)+' · Candidate '+(index+1)+'.':'');
     if(session.evidence){
       const n=session.evidence.get(rows[index].id);
       status.textContent+=n?' '+n+'/8 consecutive samples resemble the original selection.':' Original search image.';
     }
+    $('shortlist-nav').hidden=$('shortlist-pin').hidden=$('shortlist-cycle').hidden=rows.length===2;
     $('shortlist-prev').disabled=$('shortlist-next').disabled=rows.length===2;
     if(session.task){
       apply.disabled=!picks.size;
@@ -619,13 +641,22 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
   };
   more.onclick=()=>scanMore(session);
   review.onclick=()=>compare(session);
-  open.onclick=async()=>{
+  function manualReview(){
     const scope=selection();
+    if(!scope||scope.ids.length<2||scope.ids.length>100)return null;
+    return {count:scope.ids.length,valid:()=>current(scope),start:()=>current(scope)&&begin(scope)};
+  }
+  open.onclick=()=>{
+    const scope=selection();
+    if(scope&&(scope.ids.length===1||inGroup()))return begin(scope);
+  };
+  async function begin(scope){
     if(!scope||session||!scope.ids.length||scope.ids.length>100)return;
     const single=scope.ids.length===1;
     if(single&&!canSearch())return;
     const s=session={scope,picks:new Set(),ref:0,index:1,ids:scope.ids};
     controls.hidden=true;
+    $('shortlist-help').open=false;
     search.hidden=!single;
     $('shortlist-title').textContent=single?'Find similar images':'Compare & pick';
     dialog.showModal();
@@ -663,7 +694,7 @@ export function createShortlist({$,el,api,selection,replace,canSearch=()=>false,
     const ids=history.before;
     reset();
     replace(ids);
-    open.focus();
+    (open.hidden?$('selection-more'):open).focus();
   };
-  return {update,reset,close};
+  return {update,reset,close,manualReview};
 }

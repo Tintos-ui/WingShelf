@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {createMediaFeed,feedSettings,feedBookmark} from '../public/media-feed.mjs';
+import {createMediaFeed,feedSettings,feedBookmark,fixedFeeds} from '../public/media-feed.mjs';
 import {defaults} from '../public/preferences.mjs';
 import {createDom} from './dom-fixture.mjs';
 
@@ -399,4 +399,48 @@ test('legacy pin setting, a failed preference write and session-scoped help',asy
  await feed.open(['B']);
  assert.doesNotMatch($('resume-help').textContent,/selection/);
  feed.close();
+});
+
+test('fixed feeds persist independent positions and reject stale writes after deletion and recreation',()=>{
+  const data=new Map(),storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  const one=fixedFeeds(storage,'local1'),two=fixedFeeds(storage,'local2');
+  one.create('Order A',['z','a','b']);
+  one.create('Order B',['a','b','z']);
+  two.create('Order A',['b','z']);
+  const [b,a]=one.list();
+  assert(one.remember(a,'b'));
+  assert(one.remember(b,'a'));
+  assert(!one.remember(b,'not-a-member'));
+  assert(!two.remember(a,'b'));
+  assert.equal(two.list()[0].last,null);
+  const reopened=fixedFeeds(storage,'local1');
+  assert.deepEqual(reopened.list().map(r=>[r.ids,r.last]),[[['a','b','z'],'a'],[['z','a','b'],'b']]);
+  assert(!one.remove({...a,ids:['b','z','a']}));
+  assert(one.remove(a));
+  one.create('Order A',a.ids);
+  assert(!one.remember(a,'b'));
+  assert(!one.remove(a));
+  assert.equal(one.list()[0].last,null);
+  assert.equal(one.list()[1].last,'a');
+});
+
+test('fixed feeds enforce limits, reject corrupted or foreign data and preserve storage on failure',()=>{
+  let raw;
+  const storage={getItem:()=>raw,setItem:(_,v)=>{raw=v}};
+  const feeds=fixedFeeds(storage,'one');
+  const ids=Array.from({length:500},(_,i)=>'id'+i);
+  for(const invalid of [[],['a','a'],['bad id'],[...ids,'extra']])assert.throws(()=>feeds.create('Demo',invalid));
+  for(const invalid of [' ','x'.repeat(61),'unsafe\nname'])assert.throws(()=>feeds.create(invalid,['a']));
+  for(let i=0;i<12;i++)feeds.create('ok '+i,ids);
+  const original=raw;
+  assert.throws(()=>feeds.create('overflow',ids));
+  assert.throws(()=>fixedFeeds(storage,'foreign').list());
+  const row=feeds.list()[0];
+  storage.setItem=()=>{throw Error('Quota')};
+  assert.throws(()=>feeds.remember(row,'id2'),/storage/);
+  assert.equal(raw,original);
+  for(raw of ['{','',JSON.stringify({library:'one',feeds:[{...row,last:'unexpected'}]})]){
+    assert.throws(()=>feeds.list(),/unavailable/);
+    assert.throws(()=>feeds.create('new',['x']),/unavailable/);
+  }
 });

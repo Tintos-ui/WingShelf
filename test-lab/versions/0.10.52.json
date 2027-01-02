@@ -1,0 +1,1429 @@
+{
+  "version": "0.10.52",
+  "from": "v0.10.49",
+  "fromCode": 951,
+  "fromCommit": "a7597af817d468846cbd11140abb191581531939",
+  "developmentFrom": "e97f2e86769a86f2925856393fd60b9eb302bea5",
+  "deviceStages": [
+    {
+      "stage": "feedConnected",
+      "check": "feed-connected",
+      "phase": "connected"
+    },
+    {
+      "stage": "videoToolsOffline",
+      "check": "video-tools-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "longGifOffline",
+      "check": "long-gif-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "feedOffline",
+      "check": "feed-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "standaloneOffline",
+      "check": "standalone-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "captureRestoreOffline",
+      "check": "capture-restore-offline",
+      "phase": "offline"
+    },
+    {
+      "stage": "localAiConnected",
+      "check": "local-ai-connected",
+      "phase": "connected"
+    }
+  ],
+  "features": [
+    {
+      "name": "Library-specific Local AI entry and isolated sample review",
+      "tests": [
+        "device:local-ai-connected",
+        "device:standalone-offline",
+        "java:AiReviewGrantTest",
+        "node:sample-review.test.mjs"
+      ],
+      "device": "Open the gallery menu on a paired PC library and on-device. Check scope and access guidance. In debug only, review synthetic colors, cancel, merge and undo.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Open PC gallery menu",
+            "expected": "Same dialog as Privacy",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open local gallery menu",
+            "expected": "Only a synthetic test in debug",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Two concurrent sends",
+            "expected": "One grant spent once",
+            "evidence": "java:AiReviewGrantTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Other library, peer or bytes",
+            "expected": "Deny stale or mismatched input",
+            "evidence": "java:AiReviewGrantTest"
+          },
+          {
+            "scenario": "Repeated or stale sample in a marked group",
+            "expected": "Refuse all changes and preserve undo history",
+            "evidence": "node:sample-review.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel before dispatch",
+            "expected": "No pixels sent",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Merge then undo",
+            "expected": "Sample only, no library edits",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Locate settings and navigate from AI status to library management",
+      "tests": [
+        "browser:media",
+        "device:local-ai-connected",
+        "device:standalone-offline",
+        "device:offline"
+      ],
+      "device": "Check Find with the soft keyboard, touch feedback and Back from Libraries on the phone.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Find playback speed",
+            "expected": "Focus the existing select",
+            "evidence": "browser:media"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open Libraries from unpaired status",
+            "expected": "Show the native library picker",
+            "evidence": "device:standalone-offline"
+          },
+          {
+            "scenario": "Open AI status after stopping the PC fixture",
+            "expected": "Offline guidance without model discovery",
+            "evidence": "device:offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Search for haptic",
+            "expected": "Only the Android setting appears",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Locate a switch",
+            "expected": "Do not toggle it",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close with Escape",
+            "expected": "Preserve active category",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Back from picker",
+            "expected": "Return to the original local scope",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reversible viewer presets and quick control discovery",
+      "tests": [
+        "browser:media",
+        "device:local-ai-connected"
+      ],
+      "device": "Open Viewer & playback, reduce autoplay, undo, check keyboard and Back in both orientations.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Apply quieter playback",
+            "expected": "Turn off automatic starts and mute videos",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Open quick controls via Find",
+            "expected": "Focus the matching shortcut without moving it",
+            "evidence": "browser:media"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Undo restore defaults",
+            "expected": "Recover custom video limit",
+            "evidence": "browser:media"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Undo preset",
+            "expected": "Restore only touched preferences",
+            "evidence": "device:local-ai-connected"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close settings",
+            "expected": "Clear transient undo",
+            "evidence": "browser:media"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Change tab",
+            "expected": "Preserve appearance",
+            "evidence": "browser:media"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Save and reopen live label combinations within one offline library",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleTest"
+      ],
+      "device": "Filter by folder, tags or search first. Save a combination, reopen, check the current matches and restore the original gallery.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Match both aliases",
+            "expected": "Open the reviewed result",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Search a second name",
+            "expected": "Keep active scope",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Union or difference",
+            "expected": "No silent changes",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Reject unknown labels",
+            "expected": "No data sent or written",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel filtering",
+            "expected": "Return without applying",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open and leave filtered gallery",
+            "expected": "Preserve originals",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Android mutual TLS to an isolated synthetic runner",
+      "tests": [
+        "device:standalone-offline",
+        "java:AiReviewGrantTest"
+      ],
+      "device": "Debug-only test on disposable emulator. Real pairing and inference unavailable.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Confirm both peers",
+            "expected": "Open the reviewed result",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Restrict to one library",
+            "expected": "Keep active scope",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Reconnect after revocation",
+            "expected": "No silent changes",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Reject wrong certificate",
+            "expected": "No data sent or written",
+            "evidence": "java:AiReviewGrantTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel before dispatch",
+            "expected": "Return without applying",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Remember a scoped peer, reject changed identity, review again, revoke and re-enroll",
+            "expected": "Preserve originals",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review encoded JPEG before saving a copy",
+      "tests": [
+        "device:standalone-offline",
+        "java:ImageEditTest"
+      ],
+      "device": "Rotate a local PNG, review a smaller JPEG, cancel then export to Files and compare the original.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Save JPEG to Files",
+            "expected": "Show JPEG export status and decode a separate 80 × 128 JPEG",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Rotate first",
+            "expected": "Respect oriented dimensions",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Pick quality 78",
+            "expected": "Show JPEG rendering and ready states, quality and encoded size",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Exceed working edge",
+            "expected": "Reject enlargement",
+            "evidence": "java:ImageEditTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel the picker",
+            "expected": "Show destination prompt then cancellation without a write or file change",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Save PNG after export",
+            "expected": "Keep original and add one PNG",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Distinguish GIF rendering, unsaved review and saved output",
+      "tests": [
+        "device:standalone-offline",
+        "device:video-tools-offline"
+      ],
+      "device": "Discard a short local preview, retry and save once. Check the opened item, original and Files handoff separately.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Save and open a local GIF",
+            "expected": "Display the new catalog ID in detail",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Preview a downloaded clip and close",
+            "expected": "Remove the temporary file without a library write",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Set 0.200 to 0.800 seconds",
+            "expected": "Render a narrow animated range",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Discard the first preview",
+            "expected": "Preserve catalog revision and remove temporary GIF",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Retry with the retained range",
+            "expected": "Decode one new animated file and leave the source intact",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Return from the opened copy",
+            "expected": "Close detail and retain library access",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Choose an oriented aspect crop and position",
+      "tests": [
+        "device:standalone-offline"
+      ],
+      "device": "Check touch placement and trimming in portrait and landscape.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Rotate and fit 4:5",
+            "expected": "Show 148 × 185 on a 150 × 240 canvas",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use the local library",
+            "expected": "Save a new PNG without touching the original",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Position a transparent asymmetric image",
+            "expected": "Match oriented source pixels including alpha",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Cancel square crop",
+            "expected": "Leave one original and the rotated canvas",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Reopen crop after cancellation",
+            "expected": "Allow a fresh preset and bottom alignment",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Preview then save",
+            "expected": "Show two gallery entries and decode the new copy",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reviewed manual label batches",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleTest"
+      ],
+      "device": "Select two local items, review two labels, cancel, commit and undo.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Review two labels on original and copy",
+            "expected": "Add only two missing links",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "On-device selection with a saved rule",
+            "expected": "Keep the existing rule and aliases",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Previously linked and unassigned items",
+            "expected": "Retain original assignments",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale writer and unknown label",
+            "expected": "Reject the entire batch",
+            "evidence": "java:PeopleTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Return from review and undo after applying",
+            "expected": "Restore both previous link sets",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open selection actions after cropping",
+            "expected": "Keep selection for subsequent metadata edits",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Optional portable manual combinations",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleBackupTest"
+      ],
+      "device": "Review combination counts and restore into a separate local library.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Restore with labels",
+            "expected": "Reopen Nova and Mica with the alias intact",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Portrait and landscape",
+            "expected": "Review the same selection and undo in each orientation",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Legacy v1 and v2",
+            "expected": "Restore without manufacturing rules",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Unknown keys or duplicate rules",
+            "expected": "Reject malformed combinations",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Failed registration",
+            "expected": "Remove the new copy and preserve originals",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "First without second",
+            "expected": "Keep both directions distinct under fresh IDs",
+            "evidence": "java:PeopleBackupTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reviewed complete video import and Android document recovery",
+      "tests": [
+        "java:CaptureSourceTest",
+        "device:capture-restore-offline"
+      ],
+      "device": "On a phone, send permitted links and check the chosen destination. Compare source bytes after direct save and after choosing an existing download. Check picker cancellation.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Review and save a complete extensionless MP4",
+            "expected": "Reopen one original identical to the staged bytes",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Receive an ordered image and MP4 pair via the capture intent",
+            "expected": "Preserve order and source metadata without implicitly downloading",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "MP4 and generic binary transport labels",
+            "expected": "Check signatures and container structure independently of the suffix",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "HTML or truncated content labelled as MP4",
+            "expected": "Reject before import",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Preview failed on a permitted ordinary file",
+            "expected": "Choose an existing download and review before importing",
+            "evidence": "physical"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "File changes after preview",
+            "expected": "Do not add an item when the reviewed digest differs",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Return to skipped Web Capture links in the active review",
+      "tests": [
+        "device:standalone-offline",
+        "java:CaptureSourceTest"
+      ],
+      "device": "Try skipping links on a phone and return before closing. Verify the destination folder and discard unsaved changes deliberately.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Skip one of two links then return",
+            "expected": "First original link reappears without a request",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use a shared list with a chosen folder",
+            "expected": "Keep the folder through a skip and return",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Mix skipped, saved and pending media",
+            "expected": "Keep skipped and remaining candidates in order without a saved item",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Start a new review",
+            "expected": "No carry-over of skipped media",
+            "evidence": "java:CaptureSourceTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Skip the restored item again",
+            "expected": "Return to the second candidate without a duplicate",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Close review after returning",
+            "expected": "No added original or library switch",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Rolling UTC windows for imported media",
+      "tests": [
+        "device:standalone-offline",
+        "node:search-organization.test.mjs",
+        "java:OrganizationStoreTest"
+      ],
+      "device": "Save Last 7 days in a local library and reopen after UTC midnight. Compare a paired fixed range.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Save Last 7 days and reopen after reset",
+            "expected": "Restore the rolling rule and the imported tile",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Persist per local library",
+            "expected": "New store reads seven days and a second library stays empty",
+            "evidence": "java:OrganizationStoreTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Cross leap day and combine metadata criteria",
+            "expected": "Only imported records inside both bounds qualify",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Attempt to undo a changed or foreign rule",
+            "expected": "Reject stale or cross-library undo",
+            "evidence": "node:search-organization.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Undo the new rule after reopening",
+            "expected": "Remove only that saved search",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Clear dates and open the original",
+            "expected": "Continue to local manual label assignment",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reviewed fill and append for local descriptions and links",
+      "tests": [
+        "device:standalone-offline",
+        "node:insights-ui.test.mjs",
+        "java:BulkMetadataTest"
+      ],
+      "device": "Inspect a mixed local selection with long notes on a phone, cancel once and verify undo after applying.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Preview and append a note to two local items",
+            "expected": "Both descriptions include one note",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Mixed blank and filled link or description",
+            "expected": "Only reviewed blank IDs are sent in fill mode",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "100 records, repeated note and overflow",
+            "expected": "Only missing final notes change and excessive output is blocked",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Foreign or unexpectedly populated record",
+            "expected": "No partial writes",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Close before applying and then undo a committed edit",
+            "expected": "Keep original snapshot after cancel and restore both values after undo",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Check both tag sets and reopen rating edit",
+            "expected": "Preserve tags and previous batch flows",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Independent positions for saved search feeds",
+      "tests": [
+        "device:standalone-offline",
+        "node:feed-ui.test.mjs"
+      ],
+      "device": "Alternate two rolling searches on the phone. Confirm expired items stay out and music requires an explicit restart.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Save a local feed, swipe, leave and resume",
+            "expected": "Return to the second image by ID",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Alternate two profiles and libraries",
+            "expected": "Positions remain scoped to each search and library",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Open a saved folder after changing its type filter",
+            "expected": "Do not display an excluded item",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Invalid ID or unavailable storage",
+            "expected": "Discard invalid data and allow normal feed use",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Choose From start after a stale bookmark",
+            "expected": "Open the first current result",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Return via Android Back and resume",
+            "expected": "Auto stays off and the filtered gallery returns",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Single-track playlist repair and complete replacement grants",
+      "tests": [
+        "device:feed-offline",
+        "java:FeedTracksTest"
+      ],
+      "device": "Test device-specific picker, file migration, audio focus and headset behavior with disposable audio.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose a synthetic WAV for the second missing entry",
+            "expected": "Android grants persistent read access and only the selected position changes",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Repair an entry at the playlist limit",
+            "expected": "Preserve all 64 positions without reordering",
+            "evidence": "java:FeedTracksTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Use duplicate, foreign-scheme or missing-grant replacements",
+            "expected": "Reject incomplete replacement lists",
+            "evidence": "java:FeedTracksTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Cancel the system document picker",
+            "expected": "The stored queue stays unchanged",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Remove the repaired track",
+            "expected": "Release playback and its persisted read grant",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Play and pause after the picker returns",
+            "expected": "Playback starts only on Play and skips the inaccessible entry",
+            "evidence": "device:feed-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Play a fixed gallery selection in Media Feed",
+      "tests": [
+        "device:standalone-offline",
+        "node:feed-ui.test.mjs"
+      ],
+      "device": "Check touch target, audio transitions and Back on a phone.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Play three selected media in a larger gallery",
+            "expected": "Follow display order and stop at the final item",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Select all across pages",
+            "expected": "Include IDs beyond the first 60 rows",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Play a still, a video and an animation",
+            "expected": "Keep normal player controls",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Change library during launch",
+            "expected": "Cancel before showing the previous library",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Press Back while resolving IDs",
+            "expected": "Keep the original selection",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Leave the one-time session",
+            "expected": "Preserve scroll, selection and Continue feed",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review mixed pasted media and retain original files after revocation",
+      "tests": [
+        "device:capture-restore-offline",
+        "java:ImportBreakdownTest"
+      ],
+      "device": "Try keyboard and context-menu GIF paste. Check which original the provider offers.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Paste GIF and PNG",
+            "expected": "Review one of each and import both",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Recreate the activity offline",
+            "expected": "Show both local previews",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "A still poster and three-frame GIF",
+            "expected": "Preserve both types and all bytes",
+            "evidence": "device:capture-restore-offline"
+          },
+          {
+            "scenario": "500 URIs with missing and denied types",
+            "expected": "Only the first 32 described, all 500 retained",
+            "evidence": "java:ImportBreakdownTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Cancel review",
+            "expected": "No catalog item",
+            "evidence": "device:capture-restore-offline"
+          },
+          {
+            "scenario": "Close during a delayed provider response",
+            "expected": "No further calls or stale result",
+            "evidence": "java:ImportBreakdownTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Revoke both grants and reopen",
+            "expected": "Read the local copies with provider inaccessible",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Submit the same clip after cancelling",
+            "expected": "Only two unique originals",
+            "evidence": "device:capture-restore-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review the actual MP4 copy and optionally remove audio",
+      "tests": [
+        "device:standalone-offline",
+        "device:video-tools-offline",
+        "java:Mp4TracksTest"
+      ],
+      "device": "Check first-frame preview, speech sync, output orientation and Android Files cancellation with an authorized short clip.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Trim a local AVC clip and remove the audio",
+            "expected": "One new playable MP4 with no audio track",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Trim downloaded media offline",
+            "expected": "Decode the first frame from temporary output",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Keep supported AAC or explicitly omit multiple tracks",
+            "expected": "Require a matching output layout",
+            "evidence": "java:Mp4TracksTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Interrupt a trim, discard a preview",
+            "expected": "Delete temporary file and preserve original bytes and catalog",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Try an interval between keyframes",
+            "expected": "Reject and clean up the temporary file",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Prepare again with Remove audio enabled",
+            "expected": "Show the new keyframe, measured duration and no audio before saving",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Save an authorized finite HLS video as a reviewed MP4",
+      "tests": [
+        "device:capture-restore-offline",
+        "java:HlsVodTest",
+        "device:video-tools-offline"
+      ],
+      "device": "Try a permitted short, same-host AVC/AAC media playlist and verify audio after reopening offline.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Review two synthetic parts",
+            "expected": "Save one MP4 with an audio track",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Find video in HTML",
+            "expected": "Exclude the poster",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Read AVC and AAC",
+            "expected": "Decode both outputs",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Encounter a key or foreign host",
+            "expected": "Refuse the playlist",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel and retry",
+            "expected": "Leave the catalog unchanged until Save",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Open the local import menu",
+            "expected": "Reach Web video downloader",
+            "evidence": "device:capture-restore-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Feed preference and visible bulk edit choices",
+      "tests": [
+        "device:feed-offline",
+        "java:BulkMetadataTest",
+        "node:media-feed.test.mjs",
+        "device:standalone-offline"
+      ],
+      "device": "Check visibility across restart and clear a disposable description, then undo.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Choose persistent controls",
+            "expected": "Keep the preference",
+            "evidence": "device:feed-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Reopen local selection",
+            "expected": "Display field actions",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Change visibility on older settings",
+            "expected": "Respect prior preference",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Edit stale data",
+            "expected": "Reject the write",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Undo text clearing",
+            "expected": "Restore prior metadata",
+            "evidence": "java:BulkMetadataTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Review then cancel",
+            "expected": "Keep prior revision",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Three export modes on one video selection",
+      "tests": [
+        "device:standalone-offline",
+        "device:video-tools-offline"
+      ],
+      "device": "Preview a range and switch between Trim and Frames. Check the saved copy separately.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Play a source range",
+            "expected": "Reach preview completion",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Use offline video",
+            "expected": "Render a GIF",
+            "evidence": "device:video-tools-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Switch modes",
+            "expected": "Keep selected range",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Discard the MP4",
+            "expected": "Keep original bytes",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Stop GIF then retry",
+            "expected": "Render a new preview",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Disclose precise timing",
+            "expected": "Allow fine adjustments",
+            "evidence": "device:video-tools-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Review an HLS quality and save synchronized separate audio and video",
+      "tests": [
+        "device:capture-restore-offline",
+        "java:HlsVodTest",
+        "java:ClearFragmentsTest"
+      ],
+      "device": "Choose a quality on a short authorized HTTPS VOD source. Check sound, timing and playback after reopening offline.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Select the advertised 160 × 96 video and its AAC rendition",
+            "expected": "Read nine HTTPS resources and save one MP4",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Review a master before choosing",
+            "expected": "Leave media requests at zero until confirmed",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Receive MP4 MIME on AAC",
+            "expected": "Decode both tracks with the expected packet counts and timing",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Reject cross-origin and encrypted parts",
+            "expected": "No unsupported download or implicit fallback",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Cancel the quality list and reopen",
+            "expected": "Return to the original options before downloading",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Save and open the stored bytes",
+            "expected": "Decode AVC and non-silent AAC",
+            "evidence": "device:capture-restore-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Save a temporary gallery and resume an independent feed",
+      "tests": [
+        "device:standalone-offline",
+        "node:media-feed.test.mjs",
+        "node:feed-ui.test.mjs"
+      ],
+      "device": "Save a reordered temporary gallery. Resume after Back and check the ordinary Continue position.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Save three picks",
+            "expected": "Saved list shows a start action",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Other library",
+            "expected": "No cross-library playback",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Open gallery",
+            "expected": "Keep original when working on the copy",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Switch libraries",
+            "expected": "Cancel pending resolution",
+            "evidence": "node:feed-ui.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Unavailable media",
+            "expected": "Only available items can play",
+            "evidence": "node:media-feed.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Swipe and reopen",
+            "expected": "Resume item two without changing Continue",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Limit comparison tools to duplicate and similarity review",
+      "tests": [
+        "node:insights-ui.test.mjs",
+        "device:standalone-offline"
+      ],
+      "device": "Compare a duplicate pair and check that metadata results omit comparison actions.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Review duplicates",
+            "expected": "Compare available",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Metadata search",
+            "expected": "No comparison action",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Paired library",
+            "expected": "No local cleanup",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale selection",
+            "expected": "No change",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Leave review",
+            "expected": "Clear context",
+            "evidence": "node:insights-ui.test.mjs"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Review two candidates",
+            "expected": "Require confirmation for changes",
+            "evidence": "device:standalone-offline"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Select an explicit declared HLS audio language",
+      "tests": [
+        "java:HlsVodTest",
+        "device:capture-restore-offline"
+      ],
+      "device": "Choose a language within a quality and listen to the saved MP4 on a permitted source with actual speech.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Pick second audio",
+            "expected": "Only its playlist and segments fetched",
+            "evidence": "device:capture-restore-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Shared video URL",
+            "expected": "Keep audio choices distinct",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "One rendition",
+            "expected": "Preserve existing direct choice",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Duplicate language",
+            "expected": "Reject ambiguous playlist",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Missing language",
+            "expected": "Reject ambiguous group",
+            "evidence": "java:HlsVodTest"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Save and reopen",
+            "expected": "AVC and selected AAC payload verified",
+            "evidence": "device:capture-restore-offline"
+          }
+        ]
+      }
+    }
+  ]
+}

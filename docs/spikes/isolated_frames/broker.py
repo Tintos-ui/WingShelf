@@ -16,8 +16,12 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from private_transfer import Pair, digest, require
 
-WORKER_SHA = bytes.fromhex("c02dfe473c8a8c4d7a27d5d2ea85253926a79ac4a674a6ebb0c8b31a5ac80fce")
-FILES = {
+WORKER_SHA = bytes.fromhex("6580d495f6819e1bdc9cb9abae048951c110e403db7e97cbc11cfeac20d911cd")
+ACTIONS = {
+    "neutral-0.gif": "3adbb9ab7ef981b9b34879cc7ee3115ce7ddda67d6c4f0d411b3f68eb6a3fbbc",
+    "neutral-1.gif": "010b7c505301948f07105a005e989c2af2f52ae736be2ff39b8ff9a1b524c5b2",
+}
+FILES = {**ACTIONS,
     "A.png": "de40a62c27e9fb628bb60442ec5f546d28cba584cf5da05dd76dda6a5677cb10",
     "B.jpg": "9df2f220410269814adab03346947cc65478bf0c6c538639acd3a8a40a20e9e0",
     "loop.webp": "c0c5ea3910000319168797e2acc2440c7ae4a4e3ae4c793de6660542e0512cb5",
@@ -29,7 +33,8 @@ MAX_REPLY = 32 + 8 * FRAME.size
 def fixture(name):
     require(name in FILES)
     root = HERE.parents[2] / "apps/mobile-viewer/app/src/debug/assets/tagger"
-    data = base64.b64decode((root / (name + ".b64")).read_bytes().strip(), validate=True)
+    file = HERE / (name[:-4]+".b64") if name in ACTIONS else root / (name+".b64")
+    data = base64.b64decode(file.read_bytes().strip(), validate=True)
     require(sha256(data).hexdigest() == FILES[name])
     return data
 

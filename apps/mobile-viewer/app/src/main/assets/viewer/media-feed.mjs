@@ -16,6 +16,66 @@ export function feedBookmark(storage,library,id){
     return uniqueIds([storage.getItem(key)])[0]||null;
   }catch{return null}
 }
+// An explicit local snapshot. A name can be reused after deletion, so a
+// delayed bookmark must match the original record and its immutable order.
+export function fixedFeeds(storage,library){
+  const key=settingsKey+':fixed:'+library;
+  const validName=s=>typeof s==='string'&&s.length>0&&s.length<=60&&s===s.trim()&&!/[\x00-\x1f\x7f]/.test(s);
+  const validIds=ids=>Array.isArray(ids)&&ids.length>0&&ids.length<=500&&uniqueIds(ids).length===ids.length;
+  const invalid=()=>{throw Error('Saved feeds unavailable. Device storage could not be read safely.')};
+  function list(){
+    if(!uniqueIds([library]).length)invalid();
+    let data;
+    try{
+      const raw=storage.getItem(key);
+      if(raw==null)return [];
+      if(raw.length>650000)invalid();
+      data=JSON.parse(raw);
+    }catch{invalid()}
+    const feeds=data?.feeds;
+    if(data?.library!==library||!Array.isArray(feeds)||feeds.length>12)invalid();
+    const keys=new Set(),names=new Set();
+    for(const row of feeds){
+      if(typeof row?.key!=='string'||!/^[0-9a-f]{32}$/.test(row.key)||keys.has(row.key)||
+        !validName(row.name)||names.has(row.name.toLowerCase())||!validIds(row.ids)||
+        row.last!==null&&!row.ids.includes(row.last))invalid();
+      keys.add(row.key);names.add(row.name.toLowerCase());
+    }
+    return feeds;
+  }
+  function save(feeds){
+    try{storage.setItem(key,JSON.stringify({library,feeds}))}
+    catch{throw Error('Could not save feeds. Check free storage and try again.')}
+  }
+  function match(feeds,row){
+    return feeds.find(f=>f.key===row.key&&f.name===row.name&&f.ids.length===row.ids.length&&f.ids.every((id,i)=>id===row.ids[i]));
+  }
+  return {
+    list,
+    create(name,ids){
+      name=name.trim();
+      if(!validName(name))throw Error('Enter a feed name up to 60 characters.');
+      if(!validIds(ids))throw Error('Choose between 1 and 500 different items.');
+      const feeds=list();
+      if(feeds.some(row=>row.name.toLowerCase()===name.toLowerCase()))throw Error('That name is already in use.');
+      if(feeds.length>=12)throw Error('Remove a saved feed first. Each library can keep 12.');
+      const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+      save([{key,name,ids,last:null},...feeds]);
+    },
+    current:row=>match(list(),row),
+    remember(row,id){
+      const feeds=list(),target=match(feeds,row);
+      if(!target||!target.ids.includes(id))return false;
+      if(target.last!==id){target.last=id;save(feeds)}
+      return true;
+    },
+    remove(row){
+      const feeds=list(),target=match(feeds,row);
+      if(!target)return false;
+      save(feeds.filter(f=>f!==target));return true;
+    }
+  };
+}
 // Separate from Continue feed. Persist only pairs of search and item IDs.
 // Keep the most recently used 50, even if a search list is never refreshed.
 export function profilePositions(storage,library){
@@ -443,6 +503,8 @@ export function createMediaFeed({document,storage,nativeVideo,fetchRows,getPrefe
     auto=false;
     showPreference();
     $('resume-help').textContent=scope==='selected'?'One-time selection · Back returns to your selection. No feed positions change.':
+      scope==='temporary'?'Temporary gallery · Back keeps your order here. Continue feed stays unchanged.':
+      scope==='fixed'?'Saved feed · Resume remembers this item separately. Continue feed and saved searches keep their positions.':
       scope==='profile'?'Saved search · Each search keeps its own Resume position. Continue feed also follows your last item.':
       scope==='session'?'This session only · Back returns to the gallery.':
       'Gallery · Continue feed returns to this item if it matches your current filters.';

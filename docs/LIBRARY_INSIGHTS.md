@@ -77,8 +77,8 @@ Open an on-device library or a downloaded offline subset, then choose **Media Or
 
 ## Compare and pick
 
-1. Open a similar set in an on-device library or start in the gallery. Choose **Select & manage** and select 2–100 items. Open **More selection actions → Compare & pick**.
-2. Compare the fixed reference with each candidate. **Previous** and **Next** cycle through the others. **Use candidate as reference** swaps the two positions. Check title, dimensions, format, size and rating. Some items lack posters. A matching preview alone cannot establish identical content.
+1. In an on-device library, open a duplicate group or a visually similar set in **Media Organization**. Choose **Select & manage**, select 2–100 items, then open **More selection actions → Compare & pick**. To review suspected duplicates of your own, select 2–100 items in the main gallery, then open **Media Organization → Duplicate review → Compare & pick**.
+2. Compare the fixed reference with each candidate. For sets larger than two, **Previous** and **Next** cycle through candidates. **Swap sides** puts the current candidate on the left as the new reference. Open **How does comparison work?** for help. Check title, dimensions, format, size and rating. Some items lack posters. A matching preview alone cannot establish identical content.
 3. Use **Pick** on either side to toggle a choice. Picks stay with the item when it moves. Cancel or press Back to discard them.
 4. Choose **Select picked items** to narrow the selection in its original order. **Restore selection** reverses the last reduction while that selection and gallery remain current. Leaving selection mode, changing the selection or refreshing the library can clear this temporary history.
 

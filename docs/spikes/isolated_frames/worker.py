@@ -1,4 +1,5 @@
 """Disposable Linux decoder. Only invoked by broker with allowlisted synthetic assets."""
+import copy  # GIF palette copying is lazy; preload before the syscall filter.
 import ctypes
 import errno
 from hashlib import sha256
@@ -9,7 +10,7 @@ import socket
 import struct
 import sys
 
-from PIL import Image, JpegImagePlugin, PngImagePlugin, WebPImagePlugin
+from PIL import Image, GifImagePlugin, JpegImagePlugin, PngImagePlugin, WebPImagePlugin
 
 
 def require(ok):
@@ -46,7 +47,7 @@ def isolate():
 
 
 def decode(data):
-    with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as image:
+    with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
         n = getattr(image, "n_frames", 1)
         require(1 <= n <= 8 and 0 < image.width <= 320 and 0 < image.height <= 240)
         frames = bytearray()

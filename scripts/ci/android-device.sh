@@ -242,7 +242,7 @@ direct_upgrade() {
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
-if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 || "$current" == 949 || "$current" == 950 || "$current" == 951 || "$current" == 952 || "$current" == 953 ]]; then
+if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 || "$current" == 949 || "$current" == 950 || "$current" == 951 || "$current" == 952 || "$current" == 953 || "$current" == 954 ]]; then
   bash scripts/spikes/video-control.sh
   bash scripts/spikes/firefox-android.sh | tee "$out/firefox-control.log"
   adb uninstall org.mozilla.firefox
@@ -284,29 +284,24 @@ run_extra() {
     if [[ "$stage" == standaloneOffline ]] && (( current >= 936 )); then
       python scripts/ci/bridge_fixture.py > "$out/bridge.log" &
       bridge_pid=$!
-      if (( current >= 953 )); then
+    fi
+    if [[ "$stage" == captureRestoreOffline ]]; then
         python scripts/ci/stream_fixture.py > "$out/stream.log" &
         stream_pid=$!
-      fi
     fi
     instrument "$stage" </dev/null
     if [[ -n "$bridge_pid" ]]; then
       wait "$bridge_pid"
       bridge_pid=
-      if (( current >= 953 )); then
-        wait "$stream_pid"
-        stream_pid=
-        capture video-quality
-        capture video-split
-        adb exec-out run-as "$pkg" cat files/split-timing.txt > "$out/split-timing.txt"
-      fi
       capture paired-runner
       capture labels-combine
       capture saved-combination
       if (( current >= 939 )); then capture jpeg-review; fi
       if (( current >= 948 )); then capture profile-resume; fi
-      if (( current >= 952 )); then capture mp4-audio; capture mp4-silent; capture editor-frames; capture editor-trim; capture video-download; fi
-      if (( current >= 951 )); then capture rich-import; fi
+      if (( current >= 952 )); then capture mp4-audio; capture mp4-silent; capture editor-frames; capture editor-trim; fi
+      if (( current == 952 )); then capture video-download; fi
+      if (( current >= 951 && current < 953 )); then capture rich-import; fi
+      if (( current >= 954 )); then capture feed-fixed; fi
       if (( current >= 950 )); then capture feed-selected; fi
       if (( current >= 947 )); then capture note-review; fi
       if (( current >= 946 )); then capture rolling-search; fi
@@ -314,6 +309,17 @@ run_extra() {
       if (( current >= 943 )); then capture people-batch; fi
       if (( current >= 942 )); then capture crop-position; fi
       if (( current >= 941 )); then capture gif-ready; capture gif-saved; fi
+    fi
+    if [[ "$stage" == captureRestoreOffline ]]; then
+      wait "$stream_pid"
+      stream_pid=
+      capture video-quality
+      capture video-split
+      capture capture-retry
+      capture video-download
+      capture rich-import
+      capture labels-restore
+      adb exec-out run-as "$pkg" cat files/split-timing.txt > "$out/split-timing.txt"
     fi
     if [[ "$stage" == localTrashConnected ]]; then capture connected-restore; fi
     if [[ "$stage" == localAiConnected ]]; then capture local-ai; fi
@@ -337,13 +343,13 @@ run_extra() {
     if [[ "$stage" == standaloneOffline ]] && (( current >= 934 )); then capture sample-review; fi
     if [[ "$stage" == localAiConnected ]] && (( current >= 934 )); then capture pc-ai-access; capture find-settings; fi
     if [[ "$stage" == localAiConnected ]] && (( current >= 935 )); then capture quiet-playback; fi
-    if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; if (( current >= 933 )); then capture labels-export; capture labels-restore; fi; if (( current >= 932 )); then capture people; fi; fi
+    if [[ "$stage" == standaloneOffline ]]; then capture standalone-gallery; if (( current >= 933 )); then capture labels-export; if (( current < 953 )); then capture labels-restore; fi; fi; if (( current >= 932 )); then capture people; fi; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 924 )); then capture reference-match; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 925 )); then capture capture-choices; fi
     if [[ "$stage" == feedOffline ]] && (( current >= 923 )); then capture coverage-offline; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 921 )); then capture shortlist; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 920 )); then capture rename-review; fi
-    if [[ "$stage" == standaloneOffline ]] && (( current >= 919 )); then capture capture-retry; fi
+    if [[ "$stage" == standaloneOffline ]] && (( current >= 919 && current < 953 )); then capture capture-retry; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 917 )); then capture search-frame; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 916 )); then capture batch-undo; fi
     if [[ "$stage" == standaloneOffline ]] && (( current >= 914 )); then capture long-window; fi

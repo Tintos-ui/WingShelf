@@ -306,12 +306,13 @@ final class CaptureSource {
         final String title,description,source;
         final Map<URI,String> variants;
         final String digest;
-        final Map<URI,HlsVod.Variant> qualities=new LinkedHashMap<>();
+        // A video URI can occur more than once with different audio. Bind by row.
+        final List<HlsVod.Variant> qualities=new ArrayList<>();
         static Preview qualities(HlsVod master){
             Preview result=new Preview("hls-master",new ArrayList<>());
             for(HlsVod.Variant choice:master.choices){
                 result.links.add(choice.link);
-                result.qualities.put(choice.link,choice);
+                result.qualities.add(choice);
             }
             return result;
         }
@@ -333,8 +334,14 @@ final class CaptureSource {
             for(int i=0;i<checked.length;i++)if(checked[i])urls.add(links.get(i).toASCIIString());
             return selection(urls,Collections.emptyList(),source,null,tags);
         }
+        String optionLabel(int i){
+            return qualities.isEmpty()?label(links.get(i)):qualities.get(i).label;
+        }
         String label(URI uri){
-            if(qualities.containsKey(uri))return qualities.get(uri).label;
+            if(!qualities.isEmpty()){
+                int i=links.indexOf(uri);
+                if(i>=0)return i==links.lastIndexOf(uri)?qualities.get(i).label:"Select a video and audio track";
+            }
             String hint=variants.getOrDefault(uri,""),path=uri.getRawPath();
             String kind=HlsVod.playlist(uri)?"HLS playlist · ":videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
             return kind+uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
