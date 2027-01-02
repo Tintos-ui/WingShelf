@@ -19,6 +19,11 @@ for codec,name,opts in [
     ("libx264","avc.mp4",["-bf","0"]),("libx265","hevc.mp4",["-x265-params","pools=1:log-level=error:bframes=0"])]:
     ff("-f","rawvideo","-pix_fmt","rgb24","-s","160x96","-r","10","-i","-","-pix_fmt","yuv420p","-c:v",codec,
        "-g","10","-threads","2",*opts,out/name,data=b''.join(i.tobytes()*10 for i in imgs))
-ff("-i",out/"avc.mp4","-c","copy","-metadata:s:v:0","rotate=90",out/"portrait.mp4")
+if "display_rotation" in sp.check_output(["ffmpeg","-hide_banner","-h","full"],text=True):
+    ff("-display_rotation:v:0","90","-i",out/"avc.mp4","-c","copy",out/"portrait.mp4")
+else:
+    ff("-i",out/"avc.mp4","-c","copy","-metadata:s:v:0","rotate=90",out/"portrait.mp4")
+angle=sp.check_output(["ffprobe","-v","error","-show_entries","stream_side_data=rotation","-of","csv=p=0",out/"portrait.mp4"],text=True)
+assert abs(int(angle.strip().strip(",").strip()))==90,angle
 ff("-f","lavfi","-i","sine=frequency=440:duration=1","-c:a","aac",out/"tone.mp4")
 (out/"broken.webm").write_bytes((out/"vp9.webm").read_bytes()[:32])

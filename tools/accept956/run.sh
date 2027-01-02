@@ -39,7 +39,8 @@ selection)
   run 'LocalPreviewTest#libraryPreview'
   wait "$server"
   grep 'PASS three' "$RUNNER_TEMP/fixture.log"
-  run 'DecodeMatrixTest'
+  run 'DecodeMatrixTest#decode'
+  run 'DecodeMatrixTest#mixedBatch'
   ;;
 page)
   run 'ReviewedPageTest#sharePageToVideo'

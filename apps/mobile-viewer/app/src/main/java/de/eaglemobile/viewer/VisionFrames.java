@@ -84,23 +84,8 @@ final class VisionFrames {
             int h=Integer.parseInt(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
             if(duration<1||duration>Integer.MAX_VALUE||w<1||h<1||(long)w*h>9000000)
                 throw new Unsupported("Video dimensions or duration exceed decoder limits.");
-            Set<Long> seen=new HashSet<>();
-            for(int at:new int[]{10,50,90}){
-                VisionLink.require(!Thread.currentThread().isInterrupted());
-                long aim=duration*at*10;
-                tracks.seekTo(aim,android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-                long pts=tracks.getSampleTime();
-                for(int n=0;n<512&&pts>=0&&pts<aim;n++){
-                    VisionLink.require(!Thread.currentThread().isInterrupted());
-                    if(!tracks.advance())break;
-                    pts=tracks.getSampleTime();
-                }
-                if(pts<0||pts+250000<aim)throw new Unsupported("Cannot locate a frame near the selected time.");
-                if(!seen.add(pts))continue;
-                Bitmap b=retriever.getScaledFrameAtTime(pts,MediaMetadataRetriever.OPTION_CLOSEST,512,512);
-                if(b==null)throw new Unsupported("No decodable picture for this video codec.");
-                add(b,"~"+(pts/1000)+" ms");
-            }
+            String angle=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            VisionVideo.sample(tracks,tracks.getTrackFormat(index),duration,angle==null?0:Integer.parseInt(angle),this);
         }finally{try{tracks.release();}finally{retriever.release();}}
     }
     private void add(byte[] jpeg,String label)throws IOException{

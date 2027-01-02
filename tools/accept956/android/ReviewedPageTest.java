@@ -1,6 +1,9 @@
 package de.eaglemobile.viewer;
 
 import android.app.Instrumentation;
+import android.webkit.WebView;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.*;
@@ -20,6 +23,37 @@ import static org.junit.Assert.*;
 
 public final class ReviewedPageTest {
     private final Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+    private static WebView web(View v) {
+        if (v instanceof WebView) return (WebView)v;
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup)v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                WebView child = web(group.getChildAt(i));
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
+    private void waitForPage(ActivityScenario<MainActivity> activity, String label, String predicate) throws Exception {
+        long end = SystemClock.elapsedRealtime() + 45000;
+        while (SystemClock.elapsedRealtime() < end) {
+            CountDownLatch ready = new CountDownLatch(1);
+            AtomicBoolean matched = new AtomicBoolean();
+            activity.onActivity(a -> {
+                WebView view = web(a.getWindow().getDecorView());
+                if (view == null) { ready.countDown(); return; }
+                view.evaluateJavascript("Boolean(" + predicate + ")", value -> {
+                    matched.set("true".equals(value));
+                    ready.countDown();
+                });
+            });
+            if (ready.await(2, TimeUnit.SECONDS) && matched.get()) return;
+            SystemClock.sleep(150);
+        }
+        fail("WebView timeout at " + label);
+    }
+
     private View search(View v,String key){
         if(!v.isShown())return null; if(v instanceof EditText && key.equals(((EditText)v).getHint()))return v;
         if((key.equals("Apply")||key.equals("Undo"))&&v instanceof TextView&&!(v instanceof Button))return null;
@@ -100,10 +134,15 @@ public final class ReviewedPageTest {
             seen("File downloaded for review");
             assertEquals(0,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.count);
             click("Save to MDN sample");
-            seen("Add media");
+            // A non-empty library transitions to the WebView, away from the native empty state.
+            waitForPage(scenario,"saved CC0 gallery","location.origin==="+JSONObject.quote(OfflineResources.origin(owner.deviceId))+
+                " && document.querySelectorAll('#gallery .tile-hit').length===1");
+            scenario.onActivity(a->assertFalse(MediaSheet.showing(a)));
             OfflineStore store=LocalLibrary.storage(app.getFilesDir(),owner.deviceId);
             assertEquals(1,store.current.count);
             String id=store.current.index.keySet().iterator().next();
+            waitForPage(scenario,"exact saved tile","Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(t=>"+
+                    "t.dataset.itemId==="+JSONObject.quote(id)+" && t.getClientRects().length>0 && t.querySelector('.tile-hit'))");
             File saved=store.target(store.current.ref(id,"media"));
             assertEquals(1128375L,saved.length());
             byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(saved.toPath()));

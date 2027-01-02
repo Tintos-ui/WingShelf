@@ -53,7 +53,7 @@ public final class DecodeMatrixTest {
                 }
                 report("decoded "+file+" "+v.labels);
             }catch(Exception|AssertionError problem){
-                report("unverified "+file+" "+problem.getClass().getSimpleName());
+                report("unverified "+file+" "+problem.getClass().getSimpleName()+" "+java.util.Arrays.toString(problem.getStackTrace()).substring(0,110));
                 failed.add(file);
             }
         }
