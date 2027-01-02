@@ -134,7 +134,11 @@ def review_page(path, address):
     def state():
         files = shell('run-as', APP, 'ls', '-a', 'cache/media-tools')
         return catalogue(), sorted(files.splitlines())
+    def deliveries():
+        return [line for line in shell('logcat -d -s ActivityTaskManager:I').splitlines()
+                if 'cmp=' + APP + '/.MainActivity' in line and 'act=android.intent.action.SEND ' in line]
     before = state()
+    previous = set(deliveries())
     shell('am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8990' + path + ' -p org.mozilla.firefox')
     time.sleep(4)
     target('^Select public page$')
@@ -142,7 +146,7 @@ def review_page(path, address):
     assert state() == before
     target('^Share selected page$')
     chooser = target('^WingShelf$')
-    assert chooser and chooser not in (APP, 'org.mozilla.firefox'), chooser
+    assert chooser == 'org.mozilla.firefox', chooser  # Fenix owns the target picker.
     print('Page chooser', path, chooser)
     assert target('^Web capture$', tap=False) == APP
     for delay in (0, 3):
@@ -152,6 +156,9 @@ def review_page(path, address):
         assert any(n.get('text') == 'Load preview' and n.get('enabled') == 'true' for n in nodes)
         assert not any(n.get('text', '').startswith(('Loading from ', 'File downloaded for review')) for n in nodes)
         assert state() == before
+    events = [row for row in deliveries() if row not in previous]
+    assert events and 'typ=text/plain' in events[-1], 'No new Android SEND text/plain to WingShelf'
+    print('Android dispatch', re.findall(r'(?:act|typ|cmp)=[^ }]+', events[-1]))
     print('Page review PASS', address, 'exact URL, Load preview available, cache and catalogue unchanged')
     shell('input keyevent BACK')
     time.sleep(1)
