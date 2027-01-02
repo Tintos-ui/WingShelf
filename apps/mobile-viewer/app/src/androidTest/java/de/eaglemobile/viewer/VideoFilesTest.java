@@ -70,16 +70,20 @@ public class VideoFilesTest {
                             +", retry visible "+device.hasObject(By.text("Retry preview")));
                 }
                 android.util.Log.i("VideoLab","Document picker "+picker.getApplicationPackage());
-                if(!device.wait(Until.hasObject(By.text(name)),20000)){
-                    UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
-                    assertNotNull("No Downloads drawer",roots);
-                    roots.click();
-                    tap("Downloads");
-                }
+                // Recent is asynchronously rebuilt while MediaStore publishes the thumbnail.
+                // Navigate to the known directory, then resolve the row after the drawer closes.
+                UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
+                assertNotNull("No Downloads drawer",roots);
+                roots.click();
+                tap("Downloads");
+                assertTrue("Downloads not showing fixture",device.wait(Until.hasObject(By.text(name)),20000));
+                device.waitForIdle(2000);
                 tap(name);
-                if(device.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("(?i)open"))),4000))
-                    device.findObject(By.text(java.util.regex.Pattern.compile("(?i)open"))).click();
-                assertTrue(device.wait(Until.hasObject(By.text("Import into Video Lab?")),30000));
+                // Single-open pickers return immediately. Multi-select needs an enabled Open.
+                UiObject2 open=device.wait(Until.findObject(By.text(Pattern.compile("(?i)open")).enabled(true)),4000);
+                if(open!=null)open.click();
+                assertTrue("DocumentsUI did not return the selected MP4 for review",
+                    device.wait(Until.hasObject(By.text("Import into Video Lab?")),30000));
                 assertEquals(before,LocalLibrary.storage(app.getFilesDir(),c.deviceId).current.count);
                 device.findObject(By.res("android","button1")).click();
                 for(int i=0;i<240;i++){
