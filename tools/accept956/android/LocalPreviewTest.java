@@ -67,6 +67,37 @@ public final class LocalPreviewTest {
     });}
     private void seen(String text){use(text,v->{});}
     private void mark(String stage){Bundle b=new Bundle();b.putString("step",stage);ins.sendStatus(2,b);}
+    @Test public void sparseReview()throws Exception{
+        assertTrue(BuildConfig.DEBUG&&!BuildConfig.USB_REVIEW&&Build.FINGERPRINT.contains("sdk"));
+        Context app=ins.getTargetContext();
+        Connection owner=LocalLibrary.create(app.getFilesDir(),"Sparse review","");
+        OfflineStore store=LocalLibrary.storage(app.getFilesDir(),owner.deviceId);
+        String bad=null;
+        for(String file:new String[]{"Sparse8.webm","Sparse9.webm"}){
+            try(InputStream in=ins.getContext().getAssets().open(file)){
+                String id=LocalLibrary.add(store,in,file,"video/webm",null).getString("id");
+                if(file.startsWith("Sparse8"))bad=id;
+            }
+        }
+        File corrupt=store.target(store.current.ref(bad,"media"));
+        Files.write(corrupt.toPath(),new byte[(int)corrupt.length()]);
+        String baseline=store.current.file.getName();
+        new Connection.Store(app).save(owner);
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            seen("Auto Tagger · Local preview");
+            click("Auto Tagger · Local preview");click("Sparse8 · WEBM");click("Sparse9 · WEBM");click("Preview (2/4)");
+            seen("Local preview · 1 selected");
+            seen("Skipped · Sparse8 · Cannot decode this file.");
+            seen("3 JPEG previews");
+            for(String label:new String[]{"900 ms","4500 ms","8100 ms"})
+                use("Sparse9 · "+label,v->assertTrue(((CheckBox)v).isChecked()));
+            seen("AI suggestions unavailable");
+            mark("per-item Sparse8 decode error; Sparse9 in local review with 900/4500/8100 ms; transport unavailable");
+            click("Close");
+            assertEquals(baseline,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.file.getName());
+        }
+    }
     @Test public void libraryPreview()throws Exception{
         assertTrue(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW);
         assertTrue(Build.FINGERPRINT.contains("sdk"));

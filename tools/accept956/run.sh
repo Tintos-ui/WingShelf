@@ -44,6 +44,8 @@ selection)
 decode)
   run 'DecodeMatrixTest#decode'
   run 'DecodeMatrixTest#mixedBatch'
+  run 'DecodeMatrixTest#sparseVideo'
+  run 'LocalPreviewTest#sparseReview'
   ;;
 page)
   run 'ReviewedPageTest#sharePageToVideo'

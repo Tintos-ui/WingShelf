@@ -62,6 +62,23 @@ public final class DecodeMatrixTest {
         }
         assertTrue("Decoder failures "+failed,failed.isEmpty());
     }
+    @Test public void sparseVideo()throws Exception{
+        for(String file:new String[]{"Sparse8.webm","Sparse9.webm","Control.mp4"}){
+            VisionFrames v=read(file);
+            assertEquals(file,Arrays.asList("900 ms","4500 ms","8100 ms"),v.labels);
+            assertEquals(3,v.frames.size());
+            for(int i=0;i<3;i++){
+                byte[] sample=v.frames.get(i);
+                Bitmap frame=BitmapFactory.decodeByteArray(sample,0,sample.length);
+                assertNotNull(frame);
+                int pixel=frame.getPixel(frame.getWidth()/2,frame.getHeight()/2);
+                frame.recycle();
+                int[] rgb={Color.red(pixel),Color.green(pixel),Color.blue(pixel)};
+                report(file+" "+v.labels.get(i)+" RGB "+Arrays.toString(rgb));
+                for(int c=0;c<3;c++)assertTrue(file,c==i?rgb[c]>170:rgb[c]<90);
+            }
+        }
+    }
     @Test public void mixedBatch()throws Exception{
         File root=Files.createTempDirectory(app.getCacheDir().toPath(),"neutral").toFile();
         Connection c=LocalLibrary.create(root,"Mixed","");

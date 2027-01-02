@@ -1,7 +1,7 @@
 name: Android selected review checks
 on:
   push:
-    branches: [develop/review-956-native, develop/review-956-media, develop/review-956-pts, develop/review-956-isolated]
+    branches: [develop/review-956-native, develop/review-956-media, develop/review-956-pts, develop/review-956-isolated, develop/review-956-sparse]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.ref != 'refs/heads/develop/review-956-native' && '["selection","decode","page"]' || '["selection","decode","page","trim"]') }}
+        lane: ${{ fromJSON(github.ref == 'refs/heads/develop/review-956-sparse' && '["decode"]' || github.ref != 'refs/heads/develop/review-956-native' && '["selection","decode","page"]' || '["selection","decode","page","trim"]') }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
