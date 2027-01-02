@@ -24,7 +24,8 @@ final class Session implements Closeable {
     volatile boolean closed,stopping;
     volatile long until;
     volatile PairTicket ticket;
-    volatile NeutralApproval grants;
+    volatile StagePlan grants;
+    private volatile long hardLimit=Long.MAX_VALUE;
     private KeyManager[] keys;
     private volatile String phase="A00 · Vorbereitung";
     String diagnostic(Exception e){
@@ -53,11 +54,13 @@ final class Session implements Closeable {
         check(!closed);
         phase="A01 · Geräteschlüssel";
         KeyPairGenerator gen=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
+        Date expires=new Date(System.currentTimeMillis()+4800000L);
         gen.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
             // Conscrypt passes the TLS 1.3 CertificateVerify digest to NONEwithECDSA.
             // Only this single-use, non-exportable P-256 signing key is available to the TLS key manager.
-            .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).setCertificateNotAfter(new Date(System.currentTimeMillis()+900000))
+            .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).setCertificateNotAfter(expires)
+            .setKeyValidityForOriginationEnd(expires)
             .build());
         KeyPair pair=gen.generateKeyPair();
         check(pair.getPrivate().getEncoded()==null);
@@ -81,7 +84,7 @@ final class Session implements Closeable {
         }};
     }
     void valid(boolean cleanup)throws Exception{
-        check(!closed&&now()<until&&(cleanup||!stopping));
+        check(!closed&&now()<hardLimit&&now()<until&&(cleanup||!stopping));
         net.recheck(cm);
     }
     private String operation;
@@ -134,9 +137,10 @@ final class Session implements Closeable {
         byte[] enrolled=exchange(0,null,false);
         phase="E09 · Anmeldebestätigung";
         ticket.enrolled(enrolled);
-        pending("begin",null);
+        hardLimit=now()+4000000L;
+        pending("begin",null,null);
     }
-    void pending(String op,List<byte[]> jpeg)throws Exception{
+    void pending(String op,List<byte[]> jpeg,JSONArray local)throws Exception{
         check(++calls<=180);
         String before=state;
         check(("invite".equals(before)&&"begin".equals(op))||
@@ -148,7 +152,7 @@ final class Session implements Closeable {
         valid(false);
         phase="M09 · Freigaben";
         JSONObject reply=StrictReply.parse(data);
-        check(Integer.valueOf(2).equals(reply.get("v")));
+        check(Integer.valueOf("confirm".equals(op)?3:2).equals(reply.get("v")));
         if("cancel".equals(op)){
             check(reply.length()==2&&"cancelled".equals(reply.get("op")));
             state="cancelled";return;
@@ -156,8 +160,8 @@ final class Session implements Closeable {
         if("confirm".equals(op)){
             synchronized(this){
                 valid(false);
-                grants=ticket.approved(data,jpeg);
-                until=start+120000;
+                grants=ticket.approved(reply,jpeg,local,start);
+                until=Math.min(hardLimit,start+300000);
                 state="active";
             }
             return;
@@ -174,7 +178,7 @@ final class Session implements Closeable {
         long proposed=start+left;
         leftUntil=before.equals(next)?Math.min(leftUntil,proposed):proposed;
         state=(String)next;
-        until=Math.min(leftUntil+("pc".equals(next)?60000:0),start+360000);
+        until=Math.min(hardLimit,Math.min(leftUntil+("pc".equals(next)?60000:0),start+360000));
     }
     private JSONObject request(byte[] data,boolean cleanup,JSONObject pins)throws Exception{
         JSONObject req=NeutralApproval.read(data);
@@ -187,15 +191,24 @@ final class Session implements Closeable {
     }
     JSONObject run(int index,JSONObject pins)throws Exception{
         valid(false);
-        JSONObject answer=request(grants.confirmed(index),false,pins);
-        check(grants.finish(index));valid(false);
-        return answer;
+        long start=now();
+        byte[] request=grants.confirmed(index);
+        until=Math.min(hardLimit,start+120000);
+        check(request.length<=16384);
+        byte[] bytes=exchange(2,request,false);
+        long received=now();
+        JSONObject envelope=StrictReply.parse(bytes);
+        valid(false);
+        JSONObject reply=grants.result(index,envelope,pins,received);
+        valid(false);
+        until=Math.min(hardLimit,received+300000);
+        return reply;
     }
     boolean end(boolean busy,JSONObject pins){
         stopping=true;
         try{
             if(grants==null)return false;
-            if(busy)try{request(grants.cancel(),true,pins);}catch(Exception ignored){}
+            if(busy)try{request(grants.cancel(),true,pins);return true;}catch(Exception ignored){}
             request(grants.revoke(),true,pins);
             return true;
         }catch(Exception e){return false;}

@@ -50,7 +50,7 @@ public final class Home extends EntryActivity {
         if("begin".equals(op)||"status".equals(op))lastProbe=Session.now();
         worker.execute(()->{
             try{
-                if("begin".equals(op))s.begin();else s.pending(op,jpeg);
+                if("begin".equals(op))s.begin();else s.pending(op,jpeg,plan);
                 ui.post(()->{
                     if(active!=s)return;
                     exchanging=false;
@@ -61,7 +61,10 @@ public final class Home extends EntryActivity {
                     }
                     if(cancelling){exchange(s,"cancel");return;}
                     if(epoch==resumeEpoch)showCompare(s);
-                    schedule(s);
+                    // Once the PC accepted, waiting is local. Two continuous 300 s
+                    // poll loops would exceed the bridge's 180-connection cap.
+                    // On resume always revalidate remotely before enabling consent.
+                    if(epoch!=resumeEpoch||!"phone".equals(s.state))schedule(s);
                 });
             }catch(Exception e){
                 String safe=s.diagnostic(e);
@@ -117,6 +120,7 @@ public final class Home extends EntryActivity {
     }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         cm=getSystemService(ConnectivityManager.class);
         try{
             plan=new JSONArray(new String(asset("plan.json"),"UTF-8"));
@@ -130,7 +134,7 @@ public final class Home extends EntryActivity {
     @Override public void onPause(){
         super.onPause();
         if(pairing){resumeEpoch++;ui.removeCallbacks(poll);if(compare!=null)compare.busy();}
-        if(active!=null&&!pairing)stop(true,"Test unterbrochen. Am PC beenden.");
+        if(active!=null&&!pairing)stop(true,"Test unterbrochen. Widerruf am PC prüfen.");
     }
     @Override public void onDestroy(){dismissCompare();if(active!=null){active.close();active=null;}worker.shutdownNow();super.onDestroy();}
     @Override protected Object validate(String ip)throws Exception{return PrivateWifi.checkSelection(cm,ip);}
@@ -210,6 +214,7 @@ public final class Home extends EntryActivity {
             int n=stage;
             header(s,n==7?"7 Prüfungen beantwortet":(n+1)+" / 7   "+names[n]);
             if(n<7){
+                text("Nur dieser Schritt · 5 Minuten zum Prüfen · bis zu 120 Sekunden Ausführung. Ab hier beendet ein App-Wechsel die Probe.");
                 JSONObject p=plan.getJSONObject(n);
                 if(n==0)text("Nur Modellliste abrufen. Kein Bild oder Text.");
                 else model(p);

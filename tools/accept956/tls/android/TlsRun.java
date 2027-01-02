@@ -14,6 +14,7 @@ public final class TlsRun extends Instrumentation {
     static void ok(boolean b){if(!b)throw new AssertionError();}
     void mark(String s){Bundle out=new Bundle();out.putString("step",s);sendStatus(1,out);}
     public void onCreate(Bundle args){super.onCreate(args);start();}
+    org.json.JSONArray plan;
     List<byte[]> images=new ArrayList<>();
     static final int SEC=WindowManager.LayoutParams.FLAG_SECURE;
     static Socket control(int n)throws Exception{
@@ -38,11 +39,11 @@ public final class TlsRun extends Instrumentation {
     }
     void direct(int n)throws Exception{
         Session a=new Session(null,new PrivateWifi()),other=null;
-        String expected=new String[]{"E05","M05","E05","E08","M","M","ok","E05"}[n];
+        String expected=n==13?"v3":new String[]{"E05","M05","E05","E08","M","M","ok","E05"}[n];
         try(Socket ctl=control(n)){
             String code=ticket(ctl);
             a.prepare(code);
-            if(n==6)ctl.getOutputStream().write(a.ticket.fingerprint.getBytes(US_ASCII));
+            if(n==6||n==13)ctl.getOutputStream().write(a.ticket.fingerprint.getBytes(US_ASCII));
             if(n==4||n==5){
                 Field f=Session.class.getDeclaredField("keys");f.setAccessible(true);
                 other=new Session(null,new PrivateWifi());
@@ -52,12 +53,24 @@ public final class TlsRun extends Instrumentation {
             try{
                 a.begin();
                 ok(a.grants==null&&a.state.equals("pc"));
-                a.pending("status",null);
+                a.pending("status",null,null);
                 ok(a.grants==null&&a.state.equals("phone"));
-                a.pending("confirm",images);
-                ok(n==6&&a.grants!=null&&a.until-Session.now()<=120000&&a.until-Session.now()>115000);
+                a.pending("confirm",images,plan);
+                ok((n==6||n==13)&&a.grants!=null&&a.until-Session.now()<=300000&&a.until-Session.now()>295000);
+                if(n==13){
+                    java.util.concurrent.FutureTask<Boolean> running=new java.util.concurrent.FutureTask<>(()->{
+                        try{a.run(0,new org.json.JSONObject());return false;}
+                        catch(IOException rejected){return true;}
+                    });
+                    new Thread(running).start();
+                    ok(ctl.getInputStream().read()==3);
+                    ok(a.end(true,new org.json.JSONObject()));
+                    ok(running.get(5,java.util.concurrent.TimeUnit.SECONDS));
+                    mark("PASS in-flight cancel acknowledged, late result rejected");
+                    return;
+                }
                 ok(a.end(false,new org.json.JSONObject()));
-                mark("PASS E09 M09 R09 AndroidKeyStore, 15 grants, 120s, revoke");
+                mark("PASS E09 M09 R09 AndroidKeyStore, D2-S1 only step zero, 300s decision, 120s execution, revoke");
             }catch(Exception e){
                 String reason=a.diagnostic(e);
                 mark("case "+n+" "+reason+" "+e.getClass().getSimpleName());
@@ -164,10 +177,15 @@ public final class TlsRun extends Instrumentation {
         long start=Session.now();
         Cover second=(Cover)startActivitySync(new Intent(getTargetContext(),Cover.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         waitText(second,"Neutral task");until(()->!a.foreground);
+        Field aField=Home.class.getDeclaredField("active");aField.setAccessible(true);
+        Session live=(Session)aField.get(a);
+        Field count=Session.class.getDeclaredField("calls");count.setAccessible(true);
+        int atStop=count.getInt(live);
         SystemClock.sleep(4100);
         ctl.getOutputStream().write(("JA "+peer).getBytes(US_ASCII));
         SystemClock.sleep(4400);
-        ok(!a.foreground);
+        ok(!a.foreground&&count.getInt(live)==atStop&&live.grants==null);
+        mark("PASS stopped interval with no background polls or grants");
         ok(!find(content,"Stimmt überein").isShown());
         runOnMainSync(second::finishAndRemoveTask);
         ok(d==visible(a));
@@ -178,6 +196,15 @@ public final class TlsRun extends Instrumentation {
         runOnMainSync(()->find(content,"Stimmt überein").performClick());
         waitText(a,"Freigeben");
         ok(!d.isShowing()&&(a.getWindow().getAttributes().flags&SEC)!=0);
+        for(int i=0;i<7;i++){
+            String prefix=(i+1)+" / 7";
+            waitText(a,prefix);waitText(a,"Freigeben · ");
+            ok((a.getWindow().getAttributes().flags&SEC)!=0);
+            runOnMainSync(()->find(a.pane,"Freigeben · ").performClick());
+            waitText(a,i==6?"7 Prüfungen beantwortet":(i+2)+" / 7");
+            mark("PASS synthetic step "+i);
+        }
+        ok(find(a.pane,"Freigeben")==null);
         runOnMainSync(()->find(a.pane,"Widerrufen und beenden").performClick());
         until(()->a.hasWindowFocus()&&find(a.pane,"Widerruf bestätigt.")!=null);
         runOnMainSync(a::finish);waitForIdleSync();
@@ -291,6 +318,11 @@ public final class TlsRun extends Instrumentation {
                     while((b=in.read())!=-1)o.write(b);images.add(o.toByteArray());
                 }
             }
+            try(InputStream stream=getTargetContext().getAssets().open("plan.json")){
+                ByteArrayOutputStream o=new ByteArrayOutputStream();int c;
+                while((c=stream.read())!=-1)o.write(c);
+                plan=new org.json.JSONArray(o.toString("UTF-8"));
+            }
             Session.purge();
             try(Socket closed=new Socket()){
                 try{closed.connect(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),49526),2000);throw new AssertionError();}
@@ -302,6 +334,7 @@ public final class TlsRun extends Instrumentation {
             for(at=0;at<8;at++)if(at!=6)direct(at);
             for(;at<11;at++)display(at);
             at=12;display(at);
+            at=13;direct(at);
             waitForIdleSync();
             for(String alias:Collections.list(Session.store().aliases()))ok(!alias.startsWith("ws-lab-only-"));
             Bundle result=new Bundle();result.putString("result","TLS_DEVICE_PASS");finish(Activity.RESULT_OK,result);

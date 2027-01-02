@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.function.LongSupplier;
 import javax.net.ssl.*;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static de.wingshelf.neutralcheck.NeutralApproval.check;
 
@@ -92,9 +93,9 @@ final class PairTicket implements AutoCloseable {
         if("confirm".equals(op))step=3;
         return ("{\"op\":\"pending."+op+"\",\"v\":2}").getBytes(US_ASCII);
     }
-    synchronized NeutralApproval approved(byte[] receipt,List<byte[]> frames)throws Exception{
-        live(3);step=-1;
-        return new NeutralApproval(receipt,fingerprint,frames,clock);
+    synchronized StagePlan approved(JSONObject receipt,List<byte[]> frames,JSONArray local,long start)throws Exception{
+        live(3);step=4;
+        return new StagePlan(receipt,fingerprint,frames,local,clock,start);
     }
     public synchronized void close(){step=-1;Arrays.fill(token,(byte)0);}
 }

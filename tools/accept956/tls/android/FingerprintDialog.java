@@ -33,7 +33,7 @@ final class FingerprintDialog extends Dialog {
         title=line("Fingerabdruck vergleichen",22);
         clock=line("",15);
         digest=line(sha.replaceAll("(.{4})(?!$)","$1 "),17);digest.setTypeface(Typeface.MONOSPACE);
-        explanation=line("Nur bei vollständiger Übereinstimmung am PC JA eingeben. Dieser Bildschirm zeigt den öffentlichen SHA-256-Fingerabdruck. Keine Medien gesendet.",16);
+        explanation=line("Alle 16 Gruppen prüfen. Nur bei Übereinstimmung am PC JA wählen. Screenshot erlaubt. Nach dem PC-JA innerhalb von 60 Sekunden zurückkehren. Noch keine Medien gesendet.",16);
         confirm=action("Stimmt überein",accept);confirm.setVisibility(View.GONE);
         cancel=action("Abbrechen",abort);
     }

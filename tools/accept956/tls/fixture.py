@@ -41,7 +41,7 @@ def identity():
             stamp=subprocess.check_output(['openssl','x509','-in',d+'/c','-noout',option],text=True)
             return int(ssl.cert_time_to_seconds(stamp.split('=',1)[1].strip()))
         return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest(),when('-startdate'),when('-enddate')
-cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline','manual']
+cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline','manual','interrupt']
 def serve(listener,ctl,name):
     # Issue each identity before handing out any invitation. No validity
     # override: a clock outside the active interval must stop the test.
@@ -51,7 +51,7 @@ def serve(listener,ctl,name):
     assert valid_from<=guest<valid_to
     token=secrets.token_bytes(16)
     ctl.sendall(base64.urlsafe_b64encode((os.urandom(32) if name in ('pin','screen') else pin)+(os.urandom(16) if name=='token' else token)))
-    if name in ('ok','baseline'):expected=take(ctl,64).decode()
+    if name in ('ok','baseline','interrupt'):expected=take(ctl,64).decode()
     confirmed=False
     for leg in 'E'+'M'*12:
         with listener.accept()[0] as raw:
@@ -74,14 +74,15 @@ def serve(listener,ctl,name):
                             assert name=='token';print('E07 rejected');return
                         cert=base64.b64decode(request['certificate'],validate=True)
                         peer=hashlib.sha256(cert).hexdigest()
-                        if name in ('ok','baseline'):assert peer==expected
+                        if name in ('ok','baseline','interrupt'):assert peer==expected
                         ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(cert))
                         ctx.verify_mode=ssl.CERT_REQUIRED
                         send(t,dict(v=2,peer=peer,op='enrolled'))
                         print('E09 confirmed')
                     elif leg=='M':
-                        assert name in ('ok','manual','abort','background') and peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
+                        assert name in ('ok','manual','abort','background','interrupt') and peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
                         if name=='ok': assert peer==expected
+                        assert ssl.cert_time_to_seconds(t.getpeercert()['notAfter'])-time.time()>=4000
                         msg=read(t)
                         if msg==dict(op='pending.begin',v=2):
                             assert not confirmed
@@ -116,15 +117,57 @@ def serve(listener,ctl,name):
                         assert status=='phone' and msg==dict(v=2,op='pending.confirm')
                         confirmed=True
                         g=grants()
-                        send(t,dict(v=2,op='active',peer=peer,ttlSeconds=120,grants=g))
+                        send(t,offer(g,peer,0))
                         print('M09 confirmed')
-                        return revoke(listener,ctx,g,peer)
+                        if name=='interrupt':return interrupt(listener,ctx,g,peer,ctl)
+                        return steps(listener,ctx,g,peer,name=='manual')
             except (OSError,EOFError) as exc:
                 print(leg+'05',type(exc).__name__)
                 if name in ('pin','screen') and leg=='E' or name in ('other','noalias','baseline') and leg=='M':return
                 raise
     raise AssertionError('unconfirmed')
-def revoke(listener,ctx,g,peer):
+def interrupt(listener,ctx,g,peer,ctl):
+    with listener.accept()[0] as first:
+        first.settimeout(10)
+        with ctx.wrap_socket(first,server_side=True) as request:
+            assert request.version()=='TLSv1.3' and not request.session_reused
+            assert peer==hashlib.sha256(request.getpeercert(True)).hexdigest()
+            assert read(request)==g[0]
+            ctl.sendall(bytes([3]))
+            with listener.accept()[0] as second:
+                second.settimeout(10)
+                with ctx.wrap_socket(second,server_side=True) as cancel:
+                    assert cancel.version()=='TLSv1.3' and not cancel.session_reused
+                    assert peer==hashlib.sha256(cancel.getpeercert(True)).hexdigest()
+                    assert read(cancel)==g[7]
+                    send(cancel,dict(g[7],result=True))
+                    print('case interrupted')
+def offer(g,peer,i):
+    o=dict(v=3,op='finished' if i==7 else 'offer',step=i,peer=peer,waitMs=300000,runMs=120000,revoke=g[-1])
+    if i<7:o.update(request=g[i],cancel=g[i+7])
+    return o
+def steps(listener,ctx,g,peer,walk):
+    # Synthetic outputs only. No model, PC credentials, LAN or external services.
+    if walk:
+        for i in range(7):
+            with listener.accept()[0] as raw:
+                raw.settimeout(10)
+                with ctx.wrap_socket(raw,server_side=True) as t:
+                    assert t.version()=='TLSv1.3' and not t.session_reused
+                    assert peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
+                    assert read(t)==g[i]
+                    reply={k:g[i][k] for k in ('v','scope','epoch','id','op','role','model') if k in g[i]}
+                    if i==0:
+                        result=[dict(role=role,model=g[slot]['model'],required=required)
+                            for role,slot,required in [('vision',1,['completion','vision']),('language',6,['completion']),('embedding',4,['embedding'])]]
+                    elif i==1: result=True
+                    elif i in (2,3):result=dict(title='Shapes',description='Circle',tags=['circle'])
+                    elif i in (4,5):result=dict(f32le=base64.b64encode(struct.pack('<f',1.)+bytes(4092)).decode())
+                    else:result=dict(answer='Star',source='S2')
+                    reply.update(result=result)
+                    send(t,dict(v=3,op='result',reply=reply,next=offer(g,peer,i+1)))
+        print('case sevenExplicitOperations')
+
     with listener.accept()[0] as raw:
         raw.settimeout(10)
         with ctx.wrap_socket(raw,server_side=True) as t:
@@ -150,7 +193,7 @@ for _ in range(16):
 assert start<=guest
 with listen(49523) as lab,listen(49524) as control:
     print('ready')
-    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10,12)]:
+    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10,12,13)]:
         with control.accept()[0] as ctl:
             ctl.settimeout(10)
             assert take(ctl,1)==bytes([cases.index(case)])

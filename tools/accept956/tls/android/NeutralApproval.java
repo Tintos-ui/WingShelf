@@ -51,7 +51,7 @@ final class NeutralApproval implements AutoCloseable {
         require((a&~mask)==(b&~mask),"I07 · PC und Telefon liegen in verschiedenen Subnetzen.");
         for(long x:new long[]{a,b})require((x&mask)!=0&&(x&mask)!=mask,"I08 · Netz- oder Broadcast-Adresse ist kein gültiges Ziel.");
     }
-    private static String encode(Object v,int d)throws Exception{
+    static String encode(Object v,int d)throws Exception{
         check(d<9);
         if(v instanceof Integer||v instanceof Long)return v.toString();
         if(v instanceof String){
