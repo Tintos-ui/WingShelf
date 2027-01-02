@@ -2219,11 +2219,24 @@ public final class DeviceLabTest {
         // The save callback can precede the new gallery's first frame. Match the
         // newly saved ID rather than a toolbar on the outgoing activity view.
         String savedId=JSONObject.quote(added.iterator().next());
-        waitForPage(scenario,"saved split video visible before opening backup",
-            "document.hasFocus() && location.hostname.endsWith('.eagle.invalid') && "+
-            "Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(t=>"+
-            "t.dataset.itemId==="+savedId+" && t.getClientRects().length>0)");
+        waitForPage(scenario,"current device library after split save",
+            "location.origin==="+JSONObject.quote(OfflineResources.origin(local.deviceId))+
+            " && document.querySelectorAll('#gallery .tile-hit').length>0");
+        checkpoint("split-gallery");
+        String tile="Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(t=>"+
+            "t.dataset.itemId==="+savedId+" && t.getClientRects().length>0 && t.querySelector('.tile-hit'))";
+        waitForPage(scenario,"saved split video tile in current library",tile);
         waitForWebFrame(scenario,"saved split video gallery");
+        checkpoint("split-tile");
+        // WebView was replaced during save. A rendered gallery need not own
+        // keyboard focus until focus is moved from the native toolbar.
+        scenario.onActivity(activity->{
+            WebView gallery=web(activity.getWindow().getDecorView());
+            assertNotNull(gallery);
+            assertTrue(gallery.hasWindowFocus());
+            assertTrue(gallery.requestFocus());
+        });
+        waitForPage(scenario,"saved split video tile with gallery focus","document.hasFocus() && "+tile);
     }
 
     private void retryVideoCapture(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
