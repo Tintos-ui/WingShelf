@@ -1,0 +1,1 @@
+Fixture scope only. Chaquopy 17.2.0 (MIT), CPython 3.13.16 (PSF), yt-dlp Python wheel 2026.12.12 (Unlicense). See enclosed licenses. No redistribution approval. Runtime transitive notices require review before distribution. Project-created neutral VOD fixtures CC0.

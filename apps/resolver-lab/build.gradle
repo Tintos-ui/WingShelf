@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+    id 'com.chaquo.python' version '17.2.0'
+}
+android {
+    namespace 'lab.resolver'
+    compileSdk 35
+    defaultConfig {
+        minSdk 26
+        targetSdk 35
+        ndk { abiFilters providers.gradleProperty('abi').getOrElse('arm64-v8a') }
+        testInstrumentationRunner 'de.eaglemobile.viewer.ResolverTest'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+def sourceWheel=file(providers.gradleProperty('wheel').get())
+if (java.security.MessageDigest.getInstance('SHA-256').digest(sourceWheel.bytes).encodeHex().toString() !=
+    '76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974') throw new GradleException('Unexpected yt-dlp distribution')
+def unpack=tasks.register('unpackResolver', Sync) {
+    from zipTree(sourceWheel)
+    include 'yt_dlp/**'
+    exclude "**/__pycache__/**", "**/*.pyc"
+    into layout.buildDirectory.dir('resolverPython')
+}
+chaquopy {
+    defaultConfig {
+        version = '3.13'
+        buildPython('python3.13')
+        pyc { src = false }
+    }
+    sourceSets.main.srcDir(layout.buildDirectory.dir('resolverPython').get().asFile)
+}
+tasks.configureEach { if (name.startsWith('merge') && name.endsWith('PythonSources')) dependsOn unpack }
+def stageMux = tasks.register('stageMux', Sync) {
+    from '../mobile-viewer/app/src/main/java'
+    include 'de/eaglemobile/viewer/ClearFragments.java','de/eaglemobile/viewer/SplitTrackJoin.java'
+    into layout.buildDirectory.dir('muxSource')
+}
+android.sourceSets.androidTest.java.srcDir(layout.buildDirectory.dir('muxSource').get().asFile)
+tasks.configureEach { if (name == 'preDebugAndroidTestBuild' || name == 'compileDebugAndroidTestJavaWithJavac') dependsOn stageMux }
+dependencies {
+    androidTestImplementation 'androidx.media3:media3-exoplayer:1.8.0'
+}

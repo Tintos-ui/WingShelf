@@ -1,0 +1,73 @@
+name: Resolver fixture lab
+on:
+  push:
+    branches: [spike/android-resolver-lab-955]
+    paths: ['apps/resolver-lab/**', '.github/workflows/resolver-lab.yml']
+permissions:
+  contents: read
+jobs:
+  resolver:
+    if: github.repository == 'Tintos-ui/WingShelf' && github.ref == 'refs/heads/spike/android-resolver-lab-955'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.13'
+      - name: Build permissionless fixture APKs and audit ELF alignment
+        run: |
+          set -euo pipefail
+          echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0' 'platforms;android-35'
+          cd apps/resolver-lab
+          wheel="$RUNNER_TEMP/engine.whl"
+          curl -fsS --proto '=https' -o "$wheel" https://files.pythonhosted.org/packages/c8/b0/648ddb4e9c0a03af66f85e363f8034def1ca281c48e73118238e00676299/yt_dlp-2026.12.12-py3-none-any.whl
+          echo "76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974  $wheel" | sha256sum -c
+          python3.13 -I -S tests/test_resolver.py "$wheel"
+          ../mobile-viewer/gradlew -p "$PWD" --no-daemon --max-workers=2 -Pabi=x86_64 -Pwheel="$wheel" assembleDebug assembleDebugAndroidTest
+          mkdir evidence
+          cp build/outputs/apk/debug/*.apk evidence/x86_64.apk
+          cp build/outputs/apk/androidTest/debug/*.apk evidence/x86_64-test.apk
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          python3.13 -I tests/check_apk.py "$wheel" evidence/x86_64.apk
+      - name: Prepare disposable emulator
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -w /dev/kvm
+          tools="$ANDROID_HOME/cmdline-tools"
+          grep '^Pkg.Revision' "$tools/latest/source.properties"
+          if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*22\.0([.]0)?$' "$tools/latest/source.properties"; then
+            "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+            test -x "$tools/22.0/bin/avdmanager"
+            # The emulator action prepends latest/bin to PATH. Keep the runner's
+            # original installation outside the SDK during the device job.
+            mv "$tools/latest" "$RUNNER_TEMP/runner-command-line-tools"
+            ln -s "$tools/22.0" "$tools/latest"
+          fi
+      - name: Verify resolver and native mux on Android 17
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Use Android 17 QPR2 after a boot-time input service failure on 37.0.
+          api-level: '37.0'
+          system-image-api-level: '37.2'
+          target: google_apis_ps16k
+          arch: x86_64
+          avd-name: ResolverLab
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          # Match Chromium's Android 17 QPR2 image, emulator 37.1.11 and Lavapipe.
+          # The hosted runner checks software playback, not Samsung hardware.
+          emulator-build: 15917651
+          emulator-boot-timeout: 240
+          emulator-options: -no-window -gpu lavapipe -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash apps/resolver-lab/tests/device.sh
