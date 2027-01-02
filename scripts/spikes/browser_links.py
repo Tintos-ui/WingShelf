@@ -32,13 +32,25 @@ def anchor(urls=URLS):
     return subprocess.check_output(['node', '--input-type=module', '-e', script, json.dumps(urls)], text=True).strip()
 
 
+REVIEW_PAGES = {
+    '/mdn-review': 'https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html',
+    '/vod-review': 'https://raw.githubusercontent.com/Tintos-ui/WingShelf/refs/heads/spike/android-resolver-lab-955/apps/resolver-lab/tests/fixture/watch.html',
+}
+
+
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ('/cold', '/warm', '/share', '/movie', '/single'):
+        if self.path not in ('/cold', '/warm', '/share', '/movie', '/single', *REVIEW_PAGES):
             return self.send_error(404)
         data = ('<meta name="viewport" content="width=device-width"><meta charset="utf-8">'
                 '<style>a,button{display:block;font-size:30px;width:100%;padding:25vh 0}</style>')
-        if self.path == '/single':
+        if self.path in REVIEW_PAGES:
+            # Browser control only. Reproduce the exact Page payload with no XPI.
+            data += ('<button id="pick">Select public page</button><script>'
+                     'const b=document.getElementById("pick"), url=' + json.dumps(REVIEW_PAGES[self.path]) + ';'
+                     'b.onclick=()=>{b.textContent="Share selected page";'
+                     'b.onclick=()=>navigator.share({url}).catch(e=>b.textContent=e.name)}</script>')
+        elif self.path == '/single':
             data += ('<button id="share">Share link</button><script>'
                      'const button=document.getElementById("share");'
                      'button.onclick=()=>navigator.share({url:' + json.dumps(SHARED) +
@@ -113,6 +125,37 @@ def catalogue():
     data = json.loads(shell("run-as", APP, "cat", directory + snap))
     assert data["localLibrary"] and data["deviceId"] == directory.split("/")[2]
     return directory, {row["id"]: row["offlineFiles"]["media"]["revision"] for row in data["items"]}
+
+
+def review_page(path, address):
+    """A user-selected page must stop at review until explicit Load preview."""
+    assert os.access('/dev/kvm', os.R_OK | os.W_OK)
+    assert shell('getprop ro.build.version.sdk') == '37'
+    def state():
+        files = shell('run-as', APP, 'ls', '-a', 'cache/media-tools')
+        return catalogue(), sorted(files.splitlines())
+    before = state()
+    shell('am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8990' + path + ' -p org.mozilla.firefox')
+    time.sleep(4)
+    target('^Select public page$')
+    assert target('^Share selected page$', tap=False) == 'org.mozilla.firefox'
+    assert state() == before
+    target('^Share selected page$')
+    chooser = target('^WingShelf$')
+    assert chooser and chooser not in (APP, 'org.mozilla.firefox'), chooser
+    print('Page chooser', path, chooser)
+    assert target('^Web capture$', tap=False) == APP
+    for delay in (0, 3):
+        time.sleep(delay)
+        nodes = list(snapshot().iter('node'))
+        assert any(n.get('package') == APP and n.get('text') == address for n in nodes)
+        assert any(n.get('text') == 'Load preview' and n.get('enabled') == 'true' for n in nodes)
+        assert not any(n.get('text', '').startswith(('Loading from ', 'File downloaded for review')) for n in nodes)
+        assert state() == before
+    print('Page review PASS', address, 'exact URL, Load preview available, cache and catalogue unchanged')
+    shell('input keyevent BACK')
+    time.sleep(1)
+    assert state() == before
 
 
 def import_movie(native=False):
@@ -193,6 +236,9 @@ if __name__ == '__main__':
                 raise RuntimeError(failures)
             import_movie()
             import_movie(native=True)
+            time.sleep(3)
+            for path, address in REVIEW_PAGES.items():
+                review_page(path, address)
         finally:
             adb('reverse', '--remove', 'tcp:8990')
             server.shutdown()
