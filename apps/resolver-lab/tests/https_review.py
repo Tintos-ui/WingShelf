@@ -78,11 +78,16 @@ def instrument(phase,mpd,video=None,audio=None):
     args = ['adb','shell','am','instrument','-w','-r','-e','phase',phase,'-e','selected',URL]
     if phase=='preview':
         args.extend(['-e','choice',CHOICE])
-    for key,body in [('mpd',mpd),('video',video),('audio',audio)]:
-        if body is not None:
-            args.extend(['-e',key,base64.urlsafe_b64encode(body).decode('ascii').rstrip('=')])
+        # ADB shell service requests have a 16-bit length field. Stream only
+        # the two hash-checked fixture tracks to our disposable debug app.
+        require(len(video)==12664 and len(audio)==51560)
+        subprocess.run(['adb','shell','-T','run-as','lab.resolver','dd',
+                        'of=cache/resolver-preview.bin','bs=4096'],
+                       input=video+audio,timeout=10,check=True)
+    args.extend(['-e','mpd',base64.urlsafe_b64encode(mpd).decode('ascii').rstrip('=')])
     args.append('lab.resolver.test/de.eaglemobile.viewer.ResolverTest')
     result = subprocess.run(args,capture_output=True,text=True,timeout=45)
+    print(phase,'adb status',result.returncode,flush=True)
     lines = result.stdout.splitlines()
     for line in lines:
         if line.startswith(('INSTRUMENTATION_RESULT:', 'INSTRUMENTATION_CODE:')):
@@ -161,6 +166,11 @@ if __name__=='__main__':
     session.review(URL)  # scripted selection of the one public fixture
     require(session.count==1 and session.total==1871)
     print('Android review accepted. Exactly one request before simulated preview consent.',flush=True)
-    session.preview(CHOICE)  # separate explicit test decision, never a production default
+    try:
+        session.preview(CHOICE)  # separate explicit test decision, never a production default
+    finally:
+        # Also clean up if instrumentation could not start. No supplied paths.
+        subprocess.run(['adb','shell','run-as','lab.resolver','rm','-f',
+                        'cache/resolver-preview.bin'],check=True,timeout=5)
     reject(session.preview,CHOICE)
     print('PASS URL -> Android yt-dlp -> selected preview -> native mux -> discard; 7 GETs 66095 bytes')

@@ -38,7 +38,20 @@ public final class ResolverTest extends Instrumentation {
                 }
                 assertEquals("preview",phase);
                 assertEquals(id,input.getString("choice"));
-                result.putString("samples",mux(c,plan,decode("video",12664),decode("audio",51560)));
+                File packet=new File(c.getCacheDir(),"resolver-preview.bin");
+                byte[] video=new byte[12664],audio=new byte[51560];
+                try {
+                    assertTrue(!Files.isSymbolicLink(packet.toPath()) && packet.length()==64224);
+                    try(DataInputStream stream=new DataInputStream(new FileInputStream(packet))){
+                        stream.readFully(video);
+                        stream.readFully(audio);
+                        assertEquals(-1,stream.read());
+                    }
+                } finally {
+                    Files.deleteIfExists(packet.toPath());
+                }
+                assertTrue(!packet.exists());
+                result.putString("samples",mux(c,plan,video,audio));
                 result.putString("transport","HTTPS fixture discard=clean");
             }else result.putString("samples",explicitReviewAndMux());
             result.putString("review","PASS resolver and joined AVC/AAC");
