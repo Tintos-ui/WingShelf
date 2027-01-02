@@ -659,10 +659,13 @@ public final class MainActivity extends Activity {
                 OfflineStore off=offlineStore;
                 JSONArray ids=request.getJSONArray("ids");
                 OfflineStore.Snapshot expected=off==null?null:off.current;
-                if(!foreground||!standalone()||expected==null||!expected.localLibrary||
+                // Only the bundled offline viewer may open device-private labels.
+                if(!foreground||bound==null||!offlineView||expected==null||expected.localTrash||
+                   bound.local()!=expected.localLibrary||!bound.deviceId.equals(off.deviceId)||
+                   !OfflineStore.sameMedia(displayedSnapshot,expected)||off.missingOriginals()!=0||
                    !bound.deviceId.equals(request.optString("libraryKey"))||
-                   ("people".equals(action)?ids.length()>1:ids.length()<2||ids.length()>100||
-                    !expected.file.getName().equals(request.optString("metadataVersion")))||
+                   !expected.file.getName().equals(request.optString("metadataVersion"))||
+                   ("people".equals(action)?ids.length()>1:ids.length()<2||ids.length()>100)||
                    localTrash==null||!readyForChange())return;
                 Set<String> scope=new LinkedHashSet<>();
                 for(int i=0;i<ids.length();i++){
@@ -674,7 +677,7 @@ public final class MainActivity extends Activity {
                 people=new PeopleSheet(this,off,expected,localTrash.hidden(),scope,bound.displayName(),syncExecutor,
                     ()->foreground&&connection==bound&&offlineStore==off&&"viewer".equals(screen),
                     picked->{
-                        if(web!=null&&connection==bound&&offlineStore==off)
+                        if(web!=null&&offlineView&&connection==bound&&offlineStore==off&&off.current==expected)
                             web.evaluateJavascript("window.wingShelfPeople("+JSONObject.quote(bound.deviceId)+","+new JSONArray(picked)+")",
                                 result->{if(!"true".equals(result))Toast.makeText(this,"Return to the main gallery and retry.",Toast.LENGTH_LONG).show();});
                     });

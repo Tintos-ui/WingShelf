@@ -917,3 +917,56 @@ for(const field of ['annotation','url'])test('Clear only reviewed nonempty '+fie
  assert.equal(action.mode,'clear');assert.equal(action.value,'');assert.equal(action.field,field);
  assert.deepEqual(action.ids,['LOCAL']);
 });
+
+for (const [mode, offline, local] of [['device',true,true],['Eagle download',true,false],['Eagle live',false,false]]) {
+  test('manual labels via gallery and organization · '+mode, async t=>{
+    const {$,update,calls}=await setup(t,offline,local);
+    await update({localTrashReady:true,offlineIndexReady:true,metadataVersion:'snapshot-42.json'});
+    $('open-sidebar').click();
+    await $('open-organization').click();
+    assert.equal($('people-library').hidden,!offline);
+    if(offline){
+      $('people-library').click();
+      assert.deepEqual(window.eagleMobileTakeAction(),{kind:'people',libraryKey:'demo',metadataVersion:'snapshot-42.json',ids:[]});
+      assert.equal(window.wingShelfPeople('other',['LOCAL']),false);
+      assert.equal(window.wingShelfPeople('demo',['unknown']),false);
+      assert.equal(window.wingShelfPeople('demo',['LOCAL']),true);
+      await until(()=>$('gallery').children.length===1&&!$('return-gallery').hidden);
+    }else window.eagleMobileBack();
+    await until(()=>$('gallery').children.some(tile=>tile.dataset.itemId==='LOCAL'));
+    $('gallery').children.find(tile=>tile.dataset.itemId==='LOCAL').querySelector('.tile-hit').click();
+    await until(()=>$('detail').open);
+    assert.equal($('people-item').hidden,!offline);
+    if(offline){
+      $('people-item').click();
+      assert.deepEqual(window.eagleMobileTakeAction(),{kind:'people',libraryKey:'demo',metadataVersion:'snapshot-42.json',ids:['LOCAL']});
+    }
+    assert(!calls.some(c=>c.options?.method==='POST'&&c.url.includes('metadata')));
+  });
+}
+
+test('single and batch manual selections carry only the reviewed snapshot and exact IDs',async t=>{
+  const {$,update}=await setup(t,true,true);
+  await update({localTrashReady:true,offlineIndexReady:true,metadataVersion:'snapshot-01.json'});
+  $('edit-gallery').click();
+  $('gallery').children[0].querySelector('.tile-hit').click();
+  await until(()=>!$('people-selection').hidden);
+  $('people-selection').click();
+  const single=window.eagleMobileTakeAction();
+  assert.equal(single.kind,'people');
+  assert.deepEqual(single.ids,[$('gallery').children[0].dataset.itemId]);
+  assert.equal(single.metadataVersion,'snapshot-01.json');
+  await $('select-all').click();
+  $('people-selection').click();
+  const batch=window.eagleMobileTakeAction();
+  assert.equal(batch.kind,'people-batch');
+  assert.equal(batch.ids.length,3);
+  const stale=$('people-selection').onclick;
+  await update({metadataVersion:'snapshot-02.json'});
+  let prevented=false;
+  stale({preventDefault(){prevented=true;}});
+  assert(prevented);
+  assert.equal(window.eagleMobileTakeAction(),null);
+  await update({syncing:true});
+  assert($('people-selection').hidden);
+});

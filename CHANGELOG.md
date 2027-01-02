@@ -1,6 +1,8 @@
 # Changelog
 ## v0.10.53 · Candidate
 
+People & Characters supports moving links, splitting a selection into a new label and reviewing a merge with aliases and saved combinations. Undo is available before closing or making another change. Downloaded Eagle items support device-only labels in the offline view. No Eagle metadata is changed.
+
 Web video downloader accepts short static DASH VOD with one clear AVC video and one AAC audio track. Review the result before saving an MP4. Protected players, live streams, byte ranges and audio-only files are unsupported. See [limits and tests](docs/WEB_CAPTURE.md). Mobile Browser Extension source labels manifest links. An installed older extension does not acquire these changes with the APK.
 
 On Android 10 and later, Local AI offers an experimental, single-session USB connection and model load check. It requires a separately isolated Linux runner. The release check cannot send prompts or media. Auto Tagger for phone files is debug-only. Existing paired PC library controls retain their local-only requirements.

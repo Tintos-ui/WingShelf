@@ -213,6 +213,70 @@ final class People {
         if(added>0)save(next);
         return added;
     }
+    // A review is valid only for these exact immutable groups and rules.
+    final class Merge {
+        private final List<Group> baseline=groups;
+        private final List<Rule> original=saved;
+        final Group result,source;
+        private final List<Rule> rules=new ArrayList<>();
+        final int removed,redirected;
+
+        private Merge(Group keep,Group from){
+            if(keep==from)throw new IllegalArgumentException("Choose two different labels.");
+            source=from;
+            List<String> names=new ArrayList<>(keep.aliases);
+            names.add(from.name);
+            names.addAll(from.aliases);
+            if(names.size()>8)throw new IllegalArgumentException("Merging would exceed eight aliases. Edit aliases first. Nothing changed.");
+            Set<String> links=new LinkedHashSet<>(keep.links);
+            links.addAll(from.links);
+            result=new Group(keep.id,keep.name,names,links);
+            int changed=0;
+            // Retain the original order and operand direction, especially for EXCEPT.
+            for(Rule r:saved){
+                String a=r.a.equals(from.id)?keep.id:r.a;
+                String b=r.b.equals(from.id)?keep.id:r.b;
+                if(a.equals(b))continue;
+                Rule updated=new Rule(a,b,r.match);
+                if(rules.stream().anyMatch(updated::same))continue;
+                if(r.a.equals(from.id)||r.b.equals(from.id))changed++;
+                rules.add(updated);
+            }
+            removed=saved.size()-rules.size();
+            redirected=changed;
+        }
+    }
+    Merge previewMerge(String keep,String from){
+        return new Merge(group(keep),group(from));
+    }
+    void merge(Merge plan)throws Exception{
+        if(plan.baseline!=groups||plan.original!=saved)throw new IOException("Review these labels again.");
+        List<Group> next=new ArrayList<>(groups);
+        next.remove(plan.source);
+        next.set(next.indexOf(group(plan.result.id)),plan.result);
+        save(next,plan.rules);
+    }
+
+    // A correction moves exactly the reviewed revisions. Other memberships survive.
+    void move(String from,String destination,String name,String csv,Set<String> selected)throws Exception{
+        Group source=group(from);
+        if(selected.isEmpty()||selected.size()>100||!source.links.containsAll(selected))
+            throw new IllegalArgumentException("Review the selected links again.");
+        Group target=destination==null?null:group(destination);
+        if(target==source)throw new IllegalArgumentException("Choose a different label.");
+        Set<String> remaining=new LinkedHashSet<>(source.links);
+        remaining.removeAll(selected);
+        List<Group> next=new ArrayList<>(groups);
+        next.set(next.indexOf(source),new Group(source.id,source.name,source.aliases,remaining));
+        if(target==null){
+            next.add(new Group(UUID.randomUUID().toString(),name,aliases(csv),selected));
+        }else{
+            Set<String> links=new LinkedHashSet<>(target.links);
+            links.addAll(selected);
+            next.set(next.indexOf(target),new Group(target.id,target.name,target.aliases,links));
+        }
+        save(next);
+    }
     void toggle(String id,String pair)throws Exception{change(id,null,null,pair);}
     void rename(String id,String name,String aliases)throws Exception{change(id,name,aliases,null);}
     void remove(String id)throws Exception{change(id,null,null,null);}

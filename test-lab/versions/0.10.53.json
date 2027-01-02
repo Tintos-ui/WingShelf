@@ -1476,6 +1476,58 @@
           }
         ]
       }
+    },
+    {
+      "name": "Manual label moves, split and merge",
+      "tests": [
+        "device:standalone-offline",
+        "java:PeopleChangesTest"
+      ],
+      "device": "Use two fictional labels. Check the alias and saved combination summary before merging. Undo before leaving.",
+      "coverage": {
+        "happy-path": [
+          {
+            "scenario": "Split one link",
+            "expected": "Preserve other memberships",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "contexts": [
+          {
+            "scenario": "Downloaded Eagle catalog",
+            "expected": "No media or metadata write",
+            "evidence": "java:PeopleChangesTest"
+          }
+        ],
+        "variants": [
+          {
+            "scenario": "Overlapping links and aliases",
+            "expected": "Deduplicate explicitly",
+            "evidence": "java:PeopleChangesTest"
+          }
+        ],
+        "safety": [
+          {
+            "scenario": "Stale merge or alias overflow",
+            "expected": "Refuse changes",
+            "evidence": "java:PeopleChangesTest"
+          }
+        ],
+        "recovery": [
+          {
+            "scenario": "Undo split and merge",
+            "expected": "Recover both labels",
+            "evidence": "device:standalone-offline"
+          }
+        ],
+        "interactions": [
+          {
+            "scenario": "Saved combinations",
+            "expected": "Reconcile aliases and affected rules",
+            "evidence": "java:PeopleChangesTest"
+          }
+        ]
+      }
     }
   ]
 }

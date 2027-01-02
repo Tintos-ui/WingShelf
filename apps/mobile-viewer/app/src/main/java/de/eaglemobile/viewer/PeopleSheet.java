@@ -30,7 +30,7 @@ final class PeopleSheet {
     private int offset;
     private boolean busy;
     private TextView status;
-    private String pair;
+    private String pair,itemName;
 
     PeopleSheet(MainActivity owner,OfflineStore store,OfflineStore.Snapshot expected,Set<String> hidden,Set<String> scope,String libraryName,Executor io,
                 BooleanSupplier active,Consumer<List<String>> show){
@@ -52,14 +52,17 @@ final class PeopleSheet {
             }
             if(!keys.keySet().containsAll(scope))throw new java.io.IOException();
             if(scope.size()==1)pair=keys.get(scope.iterator().next());
-            if(scope.size()>1){
+            if(!scope.isEmpty()){
                 org.json.JSONArray rows=store.document().getJSONArray("items");
                 for(int i=0;i<rows.length();i++){
                     org.json.JSONObject row=rows.getJSONObject(i);
                     String id=row.getString("id");
-                    if(scope.contains(id))batch.put(keys.get(id),row.optString("name",id));
+                    if(scope.contains(id)){
+                        if(pair!=null)itemName=row.optString("name",id);
+                        else batch.put(keys.get(id),row.optString("name",id));
+                    }
                 }
-                if(batch.size()!=scope.size())throw new java.io.IOException();
+                if(batch.size()+(itemName==null?0:1)!=scope.size())throw new java.io.IOException();
             }
             db=new People(new File(store.root,"people/labels.json"),store.deviceId);
         });
@@ -88,7 +91,7 @@ final class PeopleSheet {
         io.execute(()->{
             String error=null;
             try{
-                store.withLocalLabels(snapshot,work);
+                store.withDeviceLabels(snapshot,work);
             }catch(IllegalArgumentException bad){error=db==null?"Invalid label data. No changes made.":bad.getMessage();}
             catch(Exception failed){error="Labels unavailable or changed. Close and reopen this library. No changes saved.";}
             String message=error;
@@ -96,7 +99,7 @@ final class PeopleSheet {
                 if(!live()){close();return;}
                 busy=false;dialog.setCancelable(true);dialog.getButton(-2).setEnabled(true);
                 if(message==null){query="";offset=0;home();}
-                else status.setText(message);
+                else {status.setText(message);scroll.post(()->scroll.scrollTo(0,0));}
             });
         });
     }
@@ -136,25 +139,33 @@ final class PeopleSheet {
         close();show.accept(ids);
     }
     private void choose(People.Group first,String term,int start){
+        String title=first==null?"Choose the first label":"First: "+first.name+" · Choose a different label";
+        picker(title,term,start,g->first==null||!first.id.equals(g.id),g->{
+            if(first==null)choose(g,"",0);else compare(first,g);
+        },null);
+    }
+    private void picker(String title,String term,int start,Predicate<People.Group> include,
+                        Consumer<People.Group> select,Runnable create){
         reset();
-        text(first==null?"Choose the first label":"First: "+first.name+" · Choose a different label");
+        text(title);
         button(panel,"Cancel",this::home);
+        if(create!=null)button(panel,"Split into a new label…",create);
         EditText search=field("Find a name or alias",term,64);
         LinearLayout list=column();panel.addView(list);
-        java.util.function.IntConsumer populate=page->{
+        IntConsumer populate=page->{
             list.removeAllViews();
             String value=search.getText().toString();
             List<People.Group> found=db.find(value);
-            if(first!=null)found.removeIf(g->g.id.equals(first.id));
+            found.removeIf(include.negate());
             if(found.isEmpty()){
                 TextView empty=new TextView(owner);empty.setText("No other matching names.");list.addView(empty);
             }
             for(int i=page;i<Math.min(found.size(),page+12);i++){
                 People.Group g=found.get(i);
-                button(list,"Choose "+g.name,()->{if(first==null)choose(g,"",0);else compare(first,g);});
+                button(list,"Choose "+g.name,()->select.accept(g));
             }
-            if(page>0)button(list,"Previous labels",()->choose(first,value,page-12));
-            if(page+12<found.size())button(list,"More labels",()->choose(first,value,page+12));
+            if(page>0)button(list,"Previous labels",()->picker(title,value,page-12,include,select,create));
+            if(page+12<found.size())button(list,"More labels",()->picker(title,value,page+12,include,select,create));
         };
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
@@ -162,6 +173,69 @@ final class PeopleSheet {
             public void afterTextChanged(Editable value){populate.accept(0);}
         });
         populate.accept(start);
+    }
+    private void mergeLabels(){
+        picker("Merge labels · Choose the name to keep",query,0,g->true,keep->
+            picker("Keep "+keep.name+" · Choose the label to merge into it","",0,
+                g->!keep.id.equals(g.id),from->reviewMerge(keep,from),null),null);
+    }
+    private void reviewMerge(People.Group keep,People.Group from){
+        reset();
+        status=text(libraryName+" · Merge "+from.name+" into "+keep.name+"?");
+        button(panel,"Cancel",this::home);
+        final People.Merge plan;
+        try{plan=db.previewMerge(keep.id,from.id);}
+        catch(IllegalArgumentException e){text(e.getMessage());return;}
+        int visible=0;
+        for(String k:keys.values())if(plan.result.links.contains(k))visible++;
+        text("Keep "+keep.name+" · Aliases: "+plan.result.names());
+        int total=plan.result.links.size();
+        text(total+" distinct links ("+(keep.links.size()+from.links.size()-total)+" overlaps). Includes "+
+                (total-visible)+" links outside the current catalog, such as Trash or older revisions.");
+        text("Saved combinations: "+plan.redirected+" redirected, "+plan.removed+
+                " removed (duplicates or both sides now identical).");
+        text("All links move to the kept name. The other label becomes an alias. Files and tags stay unchanged. Undo before closing.");
+        for(People.Rule r:db.rules())if(r.a.equals(from.id)||r.b.equals(from.id))
+            text("Affected combination · "+r.label(db));
+        button(panel,"Confirm merge",()->run(()->{
+            db.merge(plan);
+            notice="Merged into "+keep.name;
+        }));
+    }
+    private Map<String,String> selection(){
+        return pair==null?batch:Collections.singletonMap(pair,itemName);
+    }
+    private void moveLinks(){
+        Map<String,String> selected=selection();
+        picker("Choose a label to remove from selected items","",0,
+            g->!Collections.disjoint(g.links,selected.keySet()),from->{
+                Map<String,String> affected=new LinkedHashMap<>(selected);
+                affected.keySet().retainAll(from.links);
+                picker("Move "+affected.size()+" of "+selected.size()+" from "+from.name+" to…","",0,
+                    g->!g.id.equals(from.id),to->reviewMove(from,to,affected),
+                    ()->reviewMove(from,null,affected));
+            },null);
+    }
+    private void reviewMove(People.Group from,People.Group to,Map<String,String> affected){
+        reset();
+        status=text(libraryName+" · Move "+affected.size()+" of "+selection().size()+" from "+from.name+
+                (to==null?" to a new label":" to "+to.name)+"?");
+        EditText name=to==null?field("New label name","",64):null;
+        EditText aliases=to==null?field("New aliases, separated by commas","",526):null;
+        text("Only the items below lose "+from.name+". Other labels, saved rules, tags and files stay intact. Empty labels are kept. Undo before closing.");
+        button(panel,"Cancel",this::home);
+        for(Map.Entry<String,String> item:affected.entrySet()){
+            boolean linked=to!=null&&to.links.contains(item.getKey());
+            text(item.getValue()+(linked?" · already linked to "+to.name:""));
+        }
+        button(panel,to==null?"Create label and move":"Confirm move",()->{
+            String n=name==null?null:name.getText().toString(),a=aliases==null?null:aliases.getText().toString();
+            run(()->{
+                db.move(from.id,to==null?null:to.id,n,a,affected.keySet());
+                chosen.clear();
+                notice="Moved "+affected.size()+" from "+from.name;
+            });
+        });
     }
     private void compare(People.Group first,People.Group second){
         reset();
@@ -184,7 +258,7 @@ final class PeopleSheet {
         button(panel,"Cancel",this::home);
     }
     private void savedRules(){
-        reset();status=text("Live combinations · Current gallery filters apply. Rules stay on this device and are outside backups.");
+        reset();status=text("Live combinations · Gallery filters apply. Rules stay on this device unless included in a local backup.");
         for(People.Rule rule:db.rules()){
             button(panel,rule.label(db),()->{
                 reset();status=text(rule.label(db));
@@ -229,20 +303,27 @@ final class PeopleSheet {
         for(String k:keys.values())if(assigned.contains(k))count++;
         status=text(count+" of "+keys.size()+" items linked · This library on this device only");
         boolean bulk=!batch.isEmpty();
+        if(!snapshot.localLibrary)text("Offline copies only. Labels stay on this device, outside Eagle and backups. Removing downloads can leave labels here.");
+        if(!notice.isEmpty()){text(notice);notice="";}
         if(bulk){
             status.setText(libraryName+" · "+batch.size()+" selected");
-            if(!notice.isEmpty())text(notice);
             text(db.find("").isEmpty()?"Create a label on one item first.":"Choose up to 8 labels. Existing links stay in place.");
         }else if(pair==null){
-            text("Open an item and choose People & Characters to link names. Separate from tags. Choose Include labels during backup to keep names.");
+            text("Open an item and choose People & Characters to link names. Separate from tags."+(snapshot.localLibrary?" Choose Include labels during backup to keep names.":""));
             if(db.find("").size()>1)button(panel,"Combine labels",()->choose(null,query,0));
             if(!db.rules().isEmpty())button(panel,"Saved combinations ("+db.rules().size()+")",this::savedRules);
             button(panel,"Unassigned ("+(keys.size()-count)+")",()->gallery(assigned,true));
-        }else button(panel,"New label",()->edit(null));
+            if(db.find("").size()>1)button(panel,"Merge labels…",this::mergeLabels);
+        }else{
+            text(itemName+(assigned.contains(pair)?"":" · Unassigned"));
+            button(panel,"New label",()->edit(null));
+        }
         if(db.canUndo())button(panel,"Undo last change",()->run(()->{
             db.undo();
             if(bulk){notice="Assignment undone";chosen.clear();}
         }));
+        if((bulk||pair!=null)&&!Collections.disjoint(assigned,selection().keySet()))
+            button(panel,"Move or split links…",this::moveLinks);
         Button review=bulk?button(panel,"Review links",this::reviewBatch):null;
         if(bulk)review.setEnabled(!chosen.isEmpty());
         EditText search=field("Find a name or alias",query,64);

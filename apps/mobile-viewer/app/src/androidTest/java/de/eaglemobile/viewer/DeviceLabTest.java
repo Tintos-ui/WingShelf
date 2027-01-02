@@ -468,6 +468,24 @@ public final class DeviceLabTest {
         waitForPage(scenario, mode + " original", "document.querySelector('#detail').open && " +
             "document.querySelector('#media[data-item-id=MOUNTAIN] img[data-original=true]')?.naturalWidth>0");
         captureMedia(mode + "-detail", FixtureView.MOUNTAIN);
+        if(online){
+            waitForPage(scenario,"no labels on live catalog","document.querySelector('#people-item').hidden");
+        }else{
+            waitForPage(scenario,"manual labels for download","document.querySelector('#people-item')?.offsetWidth>0");
+            tapWebAction(scenario,"#people-item");
+            assertTrue(device.wait(Until.hasObject(By.textContains("Offline copies only.")),10000));
+            capture("eagle-labels");
+            tapNativeText("New label");
+            UiObject2 entry=device.wait(Until.findObject(By.desc("Name")),5000);
+            assertNotNull(entry);
+            entry.setText("Atlas");
+            tapNativeText("Create and link");
+            assertTrue(device.wait(Until.hasObject(By.text("Unlink Atlas")),10000));
+            tapNativeText("Undo last change");
+            assertTrue(device.wait(Until.hasObject(By.text("No labels yet.")),10000));
+            device.pressBack();
+            waitForPage(scenario,"download detail after local undo","document.querySelector('#detail').open && document.hasFocus()");
+        }
         // UI Automator may report no accessibility event for a DOM-only change.
         device.pressBack();
         waitForPage(scenario, mode + " back", "!document.querySelector('#detail').open");
@@ -2738,6 +2756,16 @@ public final class DeviceLabTest {
                 tapNativeText("Create and link");
                 assertTrue(device.wait(Until.hasObject(By.text("Unlink Mica")),10000));
                 assertTrue(device.hasObject(By.text("Unlink Nova · Star")));
+                // Move one explicit membership to a new label without altering Nova.
+                tapNativeText("Move or split links…");
+                tapNativeText("Choose Mica");
+                tapNativeText("Split into a new label…");
+                device.wait(Until.findObject(By.desc("New label name")),5000).setText("Orbit");
+                tapNativeText("Create label and move");
+                assertTrue(device.wait(Until.hasObject(By.text("Moved 1 from Mica")),10000));
+                tapNativeText("Undo last change");
+                assertTrue(device.wait(Until.hasObject(By.text("Unlink Mica")),10000));
+                assertTrue(device.hasObject(By.text("Unlink Nova · Star")));
                 UiObject2 finishLabels=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
                 assertNotNull("Missing label dialog close action",finishLabels);
                 assertTrue("Unexpected label dialog action","Done".equalsIgnoreCase(finishLabels.getText()));
@@ -2756,6 +2784,15 @@ public final class DeviceLabTest {
                 tapWebAction(scenario,"#open-organization");
                 waitForPage(scenario,"name search entry","document.querySelector('#people-library')?.offsetWidth>0");
                 tapWebAction(scenario,"#people-library");
+                assertTrue(device.wait(Until.hasObject(By.text("View Mica")),10000));
+                tapNativeText("Merge labels…");
+                tapNativeText("Choose Nova");
+                tapNativeText("Choose Mica");
+                assertTrue(device.wait(Until.hasObject(By.textContains("1 distinct links (1 overlaps)")),5000));
+                capture("people-merge");
+                tapNativeText("Confirm merge");
+                assertTrue(device.wait(Until.hasObject(By.text("Merged into Nova")),10000));
+                tapNativeText("Undo last change");
                 assertTrue(device.wait(Until.hasObject(By.text("View Mica")),10000));
                 device.wait(Until.findObject(By.desc("Find a name or alias")),10000).setText("Star");
                 assertTrue(device.wait(Until.gone(By.text("View Mica")),5000));

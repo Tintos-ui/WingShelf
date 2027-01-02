@@ -421,7 +421,8 @@ export function createInsights({$, el, icon, api, offline, current, openMenu, na
     if (!ok) status.textContent = 'Catalog unavailable. Refresh to try again.';
     if(tools){
       $('insights-overview').hidden=$('insights-coverage').hidden=$('insights-breakdown').hidden=true;
-      $('people-library').hidden=!state.standalone||!state.localTrashReady||!ok;
+      $('people-library').hidden=!offline||!state.localTrashReady||!ok||state.syncing||
+        state.offlineIndexReady!==true||!state.metadataVersion;
       if(!$('people-library').hidden)nativeLink($('people-library'),'people',[],'People & Characters',!state.metadataBusy);
       if(ok&&state.standalone){
         const manual=manualReview(),button=$('compare-selection');

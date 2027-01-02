@@ -173,6 +173,8 @@ const trashVideoPreviews=createVideoPreviews({document,preferences:()=>({...pref
 const canDownload=()=>nativeStatus?.ready&&nativeStatus.online&&!nativeStatus.syncing;
 const canRemove=()=>nativeStatus?.ready&&!nativeStatus.syncing;
 const standalone=()=>nativeMode&&nativeStatus?.standalone===true;
+const manualLabels=()=>nativeMode&&offlineMode&&nativeStatus?.offlineIndexReady===true&&
+  nativeStatus.localTrashReady&&!nativeStatus.syncing&&!!nativeStatus.metadataVersion;
 function trashWritable(ids=[]){if(localTrashEnabled()&&ids.length&&ids.every(isRestoredOnly))return Boolean(nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy);if(ids.some(isRestoredOnly))return false;return Boolean(nativeMode&&nativeStatus&&(localTrashEnabled()?nativeStatus.localTrashReady&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&(offlineMode||nativeStatus.online&&nativeStatus.editing&&organization.trashManage):!offlineMode&&nativeStatus.online&&nativeStatus.editing&&!nativeStatus.syncing&&!nativeStatus.metadataBusy&&organization.trashManage))}
 function makeTrashAction(ids){if(!trashWritable(ids)||galleryBusy||ids.length<1||ids.length>100)throw Error('Select 1–100 available media items.');return localTrashEnabled()?{kind:'local-trash',op:'move',ids,...(ids.every(isRestoredOnly)?{localOnly:true}:{})}:{kind:'trash-command',command:{op:'trash-move',ids}}}
 function nativeLink(node,kind,ids,label,enabled=true,compact=false){
@@ -187,12 +189,15 @@ function nativeLink(node,kind,ids,label,enabled=true,compact=false){
   node.title=label;node.setAttribute('aria-label',label);
   node.setAttribute('aria-disabled',String(!enabled));
   node.href='eaglemobile://viewer/action';
+  const labelScope=kind==='people'?{libraryKey:nativeStatus?.libraryKey,metadataVersion:nativeStatus?.metadataVersion}:null;
   node.onclick=e=>{
+    if(labelScope&&(!manualLabels()||nativeStatus.metadataBusy||nativeStatus.libraryKey!==labelScope.libraryKey||
+      nativeStatus.metadataVersion!==labelScope.metadataVersion)){e.preventDefault();return}
     if(!enabled||(!libraries&&!overview&&!ids.length)){e.preventDefault();return}
     if(ids.length>5000){e.preventDefault();setStatus('Select no more than 5,000 media items at once.');return}
     if(libraries||node.id==='device-ai'||kind==='tagger-lab')closeSidebar();
     if(['local-ai','ai-suggest','media-tools','original-file','media-health','media-diagnostics'].includes(kind)){nativeVideo.pause();$('media').querySelector('video')?.pause()}
-    pendingNativeAction=kind==='people'?{kind,ids,libraryKey:nativeStatus?.libraryKey}:{kind,ids};
+    pendingNativeAction=labelScope?{kind,ids,...labelScope}:{kind,ids};
   };
   return node;
 }
@@ -425,7 +430,7 @@ function updateNativeDetail(){
   if(detailRow?.id===x?.id)paintMetadata(withEdits(detailRow));
   $('trash-item').hidden=!x||!trashWritable(x?[x.id]:[]);
   if(x)orgAction($('trash-item'),()=>makeTrashAction([x.id]));
-  $('people-item').hidden=!standalone()||!has||!x||!nativeStatus.localTrashReady;
+  $('people-item').hidden=!manualLabels()||!has||!x;
   if(!$('people-item').hidden)nativeLink($('people-item'),'people',[x.id],'People & Characters',!nativeStatus.metadataBusy);
   $('ai-suggest').hidden=!nativeStatus?.localAI||!['jpg','jpeg','png'].includes(x?.ext)||x?.localRestoredOnly===true;
   if(!$('ai-suggest').hidden)nativeLink($('ai-suggest'),'ai-suggest',[x.id],'Suggest metadata',nativeStatus.online&&!nativeStatus.syncing);
@@ -489,17 +494,18 @@ function updateNativeUI(){
   const selected=[...chosen],local=selected.filter(id=>localIds.has(id));
   const people=$('people-selection');
   people.hidden=true;people.onclick=null;people.removeAttribute('href');
-  if(editMode&&standalone()&&nativeStatus?.localTrashReady&&selected.length>=2){
+  if(editMode&&manualLabels()&&selected.length>=1&&selected.every(id=>localIds.has(id)&&!trashHidden.has(id))){
     const {libraryKey,metadataVersion}=nativeStatus;
     people.hidden=false;
-    nativeLink(people,'people-batch',selected,'People & Characters',!galleryBusy&&!nativeStatus.metadataBusy);
+    const kind=selected.length===1?'people':'people-batch';
+    nativeLink(people,kind,selected,'People & Characters',!galleryBusy&&!nativeStatus.metadataBusy);
     const start=people.onclick;
     people.onclick=e=>{
       if(selected.length>100){e.preventDefault();setStatus('Choose up to 100 items for labels.');return}
-      if(!standalone()||nativeStatus.libraryKey!==libraryKey||nativeStatus.metadataVersion!==metadataVersion||
+      if(!manualLabels()||nativeStatus.libraryKey!==libraryKey||nativeStatus.metadataVersion!==metadataVersion||
         galleryBusy||selected.length!==chosen.size||!selected.every(id=>chosen.has(id))){e.preventDefault();return}
       start(e);
-      if(!e.defaultPrevented)pendingNativeAction={kind:'people-batch',ids:selected,libraryKey,metadataVersion};
+      if(!e.defaultPrevented)pendingNativeAction={kind,ids:selected,libraryKey,metadataVersion};
     };
   }
   const review=$('ai-review');
@@ -613,7 +619,7 @@ if(nativeMode){
       else if($('detail').open&&items[index]){metadataRefreshPending=true;readFullDetail(items[index]);}else if(mediaFeed.opened)metadataRefreshPending=true;else if(!mediaWall.opened&&!$('app').hidden)refreshMetadataGallery();};
   window.eagleMobileOrganizationResult=organizationResult;
   window.wingShelfPeople=(library,ids)=>{
-    if(!standalone()||nativeStatus.libraryKey!==library||!$('insights-dialog').open||selectionView||
+    if(!manualLabels()||nativeStatus.libraryKey!==library||!$('insights-dialog').open||selectionView||
        galleryBusy||loadingPromise||!Array.isArray(ids)||!ids.length||ids.length>1000||
        !ids.every(id=>localIds.has(id)&&!trashHidden.has(id)))return false;
     insights.close();cancelPendingSearch();

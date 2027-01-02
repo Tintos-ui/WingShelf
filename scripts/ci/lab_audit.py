@@ -300,6 +300,8 @@ def emulator(folder, api, sha, previous, current, extra=()):
         if current in ("944", "945", "946", "947", "948", "949", "950", "951", "952", "953", "954", "955"):
             capture_controls(path, direct=current in ("945","946","947","948","949", "950", "951", "952", "953", "954", "955"))
         if int(current)>=955:
+            for picture in ("people-merge","eagle-labels"):
+                require(screenshot(path / (picture+".png")).size==(1080,2340),"Missing label evidence")
             usb=(path / "usb-vision.log").read_text().splitlines()
             require(usb.count("Connection check loaded only the selected model. Zero images and zero prompts.")==1 and
                     usb.count("Matched all six reviewed JPEGs in order at the HTTP test double. No model inference.")==1,

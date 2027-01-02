@@ -295,6 +295,7 @@ run_extra() {
       bridge_pid=
       capture paired-runner
       capture labels-combine
+      capture people-merge
       capture saved-combination
       if (( current >= 939 )); then capture jpeg-review; fi
       if (( current >= 948 )); then capture profile-resume; fi
@@ -378,6 +379,7 @@ run_extra connected
 adb shell am force-stop "$pkg"
 stop_server
 instrument disconnectedOffline
+capture eagle-labels
 for name in offline offline-detail; do capture "$name"; done
 adb shell am force-stop "$pkg"
 instrument localTrashOffline

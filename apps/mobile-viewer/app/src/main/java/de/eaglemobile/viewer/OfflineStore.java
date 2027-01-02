@@ -220,6 +220,14 @@ final class OfflineStore {
             action.apply();
         }
     }
+    // Labels for a downloaded subset are private to this snapshot's device namespace.
+    // Never use the paired metadata journal, local backup or trash for these changes.
+    synchronized void withDeviceLabels(Snapshot expected,LabelAction action)throws Exception{
+        if(expected==null||expected.localTrash||missingOriginals!=0)throw new StaleCatalog();
+        if(expected.localLibrary){withLocalLabels(expected,action);return;}
+        requireCurrent(expected);
+        action.apply();
+    }
     synchronized Snapshot commit(JSONObject doc)throws Exception{
         if(missingOriginals>0)throw new IOException("Repair incomplete originals before editing this library.");
         if(current!=null&&current.localLibrary&&!doc.optBoolean("localLibrary"))

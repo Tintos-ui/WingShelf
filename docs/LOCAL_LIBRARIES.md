@@ -61,6 +61,16 @@ Pairing credentials, Eagle links, transfer history, global app preferences and t
 
 On a physical phone, try a mixed selection from the system picker in airplane mode, verify the media after reopening, then export and restore a disposable collection through your chosen storage provider.
 
+## Assign and correct manual labels
+
+Open **People & Characters** from an item or from **Select & manage** with one item selected. Use **New label** for a person or fictional character and optional aliases. Search for an existing name or alias to link or unlink it. **Media Organization → People & Characters → Unassigned** opens a gallery of items without links. Existing gallery filters apply.
+
+**Move or split links…** works on one item or up to 100 selected items. Choose the source label and another label, or choose **Split into a new label…**. Check the affected item names before confirming. Items without the source link are skipped. Other memberships and the original label remain, even if it becomes empty.
+
+**Merge labels…** in Media Organization affects the entire library, including links to older revisions or Trash. Choose the name to keep first. The other name and aliases become aliases of the kept name. If this exceeds eight aliases, nothing changes. Review affected combinations before confirming. References follow the kept label, duplicate rules collapse and rules comparing a label with itself disappear. **Undo last change** reverses one operation before closing the dialog or making another change.
+
+These are manual, device-private actions in local libraries and the offline view of downloaded Eagle media. The live catalog is excluded. Labels are tied to a library, item and exact file revision. They never edit files, tags or Eagle metadata. Removing a download can leave a label on the device. Use **Clear labels…** in that offline library before removing downloads if you want to remove all its labels. Only on-device libraries have the optional label backup described above.
+
 ## Compare manual labels
 
 Open **Media Organization → People & Characters** in an on-device library with
