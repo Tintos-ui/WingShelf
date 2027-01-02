@@ -50,6 +50,7 @@ if __name__ == '__main__':
         Thread(target=server.serve_forever, daemon=True).start()
         adb('reverse', 'tcp:8989', 'tcp:' + str(server.server_port))
         try:
+            imported_pid = None
             for mode, payload in [('cold', image), ('warm', bands())]:
                 shell('am start -W -a android.intent.action.VIEW -d http://127.0.0.1:8989/' + mode + ' -p org.mozilla.firefox')
                 time.sleep(6)
@@ -57,14 +58,25 @@ if __name__ == '__main__':
                     # The script only runs on a fresh, disposable test AVD.
                     shell('am force-stop', app)
                 before = shell('pidof ' + app + ' || true')
-                if mode == 'warm' and not before:
-                    raise RuntimeError('Process was evicted before warm share')
+                if mode == 'cold':
+                    assert not before, 'Cold share must start without a WingShelf process'
+                else:
+                    assert before and before == imported_pid, 'Process changed before warm share'
                 shell('input swipe 530 860 530 860 1050')
                 target('^Share image$')
                 target('^WingShelf$')
                 review('1 image', {hashlib.sha256(payload).hexdigest()})
+                # The catalog is durable before refreshDeviceGallery finishes.
+                # Keep WingShelf foreground until its native toolbar is visible.
+                assert target('^App menu$', tap=False) == app
                 after = shell('pidof', app)
+                print('Firefox image share PID', mode, before or 'cold', after)
+                if before and before != after:
+                    # Record only the OS exit classification on this disposable AVD.
+                    reasons = re.findall(r'reason=([0-9]+)', shell('dumpsys activity exit-info ' + app))
+                    print('Unexpected process replacement, recent exit codes', reasons[:3])
                 assert after and (not before or after == before)
+                imported_pid = after
                 events = [line for line in shell('logcat -d -s ActivityTaskManager:I').splitlines()
                           if app in line and 'act=android.intent.action.SEND' in line]
                 print(mode, re.findall(r'(?:act|typ|cmp)=[^ }]+', events[-1]))
