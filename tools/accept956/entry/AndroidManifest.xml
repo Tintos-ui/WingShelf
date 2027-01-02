@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.wingshelf.entrycheck">
+ <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35"/>
+ <application android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name="de.wingshelf.neutralcheck.EntryCheck" android:exported="true"/>
+  <activity android:name="de.wingshelf.neutralcheck.EntryCheck$Cover" android:exported="false"/>
+ </application>
+ <instrumentation android:name="de.wingshelf.neutralcheck.EntryRun" android:targetPackage="de.wingshelf.entrycheck"/>
+</manifest>
