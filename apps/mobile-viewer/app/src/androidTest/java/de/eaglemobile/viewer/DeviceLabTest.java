@@ -2216,6 +2216,14 @@ public final class DeviceLabTest {
             }finally{ex.release();}
         }
         Files.write(new File(app.getFilesDir(),"split-timing.txt").toPath(),proof.toString().getBytes(StandardCharsets.UTF_8));
+        // The save callback can precede the new gallery's first frame. Match the
+        // newly saved ID rather than a toolbar on the outgoing activity view.
+        String savedId=JSONObject.quote(added.iterator().next());
+        waitForPage(scenario,"saved split video visible before opening backup",
+            "document.hasFocus() && location.hostname.endsWith('.eagle.invalid') && "+
+            "Array.from(document.querySelectorAll('#gallery [data-item-id]')).some(t=>"+
+            "t.dataset.itemId==="+savedId+" && t.getClientRects().length>0)");
+        waitForWebFrame(scenario,"saved split video gallery");
     }
 
     private void retryVideoCapture(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
@@ -3563,11 +3571,13 @@ public final class DeviceLabTest {
                 splitVideoReview(scenario,local);
                 checkpoint("split-saved");
 
-                UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
-                assertNotNull(appMenu);
-                appMenu.click();
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("App menu"))
+                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()))
+                    .perform(androidx.test.espresso.action.ViewActions.click());
+                checkpoint("backup-menu");
                 assertTrue(device.wait(Until.hasObject(By.text("Library & backup")),5000));
                 tapNativeText("Library & backup");
+                checkpoint("backup-selected");
                 assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));
                 device.pressBack();
                 waitForPage(scenario,"Back from Library & backup restores local gallery",
