@@ -47,6 +47,30 @@ final class WebCapture extends MediaSheet {
     private String extension="";
     private boolean selecting=true;
 
+    /** Process memory only. Never parcel URLs or replay a preview, permission or save. */
+    static final class Editor {
+        final String library,url;
+        final int start,end;
+        Editor(String library,EditText field){
+            this.library=library;url=field.getText().toString();
+            start=field.getSelectionStart();end=field.getSelectionEnd();
+        }
+        void resume(MainActivity activity){
+            Connection c=activity.activeLibrary();
+            if(c==null||!c.local()||!library.equals(c.deviceId)||activity.activeStorage()==null
+                    ||activity.activeStorage().missingOriginals()>0||!activity.libraryReady())return;
+            WebCapture sheet=video(activity,activity.activeStorage(),activity.deviceExecutor(),activity::refreshDeviceGallery,null);
+            if(sheet==null)return;
+            sheet.link.setText(url);
+            if(start>=0&&end>=0&&start<=sheet.link.length()&&end<=sheet.link.length())sheet.link.setSelection(start,end);
+        }
+    }
+    Editor retain(String library){
+        if(closed||busy||ready!=null||currentChoices!=null||resolver!=null||picker!=null
+                ||!dialog.isShowing()||afterClose!=null||!filing.video||!single
+                ||filing.selected!=null||filing.transfer!=null||filing.parts!=null)return null;
+        return new Editor(library,link);
+    }
     static boolean accepts(Intent intent){
         if(intent==null)return false;
         if(Intent.ACTION_SEND.equals(intent.getAction()))return "text/plain".equalsIgnoreCase(intent.getType());
@@ -248,6 +272,10 @@ final class WebCapture extends MediaSheet {
             }
         });
         link.setText(item.url);link.setSelection(0);selecting=false;
+        if(filing.video&&owner instanceof MainActivity){
+            link.setSaveEnabled(false);
+            ((MainActivity)owner).videoEditor=this;
+        }
     }
     private static void resolverStage(String stage){
         if(BuildConfig.DEBUG)android.util.Log.i("ReviewedPage",stage);
@@ -264,6 +292,7 @@ final class WebCapture extends MediaSheet {
         String url=link.getText().toString();
         if(busy||closed||ready!=null||!LocalResolver.supports(url))return;
         final LocalResolver session;
+        if(BuildConfig.DEBUG)android.util.Log.i("ReviewedPage","resolver open requested");
         try{session=LocalResolver.open(owner,url);}
         catch(IOException|LinkageError problem){message.setText("Local resolver unavailable. No video requested.");return;}
         OfflineStore.Snapshot snapshot=store.current;
@@ -365,6 +394,7 @@ final class WebCapture extends MediaSheet {
         dialog.dismiss();
     }
     @Override void release(){
+        if(owner instanceof MainActivity&&((MainActivity)owner).videoEditor==this)((MainActivity)owner).videoEditor=null;
         releaseResolver();source.cancel();if(picker!=null)picker.dismiss();reset();
         Runnable action=afterClose;
         afterClose=null;
@@ -612,6 +642,7 @@ final class WebCapture extends MediaSheet {
         if(longer&&(!uri.equals(approvedLink)||!(DashVod.manifest(uri)||HlsVod.playlist(uri))))return;
         owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(link.getWindowToken(),0);
+        if(BuildConfig.DEBUG)android.util.Log.i("ReviewedPage","preview requested");
         loadButton.setText(R.string.capture_load);
         reset();working(true,false);
         message.setText(owner.getString(R.string.capture_loading,uri.getHost()));

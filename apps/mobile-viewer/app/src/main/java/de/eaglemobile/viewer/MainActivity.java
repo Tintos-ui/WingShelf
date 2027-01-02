@@ -323,6 +323,12 @@ public final class MainActivity extends Activity {
     boolean supportsImport(Connection owner){
         return owner==connection&&importSupported&&editingAllowed;
     }
+    WebCapture videoEditor;
+    private WebCapture.Editor pendingEditor;
+    @Override public Object onRetainNonConfigurationInstance(){
+        if(!standalone()||pendingShare!=null)return null;
+        return videoEditor==null?pendingEditor:videoEditor.retain(connection.deviceId);
+    }
     private Intent pendingShare;
     private boolean pendingIsShare;
     private String pickerScope;
@@ -387,6 +393,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
+        pendingEditor=null;
         acceptSharedMedia(intent);
     }
     void acceptSharedMedia(Intent intent){
@@ -468,6 +475,8 @@ public final class MainActivity extends Activity {
             return;
         }
         if(state!=null)pickerScope=state.getString("pickerScope");
+        Object retained=getLastNonConfigurationInstance();
+        if(retained instanceof WebCapture.Editor)pendingEditor=(WebCapture.Editor)retained;
         boolean receive=state==null&&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0;
         if(!upgradeLibraries(receive)){
             if(connection==null)showPair(message);else {prepareOffline(connection);showConnection("Checking connection …");}
@@ -518,7 +527,9 @@ public final class MainActivity extends Activity {
     @Override protected void onStart(){super.onStart();schedule.opened();}
     @Override protected void onResume(){super.onResume();foreground=true;if(videoPlayer!=null&&nativeFocus)videoPlayer.music.resumed();autoAttempted=false;ui.removeCallbacks(heartbeat);if(web!=null&&"viewer".equals(screen)){web.onResume();web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(true)",null);}if("scan".equals(screen))openCamera();check(true);checkUpdate(false);ui.postDelayed(heartbeat,12000);}
     @Override protected void onPause(){openAfterSwitch=null;closePeople();closeLocalAI();foreground=false;if(videoPlayer!=null){videoPlayer.music.stop();videoPlayer.stop();}ui.removeCallbacks(heartbeat);if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();releaseCamera();if(web!=null){web.setKeepScreenOn(false);web.evaluateJavascript("window.eagleMobilePlaybackActive&&window.eagleMobilePlaybackActive(false)",null);web.onPause();}super.onPause();}
-    @Override protected void onDestroy(){batchUndo=null;closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
+    @Override protected void onDestroy(){
+        if(videoEditor!=null){videoEditor.dialog.dismiss();videoEditor=null;}
+        batchUndo=null;closeLocalAI();destroyed=true;if(imports!=null)imports.cancel();generation++;ui.removeCallbacksAndMessages(null);releaseCamera();endFullscreen();releaseWebView();if(syncCancel!=null)syncCancel.cancel();if(catalogCancel!=null)catalogCancel.cancel();if(metadataCancel!=null)metadataCancel.cancel();network.shutdownNow();updateExecutor.shutdownNow();decoder.shutdownNow();managementExecutor.shutdownNow();syncExecutor.shutdown();videoFrames.clear();super.onDestroy();}
     @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);publishOrientation(c);if(customView!=null||nativeFocus)fullscreenFlags(true);if("scan".equals(screen)&&camera!=null){releaseCamera();openCamera();}}
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -1310,11 +1321,12 @@ public final class MainActivity extends Activity {
                 storageWarning=warning;
                 finishLibrarySelection(c);
                 if(c.local()&&"connection".equals(screen))showConnection("");
+                WebCapture.Editor resume=pendingEditor;pendingEditor=null;
                 if(pendingShare!=null){
                     Intent received=pendingShare;
                     pendingShare=null;
                     receiveImports(received,pendingIsShare);
-                }
+                }else if(resume!=null&&c.local())resume.resume(this);
                 if(c.local()){if("libraries".equals(screen))showLibraries();return;}
                 if(authInvalid){invalidPairing();if("connection".equals(screen))showConnection("");else if("libraries".equals(screen))showLibraries();return;}
                 if(!online&&!checking&&offlineAvailable()&&"viewer".equals(screen)&&!offlineView)showOfflineViewer();

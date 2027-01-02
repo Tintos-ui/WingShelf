@@ -111,6 +111,56 @@ public final class ReviewedPageTest {
             mark("shared page retained for explicit review and closed without saving");
         }
     }
+    @Test public void editAcrossSwitch() throws Exception { editDraft(false); }
+    @Test public void editAcrossRecreation() throws Exception { editDraft(true); }
+
+    private void editDraft(boolean recreate) throws Exception {
+        Context app=ins.getTargetContext();
+        Connection owner=LocalLibrary.create(app.getFilesDir(),"Transient draft","");
+        new Connection.Store(app).save(owner);
+        String field="HTTPS page or media link";
+        String page="https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html";
+        String neutral="https://cdn.jsdelivr.net/gh/Tintos-ui/WingShelf@f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/count.mpd";
+        android.content.Intent share=new android.content.Intent(android.content.Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,page)
+                .setClass(app,MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(share)){
+            click("Review link in Web video downloader");
+            seen("Paste a public page");
+            seen("Load preview");
+            // Emulate STOP/START while visiting the source, then paste using Android's actual edit action.
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            use(field,v->{
+                EditText e=(EditText)v;
+                assertEquals(page,e.getText().toString());
+                assertTrue(e.requestFocus());
+                android.content.ClipboardManager clipboard=app.getSystemService(android.content.ClipboardManager.class);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Public fixture",neutral+"x"));
+                e.selectAll();
+                assertTrue(e.onTextContextMenuItem(android.R.id.paste));
+                assertEquals(neutral+"x",e.getText().toString());
+                e.getText().delete(neutral.length(),neutral.length()+1);
+                e.setSelection(neutral.indexOf("count"));
+            });
+            seen("Download DASH for review");
+            if(recreate) scenario.recreate();
+            else {
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+                scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            }
+            seen("Download DASH for review");
+            use(field,v->{
+                EditText e=(EditText)v;
+                assertEquals(neutral,e.getText().toString());
+                assertEquals(neutral.indexOf("count"),e.getSelectionStart());
+                assertEquals(e.getSelectionStart(),e.getSelectionEnd());
+            });
+            click("Close");
+            seen("Add media");
+            mark(recreate?"Draft retained on Activity recreation":"Draft retained after two STOP/START cycles");
+        }
+    }
     @Test public void optionalMdnSave()throws Exception{
         String page="https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html";
         assertTrue(LocalResolver.supports(page));

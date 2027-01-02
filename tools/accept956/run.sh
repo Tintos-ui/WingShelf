@@ -30,6 +30,16 @@ run(){
   grep -F 'OK (1 test)' "$RUNNER_TEMP/last.log"
 }
 case "$1" in
+lifecycle)
+  for test in editAcrossSwitch editAcrossRecreation; do
+    adb shell pm clear "$pkg"
+    adb logcat -c
+    run "ReviewedPageTest#$test"
+    adb logcat -d -v brief ReviewedPage:I '*:S' > "$RUNNER_TEMP/preview.log"
+    if grep -E 'resolver open requested|preview requested' "$RUNNER_TEMP/preview.log";then exit 1;fi
+    echo "PASS $test without resolver open or preview request"
+  done
+  ;;
 index)
   run 'DeviceVectorStoreTest#reopenRankDelete'
   run 'CaptionDeviceTest#seedCatalog'

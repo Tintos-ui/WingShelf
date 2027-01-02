@@ -1,7 +1,7 @@
 name: Android selected review checks
 on:
   push:
-    branches: [develop/review-956-native, develop/review-956-media, develop/review-956-pts, develop/review-956-isolated, develop/review-956-sparse, develop/review-956-context, develop/review-956-entry, develop/review-956-index]
+    branches: [develop/review-956-native, develop/review-956-media, develop/review-956-pts, develop/review-956-isolated, develop/review-956-sparse, develop/review-956-context, develop/review-956-entry, develop/review-956-index, develop/review-956-lifecycle]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.ref == 'refs/heads/develop/review-956-index' && '["index"]' || github.ref == 'refs/heads/develop/review-956-entry' && '["entry"]' || github.ref == 'refs/heads/develop/review-956-context' && '["draft"]' || github.ref == 'refs/heads/develop/review-956-sparse' && '["decode"]' || github.ref != 'refs/heads/develop/review-956-native' && '["selection","decode","page"]' || '["selection","decode","page","trim"]') }}
+        lane: ${{ fromJSON(github.ref == 'refs/heads/develop/review-956-lifecycle' && '["lifecycle","tls"]' || github.ref == 'refs/heads/develop/review-956-index' && '["index"]' || github.ref == 'refs/heads/develop/review-956-entry' && '["entry"]' || github.ref == 'refs/heads/develop/review-956-context' && '["draft"]' || github.ref == 'refs/heads/develop/review-956-sparse' && '["decode"]' || github.ref != 'refs/heads/develop/review-956-native' && '["selection","decode","page"]' || '["selection","decode","page","trim"]') }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -28,6 +28,9 @@ jobs:
           if [[ "${{ matrix.lane }}" == entry ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0' 'platforms;android-35'
             bash tools/accept956/entry/build-entry.sh
+          elif [[ "${{ matrix.lane }}" == tls ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0' 'platforms;android-35'
+            bash tools/accept956/tls/build.sh
           else
             bash tools/accept956/build.sh ${{ matrix.lane }}
           fi
@@ -64,4 +67,4 @@ jobs:
           emulator-build: 15917651
           emulator-boot-timeout: 240
           emulator-options: -no-window -gpu lavapipe -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: ${{ matrix.lane == 'entry' && 'bash tools/accept956/entry/run-entry.sh' || format('bash tools/accept956/run.sh {0}', matrix.lane) }}
+          script: ${{ matrix.lane == 'entry' && 'bash tools/accept956/entry/run-entry.sh' || matrix.lane == 'tls' && 'bash tools/accept956/tls/run.sh' || format('bash tools/accept956/run.sh {0}', matrix.lane) }}

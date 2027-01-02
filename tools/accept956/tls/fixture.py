@@ -1,0 +1,99 @@
+"""Only emulator loopback. Fixed test plan, no model, no issuance for use outside CI."""
+import base64, hashlib, json, os, secrets, socket, ssl, struct, subprocess, tempfile, time
+from pathlib import Path
+assert os.environ.get('GITHUB_ACTIONS')=='true' and os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+def asset(n):
+    return base64.b64decode((Path(__file__).parent/'assets'/(n+'.base64')).read_bytes())
+def grants():
+    g=json.loads(asset('plan.json'))
+    g[2]['images']=[base64.b64encode(asset('still.jpg')).decode()]
+    g[3]['images']=[base64.b64encode(asset(f'motion-{i}.jpg')).decode() for i in (1,2)]
+    scope=secrets.token_hex(32)
+    for a in g:
+        a.update(scope=scope,id=secrets.token_hex(32),epoch=4200000000)
+    for a in g[:]:g.append(dict(v=2,scope=scope,epoch=a['epoch'],id=secrets.token_hex(32),op='cancel',target=a['id']))
+    g.append(dict(v=2,scope=scope,epoch=g[0]['epoch'],id=secrets.token_hex(32),op='revoke'))
+    return g
+def take(s,n):
+    b=bytearray()
+    while len(b)<n:
+        d=s.recv(n-len(b))
+        if not d:raise EOFError()
+        b.extend(d)
+    return bytes(b)
+def read(t):
+    n=struct.unpack('>I',take(t,4))[0]
+    assert 0<n<=8192
+    return json.loads(take(t,n))
+def send(t,m):
+    b=json.dumps(m,sort_keys=True,separators=(',',':')).encode()
+    t.sendall(struct.pack('>I',len(b))+b)
+def identity():
+    ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version=ssl.TLSVersion.TLSv1_3
+    ctx.num_tickets=0
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:prime256v1','-nodes',
+                        '-days','1','-keyout','k','-out','c','-subj','/CN=Emulator','-addext','extendedKeyUsage=serverAuth',
+                        '-addext','keyUsage=critical,digitalSignature'],cwd=d,check=True,stderr=subprocess.DEVNULL)
+        ctx.load_cert_chain(d+'/c',d+'/k')
+        return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest()
+cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background']
+def serve(listener,ctl,name):
+    ctx,pin=identity()
+    token=secrets.token_bytes(16)
+    ctl.sendall(base64.urlsafe_b64encode((os.urandom(32) if name in ('pin','screen') else pin)+(os.urandom(16) if name=='token' else token)))
+    if name=='ok':expected=take(ctl,64).decode()
+    for leg in 'EMR':
+        with listener.accept()[0] as raw:
+            raw.settimeout(10)
+            if name=='eof'+leg:
+                print(leg+'05 EOF');return
+            if name in ('timeout','abort','background'):
+                try:
+                    while raw.recv(4096):pass
+                except ConnectionResetError:pass
+                print('E05 closed');return
+            try:
+                with ctx.wrap_socket(raw,server_side=True) as t:
+                    assert t.version()=='TLSv1.3' and not t.session_reused
+                    if leg=='E':
+                        assert name!='pin'
+                        request=read(t)
+                        assert set(request)=={'op','v','certificate','token'} and request['v']==2 and request['op']=='enroll'
+                        if not secrets.compare_digest(request['token'],base64.b64encode(token).decode()):
+                            assert name=='token';print('E07 rejected');return
+                        cert=base64.b64decode(request['certificate'],validate=True)
+                        peer=hashlib.sha256(cert).hexdigest()
+                        ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(cert))
+                        ctx.verify_mode=ssl.CERT_REQUIRED
+                        send(t,dict(v=2,peer=peer,op='enrolled'))
+                        print('E09 confirmed')
+                    elif leg=='M':
+                        assert name=='ok' and peer==expected==hashlib.sha256(t.getpeercert(True)).hexdigest()
+                        assert read(t)==dict(op='activate',v=2)
+                        g=grants()
+                        send(t,dict(v=2,op='active',peer=peer,ttlSeconds=120,grants=g))
+                        print('M09 confirmed')
+                    else:
+                        assert peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
+                        assert read(t)==g[-1]
+                        send(t,dict(g[-1],result=True))
+                        print('R09 revoked')
+            except (OSError,EOFError) as exc:
+                print(leg+'05',type(exc).__name__)
+                if name in ('pin','screen') and leg=='E' or name in ('other','noalias') and leg=='M':return
+                raise
+def listen(port):
+    s=socket.socket()
+    s.bind(('127.0.0.1',port));s.listen(2);s.settimeout(40)
+    return s
+with listen(49523) as lab,listen(49524) as control:
+    print('ready')
+    for case in cases:
+        with control.accept()[0] as ctl:
+            ctl.settimeout(10)
+            assert take(ctl,1)==bytes([cases.index(case)])
+            print('case',case)
+            serve(lab,ctl,case)
+    print('PASS fixed cases')

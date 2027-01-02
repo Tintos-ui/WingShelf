@@ -312,6 +312,20 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong media view"):
             audit.verify_media(frame, True)
 
+    def test_each_method_requires_its_own_runner_summary(self):
+        stages = ("standaloneOffline", "captureRestoreOffline")
+        def method(pid, stage):
+            return (f"I/TestRunner({pid}): run started: 1 tests\n"
+                    f"I/TestRunner({pid}): finished: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n")
+        def end(pid):
+            return f"I/TestRunner({pid}): run finished: 1 tests, 0 failed, 0 ignored\n"
+        a, b = method(15858, stages[0]), method(20861, stages[1])
+        x, y = end(15858), end(20861)
+        self.assertEqual(audit.check_logcat(a+x+b+y, "37", stages), [])
+        for bad in [a+b+y, a+b+y+y, a+y+b+x, a+x+x+b, a+b+x+y]:
+            with self.subTest(log=bad), self.assertRaises(ValueError):
+                audit.check_logcat(bad, "37", stages)
+
     def test_cold_boot_anr_recovery(self):
         def log(stage, note):
             return (f"run started: 1 tests\nstarted: {stage}(de.eaglemobile.viewer.DeviceLabTest)\n"

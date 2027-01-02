@@ -4,7 +4,7 @@ echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mob
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;35.0.0' 'platforms;android-35'
 args=()
 case "$1" in
-draft|index) : ;;
+draft|index|lifecycle) : ;;
 trim)
   if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
   export TRIM_ASSETS="$RUNNER_TEMP/trimassets"

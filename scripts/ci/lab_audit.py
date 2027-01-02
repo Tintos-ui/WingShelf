@@ -66,6 +66,26 @@ def check_logcat(log, api, stages=BASE_STAGES):
     require(log.count("run finished: 1 tests, 0 failed, 0 ignored") == len(stages) and
             all(log.count(f"finished: {stage}(de.eaglemobile.viewer.DeviceLabTest)") == stages.count(stage) for stage in set(stages)),
             f"Missing instrumentation results in logcat on API {api}")
+    # Aggregate counts alone can let a repeated later summary hide a lost one.
+    # Each method must close in its own runner before another stage starts.
+    pending = None
+    for row in log.splitlines():
+        entry = re.fullmatch(r"(?:I/TestRunner\(\s*(\d+)\): )?"
+                             r"(run started: .*|started: .*|finished: (\w+)\(de\.eaglemobile\.viewer\.DeviceLabTest\)|"
+                             r"run finished: .*)", row)
+        if not entry:
+            continue
+        pid, event, method = entry.groups()
+        if event.startswith("run finished:"):
+            require(pending is not None and pending[1] == pid and
+                    event == "run finished: 1 tests, 0 failed, 0 ignored",
+                    f"Unmatched runner summary on API {api}: {pending}")
+            pending = None
+        else:
+            require(pending is None, f"Missing runner summary on API {api}: {pending}")
+            if method:
+                pending = (method, pid)
+    require(pending is None, f"Missing runner summary on API {api}: {pending}")
     warnings = []
     closing = False
     upgraded_launch = False

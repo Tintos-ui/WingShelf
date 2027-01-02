@@ -163,6 +163,13 @@ instrument() {
     "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | sanitize | tee "$out/$log.log"
   # am instrument also returns exit status zero on assertion failure.
   grep -Eq '^OK \(1 test\)' "$out/$log.log"
+  if [[ -n "$app_trace" ]]; then
+    # A separate snapshot before the next activity can evict this runner's
+    # final records. Never splice records into the required continuous trace.
+    timeout 10s adb logcat --uid="$app_uid" -d -v brief TestRunner:I '*:S' |
+      sanitize | sed -nE '/^I\/TestRunner\( *[0-9]+\): (run started:|started:|finished:|run finished:)/p' \
+      > "$out/runner-$stage.log"
+  fi
 }
 is_png() {
   test "$(head -c 8 "$1" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
