@@ -13,7 +13,11 @@ In a local library choose **Add media → Web video downloader**. Paste an HTTPS
 
 For a public .m3u8 media playlist use **Download HLS for review**. This action fetches the list and its same-host TS parts, checks continuous AVC video and optional embedded AAC, and creates an MP4 without re-encoding. Limits are 48 parts, five minutes, 128 MiB of input and 128 MiB of output. Allow space for both. The saved file is the reviewed MP4, not a byte-for-byte copy of the transport. Shared playlist links also require this explicit action.
 
-No adaptive master playlists, DASH, fragmented MP4, separate renditions, live playlists, encryption, redirects inside playlists, sign-in or script execution. Only use media you have permission to save. Where the browser permits a file download, share that file or choose it from Files. The mixed Web capture page scanner continues to omit playlists.
+If an HLS master playlist offers several qualities, **Choose video quality** shows up to 12 same-site choices. Resolution, peak bandwidth and codecs are playlist claims. Choose one, then tap **Download selected quality**. No variant is fetched by opening or cancelling the chooser. Check the measured MP4 details before saving. An advertised AAC track must be present. Source metadata keeps the original page or playlist address without its query by default.
+
+The downloader rejects unsupported declarations anywhere in the master. A variant can name one separate AAC rendition via an audio group. Both tracks must be clear fragmented MP4 with a single .mp4 initialization map and continuous .m4s segments. Both playlists must agree within 150 ms. The same five-minute limit applies per track, with a shared limit of 48 media segments plus two initialization files and 128 MiB total input. The app checks the track contents and presentation times, joins without re-encoding and requires both tracks before Save. Reordered frames, multiple languages in one group and unsupported fragment layouts are rejected.
+
+No nested playlists, automatic quality switching, DASH, live playlists, encryption, redirects inside playlists, sign-in or script execution. Only use media you have permission to save. Where the browser permits a file download, share that file or choose it from Files. The mixed Web capture page scanner continues to omit playlists.
 
 ## Interrupted video downloads
 

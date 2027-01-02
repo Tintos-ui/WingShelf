@@ -2,6 +2,7 @@ package de.eaglemobile.viewer;
 
 import java.io.*;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
@@ -10,15 +11,145 @@ import javax.net.ssl.HttpsURLConnection;
 /** Small finite media playlists only. Validate the entire list before fetching any segment. */
 final class HlsVod {
     private static final int MAX_LIST=65536, MAX_PARTS=48;
-    private static final String LIMIT="Use one complete, unencrypted HLS video (AVC with optional AAC, up to 5 minutes, 48 TS parts and 128 MiB). Adaptive, live and protected streams are unsupported.";
+    private static final String LIMIT="Use one complete, unencrypted HLS video (AVC with optional AAC, up to 5 minutes, 48 segments and 128 MiB). Live and protected streams are unsupported.";
+    private static final int MAX_VARIANTS=12;
+    private static final String MASTER_ERROR="Use a simple same-site HLS playlist with up to 12 AVC choices. Ambiguous audio, encryption and nested playlists are unsupported.";
+    private static final String INFO="#EXT-X-STREAM-INF:";
+    private static final java.util.regex.Pattern RANGE=java.util.regex.Pattern.compile(
+            "(?i)(^|[;&])(range|bytestart|byteend)(=|[;&]|$)");
+    private static final java.util.regex.Pattern ATTRIBUTE=java.util.regex.Pattern.compile(
+            "([A-Z-]{1,32})=(\"[^\"\\r\\n]{1,4096}\"|[^,\"\\s]{1,40})(,|$)");
+    final List<Variant> choices=new ArrayList<>();
+
+    private static Map<String,String> attributes(String metadata)throws CaptureSource.Problem{
+        if(metadata.endsWith(","))throw new CaptureSource.Problem(MASTER_ERROR);
+        Map<String,String> fields=new HashMap<>();
+        java.util.regex.Matcher m=ATTRIBUTE.matcher(metadata);
+        int offset=0;
+        while(offset<metadata.length()){
+            if(!m.region(offset,metadata.length()).lookingAt()||fields.put(m.group(1),m.group(2))!=null)
+                throw new CaptureSource.Problem(MASTER_ERROR);
+            offset=m.end();
+        }
+        return fields;
+    }
+
+    private static URI resource(URI page,String raw)throws CaptureSource.Problem{
+        try{
+            if(raw==null||raw.contains("#"))throw new CaptureSource.Problem(LIMIT);
+            URI child=CaptureSource.checked(page.resolve(raw).toASCIIString());
+            if(!child.getHost().equalsIgnoreCase(page.getHost())||ranged(child)
+                    ||child.normalize().getPath().equals(page.normalize().getPath()))throw new CaptureSource.Problem(LIMIT);
+            return child;
+        }catch(IllegalArgumentException invalid){throw new CaptureSource.Problem(LIMIT);}
+    }
+
+    private static String quoted(String value)throws CaptureSource.Problem{
+        if(value==null||!value.startsWith("\"")||!value.endsWith("\""))throw new CaptureSource.Problem(MASTER_ERROR);
+        return value.substring(1,value.length()-1);
+    }
+
+    // One unambiguous, explicitly referenced audio rendition per group.
+    private static void rendition(URI page,String metadata,Map<String,URI> groups)throws CaptureSource.Problem{
+        Map<String,String> fields=attributes(metadata);
+        if(!"AUDIO".equals(fields.remove("TYPE")))throw new CaptureSource.Problem(MASTER_ERROR);
+        String id=quoted(fields.remove("GROUP-ID"));
+        quoted(fields.remove("NAME"));
+        URI link=resource(page,quoted(fields.remove("URI")));
+        if(fields.containsKey("LANGUAGE"))quoted(fields.remove("LANGUAGE"));
+        if(fields.containsKey("CHANNELS"))quoted(fields.remove("CHANNELS"));
+        for(String key:new String[]{"DEFAULT","AUTOSELECT"})
+            if(fields.containsKey(key)&&!fields.remove(key).matches("YES|NO"))throw new CaptureSource.Problem(MASTER_ERROR);
+        if(!fields.isEmpty()||!playlist(link)||groups.size()>=MAX_VARIANTS||groups.put(id,link)!=null)
+            throw new CaptureSource.Problem(MASTER_ERROR);
+    }
+
+    static final class Variant {
+        final URI master,link,audioLink;
+        final String label;
+        final boolean audio;
+        private Variant(URI parent,URI child,String metadata,Map<String,URI> groups)throws CaptureSource.Problem{
+            master=parent;
+            link=child;
+            Map<String,String> fields=attributes(metadata);
+            String group=fields.remove("AUDIO");
+            audioLink=group==null?null:groups.get(quoted(group));
+            if(group!=null&&audioLink==null)throw new CaptureSource.Problem(MASTER_ERROR);
+            String bandwidth=fields.remove("BANDWIDTH");
+            String resolution=fields.remove("RESOLUTION");
+            String codecs=fields.remove("CODECS");
+            if(bandwidth==null||!bandwidth.matches("[1-9][0-9]{0,9}")
+                    ||(resolution!=null&&!resolution.matches("[1-9][0-9]{0,4}x[1-9][0-9]{0,4}"))
+                    ||!fields.getOrDefault("FRAME-RATE","1").matches("[1-9][0-9]{0,2}(\\.[0-9]{1,3})?")
+                    ||!fields.getOrDefault("AVERAGE-BANDWIDTH","1").matches("[1-9][0-9]{0,9}")
+                    ||!"NONE".equals(fields.getOrDefault("CLOSED-CAPTIONS","NONE"))
+                    ||!"SDR".equals(fields.getOrDefault("VIDEO-RANGE","SDR")))
+                throw new CaptureSource.Problem(MASTER_ERROR);
+            fields.keySet().removeAll(Arrays.asList("FRAME-RATE","AVERAGE-BANDWIDTH","CLOSED-CAPTIONS","VIDEO-RANGE"));
+            if(!fields.isEmpty())throw new CaptureSource.Problem(MASTER_ERROR);
+            if(codecs!=null&&!codecs.matches("(?i)\"(avc1\\.[a-f0-9]{6}(, *mp4a\\.40\\.2)?|mp4a\\.40\\.2, *avc1\\.[a-f0-9]{6})\""))
+                throw new CaptureSource.Problem(MASTER_ERROR);
+            audio=codecs!=null&&codecs.toLowerCase(Locale.ROOT).contains("mp4a.");
+            if(audioLink!=null&&!audio)throw new CaptureSource.Problem(MASTER_ERROR);
+            label="Advertised · "+(resolution==null?"Size not declared":resolution.replace("x"," × "))
+                    +" · "+bandwidth+" bit/s\n"+(codecs==null?"Codecs not declared":
+                    codecs.substring(1,codecs.length()-1)+(audioLink!=null?" · Separate AAC":audio?" · AAC":" · No audio advertised"));
+        }
+    }
+
+    private static boolean ranged(URI uri){
+        String query=uri.getQuery();
+        return query!=null&&RANGE.matcher(query).find();
+    }
+
+    // Parse every declaration before presenting any choice. A child must be a
+    // finite media playlist. No automatic fallback, nested master or second origin.
+    static HlsVod master(URI page,String text)throws CaptureSource.Problem{
+        HlsVod plan=new HlsVod();
+        String[] lines=text.split("\\r?\\n");
+        if(text.length()>MAX_LIST||lines.length==0||!"#EXTM3U".equals(lines[0]))
+            throw new CaptureSource.Problem(MASTER_ERROR);
+        Map<String,URI> groups=new HashMap<>();
+        String media="#EXT-X-MEDIA:";
+        for(String line:lines)if(line.startsWith(media)){
+            if(line.length()>4096)throw new CaptureSource.Problem(MASTER_ERROR);
+            rendition(page,line.substring(media.length()),groups);
+        }
+        Set<URI> links=new HashSet<>();
+        String pending=null;
+        for(int i=1;i<lines.length;i++){
+            String row=lines[i];
+            if(row.length()>4096)throw new CaptureSource.Problem(MASTER_ERROR);
+            if(row.isEmpty()||row.startsWith("#")&&!row.startsWith("#EXT"))continue;
+            if(pending==null){
+                if(row.startsWith(media))continue;
+                if(row.matches("#EXT-X-(VERSION:[0-9]+|INDEPENDENT-SEGMENTS)"))continue;
+                if(!row.startsWith(INFO)||links.size()>=MAX_VARIANTS)throw new CaptureSource.Problem(MASTER_ERROR);
+                pending=row.substring(INFO.length());
+            }else{
+                URI child=resource(page,row);
+                if(!playlist(child)||groups.containsValue(child)||!links.add(child))throw new CaptureSource.Problem(MASTER_ERROR);
+                plan.choices.add(new Variant(page,child,pending,groups));
+                pending=null;
+            }
+        }
+        for(Variant variant:plan.choices)groups.values().remove(variant.audioLink);
+        if(!groups.isEmpty()||pending!=null||links.isEmpty())throw new CaptureSource.Problem(MASTER_ERROR);
+        return plan;
+    }
+
     final List<URI> parts=new ArrayList<>();
     long milliseconds;
 
     static boolean playlist(URI uri){
-        return uri.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8")&&!CaptureSource.partial(uri);
+        return uri.getPath().toLowerCase(Locale.ROOT).endsWith(".m3u8")&&!ranged(uri);
     }
 
     static HlsVod parse(URI page,String text)throws CaptureSource.Problem {
+        return parse(page,text,false);
+    }
+
+    private static HlsVod parse(URI page,String text,boolean fragmented)throws CaptureSource.Problem{
         HlsVod plan=new HlsVod();
         boolean pending=false,ended=false;
         double duration=0;
@@ -29,7 +160,14 @@ final class HlsVod {
             if(row.isEmpty())continue;
             if(ended||row.length()>4096)throw new CaptureSource.Problem(LIMIT);
             if(row.equals("#EXT-X-ENDLIST")){ended=true;continue;}
-            if(row.startsWith("#EXTINF:")){
+            if(fragmented&&row.startsWith("#EXT-X-MAP:")){
+                Map<String,String> fields=attributes(row.substring("#EXT-X-MAP:".length()));
+                URI init=resource(page,quoted(fields.remove("URI")));
+                if(!fields.isEmpty()||pending||!plan.parts.isEmpty()||!init.getPath().toLowerCase(Locale.ROOT).endsWith(".mp4"))
+                    throw new CaptureSource.Problem(LIMIT);
+                plan.parts.add(init);
+            }else if(row.startsWith("#EXTINF:")){
+                if(fragmented&&plan.parts.isEmpty())throw new CaptureSource.Problem(LIMIT);
                 if(pending||!row.matches("#EXTINF:[0-9]{1,3}(\\.[0-9]{1,9})?,.*"))throw new CaptureSource.Problem(LIMIT);
                 double seconds=Double.parseDouble(row.substring(8,row.indexOf(',')));
                 duration+=seconds;
@@ -40,11 +178,9 @@ final class HlsVod {
                     throw new CaptureSource.Problem(LIMIT);
             }else{
                 if(!pending||plan.parts.size()>=MAX_PARTS||row.contains("#"))throw new CaptureSource.Problem(LIMIT);
-                URI part;
-                try{part=CaptureSource.checked(page.resolve(row).toASCIIString());}
-                catch(IllegalArgumentException e){throw new CaptureSource.Problem(LIMIT);}
-                if(!part.getHost().equalsIgnoreCase(page.getHost())||!part.getPath().toLowerCase(Locale.ROOT).endsWith(".ts")
-                        ||CaptureSource.partial(part)||plan.parts.contains(part))throw new CaptureSource.Problem(LIMIT);
+                URI part=resource(page,row);
+                if(!part.getPath().toLowerCase(Locale.ROOT).endsWith(fragmented?".m4s":".ts")||plan.parts.contains(part))
+                    throw new CaptureSource.Problem(LIMIT);
                 plan.parts.add(part);
                 pending=false;
             }
@@ -58,32 +194,76 @@ final class HlsVod {
         int get(URI uri,OutputStream out,int max,BooleanSupplier stop,IntConsumer progress)throws IOException;
     }
     static long pull(URI page,File transport,BooleanSupplier cancel,IntConsumer progress,Fetch fetch)throws IOException{
+        HlsVod result=pull(page,transport,cancel,progress,fetch,null);
+        if(!result.choices.isEmpty())throw new CaptureSource.Problem("Select a video first.");
+        return result.milliseconds;
+    }
+    static HlsVod pull(URI page,File transport,BooleanSupplier cancel,IntConsumer progress,Fetch fetch,
+                       Variant selected)throws IOException{
+        return pull(page,transport,cancel,progress,fetch,selected,null);
+    }
+    static HlsVod pull(URI page,File transport,BooleanSupplier cancel,IntConsumer progress,Fetch fetch,
+                       Variant selected,File audio)throws IOException{
+        boolean split=selected!=null&&selected.audioLink!=null;
+        if(split&&(audio==null||audio.getCanonicalFile().equals(transport.getCanonicalFile())))
+            throw new CaptureSource.Problem(MASTER_ERROR);
+        if(!playlist(CaptureSource.checked(page.toASCIIString())))throw new CaptureSource.Problem(LIMIT);
+        if(selected!=null){
+            if(!selected.master.equals(page))throw new CaptureSource.Problem(MASTER_ERROR);
+            page=selected.link;
+        }
         long start=System.nanoTime();
         BooleanSupplier stop=()->cancel.getAsBoolean()||System.nanoTime()-start>180_000_000_000L;
+        String text=index(page,stop,fetch);
+        if(text.contains("\n"+INFO)){
+            if(selected!=null)throw new CaptureSource.Problem(MASTER_ERROR);
+            return master(page,text);
+        }
+        HlsVod plan=parse(page,text,split);
+        if(split){
+            URI sound=selected.audioLink;
+            HlsVod track=parse(sound,index(sound,stop,fetch),true);
+            if(plan.parts.size()+track.parts.size()>MAX_PARTS+2||!Collections.disjoint(plan.parts,track.parts)
+                    ||Math.abs(plan.milliseconds-track.milliseconds)>150)
+                throw new CaptureSource.Problem("The separate audio and video playlists do not match or exceed 48 parts.");
+            int total=download(plan,transport,stop,progress,fetch,true,0);
+            download(track,audio,stop,progress,fetch,true,total);
+        }else download(plan,transport,stop,progress,fetch,false,0);
+        return plan;
+    }
+
+    private static String index(URI page,BooleanSupplier stop,Fetch fetch)throws IOException{
         if(stop.getAsBoolean())throw new InterruptedIOException();
         ByteArrayOutputStream list=new ByteArrayOutputStream();
         fetch.get(page,list,MAX_LIST,stop,n->{});
-        HlsVod plan=parse(page,list.toString("UTF-8"));
-        int total=0;
+        if(stop.getAsBoolean())throw new InterruptedIOException();
+        if(list.size()>MAX_LIST)throw new CaptureSource.Problem(LIMIT);
+        return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(list.toByteArray())).toString();
+    }
+
+    private static int download(HlsVod plan,File transport,BooleanSupplier stop,IntConsumer progress,
+                                Fetch fetch,boolean fragmented,int total)throws IOException{
         try(OutputStream out=new BufferedOutputStream(new FileOutputStream(transport))){
             for(URI part:plan.parts){
                 if(stop.getAsBoolean())throw new InterruptedIOException();
+                if(total>=CaptureSource.MAX_BYTES)throw new CaptureSource.Problem(LIMIT);
                 final int offset=total;
                 int size=fetch.get(part,out,CaptureSource.MAX_BYTES-total,stop,n->progress.accept(offset+n));
-                if(size<=0||size%188!=0||size>CaptureSource.MAX_BYTES-total)throw new CaptureSource.Problem(LIMIT);
+                if(size<=0||(!fragmented&&size%188!=0)||size>CaptureSource.MAX_BYTES-total)throw new CaptureSource.Problem(LIMIT);
                 total+=size;
             }
         }
         if(stop.getAsBoolean())throw new InterruptedIOException();
-        return plan.milliseconds;
+        return total;
     }
 
     static int copy(HttpsURLConnection c,boolean playlist,OutputStream out,int max,BooleanSupplier stop,IntConsumer progress)throws IOException{
         if(c.getResponseCode()!=200||c.getHeaderField("Content-Range")!=null)
             throw new CaptureSource.Problem("The playlist or a part was unavailable. Redirects and partial segments are unsupported.");
         String type=String.valueOf(c.getContentType()).split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        boolean fragment=c.getURL().getPath().toLowerCase(Locale.ROOT).matches(".*\\.(mp4|m4s)");
         if(!(playlist?type.matches("application/(vnd\\.apple\\.mpegurl|x-mpegurl)|audio/(x-)?mpegurl"):
-                type.equals("video/mp2t")||type.equals("application/octet-stream")))throw new CaptureSource.Problem(LIMIT);
+                type.equals("application/octet-stream")||(fragment?type.matches("(audio|video)/mp4|(audio|video|application)/iso[.-]segment"):type.equals("video/mp2t"))))throw new CaptureSource.Problem(LIMIT);
         long expected=c.getContentLengthLong();
         if(expected>max)throw new CaptureSource.Problem(LIMIT);
         byte[] buf=new byte[32768];

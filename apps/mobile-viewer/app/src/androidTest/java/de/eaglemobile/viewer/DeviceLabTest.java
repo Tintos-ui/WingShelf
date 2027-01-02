@@ -1891,6 +1891,11 @@ public final class DeviceLabTest {
         OfflineStore.Ref ref=after.current.ref(id,"media");
         assertEquals("video/mp4",ref.type);
         verifyTrim(after.target(ref),false);
+        // The same silent file is unacceptable when a playlist promises AAC.
+        try{
+            WebVideo.details(after.target(ref),0,true);
+            fail("Missing advertised AAC was accepted");
+        }catch(CaptureSource.Problem expected){assertTrue(expected.getMessage().contains("advertised audio"));}
         assertArrayEquals(sourceVideo,Files.readAllBytes(after.target(after.current.ref(longer,"media")).toPath()));
         waitForPage(scenario,"new silent MP4 visible","document.querySelector(\"#gallery [data-item-id='"+id+"'] .tile-hit\")?.offsetWidth>0");
     }
@@ -1965,6 +1970,18 @@ public final class DeviceLabTest {
                     a.refreshDeviceGallery();saved.countDown();
                 },(uri,out,max,stop,progress)->{
                     int i=requests.getAndIncrement();
+                    if(commit&&i==0){
+                        assertEquals("https://media.example/master.m3u8?scope=demo",uri.toASCIIString());
+                        byte[] master=("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2800000\nunused.m3u8\n"+
+                            "#EXT-X-STREAM-INF:BANDWIDTH=1950000,RESOLUTION=160x96,CODECS=\"avc1.42c00a,mp4a.40.2\"\n"+
+                            "clip.m3u8?sig=x%2By&b=2\n").getBytes("UTF-8");
+                        out.write(master);
+                        return master.length;
+                    }
+                    if(commit){
+                        i--;
+                        assertEquals(i==0?"sig=x%2By&b=2":null,uri.getRawQuery());
+                    }
                     assertEquals(Arrays.asList("/clip.m3u8","/one.ts","/two.ts").get(i),uri.getPath());
                     byte[] response=i==0?"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\none.ts\n#EXTINF:1,\ntwo.ts\n#EXT-X-ENDLIST\n".getBytes("UTF-8"):
                             i==1?Arrays.copyOfRange(clip,0,188*134):Arrays.copyOfRange(clip,188*134,clip.length);
@@ -1973,11 +1990,26 @@ public final class DeviceLabTest {
                     return response.length;
                 });
                 assertNotNull(sheet[0]);
-                ((android.widget.EditText)sheet[0].body.getChildAt(1)).setText("https://media.example/clip.m3u8");
+                ((android.widget.EditText)sheet[0].body.getChildAt(1)).setText(commit?
+                    "https://media.example/master.m3u8?scope=demo":"https://media.example/clip.m3u8");
             });
             tapNativeText("Download HLS for review");
+            if(commit){
+                assertTrue(device.wait(Until.hasObject(By.textContains("1950000 bit/s")),8000));
+                assertEquals(1,requests.get());
+                device.pressBack();
+                assertTrue(device.wait(Until.gone(By.text("Choose video quality")),5000));
+                tapNativeText("Choose video quality · 2");
+                UiObject2 variant=device.wait(Until.findObject(By.textContains("1950000 bit/s")),5000);
+                assertNotNull(variant);
+                assertTrue(variant.getText().contains("mp4a.40.2"));
+                variant.click();
+                assertTrue(device.wait(Until.hasObject(By.text("Download selected quality")),5000));
+                assertEquals(1,requests.get());
+                tapNativeText("Download selected quality");
+            }
             assertTrue("MP4 review with audio",device.wait(Until.hasObject(By.textContains("Audio track")),15000));
-            assertEquals(3,requests.get());
+            assertEquals(commit?4:3,requests.get());
             assertTrue(device.hasObject(By.textContains("160 × 96")));
             if(!commit){
                 device.pressBack();
@@ -1993,12 +2025,116 @@ public final class DeviceLabTest {
                 java.util.Set<String> added=new java.util.HashSet<>(after.current.index.keySet());
                 added.removeAll(existing);
                 assertEquals(1,added.size());
-                OfflineStore.Ref ref=after.current.ref(added.iterator().next(),"media");
+                String addedId=added.iterator().next();
+                assertEquals("https://media.example/master.m3u8",after.row(addedId).getString("url"));
+                OfflineStore.Ref ref=after.current.ref(addedId,"media");
                 assertEquals("video/mp4",ref.type);
                 String meta=WebVideo.details(after.target(ref),2000);
                 assertTrue(meta.contains("160 × 96")&&meta.contains("Audio track"));
             }
         }
+    }
+
+    // Only the test transport maps media.example to a disposable HTTPS origin.
+    // Default TLS hostname checks remain active. No production trust or DNS changes.
+    private void splitVideoReview(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
+        File ticket=new File(app.getFilesDir(),"stream-tls");
+        java.security.KeyStore anchors=java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        anchors.load(null,null);
+        int port;
+        try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.FileInputStream(ticket))){
+            port=in.readInt();
+            anchors.setCertificateEntry("test",java.security.cert.CertificateFactory.getInstance("X.509").generateCertificate(in));
+        }
+        assertTrue(ticket.delete());
+        javax.net.ssl.TrustManagerFactory tm=javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+        tm.init(anchors);
+        javax.net.ssl.SSLContext tls=javax.net.ssl.SSLContext.getInstance("TLS");
+        tls.init(null,tm.getTrustManagers(),null);
+        OfflineStore old=new OfflineStore(directory("offline"),local.deviceId);
+        int before=old.current.count;
+        java.util.Set<String> existing=new java.util.HashSet<>(old.current.index.keySet());
+        CountDownLatch saved=new CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
+        scenario.onActivity(a->{
+            WebCapture sheet=WebCapture.video(a,a.activeStorage(),a.deviceExecutor(),()->{
+                a.refreshDeviceGallery();saved.countDown();
+            },(uri,out,max,stop,progress)->{
+                assertEquals("media.example",uri.getHost());
+                assertTrue(uri.getPath().matches("/[a-z0-9.-]+"));
+                requests.incrementAndGet();
+                URL origin=new URL("https","10.0.2.2",port,uri.getPath());
+                javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)origin.openConnection(java.net.Proxy.NO_PROXY);
+                try{
+                    c.setSSLSocketFactory(tls.getSocketFactory());
+                    c.setConnectTimeout(5000);c.setReadTimeout(5000);
+                    c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+                    return HlsVod.copy(c,HlsVod.playlist(uri),out,max,stop,progress);
+                }finally{c.disconnect();}
+            });
+            assertNotNull(sheet);
+            ((android.widget.EditText)sheet.body.getChildAt(1)).setText("https://media.example/master.m3u8");
+        });
+        tapNativeText("Download HLS for review");
+        UiObject2 variant=device.wait(Until.findObject(By.textContains("1999000 bit/s")),10000);
+        assertNotNull("Missing separate audio quality",variant);
+        assertTrue(variant.getText().contains("Separate AAC"));
+        capture("video-quality");
+        variant.click();
+        assertTrue(device.wait(Until.hasObject(By.text("Download selected quality")),5000));
+        assertEquals(1,requests.get());
+        tapNativeText("Download selected quality");
+        assertTrue("Missing split MP4 review",device.wait(Until.hasObject(By.textContains("Audio track")),25000));
+        assertEquals(9,requests.get());
+        assertTrue(device.hasObject(By.textContains("160 × 96")));
+        capture("video-split");
+        tapNativeText("Save to "+local.displayName());
+        assertTrue(saved.await(15,TimeUnit.SECONDS));
+        OfflineStore after=new OfflineStore(directory("offline"),local.deviceId);
+        assertEquals(before+1,after.current.count);
+        java.util.Set<String> added=new java.util.HashSet<>(after.current.index.keySet());
+        added.removeAll(existing);assertEquals(1,added.size());
+        OfflineStore.Ref ref=after.current.ref(added.iterator().next(),"media");
+        assertEquals("video/mp4",ref.type);
+        File output=after.target(ref);
+        assertTrue(WebVideo.details(output,2000).contains("Audio track"));
+        StreamMuxLab.decode(output,"video/avc");
+        StreamMuxLab.decode(output,"audio/mp4a-latm");
+        StringBuilder proof=new StringBuilder();
+        for(String mime:new String[]{"video/avc","audio/mp4a-latm"}){
+            android.media.MediaExtractor ex=new android.media.MediaExtractor();
+            try{
+                ex.setDataSource(output.getPath());
+                int track=mime.equals(ex.getTrackFormat(0).getString("mime"))?0:1;
+                ex.selectTrack(track);
+                long first=ex.getSampleTime(),last=-1;
+                int count=0;
+                java.security.MessageDigest audio=java.security.MessageDigest.getInstance("SHA-256");
+                java.nio.ByteBuffer sample=java.nio.ByteBuffer.allocate(4096);
+                do{
+                    if(mime.startsWith("audio")){
+                        sample.clear();
+                        int size=ex.readSampleData(sample,0);
+                        assertTrue(size>0&&size<=sample.capacity());
+                        audio.update(sample.array(),0,size);
+                    }
+                    assertTrue(ex.getSampleTime()>last);
+                    last=ex.getSampleTime();count++;
+                }while(ex.advance());
+                String payload="-";
+                if(mime.startsWith("video"))assertEquals(24,count);
+                else{
+                    // The fixture contains 94 packets including one negative-time encoder priming packet.
+                    payload=ImportQueue.digest(audio);
+                    assertEquals(93,count);
+                    assertEquals("26445edc5cb13b0c600bb0f8e76da1e3f1e56bbaa2ca61ea9df89b28713648ab",payload);
+                }
+                assertTrue(first>=0&&first<=30000);
+                assertTrue(Math.abs(last+(count==24?83333:21333)-2000000)<=50000);
+                proof.append(mime+" "+count+" "+first+" "+last+" "+payload+"\n");
+            }finally{ex.release();}
+        }
+        Files.write(new File(app.getFilesDir(),"split-timing.txt").toPath(),proof.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private void retryVideoCapture(ActivityScenario<MainActivity> scenario,Connection local)throws Exception{
@@ -3243,6 +3379,7 @@ public final class DeviceLabTest {
                 reviewMp4(scenario,local,longer,sourceVideo);
                 retryVideoCapture(scenario,local);
                 webVideoReview(scenario,local);
+                splitVideoReview(scenario,local);
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
                 assertNotNull(appMenu);

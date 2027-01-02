@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.10.51 · Development
+
+Choose an HLS quality before downloading. Review a single MP4 assembled from compatible separate AVC and AAC tracks. GIF export reuses palette buffers across frames.
+
 ## v0.10.47 · Unreleased
 
 Repair an individual playlist entry in place. Replace now keeps the old queue when any selected file lacks lasting access or the selection contains duplicates.

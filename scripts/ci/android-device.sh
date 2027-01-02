@@ -64,6 +64,7 @@ feed_trace=
 app_trace=
 filter_pid=
 bridge_pid=
+stream_pid=
 stop_server() {
   if [[ -n "$secondary" ]]; then
     kill -TERM "$secondary"
@@ -93,6 +94,7 @@ cleanup() {
     wait "$app_trace" 2>/dev/null || :
     wait "$filter_pid" || status=1
   fi
+  if [[ -n "$stream_pid" ]]; then kill "$stream_pid" 2>/dev/null || :; fi
   if [[ -n "$bridge_pid" ]]; then kill "$bridge_pid" 2>/dev/null || :; fi
   stop_server
   rm -rf "$tmp"
@@ -240,7 +242,7 @@ direct_upgrade() {
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
-if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 || "$current" == 949 || "$current" == 950 || "$current" == 951 || "$current" == 952 ]]; then
+if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 || "$current" == 949 || "$current" == 950 || "$current" == 951 || "$current" == 952 || "$current" == 953 ]]; then
   bash scripts/spikes/video-control.sh
   bash scripts/spikes/firefox-android.sh | tee "$out/firefox-control.log"
   adb uninstall org.mozilla.firefox
@@ -282,11 +284,22 @@ run_extra() {
     if [[ "$stage" == standaloneOffline ]] && (( current >= 936 )); then
       python scripts/ci/bridge_fixture.py > "$out/bridge.log" &
       bridge_pid=$!
+      if (( current >= 953 )); then
+        python scripts/ci/stream_fixture.py > "$out/stream.log" &
+        stream_pid=$!
+      fi
     fi
     instrument "$stage" </dev/null
     if [[ -n "$bridge_pid" ]]; then
       wait "$bridge_pid"
       bridge_pid=
+      if (( current >= 953 )); then
+        wait "$stream_pid"
+        stream_pid=
+        capture video-quality
+        capture video-split
+        adb exec-out run-as "$pkg" cat files/split-timing.txt > "$out/split-timing.txt"
+      fi
       capture paired-runner
       capture labels-combine
       capture saved-combination

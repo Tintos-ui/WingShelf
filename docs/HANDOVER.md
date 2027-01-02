@@ -1,6 +1,11 @@
 # Handover and session workflow
 
-## v0.10.50 · Unreleased
+## v0.10.51 · Development
+
+[Web video downloader](WEB_CAPTURE.md#web-video-downloader) offers an explicit quality choice and a limited separate AVC/AAC join. Verify the actual saved copy offline. Compare video-quality.png, video-split.png and split-timing.txt. The emulator maps a reserved test hostname to an HTTPS loopback fixture in the test APK only. Real sites, phone playback and battery cost require separate acceptance. GIF encoding reuses palette storage. The isolated frame and tagger experiments remain outside the app.
+
+
+## v0.10.50
 
 Check mp4-audio.png and mp4-silent.png with the MP4 copy log lines in standaloneOffline. The synthetic source contains repeated video keyframes with variable timestamps and silent AAC. Verify audible sync, rotation and exported documents separately on hardware.
 

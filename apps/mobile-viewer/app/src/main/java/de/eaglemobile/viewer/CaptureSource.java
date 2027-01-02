@@ -306,6 +306,15 @@ final class CaptureSource {
         final String title,description,source;
         final Map<URI,String> variants;
         final String digest;
+        final Map<URI,HlsVod.Variant> qualities=new LinkedHashMap<>();
+        static Preview qualities(HlsVod master){
+            Preview result=new Preview("hls-master",new ArrayList<>());
+            for(HlsVod.Variant choice:master.choices){
+                result.links.add(choice.link);
+                result.qualities.put(choice.link,choice);
+            }
+            return result;
+        }
         Preview(String mime,List<URI> links){this(mime,links,"","","");}
         Preview(String mime,List<URI> links,String title,String description,String source){
             this(mime,links,title,description,source,Collections.emptyMap());
@@ -325,6 +334,7 @@ final class CaptureSource {
             return selection(urls,Collections.emptyList(),source,null,tags);
         }
         String label(URI uri){
+            if(qualities.containsKey(uri))return qualities.get(uri).label;
             String hint=variants.getOrDefault(uri,""),path=uri.getRawPath();
             String kind=HlsVod.playlist(uri)?"HLS playlist · ":videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
             return kind+uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
@@ -349,7 +359,7 @@ final class CaptureSource {
         URI uri=checked(address.toASCIIString());
         HttpsURLConnection c=open(uri,stop);
         try{
-            c.setRequestProperty("Accept","application/vnd.apple.mpegurl, application/x-mpegURL, video/mp2t, application/octet-stream");
+            c.setRequestProperty("Accept","application/vnd.apple.mpegurl, application/x-mpegURL, video/mp2t, video/mp4, audio/mp4, video/iso.segment, audio/iso.segment, application/octet-stream");
             return HlsVod.copy(c,HlsVod.playlist(uri),out,max,stop,progress);
         }finally{active=null;c.disconnect();}
     }

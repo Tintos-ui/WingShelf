@@ -1,6 +1,11 @@
-# From public Beta 0.10.5 to candidate 0.10.50
+# From public Beta 0.10.5 to candidate 0.10.51
 
-## v0.10.50 · Unreleased
+## v0.10.51 · Development
+
+[Web video downloader](WEB_CAPTURE.md#web-video-downloader) offers an explicit quality choice and a limited separate AVC/AAC join. Verify the actual saved copy offline. Compare video-quality.png, video-split.png and split-timing.txt. The emulator maps a reserved test hostname to an HTTPS loopback fixture in the test APK only. Real sites, phone playback and battery cost require separate acceptance. GIF encoding reuses palette storage. The isolated frame and tagger experiments remain outside the app.
+
+
+## v0.10.50
 
 [Media workflow review](MEDIA_MILESTONE.md) covers the video downloader, video export modes, feed controls and reviewed batch edits.
 

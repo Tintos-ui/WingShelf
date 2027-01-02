@@ -3,7 +3,6 @@ package de.eaglemobile.viewer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 
 /**
@@ -89,10 +88,12 @@ final class VideoGif {
         return ((color>>>9)&0x7c00)|((color>>>6)&0x03e0)|((color>>>3)&31);
     }
 
+    private final int[] cumulative=new int[32];
+    private final Box[] boxes=new Box[256];
     private final class Box {
-        final int first,end,axis,weight;
-        final double score;
-        Box(int lo,int hi){
+        int first,end,axis,weight;
+        double score;
+        void set(int lo,int hi){
             first=lo;end=hi;
             int lr=31,lg=31,lb=31,hr=0,hg=0,hb=0,n=0;
             for(int i=lo;i<hi;i++){
@@ -108,7 +109,7 @@ final class VideoGif {
             score=range*Math.sqrt(n);
         }
         int split(){
-            int[] cumulative=new int[32];
+            Arrays.fill(cumulative,0);
             for(int i=first;i<end;i++)cumulative[(keys[i]>>>axis)&31]+=freq[keys[i]];
             int sum=0,best=weight,cut=0;
             for(int a=0;a<31;a++){
@@ -116,11 +117,20 @@ final class VideoGif {
                 int delta=Math.abs(weight-2*sum);
                 if(delta<best){best=delta;cut=a;}
             }
-            int pivot=first;
-            for(int i=first;i<end;i++)if(((keys[i]>>>axis)&31)<=cut){
-                int swap=keys[pivot];keys[pivot++]=keys[i];keys[i]=swap;
+            // The lookup table is built only after all splits. Reuse it as
+            // scratch space to partition bins without branching on color.
+            // Child bin order does not affect the next cut or the palette.
+            int low=0,high=end-first-1;
+            for(int i=first;i<end;i++){
+                int key=keys[i];
+                table[low]=table[high]=key;
+                // Both ends hold this key. Advance only the matching end.
+                int right=(cut-((key>>>axis)&31))>>>31;
+                high-=right;
+                low+=1-right;
             }
-            return pivot;
+            System.arraycopy(table,0,keys,first,end-first);
+            return first+low;
         }
     }
     private void quantize(int[] pixels){
@@ -132,19 +142,21 @@ final class VideoGif {
             if(freq[k]++==0){keys[n++]=k;r[k]=g[k]=b[k]=0;}
             r[k]+=(p>>>16)&255;g[k]+=(p>>>8)&255;b[k]+=p&255;
         }
-        ArrayList<Box> boxes=new ArrayList<>(256);
-        boxes.add(new Box(0,n));
-        while(boxes.size()<Math.min(256,n)){
+        int length=1;
+        if(boxes[0]==null)boxes[0]=new Box();
+        boxes[0].set(0,n);
+        while(length<Math.min(256,n)){
             int biggest=0;
-            for(int i=1;i<boxes.size();i++)if(boxes.get(i).score>boxes.get(biggest).score)biggest=i;
-            Box box=boxes.get(biggest);
+            for(int i=1;i<length;i++)if(boxes[i].score>boxes[biggest].score)biggest=i;
+            Box box=boxes[biggest];
             int split=box.split();
-            boxes.set(biggest,new Box(box.first,split));
-            boxes.add(new Box(split,box.end));
+            if(boxes[length]==null)boxes[length]=new Box();
+            boxes[length++].set(split,box.end);
+            box.set(box.first,split);
         }
-        for(int i=0;i<boxes.size();i++){
+        for(int i=0;i<length;i++){
             int red=0,green=0,blue=0;
-            Box box=boxes.get(i);
+            Box box=boxes[i];
             for(int j=box.first;j<box.end;j++){
                 int k=keys[j];table[k]=i;
                 red+=r[k];green+=g[k];blue+=b[k];

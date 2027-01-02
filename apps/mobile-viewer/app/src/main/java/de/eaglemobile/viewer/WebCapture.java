@@ -40,6 +40,7 @@ final class WebCapture extends MediaSheet {
     private final Button save,choose,loadButton,suggest,files;
     private CaptureSource.Preview page;
     private CaptureSource.Preview currentChoices;
+    private HlsVod.Variant quality;
     private String provenance="";
     private File ready;
     private String reviewedDigest;
@@ -202,6 +203,7 @@ final class WebCapture extends MediaSheet {
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
+                quality=null;
                 folderButton.setVisibility(s.length()==0?View.GONE:View.VISIBLE);
                 if(batchEntry!=null)batchEntry.setVisibility(s.length()==0?View.VISIBLE:View.GONE);
                 reset();
@@ -218,7 +220,7 @@ final class WebCapture extends MediaSheet {
                     target.setText(owner.getString(R.string.capture_host,address.getHost()));
                     if(HlsVod.playlist(address)){
                         loadButton.setText("Download HLS for review");
-                        target.append("\nComplete, unencrypted AVC video only · same site · up to 48 TS parts, 5 min and 128 MiB. No live or adaptive streams.");
+                        target.append("\nComplete, unencrypted AVC video only · same site · up to 48 segments, 5 min and 128 MiB. Choose one quality if offered. Supports TS or separate AVC + AAC in fragmented MP4. No live streams.");
                     }
                 }
                 catch(Exception e){target.setText(R.string.capture_https);}
@@ -305,6 +307,13 @@ final class WebCapture extends MediaSheet {
         if(origin.length()==0)origin.setText(CaptureSource.publicSource(uri));
         currentChoices=preview;choose.setVisibility(View.VISIBLE);
         boolean redirect="redirect".equals(preview.mime);
+        if(!preview.qualities.isEmpty()){
+            loadButton.setText("Refresh playlist");
+            choose.setText("Choose video quality · "+preview.links.size());
+            message.setText("Playlist loaded. Choose one quality, then download it for review.");
+            chooseLink();
+            return;
+        }
         if(!redirect)page=preview;
         choose.setText(redirect?owner.getString(R.string.capture_redirect_title):owner.getString(R.string.capture_choose_count,preview.links.size()));
         message.setText(redirect?"This link redirects. Review the next address.":"Select a media link from this page.");
@@ -321,15 +330,43 @@ final class WebCapture extends MediaSheet {
         boolean redirect="redirect".equals(selected.mime);
         int heading=redirect?R.string.capture_redirect_title:
                 selected.embedded?R.string.capture_excluded:R.string.capture_choose_title;
-        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle(heading)
-            .setItems(options,(dialog,i)->{
-                selecting=true;link.setText(choices.get(i).toASCIIString());link.setSelection(0);selecting=false;
-                title.setText("");
-                message.setText(R.string.capture_check);
-            }).setNegativeButton("Cancel",null);
+        boolean master=!selected.qualities.isEmpty();
+        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle(master?"Choose video quality":owner.getString(heading));
+        android.content.DialogInterface.OnClickListener pick=(dialog,i)->{
+            if(closed||busy||currentChoices!=selected)return;
+            if(master){
+                // Keep the original source and query intact. Only the Download
+                // button can start a fetch, and edits invalidate the choice.
+                reset();
+                quality=selected.qualities.get(choices.get(i));
+                target.setText(owner.getString(R.string.capture_host,quality.link.getHost())+"\n"+options[i]);
+                message.setText("Check the downloaded file before saving. Playlist details can differ.");
+                loadButton.setText("Download selected quality");
+                return;
+            }
+            selecting=true;link.setText(choices.get(i).toASCIIString());link.setSelection(0);selecting=false;
+            title.setText("");
+            message.setText(R.string.capture_check);
+        };
+        if(master){
+            // The system picker may ellipsize a single-line item before the
+            // codec and audio claims. Allow wrapping and keep large tap targets.
+            builder.setAdapter(new ArrayAdapter<String>(owner,android.R.layout.simple_list_item_1,options){
+                @Override public View getView(int index,View recycled,android.view.ViewGroup parent){
+                    TextView row=(TextView)super.getView(index,recycled,parent);
+                    row.setSingleLine(false);
+                    row.setEllipsize(null);
+                    row.setPadding(dp(20),dp(12),dp(20),dp(12));
+                    row.getLayoutParams().height=android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+                    row.setMinHeight(dp(64));
+                    return row;
+                }
+            },pick);
+        }else builder.setItems(options,pick);
+        builder.setNegativeButton("Cancel",null);
         // Keep the last page available across redirect chains. Returning to
         // its choices must neither request another URL nor expand a batch.
-        if(redirect&&single&&page!=null&&page!=selected){
+        if((redirect||master)&&single&&page!=null&&page!=selected){
             builder.setPositiveButton(R.string.capture_page_choices,(ignored,which)->{
                 if(closed||!dialog.isShowing()||currentChoices!=selected)return;
                 currentChoices=page;
@@ -399,9 +436,10 @@ final class WebCapture extends MediaSheet {
                                       java.util.function.IntConsumer progress)throws IOException;
     }
     private void load(){
+        final HlsVod.Variant chosen=quality;
         Transfer transfer=filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
             if(HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
-                    filing.parts==null?source::fetch:filing.parts,()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
+                    filing.parts==null?source::fetch:filing.parts,chosen,()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
             return source.preview(address,file,stop,progress,filing.video);
         };
         if(busy||closed)return;

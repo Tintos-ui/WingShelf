@@ -12,6 +12,9 @@ import java.util.function.IntConsumer;
 /** Stage locally. The library never sees a playlist, transport stream or incomplete MP4. */
 final class WebVideo {
     static String details(File file,long expected)throws IOException{
+        return details(file,expected,false);
+    }
+    static String details(File file,long expected,boolean requireAudio)throws IOException{
         MediaMetadataRetriever metadata=new MediaMetadataRetriever();
         try{
             metadata.setDataSource(file.getAbsolutePath());
@@ -22,6 +25,7 @@ final class WebVideo {
             if(expected>0&&Math.abs(ms-expected)>Math.min(1000,Math.max(150,expected/50)))
                 throw new CaptureSource.Problem("The MP4 duration differs from the playlist. Nothing was imported.");
             boolean audio="yes".equals(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+            if(requireAudio&&!audio)throw new CaptureSource.Problem("The selected video is missing its advertised audio track. Try another quality.");
             return String.format(Locale.ROOT,"%d × %d · %d:%02d.%03d · %s",w,h,ms/60000,(ms/1000)%60,ms%1000,
                     audio?"Audio track":"No audio track detected");
         }catch(RuntimeException e){throw new IOException(e);}
@@ -29,15 +33,19 @@ final class WebVideo {
     }
 
     static CaptureSource.Preview stage(URI address,File file,BooleanSupplier stop,IntConsumer progress,
-                                       HlsVod.Fetch fetch,Runnable converting)throws IOException{
+                                       HlsVod.Fetch fetch,HlsVod.Variant choice,Runnable converting)throws IOException{
         File transport=File.createTempFile("video-", ".ts",file.getParentFile());
+        File audio=null;
         try{
-            long ms=HlsVod.pull(address,transport,stop,progress,fetch);
+            if(choice!=null&&choice.audioLink!=null)audio=File.createTempFile("audio-", ".mp4",file.getParentFile());
+            HlsVod plan=HlsVod.pull(address,transport,stop,progress,fetch,choice,audio);
+            if(!plan.choices.isEmpty())return CaptureSource.Preview.qualities(plan);
             converting.run();
             try{
-                StreamMux.convert(transport,file,stop);
+                if(audio!=null)SplitTrackJoin.join(transport,audio,file,plan.milliseconds,stop);
+                else StreamMux.convert(transport,file,stop);
                 if(file.length()>CaptureSource.MAX_BYTES)throw new IOException();
-                details(file,ms);
+                details(file,plan.milliseconds,choice!=null&&choice.audio);
             }catch(CaptureSource.Problem|InterruptedIOException e){throw e;}
             catch(Exception e){throw new CaptureSource.Problem("Cannot create a complete MP4. Use continuous AVC video with optional AAC audio.");}
             MessageDigest hash;
@@ -51,6 +59,6 @@ final class WebVideo {
                 }
             }
             return new CaptureSource.Preview("video/mp4",Collections.emptyList(),"","","",Collections.emptyMap(),ImportQueue.digest(hash));
-        }finally{transport.delete();}
+        }finally{transport.delete();if(audio!=null)audio.delete();}
     }
 }

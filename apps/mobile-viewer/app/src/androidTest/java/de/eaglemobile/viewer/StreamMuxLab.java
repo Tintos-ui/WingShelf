@@ -68,7 +68,7 @@ final class StreamMuxLab {
         }
     }
 
-    private static void decode(File file, String mime) throws IOException {
+    static void decode(File file, String mime) throws IOException {
         MediaExtractor source = new MediaExtractor();
         MediaCodec codec = null;
         try {
