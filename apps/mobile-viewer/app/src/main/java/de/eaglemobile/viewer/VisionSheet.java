@@ -1,0 +1,249 @@
+package de.eaglemobile.viewer;
+
+import android.app.AlertDialog;
+import android.graphics.BitmapFactory;
+import android.os.*;
+import android.security.keystore.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.security.*;
+import java.security.cert.X509Certificate;
+import java.security.spec.ECGenParameterSpec;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+/** Native consent and review. No provider output is passed to the viewer as executable text. */
+final class VisionSheet {
+    private final MainActivity owner;
+    private final OfflineStore store;
+    private final OfflineStore.Snapshot snapshot;
+    private final List<String> selection;
+    private final ScrollView scroll;
+    private final LinearLayout body;
+    private final AlertDialog dialog;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final VisionLink link=new VisionLink();
+    private final String alias="wingshelf-usb-"+UUID.randomUUID();
+    private final List<VisionFrames> batch=new ArrayList<>();
+    private String provenance="";
+    private volatile boolean closed;
+    private int generation;
+    private AlertDialog confirm;
+
+    VisionSheet(MainActivity activity,OfflineStore off,List<String> selected){
+        owner=activity;store=off;snapshot=off.current;selection=selected;
+        body=new LinearLayout(owner);body.setOrientation(LinearLayout.VERTICAL);
+        int pad=dp(16);body.setPadding(pad,pad,pad,pad);
+        scroll=new ScrollView(owner);scroll.addView(body);
+        dialog=new AlertDialog.Builder(owner).setTitle("Auto Tagger · "+owner.activeLibrary().displayName())
+                .setView(scroll).setNegativeButton("Close",null).create();
+        dialog.setOnDismissListener(d->close());
+        dialog.show();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        body.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        home();
+    }
+    private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
+    private void clear(){body.removeAllViews();scroll.scrollTo(0,0);}
+    private TextView label(String message){
+        TextView t=new TextView(owner);t.setText(message);t.setTextSize(16);
+        t.setPadding(0,dp(6),0,dp(6));body.addView(t);return t;
+    }
+    private void button(String title,Runnable click){
+        Button b=new Button(owner);b.setText(title);b.setAllCaps(false);b.setMinHeight(dp(48));
+        b.setOnClickListener(v->{if(active())click.run();else close();});body.addView(b);
+    }
+    private boolean active(){return !closed&&dialog.isShowing()&&owner.visionCurrent(store,snapshot,selection);}
+    private void home(){
+        clear();
+        label("USB · One session · No background access");
+        label("Start the isolated WingShelf runner on a trusted PC. Enter its private invitation. Pairing checks the local vision models. No images are sent yet.");
+        if(selection.isEmpty())label("To tag files, select 1–4 JPEG, PNG, GIF, MP4, MOV or WebM items in this library and choose Auto Tagger.");
+        EditText pin=new EditText(owner);
+        pin.setContentDescription("USB invitation");pin.setHint("One-time invitation");pin.setSingleLine();
+        pin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pin.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        pin.setSaveEnabled(false);body.addView(pin);
+        button("Connect and check models",()->{
+            String code=pin.getText().toString().trim();pin.setText("");
+            if(!code.matches("[0-9A-Za-z_-]{64}")){pin.setError("Enter the full 64-character invitation.");return;}
+            run("Verifying PC and model policy",65,()->{
+                KeyPairGenerator keys=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
+                keys.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN|KeyProperties.PURPOSE_VERIFY)
+                    .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).build());
+                keys.generateKeyPair();
+                KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
+                try{
+                    JSONArray list=link.pair(code,(PrivateKey)store.getKey(alias,null),(X509Certificate)store.getCertificate(alias));
+                    return ()->models(list);
+                }finally{store.deleteEntry(alias);}
+            });
+        });
+        button("Libraries",()->{close();owner.librariesFromAi(owner.activeLibrary());});
+    }
+    private void models(JSONArray list){
+        clear();label("Connected · USB · Session expires in 15 minutes");
+        if(list.length()==0){label("No eligible vision model. Check the installed digest, local-only policy and vision support. Text-only models cannot analyze images.");return;}
+        label("Select a vision model to load it. This may use PC memory. No files are sent during the test.");
+        for(int i=0;i<list.length();i++){
+            JSONObject choice=list.optJSONObject(i);
+            String title=choice.optString("name")+" · "+choice.optString("digest").substring(0,12);
+            button(title,()->{
+                provenance=title;
+                run("Loading "+title,215,()->{
+                    link.load(choice);
+                    return ()->{
+                        if(selection.isEmpty()){clear();label(title+" is ready. No image transmitted.");}
+                        else run("Preparing private previews on this phone",60,()->{
+                            List<VisionFrames> prepared=VisionFrames.prepare(store,snapshot,selection);
+                            return ()->{batch.addAll(prepared);preview();};
+                        });
+                    };
+                });
+            });
+        }
+    }
+    private void pictures(VisionFrames row){
+        label(row.original.optString("name"));
+        LinearLayout strip=new LinearLayout(owner);body.addView(strip);
+        for(int i=0;i<row.frames.size();i++){
+            byte[] data=row.frames.get(i);
+            ImageView image=new ImageView(owner);
+            image.setImageBitmap(BitmapFactory.decodeByteArray(data,0,data.length));
+            image.setContentDescription(row.labels.get(i));
+            strip.addView(image,new LinearLayout.LayoutParams(0,dp(108),1));
+        }
+        label(String.join("   ·   ",row.labels));
+    }
+    private void preview(){
+        clear();label("Review before sending · "+provenance);
+        int bytes=0;
+        for(VisionFrames item:batch){pictures(item);for(byte[] b:item.frames)bytes+=b.length;}
+        label("Only these JPEG previews ("+((bytes+1023)/1024)+" KiB) go to the paired PC. No originals, audio, filenames or tags. Samples can miss events. Review results before saving.");
+        button("Send "+batch.size()+" selected to this PC",()->analyze(0));
+    }
+    private void analyze(int n){
+        if(n==batch.size()){new Thread(link::close).start();review();return;}
+        VisionFrames sample=batch.get(n);
+        run("Analyzing "+(n+1)+" of "+batch.size()+" · "+provenance,160,()->{
+            JSONObject result=link.analyze(sample.frames);
+            return ()->{sample.proposal=result;analyze(n+1);};
+        });
+    }
+    private interface Work{Runnable perform()throws Exception;}
+    private void run(String title,int seconds,Work work){
+        clear();int ticket=++generation;
+        label(title);body.addView(new ProgressBar(owner));
+        TextView timer=label("");long then=SystemClock.elapsedRealtime();
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Cancel");
+        ui.post(new Runnable(){public void run(){
+            if(ticket!=generation||closed)return;
+            long elapsed=(SystemClock.elapsedRealtime()-then)/1000;
+            if(elapsed>=seconds){fail(title+" timed out.");return;}
+            timer.setText(elapsed+" s elapsed · "+seconds+" s limit");
+            ui.postDelayed(this,1000);
+        }});
+        worker.execute(()->{
+            try{
+                Runnable next=work.perform();
+                ui.post(()->{
+                    if(closed||ticket!=generation)return;
+                    if(!active()){close();return;}
+                    generation++;
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
+                    next.run();
+                });
+            }catch(Exception e){
+                ui.post(()->{if(!closed&&ticket==generation)fail(title+" failed. Check the USB session, model policy, file format and PC memory.");});
+            }
+        });
+    }
+    private void fail(String reason){
+        generation++;new Thread(link::close).start();worker.shutdownNow();
+        clear();label(reason+" Nothing saved. Reopen with a new invitation to retry.");
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
+        for(VisionFrames f:batch)if(f.proposal!=null){button("Review completed items",this::review);break;}
+    }
+    private final class Field {
+        final CheckBox use;final EditText value;
+        Field(String title,String current,String suggestion,boolean merge){
+            label("Current "+title+" · "+(current.isEmpty()?"—":current));
+            use=new CheckBox(owner);use.setText((merge?"Merge ":"Replace ")+title);
+            use.setChecked(merge&&!suggestion.isEmpty());body.addView(use);
+            value=new EditText(owner);value.setText(suggestion);value.setHint(title);
+            value.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+            value.setSaveEnabled(false);body.addView(value);
+        }
+    }
+    private interface Edit{void collect(Map<String,JSONObject> changes)throws Exception;}
+    private void review(){
+        clear();label("Review · "+provenance+" · Nothing saved");
+        label("Include each item explicitly. Tags merge. Titles and descriptions are opt-in.");
+        List<Edit> edits=new ArrayList<>();
+        for(VisionFrames item:batch){
+            if(item.proposal==null)continue;
+            pictures(item);
+            CheckBox include=new CheckBox(owner);include.setText("Include "+item.original.optString("name"));body.addView(include);
+            Field tags=new Field("tags",join(item.original.optJSONArray("tags")),join(item.proposal.optJSONArray("tags")),true);
+            Field title=new Field("title",item.original.optString("name"),item.proposal.optString("title"),false);
+            Field desc=new Field("description",item.original.optString("annotation"),item.proposal.optString("description"),false);
+            edits.add(changes->{
+                if(!include.isChecked())return;
+                JSONObject patch=new JSONObject();
+                if(tags.use.isChecked()){
+                    JSONArray names=new JSONArray();
+                    for(String name:tags.value.getText().toString().split(",",-1)){
+                        VisionLink.require(!name.trim().isEmpty());names.put(name.trim());
+                    }
+                    patch.put("tags",names);
+                }
+                if(title.use.isChecked())patch.put("name",title.value.getText().toString().trim());
+                if(desc.use.isChecked())patch.put("annotation",desc.value.getText().toString().trim());
+                VisionLink.require(patch.length()>0);
+                for(Iterator<String> keys=patch.keys();keys.hasNext();){String k=keys.next();InlineEdit.validateType(k,patch.get(k),true);}
+                changes.put(item.id,patch);
+            });
+        }
+        button("Review changes",()->{
+            Map<String,JSONObject> changes=new LinkedHashMap<>();
+            StringBuilder summary=new StringBuilder();
+            try{
+                for(Edit e:edits)e.collect(changes);
+                VisionLink.require(!changes.isEmpty());
+                for(VisionFrames f:batch)if(changes.containsKey(f.id)){
+                    JSONObject patch=changes.get(f.id);
+                    summary.append(f.original.optString("name")).append("\n");
+                    if(patch.has("tags"))summary.append("+ Tags · ").append(join(patch.getJSONArray("tags"))).append("\n");
+                    if(patch.has("name"))summary.append("Title → ").append(patch.getString("name")).append("\n");
+                    if(patch.has("annotation"))summary.append("Description → ").append(patch.getString("annotation")).append("\n");
+                    summary.append("\n");
+                }
+            }catch(Exception bad){Toast.makeText(owner,"Include items and check the selected fields.",Toast.LENGTH_LONG).show();return;}
+            confirm=new AlertDialog.Builder(owner).setTitle("Apply to "+changes.size()+" on this device?")
+                .setMessage(summary+"Undo from Gallery actions before another edit. Originals stay unchanged.")
+                .setNegativeButton("Back",null).setPositiveButton("Apply",(d,w)->{
+                    if(active())owner.applyVision(store,snapshot,selection,changes);
+                    close();
+                }).create();
+            confirm.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            confirm.show();
+        });
+    }
+    private static String join(JSONArray array){
+        List<String> names=new ArrayList<>();
+        if(array!=null)for(int i=0;i<array.length();i++)names.add(array.optString(i));
+        return String.join(", ",names);
+    }
+    void close(){
+        if(closed)return;
+        closed=true;generation++;ui.removeCallbacksAndMessages(null);
+        worker.shutdownNow();
+        if(confirm!=null)confirm.dismiss();
+        dialog.dismiss();body.removeAllViews();batch.clear();
+        new Thread(link::close).start();
+    }
+}

@@ -439,6 +439,19 @@ function updateNativeDetail(){
   $('detail-offline-action').hidden=standalone()||Boolean(x?.localRestoredOnly);
   nativeLink($('detail-offline-action'),has?'remove-items':'add-items',x?[x.id]:[],has?'Remove Download':'Save offline',has?canRemove():canDownload());
 }
+function usbVisionLink(node,ids){
+  const {libraryKey,metadataVersion}=nativeStatus;
+  nativeLink(node,'usb-vision',ids,ids.length?'Auto Tagger · '+ids.length+' selected':'Local AI · USB setup',!galleryBusy&&!nativeStatus.syncing);
+  const start=node.onclick;
+  node.onclick=e=>{
+    if(!nativeStatus?.usbVision||nativeStatus.libraryKey!==libraryKey||nativeStatus.metadataVersion!==metadataVersion||
+       galleryBusy||nativeStatus.syncing||(ids.length&&(ids.length!==chosen.size||!ids.every(id=>chosen.has(id))))){
+      e.preventDefault();return;
+    }
+    start(e);
+    if(!e.defaultPrevented)pendingNativeAction={kind:'usb-vision',ids,libraryKey,metadataVersion};
+  };
+}
 function updateBatchUndo(){
   const link=$('undo-batch'),receipt=nativeStatus?.batchUndo;
   link.hidden=!(standalone()&&nativeStatus.bulkMetadata&&nativeStatus.editing&&
@@ -491,6 +504,12 @@ function updateNativeUI(){
   }
   const review=$('ai-review');
   review.hidden=true;review.onclick=null;review.removeAttribute('href');
+  if(editMode&&nativeStatus?.usbVision&&nativeStatus.editing&&standalone()&&selected.length>=1&&selected.length<=4&&
+     !selected.some(isRestoredOnly)&&selected.every(id=>items.some(x=>x.id===id&&!x.localRestoredOnly&&
+       ['jpg','jpeg','png','gif','mp4','m4v','mov','webm'].includes(x.ext)))){
+    review.hidden=false;
+    usbVisionLink(review,selected);
+  }
   if(editMode&&nativeStatus?.aiReview&&nativeStatus.localAI&&nativeStatus.online&&!offlineMode&&!standalone()&&
       selected.length>=2&&selected.length<=4&&!selected.some(isRestoredOnly)&&selected.every(id=>items.some(x=>x.id===id&&!x.localRestoredOnly&&['jpg','jpeg','png'].includes(x.ext)))){
     const libraryKey=nativeStatus.libraryKey;

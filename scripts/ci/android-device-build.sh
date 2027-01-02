@@ -58,6 +58,6 @@ if (( current >= 902 )); then
   fi
   printf '%s\n' "$origin" > "$out/development-sha"
 fi
-"$wrapper" --no-daemon -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
+"$wrapper" --no-daemon -PwingShelfUsb=true -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
 printf '%s\n' "$previous" > "$out/previous-tag"
 git rev-parse HEAD > "$out/commit"

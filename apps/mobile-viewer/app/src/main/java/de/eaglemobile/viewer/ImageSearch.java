@@ -196,13 +196,17 @@ final class ImageSearch extends MediaSheet {
 
     private byte[] render(int n)throws IOException{
         if(n==0)return encode(store.target(ref));
+        return composite(frames,n,()->closed);
+    }
+
+    static byte[] composite(GifFrames frames,int n,java.util.function.BooleanSupplier stopped)throws IOException{
         Bitmap surface=Bitmap.createBitmap(frames.width,frames.height,Bitmap.Config.ARGB_8888);
         try{
             Canvas canvas=new Canvas(surface);
             canvas.drawColor(frames.background(frames.frames.get(0)));
             android.graphics.Paint background=new android.graphics.Paint();
             for(int i=0;i<=n;i++){
-                if(closed)throw new IOException();
+                if(stopped.getAsBoolean())throw new IOException();
                 GifFrames.Frame frame=frames.frames.get(i);
                 // A disposed patch cannot affect a later frame, so skip its decode.
                 if(i<n&&frame.disposal==3)continue;

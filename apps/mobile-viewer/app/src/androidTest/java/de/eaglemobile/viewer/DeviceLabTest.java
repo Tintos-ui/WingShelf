@@ -4608,4 +4608,96 @@ public final class DeviceLabTest {
         }
     }
 
+    /** Only generated samples and a disposable, single-use host invitation. */
+    @Test public void usbVisionOffline() throws Exception {
+        assertTrue(BuildConfig.USB_REVIEW);
+        Connection.Store registry=new Connection.Store(app);
+        Connection local=LocalLibrary.create(app.getFilesDir(),"USB study","");
+        OfflineStore store=LocalLibrary.storage(app.getFilesDir(),local.deviceId);
+        String image=stripedStudy(store,72,false,true);
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        VideoGif animation=new VideoGif(bytes,64,48);
+        int[] pixels=new int[64*48];
+        java.util.Arrays.fill(pixels,0xffff0000);animation.frame(pixels,11);
+        java.util.Arrays.fill(pixels,0xff0000ff);animation.frame(pixels,29);animation.finish();
+        String gif=LocalLibrary.add(store,new ByteArrayInputStream(bytes.toByteArray()),"Two colors.gif","image/gif",null).getString("id");
+        String clip;
+        try(java.io.InputStream video=app.getAssets().open("diagnostics/avc.mp4")){
+            clip=LocalLibrary.add(store,video,"Motion.mp4","video/mp4",null).getString("id");
+        }
+        List<String> ids=java.util.Arrays.asList(image,gif,clip);
+        java.util.Map<String,byte[]> originals=new java.util.HashMap<>();
+        for(String id:ids)originals.put(id,Files.readAllBytes(store.target(store.current.ref(id,"media")).toPath()));
+        String before=store.current.file.getName();
+        registry.save(local);
+        device.wakeUp();
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            waitForLibrary(scenario,local,false);
+            tapNativeText("Open library");
+            waitForPage(scenario,"independent media","document.querySelectorAll('#gallery .tile-hit').length===3");
+            tapWebAction(scenario,"#gallery-menu-open");
+            tapWebAction(scenario,"#edit-gallery");
+            tapWebAction(scenario,"#selection-more");
+            tapWebAction(scenario,"#select-all");
+            waitForPage(scenario,"all three selected","document.querySelector('#selection-count').textContent==='3 selected'");
+            waitForPage(scenario,"mixed selection","!document.querySelector('#ai-review').hidden");
+            capture("vision-selection");
+            tapWebAction(scenario,"#ai-review");
+            UiObject2 entry=device.wait(Until.findObject(By.desc("USB invitation")),10000);
+            assertNotNull(entry);
+            java.nio.file.Path invitation=directory("usb-ready").toPath();
+            for(int i=0;i<100&&!Files.isRegularFile(invitation);i++)Thread.sleep(100);
+            String code=new String(Files.readAllBytes(invitation),StandardCharsets.US_ASCII);
+            Files.delete(invitation);
+            entry.setText(code);
+            tapNativeText("Connect and check models");
+            tapNativeText("synthetic:vision · 888888888888");
+            assertTrue("No review",device.wait(Until.hasObject(By.textContains("Review before sending")),20000));
+            JSONArray hashes=new JSONArray();
+            scenario.onActivity(activity->{
+                try{
+                    java.lang.reflect.Field f=VisionSheet.class.getDeclaredField("batch");
+                    f.setAccessible(true);
+                    for(Object value:(List<?>)f.get(state(activity,"vision"))){
+                        JSONArray frames=new JSONArray();
+                        for(byte[] jpeg:((VisionFrames)value).frames){
+                            byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(jpeg);
+                            StringBuilder text=new StringBuilder();
+                            for(byte v:hash)text.append(String.format(java.util.Locale.ROOT,"%02x",v&255));
+                            frames.put(text.toString());
+                        }
+                        hashes.put(frames);
+                    }
+                }catch(Exception e){throw new AssertionError(e);}
+            });
+            assertEquals(3,hashes.length());
+            Files.write(directory("usb-hashes").toPath(),hashes.toString().getBytes(StandardCharsets.US_ASCII));
+            assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+            tapNativeText("Send 3 selected to this PC");
+            assertTrue("No proposals",device.wait(Until.hasObject(By.textStartsWith("Review · synthetic:vision")),20000));
+            for(String id:ids)tapNativeText("Include "+store.row(id).getString("name"));
+            tapNativeText("Review changes");
+            assertTrue(device.wait(Until.hasObject(By.text("Apply to 3 on this device?")),8000));
+            assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+            confirmNativeDialog("Apply to 3 on this device?");
+            waitForPage(scenario,"review committed","!document.querySelector('#undo-batch').hidden");
+            OfflineStore updated=new OfflineStore(directory("offline"),local.deviceId);
+            for(String id:ids){
+                assertEquals("fixture",updated.row(id).getJSONArray("tags").getString(0));
+                assertEquals(store.row(id).getString("name"),updated.row(id).getString("name"));
+            }
+            tapWebAction(scenario,"#selection-done");
+            tapWebAction(scenario,"#gallery-menu-open");
+            capture("vision-applied");
+            tapWebAction(scenario,"#undo-batch");
+            confirmNativeDialog("Undo last batch?");
+            waitForPage(scenario,"review undone","document.querySelector('#undo-batch').hidden&&!document.querySelector('#gallery-dialog').open");
+            OfflineStore undone=new OfflineStore(directory("offline"),local.deviceId);
+            for(String id:ids){
+                assertEquals(0,undone.row(id).getJSONArray("tags").length());
+                assertArrayEquals(originals.get(id),Files.readAllBytes(undone.target(undone.current.ref(id,"media")).toPath()));
+            }
+        }
+    }
 }

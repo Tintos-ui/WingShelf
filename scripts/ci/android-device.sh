@@ -383,6 +383,15 @@ adb shell am force-stop "$pkg"
 instrument localTrashOffline
 capture local-trash-detail
 run_extra offline
+adb shell am force-stop "$pkg"
+python3 -B tools/vision/device_fixture.py > "$out/usb-vision.log" &
+bridge_pid=$!
+instrument usbVisionOffline
+wait "$bridge_pid"
+bridge_pid=
+grep -Fxq 'Matched all six reviewed JPEGs in order at the HTTP test double. No model inference.' "$out/usb-vision.log"
+capture vision-selection
+capture vision-applied
 node --input-type=module - "$sha" "$profile" "$previous" "$old_version" "$new_version" "$extra" <<'JS' > "$out/device.json"
 const [, , sha, profile, upgradeFrom, oldVersion, newVersion, extra] = process.argv;
 const checks = {pairing: true, live: true, offline: true, upgrade: true, retention: true, "local-trash": true};

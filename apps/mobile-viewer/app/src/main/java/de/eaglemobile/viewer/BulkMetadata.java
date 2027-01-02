@@ -47,10 +47,13 @@ final class BulkMetadata {
                 for(Map.Entry<String,Object> entry:before.entrySet()){
                     JSONObject row=rows.get(entry.getKey());
                     if(row==null)throw new IOException("A changed item is missing.");
-                    row.put(field,entry.getValue());
+                    if("reviewed metadata".equals(field)){
+                        JSONObject patch=(JSONObject)entry.getValue();
+                        for(java.util.Iterator<String> keys=patch.keys();keys.hasNext();){String k=keys.next();row.put(k,patch.get(k));}
+                    }else row.put(field,entry.getValue());
                     row.put("modifiedAt",System.currentTimeMillis());
                 }
-                if("tags".equals(field)){
+                if("tags".equals(field)||"reviewed metadata".equals(field)){
                     // Adding tags can only append to the catalog. No other commit is allowed.
                     JSONArray tags=doc.getJSONArray("savedTags");
                     if(tags.length()<tagCount)throw new IOException("Tag catalog changed.");
@@ -182,6 +185,59 @@ final class BulkMetadata {
             if(previous.isEmpty())throw new IOException("No changes. All selected items already match.");
             LocalLibrary.save(store,doc);
             return new Undo(store,field,previous,tagCount);
+        }
+    }
+    // Only a foreground native review may call this. Never parse this payload from a URL.
+    static Undo vision(OfflineStore store,String key,String version,Map<String,JSONObject> edits)throws Exception{
+        synchronized(store){
+            if(!store.deviceId.equals(key)||store.current==null||!store.current.localLibrary
+                    ||!store.current.file.getName().equals(version)||edits.isEmpty()||edits.size()>4)
+                throw new IOException("Selection expired.");
+            JSONObject doc=LocalLibrary.document(store);
+            Map<String,JSONObject> rows=LocalTrashStore.rows(doc);
+            JSONArray catalog=doc.getJSONArray("savedTags");
+            int count=catalog.length();
+            Map<String,String> names=LocalLibraryOrganization.tagMap(catalog);
+            Map<String,Object> previous=new LinkedHashMap<>();
+            Set<String> renamed=new LinkedHashSet<>();
+            for(Map.Entry<String,JSONObject> entry:edits.entrySet()){
+                String id=entry.getKey();
+                JSONObject patch=entry.getValue(),row=rows.get(id),old=new JSONObject(),next=new JSONObject();
+                OfflineStore.Ref ref=store.current.ref(id,"media");
+                if(row==null||ref==null||!store.complete(ref)||store.current.restored.contains(id)||patch.length()==0)
+                    throw new IOException("Unavailable original.");
+                for(java.util.Iterator<String> keys=patch.keys();keys.hasNext();){
+                    String field=keys.next();
+                    if(!Arrays.asList("name","annotation","tags").contains(field))throw new IOException("Invalid field.");
+                    Object value=patch.get(field);
+                    InlineEdit.validateType(field,value,true);
+                    if("tags".equals(field)){
+                        Map<String,String> merged=new LinkedHashMap<>();
+                        for(JSONArray list:new JSONArray[]{row.getJSONArray(field),(JSONArray)value}){
+                            for(int i=0;i<list.length();i++){
+                                String tag=list.getString(i);
+                                merged.putIfAbsent(TagLibrary.key(tag),tag);
+                            }
+                        }
+                        value=new JSONArray(merged.values());
+                    }else if(((String)value).trim().isEmpty())throw new IOException("Empty replacement.");
+                    if(row.get(field).toString().equals(value.toString()))continue;
+                    old.put(field,row.get(field));next.put(field,value);
+                }
+                if(old.length()==0)continue;
+                if(old.has("name"))renamed.add(id);
+                LocalLibrary.apply(doc,row,next,names,null);
+                previous.put(id,old);
+            }
+            if(previous.isEmpty())throw new IOException("No changes.");
+            Set<String> titles=new LinkedHashSet<>();
+            for(String id:renamed)if(!titles.add(titleKey(rows.get(id).getString("name"))))
+                throw new IOException("Duplicate title.");
+            for(Map.Entry<String,JSONObject> item:rows.entrySet())
+                if(!renamed.contains(item.getKey())&&titles.contains(titleKey(item.getValue().getString("name"))))
+                    throw new IOException("Duplicate title.");
+            LocalLibrary.save(store,doc);
+            return new Undo(store,"reviewed metadata",previous,count);
         }
     }
 }

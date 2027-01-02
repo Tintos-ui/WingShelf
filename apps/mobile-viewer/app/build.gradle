@@ -7,8 +7,14 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         minSdk 26
         targetSdk 34
+        buildConfigField 'boolean', 'USB_REVIEW', 'false'
         versionCode 954
         versionName '0.10.52'
+    }
+    buildTypes {
+        debug {
+            buildConfigField 'boolean', 'USB_REVIEW', (project.findProperty('wingShelfUsb') == 'true').toString()
+        }
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }

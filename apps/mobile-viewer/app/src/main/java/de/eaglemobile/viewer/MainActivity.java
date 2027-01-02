@@ -42,12 +42,13 @@ public final class MainActivity extends Activity {
     }
     private Connection.Store store;
     private volatile Connection connection;
+    private VisionSheet vision;
     private LocalAiDialog localAI;
     private PeopleSheet people;
     private void closePeople(){if(people!=null){people.close();people=null;}}
     private DeviceAiStatus deviceAI;
     private android.app.Dialog scratchLab;
-    private void closeLocalAI(){if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
+    private void closeLocalAI(){if(vision!=null){vision.close();vision=null;}if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
     private FrameLayout root, webSlot;
     private LinearLayout viewer, nativeBar;
     private boolean nativeFocus=false;
@@ -570,6 +571,7 @@ public final class MainActivity extends Activity {
                     .put("offlineIndexReady",off!=null&&bound.deviceId.equals(off.deviceId)
                         &&(snapshot!=null||off.loadWarning.isEmpty())&&off.missingOriginals()==0
                         &&(!local||OfflineStore.sameMedia(displayed,current)));
+            status.put("usbVision",BuildConfig.USB_REVIEW&&Build.VERSION.SDK_INT>=29&&local&&bound.local());
             status.put("taggerLab",BuildConfig.DEBUG).put("deviceAiStatus",bound.local()).put("pcAiStatus",!bound.local()).put("aiReview",true).put("localAI",!bound.local()&&!bound.disconnected&&!authInvalid);
             status.put("imageSearch",bound.local()&&local&&snapshot!=null);
             LocalTrashStore trash=localTrash;status.put("localTrash",true).put("localTrashReady",trash!=null).put("trashHidden",new JSONArray(trash==null?Collections.emptySet():trash.hidden())).put("restoredIds",new JSONArray(snapshot==null?Collections.emptySet():snapshot.restored));
@@ -683,6 +685,24 @@ public final class MainActivity extends Activity {
                 closeLocalAI();
                 if(videoPlayer!=null)videoPlayer.pause();
                 scratchLab=DeviceAiStatus.openLab(this);
+                return;
+            }
+            if("usb-vision".equals(action)&&BuildConfig.USB_REVIEW&&Build.VERSION.SDK_INT>=29){
+                OfflineStore off=offlineStore;
+                OfflineStore.Snapshot snap=off==null?null:off.current;
+                JSONArray ids=request.getJSONArray("ids");
+                if(snap==null||ids.length()>4||!off.deviceId.equals(request.optString("libraryKey"))
+                        ||!snap.file.getName().equals(request.optString("metadataVersion")))return;
+                List<String> selected=new ArrayList<>();
+                for(int i=0;i<ids.length();i++){
+                    String id=ids.getString(i);
+                    if(!OfflineStore.id(id)||selected.contains(id))return;
+                    selected.add(id);
+                }
+                if(!visionCurrent(off,snap,selected)||!readyForChange())return;
+                closeLocalAI();
+                if(videoPlayer!=null)videoPlayer.pause();
+                vision=new VisionSheet(this,off,selected);
                 return;
             }
             if("device-ai".equals(action)){
@@ -997,6 +1017,43 @@ public final class MainActivity extends Activity {
                 ui.post(()->{if(gen!=generation||destroyed)return;metadataBusy=false;metadataWriting=false;schedule.edited();previousNativeState="";updateViewerBar();organizationResult(kind,count>0||error.isEmpty(),count+(bound.local()?" items updated · ":" items staged · ")+skip+" unchanged or unavailable"+(error.isEmpty()?"":" · "+error));if(count>0&&bound.local())refreshDeviceGallery();else if(count>0){ui.removeCallbacks(inlineSync);ui.postDelayed(inlineSync,1500);}});
             });
         }catch(Exception e){metadataBusy=false;metadataWriting=false;organizationResult(kind,false,e.getMessage());}
+    }
+    void openVisionSetup(Connection expected){
+        OfflineStore off=offlineStore;
+        if(connection==expected&&off!=null&&off.current!=null&&visionCurrent(off,off.current,Collections.emptyList())){
+            closeLocalAI();
+            vision=new VisionSheet(this,off,Collections.emptyList());
+        }
+    }
+    boolean visionCurrent(OfflineStore off,OfflineStore.Snapshot snap,List<String> ids){
+        if(!BuildConfig.USB_REVIEW||!foreground||destroyed||!"viewer".equals(screen)||!standalone()
+                ||!offlineView||offlineStore!=off||off.current!=snap||!snap.localLibrary||localTrash==null
+                ||!off.deviceId.equals(connection.deviceId)||librarySwitchBlocked()||!offlineReady
+                ||(!ids.isEmpty()&&!canEdit()))return false;
+        try{
+            Set<String> hidden=localTrash.hidden();
+            for(String id:ids)if(hidden.contains(id)||snap.restored.contains(id)
+                    ||snap.ref(id,"media")==null)return false;
+        }catch(Exception unavailable){return false;}
+        return true;
+    }
+    void applyVision(OfflineStore off,OfflineStore.Snapshot snap,List<String> ids,Map<String,JSONObject> edits){
+        if(!visionCurrent(off,snap,ids)||!ids.containsAll(edits.keySet()))return;
+        Connection bound=connection;int epoch=generation;
+        deviceWriting(true);
+        syncExecutor.execute(()->{
+            BulkMetadata.Undo saved=null;
+            try{saved=BulkMetadata.vision(off,bound.deviceId,snap.file.getName(),edits);}
+            catch(Exception ignored){}
+            final BulkMetadata.Undo result=saved;
+            ui.post(()->{
+                if(!currentLibrary(bound,epoch))return;
+                deviceWriting(false);
+                if(result!=null){batchUndo=result;refreshDeviceGallery();}
+                Toast.makeText(this,result!=null?"Saved on this device. Undo from Gallery actions.":
+                        "Nothing saved. Check titles, tag limits and library changes.",Toast.LENGTH_LONG).show();
+            });
+        });
     }
     private boolean undoAvailable(BulkMetadata.Undo undo){
         return foreground&&"viewer".equals(screen)&&offlineView&&standalone()&&canEdit()

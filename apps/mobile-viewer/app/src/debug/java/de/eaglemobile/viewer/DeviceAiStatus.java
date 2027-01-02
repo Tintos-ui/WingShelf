@@ -36,7 +36,7 @@ final class DeviceAiStatus {
             .setNegativeButton("Close",null).create();
         dialog.setOnDismissListener(d->cancel());
         dialog.show();
-        home("Independent PC pairing is unavailable. No library files are sent.");
+        home(BuildConfig.USB_REVIEW?"USB setup is available separately. No files sent.":"Independent PC pairing is unavailable. No library files are sent.");
     }
     void close(){cancel();dialog.dismiss();}
     private void cancel(){
@@ -70,6 +70,8 @@ final class DeviceAiStatus {
     private void home(String status){
         cancel();
         page(library.displayName()+" · "+status+"\n\nDebug test only · Compare a generated color sample in an isolated Android process. No AI model. Pairing contacts only the emulator test runner.");
+        if(BuildConfig.USB_REVIEW&&android.os.Build.VERSION.SDK_INT>=29)
+            action("USB connection test",()->{close();owner.openVisionSetup(library);});
         action("Review sample",this::review);
         if(labEnabled){
             if(RunnerLink.known(owner,library.deviceId)){
