@@ -14,7 +14,15 @@ deps="${HOST_TEST_DEPS_DIR:-$work}"
 fetch() {
   local name="$1" url="$2" digest="$3"
   if [[ ! -f "$deps/$name" ]]; then
-    curl --fail --silent --show-error --location --retry 3 "$url" -o "$deps/$name"
+    local status tmp="$work/$name.part"
+    if ! status=$(curl --proto '=https' --fail --silent --show-error --location --retry 3 --write-out '%{http_code}' "$url" -o "$tmp"); then
+      # Only rate limiting may select the Google-hosted Maven Central mirror.
+      [[ "$status" == 429 && "$url" == https://repo.maven.apache.org/maven2/* ]] || return 1
+      echo "Maven Central HTTP 429: verifying $name from the Google mirror" >&2
+      curl --proto '=https' --fail --silent --show-error "https://maven-central.storage-download.googleapis.com/maven2/${url#https://repo.maven.apache.org/maven2/}" -o "$tmp"
+    fi
+    echo "$digest  $tmp" | sha256sum --check --status
+    mv "$tmp" "$deps/$name"
   fi
   echo "$digest  $deps/$name" | sha256sum --check
 }
