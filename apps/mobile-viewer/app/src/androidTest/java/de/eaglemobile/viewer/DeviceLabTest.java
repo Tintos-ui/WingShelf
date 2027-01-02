@@ -626,6 +626,22 @@ public final class DeviceLabTest {
         tapNativeText("Fingerprint matches");
     }
 
+    // The underlying screen is visible even while the departing review still owns input.
+    private void openFieldNotesImport(ActivityScenario<MainActivity> scenario) throws Exception {
+        assertTrue(device.wait(Until.gone(By.text("Import into Field notes?")),5000));
+        AtomicBoolean focused=new AtomicBoolean();
+        long end=SystemClock.elapsedRealtime()+5000;
+        do {
+            scenario.onActivity(a->focused.set(a.hasWindowFocus()));
+            if(focused.get())break;
+            SystemClock.sleep(50);
+        } while(SystemClock.elapsedRealtime()<end);
+        assertTrue("Library did not regain input after Cancel",focused.get());
+        assertTrue(device.wait(Until.hasObject(By.text("Field notes")),5000));
+        tapNativeText("Add media");
+        assertTrue("Import menu did not open",device.wait(Until.hasObject(By.text("Import into Field notes")),5000));
+    }
+
     private void tapNativeText(String text) throws Exception {
         long tapStart=SystemClock.elapsedRealtime();
         // A dialog can still be replacing its controls. Never swipe the
@@ -1834,8 +1850,14 @@ public final class DeviceLabTest {
         waitForPage(scenario,"MP4 tools","document.querySelector('#media-tools')?.offsetWidth>0");
         tapWebAction(scenario,"#media-tools");
         assertTrue(device.wait(Until.hasObject(By.desc("Selected video frame")),30000));
+        assertTrue("GIF mode before Trim",device.wait(Until.hasObject(By.text("Create GIF preview").enabled(true)),5000));
         tapNativeText("Trim");
+        // UiObject2.click can return before the new accessibility tree is published.
+        // Require the new state before checking for stale controls. Never retry the tap.
+        assertTrue("Trim action did not become available",device.wait(Until.hasObject(By.text("Prepare MP4 trim").enabled(true)),5000));
+        assertTrue("Missing Trim range hint",device.hasObject(By.textContains("Keyframe cut")));
         assertFalse(device.hasObject(By.text("Create GIF preview")));
+        assertFalse(device.hasObject(By.text("Save frame to library")));
         tapNativeText("Range…");
         device.wait(Until.findObject(By.desc("Start in seconds")),5000).setText("0.2");
         device.findObject(By.desc("End in seconds (exclusive)")).setText("2.1");
@@ -2588,7 +2610,7 @@ public final class DeviceLabTest {
                     };
                     // Deliver the original URI through Android's rich input contract. No keyboard
                     // or personal clipboard is needed. Cancelling review must leave the library empty.
-                    tapNativeText("Add media");
+                    openFieldNotesImport(scenario);
                     tapNativeText("Paste media");
                     assertTrue(device.wait(Until.hasObject(By.clazz("android.widget.EditText")),10000));
                     instrumentation.waitForIdleSync();
@@ -2608,7 +2630,7 @@ public final class DeviceLabTest {
                     UiObject2 cancel=device.wait(Until.findObject(By.res("android","button2").enabled(true)),5000);
                     assertNotNull(cancel);cancel.click();instrumentation.waitForIdleSync();
                     assertEquals(0,new OfflineStore(directory("offline"),local.deviceId).current.count);
-                    tapNativeText("Add media");
+                    openFieldNotesImport(scenario);
                     instrumentation.addMonitor(monitor);
                     try {
                         tapNativeText("Choose files");
