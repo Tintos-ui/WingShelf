@@ -37,10 +37,18 @@ def identity():
                         '-days','1','-keyout','k','-out','c','-subj','/CN=Emulator','-addext','extendedKeyUsage=serverAuth',
                         '-addext','keyUsage=critical,digitalSignature'],cwd=d,check=True,stderr=subprocess.DEVNULL)
         ctx.load_cert_chain(d+'/c',d+'/k')
-        return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest()
+        def when(option):
+            stamp=subprocess.check_output(['openssl','x509','-in',d+'/c','-noout',option],text=True)
+            return int(ssl.cert_time_to_seconds(stamp.split('=',1)[1].strip()))
+        return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest(),when('-startdate'),when('-enddate')
 cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background']
 def serve(listener,ctl,name):
-    ctx,pin=identity()
+    # Issue each identity before handing out any invitation. No validity
+    # override: a clock outside the active interval must stop the test.
+    ctx,pin,valid_from,valid_to=pool[name]
+    guest=int(subprocess.check_output(['adb','shell','date','+%s'],timeout=6))
+    print('certificate age seconds',guest-valid_from)
+    assert valid_from<=guest<valid_to
     token=secrets.token_bytes(16)
     ctl.sendall(base64.urlsafe_b64encode((os.urandom(32) if name in ('pin','screen') else pin)+(os.urandom(16) if name=='token' else token)))
     if name=='ok':expected=take(ctl,64).decode()
@@ -88,6 +96,17 @@ def listen(port):
     s=socket.socket()
     s.bind(('127.0.0.1',port));s.listen(2);s.settimeout(40)
     return s
+# Issue before the emulator-facing socket is opened, never backdate or disable checks.
+pool={name:identity() for name in cases}
+host=int(time.time())
+guest=int(subprocess.check_output(['adb','shell','date','+%s'],timeout=6))
+print('clock delta seconds',host-guest)
+start=max(record[2] for record in pool.values())
+for _ in range(16):
+    if guest>=start:break
+    time.sleep(1)
+    guest=int(subprocess.check_output(['adb','shell','date','+%s'],timeout=6))
+assert start<=guest
 with listen(49523) as lab,listen(49524) as control:
     print('ready')
     for case in cases:

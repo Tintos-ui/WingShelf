@@ -45,8 +45,15 @@ final class PairTicket implements AutoCloseable {
                 try{
                     trustFailure="Serverkette";
                     check(c!=null&&c.length==1);
-                    trustFailure="Gültigkeit oder Signatur des Serverzertifikats";
-                    c[0].checkValidity();c[0].verify(c[0].getPublicKey());
+                    trustFailure="Gültigkeitsdauer des Serverzertifikats";
+                    try{c[0].checkValidity();}
+                    catch(java.security.cert.CertificateNotYetValidException e){
+                        trustFailure="Serverzertifikat noch nicht gültig";throw e;
+                    }catch(java.security.cert.CertificateExpiredException e){
+                        trustFailure="Serverzertifikat abgelaufen";throw e;
+                    }
+                    trustFailure="Signatur des Serverzertifikats";
+                    c[0].verify(c[0].getPublicKey());
                     trustFailure="Serverfingerabdruck";
                     check(MessageDigest.isEqual(pin,MessageDigest.getInstance("SHA-256").digest(c[0].getEncoded())));
                     trustFailure=null;

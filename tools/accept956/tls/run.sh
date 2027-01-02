@@ -5,8 +5,8 @@ adb shell input keyevent 82
 adb install "$RUNNER_TEMP/emulator-tls.apk"
 python -u tools/accept956/tls/fixture.py > "$RUNNER_TEMP/legs" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || :; grep -E "^(case [a-zA-Z]+|[EMR]0[579] [a-zA-Z_]+|PASS fixed cases)$" "$RUNNER_TEMP/legs" || :' EXIT
-for i in {1..30}; do if grep -qx ready "$RUNNER_TEMP/legs";then break;fi;sleep .2;done
+trap 'kill "$pid" 2>/dev/null || :; grep -E "^(clock delta seconds -?[0-9]+|certificate age seconds -?[0-9]+|case [a-zA-Z]+|[EMR]0[579] [a-zA-Z_]+|PASS fixed cases)$" "$RUNNER_TEMP/legs" || :' EXIT
+for i in {1..120}; do if grep -qx ready "$RUNNER_TEMP/legs";then break;fi;sleep .2;done
 grep -qx ready "$RUNNER_TEMP/legs"
 adb reverse tcp:49523 tcp:49523
 adb reverse tcp:49524 tcp:49524
