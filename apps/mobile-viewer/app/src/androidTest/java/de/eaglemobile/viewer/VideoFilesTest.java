@@ -87,7 +87,29 @@ public class VideoFilesTest {
                 assertTrue(device.wait(Until.hasObject(By.text("Load preview")),60000));
                 tap("Load preview");
                 assertTrue(device.wait(Until.hasObject(By.textContains("No file imported")),60000));
-                tap("Choose a downloaded file");
+                // A legacy UiObject.click can return false after DocumentsUI has
+                // already replaced the window. Activate the native app button once
+                // and require the system picker and byte proof below.
+                String choose="Choose a downloaded file";
+                BySelector fallback=By.pkg(app.getPackageName()).text(choose).enabled(true).clickable(true);
+                if(!device.wait(Until.hasObject(fallback),12000))
+                    new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text(choose));
+                assertTrue("Missing fallback",device.wait(Until.hasObject(fallback),10000));
+                device.waitForIdle(2000);
+                AccessibilityNodeInfo root=InstrumentationRegistry.getInstrumentation()
+                    .getUiAutomation().getRootInActiveWindow();
+                assertNotNull(root);
+                AccessibilityNodeInfo target=null;
+                for(AccessibilityNodeInfo n:root.findAccessibilityNodeInfosByText(choose)){
+                    if(choose.contentEquals(String.valueOf(n.getText())) &&
+                        app.getPackageName().contentEquals(String.valueOf(n.getPackageName())) &&
+                        n.isVisibleToUser() && n.isClickable() && n.isEnabled()){
+                        assertNull("Ambiguous fallback",target);
+                        target=n;
+                    }
+                }
+                assertNotNull("No visible fallback button",target);
+                assertTrue("Could not activate fallback",target.performAction(AccessibilityNodeInfo.ACTION_CLICK));
                 // AOSP and Google APIs images ship DocumentsUI under different package names.
                 UiObject2 picker=device.wait(Until.findObject(By.pkg(Pattern.compile(
                     "com[.](google[.])?android[.]documentsui"))),60000);
