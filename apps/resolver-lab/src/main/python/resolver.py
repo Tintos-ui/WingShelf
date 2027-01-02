@@ -54,8 +54,23 @@ def resolve(url, body, selected, token, budget_ms):
         require(not re.search(r'<!|&|ContentProtection|pssh|xlink:href|xml:base|default_KID', body, re.I))
         root = ElementTree.fromstring(body)
         require(root.get('type') == 'static' and root.get('mediaPresentationDuration') == 'PT8.0S')
-        formats, subtitles = parser._parse_mpd_formats_and_subtitles(
-            root, mpd_base_url=BASE, mpd_url=url)
+        # yt-dlp's URL extractor may consume exactly the reviewed response once.
+        # No urllib handler, downloader, plugin, headers, query or redirects.
+        from types import SimpleNamespace
+
+        class RestrictedMPD(InfoExtractor):
+            consumed = False
+
+            def _download_xml_handle(self, address, video_id, **options):
+                poll()
+                require(not self.consumed and address == url and video_id == 'count')
+                require(not any(options.get(k) for k in ('headers', 'query', 'data')))
+                self.consumed = True
+                return root, SimpleNamespace(url=url)
+
+        adapter = RestrictedMPD(Offline())
+        formats, subtitles = adapter._extract_mpd_formats_and_subtitles(url, 'count')
+        require(adapter.consumed)
         require(not subtitles and len(formats) == 2)
         tracks = []
         for i, f in enumerate(formats):

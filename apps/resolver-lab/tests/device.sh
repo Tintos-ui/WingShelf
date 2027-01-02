@@ -15,3 +15,4 @@ grep -Fxq 'INSTRUMENTATION_RESULT: review=PASS resolver and joined AVC/AAC' <<<"
 grep -Fxq 'INSTRUMENTATION_RESULT: pages=16384' <<<"$result"
 grep -Exq 'INSTRUMENTATION_RESULT: samples=AVC=96 AAC=37[56] cancel=clean' <<<"$result"
 grep -Fxq 'INSTRUMENTATION_CODE: -1' <<<"$result"
+timeout 155 python3.13 -I -S tests/https_review.py

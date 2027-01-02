@@ -13,12 +13,34 @@ import org.json.JSONObject;
 
 
 public final class ResolverTest extends Instrumentation {
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private Bundle input;
+    @Override public void onCreate(Bundle args){super.onCreate(args);input=args;start();}
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
             result.putString("pages",""+Os.sysconf(OsConstants._SC_PAGESIZE));
-            result.putString("samples",explicitReviewAndMux());
+            if(input!=null && input.containsKey("phase")){
+                String phase=input.getString("phase");
+                assertEquals(Resolver.DASH,input.getString("selected"));
+                assertEquals(37,Build.VERSION.SDK_INT);
+                assertEquals(16384L,Os.sysconf(OsConstants._SC_PAGESIZE));
+                Context c=getTargetContext();
+                assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED,c.checkSelfPermission("android.permission.INTERNET"));
+                byte[] mpd=decode("mpd",1871);
+                JSONObject plan=Resolver.reviewResponse(c,Resolver.DASH,true,new Resolver.Token(),mpd);
+                String id=plan.getJSONArray("choices").getJSONObject(0).getString("id");
+                assertEquals("dash-0+1",id);
+                if("review".equals(phase)){
+                    assertTrue(!input.containsKey("video")&&!input.containsKey("audio")&&!input.containsKey("choice"));
+                    result.putString("choice",id+" "+plan.getString("sha256")+" AVC320x180 AAC48000");
+                    finish(android.app.Activity.RESULT_OK,result);
+                    return;
+                }
+                assertEquals("preview",phase);
+                assertEquals(id,input.getString("choice"));
+                result.putString("samples",mux(c,plan,decode("video",12664),decode("audio",51560)));
+                result.putString("transport","HTTPS fixture discard=clean");
+            }else result.putString("samples",explicitReviewAndMux());
             result.putString("review","PASS resolver and joined AVC/AAC");
             finish(android.app.Activity.RESULT_OK,result);
         }catch(Throwable e){
@@ -43,12 +65,37 @@ public final class ResolverTest extends Instrumentation {
         assertEquals("unknown",hls.getJSONArray("choices").getJSONObject(0).getString("audio"));
         JSONObject dash=Resolver.review(c,Resolver.DASH,true,new Resolver.Token());
         assertEquals("dash-0+1",dash.getJSONArray("choices").getJSONObject(0).getString("id"));
+        return mux(c,dash,null,null);
+    }
+
+    private byte[] decode(String key,int size){
+        String value=input.getString(key);
+        assertTrue(value!=null && value.length()<90000);
+        byte[] bytes=android.util.Base64.decode(value,android.util.Base64.URL_SAFE|android.util.Base64.NO_WRAP);
+        assertEquals(size,bytes.length);
+        return bytes;
+    }
+
+    private void verify(byte[] bytes,String digest)throws Exception{
+        StringBuilder got=new StringBuilder();
+        for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(bytes))
+            got.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        assertEquals(digest,got.toString());
+    }
+
+    private String mux(Context c,JSONObject dash,byte[] pictures,byte[] sound)throws Exception{
         // A separate explicit acceptance step in this test only. No catalog.
         File video=File.createTempFile("fixture",".mp4",c.getCacheDir());
         File audio=File.createTempFile("fixture",".m4a",c.getCacheDir());
         File out=File.createTempFile("preview",".mp4",c.getCacheDir());
         try{
-            append(video,0);append(audio,1);
+            if(pictures==null){append(video,0);append(audio,1);}
+            else{
+                verify(pictures,"79c65a6753a321c3e1261f9c215e0df44ebb45071e45c45e79aa41fede401e6b");
+                verify(sound,"65fe3f9eefee87e66608938efffd97a40907ed12bcf022144d77634aad81248b");
+                Files.write(video.toPath(),pictures);
+                Files.write(audio.toPath(),sound);
+            }
             long ms=dash.getLong("durationMs");
             int[] checks={0};
             assertEquals(96,ClearFragments.inspect(video,true,ms,()->{checks[0]++;return false;}));
@@ -79,10 +126,12 @@ public final class ResolverTest extends Instrumentation {
                 assertEquals(96,samples[0]);
                 assertTrue(samples[1]==375 || samples[1]==376);
             } finally { reopened.release(); }
-            android.util.Log.i("ResolverLab",Build.SUPPORTED_ABIS[0]+" "+hls+" "+dash+" output="+out.length());
             return "AVC="+samples[0]+" AAC="+samples[1]+" cancel=clean";
         }finally{
-            for(File f:new File[]{video,audio,out})Files.deleteIfExists(f.toPath());
+            for(File f:new File[]{video,audio,out}){
+                Files.deleteIfExists(f.toPath());
+                assertTrue(!f.exists());
+            }
         }
     }
     private void append(File target,int i)throws Exception{

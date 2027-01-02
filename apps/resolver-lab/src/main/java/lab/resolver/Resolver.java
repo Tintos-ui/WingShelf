@@ -17,7 +17,7 @@ public final class Resolver {
     public static final String BASE="https://raw.githubusercontent.com/Tintos-ui/WingShelf/f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/";
     public static final String HLS=BASE+"count.m3u8", DASH=BASE+"count.mpd";
     private static final ExecutorService WORKER=new ThreadPoolExecutor(1,1,20,TimeUnit.SECONDS,
-            new SynchronousQueue<>(),new ThreadPoolExecutor.AbortPolicy());
+            new ArrayBlockingQueue<>(1),new ThreadPoolExecutor.AbortPolicy());
     private static final long BUDGET=15000;
 
     public static final class Token {
@@ -31,10 +31,22 @@ public final class Resolver {
     }
 
     public static JSONObject review(Context context,String url,boolean selected,Token token)throws Exception{
+        return review(canonical(context),url,selected,token,null);
+    }
+
+    private static Context canonical(Context c){return c.getApplicationContext();}
+
+    public static JSONObject reviewResponse(Context c,String url,boolean selected,Token token,byte[] bytes)throws Exception{
+        if(!selected||!DASH.equals(url)||bytes==null||bytes.length!=1871)
+            throw new IOException("Missing or unapproved response");
+        return review(canonical(c),url,true,token,bytes.clone());
+    }
+
+    private static JSONObject review(Context context,String url,boolean selected,Token token,byte[] response)throws Exception{
         if(Looper.myLooper()==Looper.getMainLooper())throw new IllegalStateException("Worker required");
         if(!selected||(!HLS.equals(url)&&!DASH.equals(url)))throw new IOException("Select a known test manifest");
         token.check();
-        Future<JSONObject> result=WORKER.submit(()->parse(context.getApplicationContext(),url,token));
+        Future<JSONObject> result=WORKER.submit(()->parse(context,url,token,response));
         try{
             while(true){
                 token.check();
@@ -50,11 +62,11 @@ public final class Resolver {
         }
     }
 
-    private static JSONObject parse(Context c,String url,Token token)throws Exception{
+    private static JSONObject parse(Context c,String url,Token token,byte[] response)throws Exception{
         token.check();
         boolean dash=DASH.equals(url);
         ByteArrayOutputStream body=new ByteArrayOutputStream();
-        try(InputStream in=c.getAssets().open(dash?"count.mpd":"count.m3u8")){
+        try(InputStream in=response!=null?new ByteArrayInputStream(response):c.getAssets().open(dash?"count.mpd":"count.m3u8")){
             byte[] b=new byte[4096];
             for(int n;(n=in.read(b))!=-1;){
                 token.check();
