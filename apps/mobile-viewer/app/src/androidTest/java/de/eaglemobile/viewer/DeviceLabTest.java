@@ -316,8 +316,37 @@ public final class DeviceLabTest {
         return null;
     }
 
+    // A global idle wait can block before the first JS evaluation, even
+    // beyond the page deadline. Observe idle independently of the UI handoff.
+    private void waitForGalleryReturn(ActivityScenario<MainActivity> scenario,
+            String label, String predicate) throws Exception {
+        long start = SystemClock.elapsedRealtime();
+        boolean previous = capturePhase;
+        capturePhase = true;
+        try {
+            captureUi(scenario, a -> {
+                android.util.Log.i("WingShelfViewer", label + " dispatched ms=" +
+                        (SystemClock.elapsedRealtime() - start));
+                android.os.Looper.myQueue().addIdleHandler(() -> {
+                    android.util.Log.i("WingShelfViewer", label + " first idle ms=" +
+                            (SystemClock.elapsedRealtime() - start));
+                    return false;
+                });
+            });
+            waitForPage(scenario, label, predicate, start + 45000);
+            android.util.Log.i("WingShelfViewer", label + " matched ms=" +
+                    (SystemClock.elapsedRealtime() - start));
+        } finally {
+            capturePhase = previous;
+        }
+    }
+
     private void waitForPage(ActivityScenario<MainActivity> activity, String label, String predicate) throws Exception {
-        long end = SystemClock.elapsedRealtime() + 45000;
+        waitForPage(activity, label, predicate, SystemClock.elapsedRealtime() + 45000);
+    }
+
+    private void waitForPage(ActivityScenario<MainActivity> activity, String label, String predicate,
+            long end) throws Exception {
         while (SystemClock.elapsedRealtime() < end) {
             CountDownLatch ready = new CountDownLatch(1);
             AtomicBoolean matched = new AtomicBoolean();
@@ -3664,7 +3693,7 @@ public final class DeviceLabTest {
                 checkpoint("backup-open");
                 device.pressBack();
                 checkpoint("backup-back");
-                waitForPage(scenario,"Back from Library & backup restores local gallery",
+                waitForGalleryReturn(scenario,"Back from Library & backup restores local gallery",
                     "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length>0");
                     checkpoint("backup-gallery");
                 UiObject2 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
@@ -3682,7 +3711,7 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
                 assertEquals(local.deviceId,registry.load().deviceId);
                 device.pressBack();
-                waitForPage(scenario,"Back from library picker restores local gallery",
+                waitForGalleryReturn(scenario,"Back from library picker restores local gallery",
                     "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length>0");
                 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
                 assertNotNull(switcher);
