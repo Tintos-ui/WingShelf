@@ -19,6 +19,8 @@ final class DashVod {
     final List<URI> video=new ArrayList<>(),audio=new ArrayList<>();
     private final Set<URI> resources=new HashSet<>();
     long ms;
+    private final HlsVod.Profile profile;
+    private DashVod(HlsVod.Profile profile){this.profile=profile;}
 
     static boolean manifest(URI uri){
         return uri.getPath().toLowerCase(Locale.ROOT).endsWith(".mpd")&&!HlsVod.ranged(uri);
@@ -53,6 +55,9 @@ final class DashVod {
         return Long.parseLong(s);
     }
     static DashVod parse(URI url,String xml)throws CaptureSource.Problem{
+        return parse(url,xml,HlsVod.Profile.STANDARD);
+    }
+    static DashVod parse(URI url,String xml,HlsVod.Profile profile)throws CaptureSource.Problem{
         try{
             // Character input only. Exclude every declaration (including DTD and entities)
             // before XML parsing, independently of platform-specific factory features.
@@ -68,11 +73,11 @@ final class DashVod {
             require(NS.equals(root.getNamespaceURI())&&"MPD".equals(root.getLocalName()));
             attrs(root,"type|mediaPresentationDuration|profiles|minBufferTime|maxSegmentDuration|id");
             require("static".equals(root.getAttribute("type")));
-            DashVod plan=new DashVod();
+            DashVod plan=new DashVod(profile);
             String duration=root.getAttribute("mediaPresentationDuration");
             require(duration.matches("PT(?:[0-9]{1,2}M)?(?:[0-9]{1,3}(?:[.][0-9]{1,6})?S)?"));
             plan.ms=Duration.parse(duration).toMillis();
-            require(plan.ms>0&&plan.ms<=300000);
+            require(plan.ms>0&&plan.ms<=profile.seconds*1000L);
             List<Element> periods=new ArrayList<>();
             for(Element item:children(root,"Period|ProgramInformation|ServiceDescription")){
                 if("Period".equals(item.getLocalName()))periods.add(item);
@@ -150,12 +155,12 @@ final class DashVod {
                 require(children(s,"").isEmpty()&&number(s,"t",end)==end);
                 long d=number(s,"d",0),n=number(s,"r",0)+1;
                 count+=n;
-                require(d>0&&count<=48);
+                require(d>0&&count<=profile.parts);
                 end+=n*d;
             }
             require(Math.abs(end*1000/scale-ms)<=50);
         }
-        require(count>0&&count<=48);
+        require(count>0&&count<=profile.parts);
         for(int i=0;i<count;i++)add(url,out,media.replace("$Number$",Long.toString(first+i)));
     }
     private void add(URI page,List<URI> out,String raw)throws CaptureSource.Problem{
@@ -163,22 +168,26 @@ final class DashVod {
         URI part=CaptureSource.checked(page.resolve(raw).toASCIIString());
         require(page.getHost().equalsIgnoreCase(part.getHost())&&!HlsVod.ranged(part)
                 &&part.getPath().toLowerCase(Locale.ROOT).matches(".*[.](mp4|m4s)")
-                &&resources.add(part)&&resources.size()<=50);
+                &&resources.add(part)&&resources.size()<=profile.parts+2);
         out.add(part);
     }
     static long pull(URI page,File v,File a,BooleanSupplier stop,IntConsumer progress,HlsVod.Fetch fetch)throws IOException{
+        return pull(page,v,a,stop,progress,fetch,HlsVod.Profile.STANDARD);
+    }
+    static long pull(URI page,File v,File a,BooleanSupplier stop,IntConsumer progress,HlsVod.Fetch fetch,
+                     HlsVod.Profile profile)throws IOException{
         if(stop.getAsBoolean())throw new InterruptedIOException();
         ByteArrayOutputStream xml=new ByteArrayOutputStream();
         int length=fetch.get(page,xml,MAX_XML,stop,n->{});
         require(length==xml.size()&&length<=MAX_XML);
         String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(xml.toByteArray())).toString();
-        DashVod plan=parse(page,text.startsWith("\uFEFF")?text.substring(1):text);
+        DashVod plan=parse(page,text.startsWith("\uFEFF")?text.substring(1):text,profile);
         int total=0;
         for(List<URI> track:Arrays.asList(plan.video,plan.audio)){
             try(OutputStream out=new BufferedOutputStream(new FileOutputStream(track==plan.video?v:a))){
                 for(URI part:track){
                     if(stop.getAsBoolean())throw new InterruptedIOException();
-                    int offset=total,remaining=CaptureSource.MAX_BYTES-offset;
+                    int offset=total,remaining=profile.bytes-offset;
                     require(remaining>0);
                     int n=fetch.get(part,out,remaining,stop,k->progress.accept(offset+k));
                     require(n>0&&n<=remaining);

@@ -10,8 +10,18 @@ import javax.net.ssl.HttpsURLConnection;
 
 /** Small finite media playlists only. Validate the entire list before fetching any segment. */
 final class HlsVod {
-    private static final int MAX_LIST=65536, MAX_PARTS=48;
-    private static final String LIMIT="Use one complete, unencrypted HLS video (AVC with optional AAC, up to 5 minutes, 48 segments and 128 MiB). Live and protected streams are unsupported.";
+    private static final int MAX_LIST=65536;
+    enum Profile {
+        STANDARD(48,300,CaptureSource.MAX_BYTES,180),
+        LONG_VOD(384,1800,240<<20,900);
+        final int parts,seconds,bytes;
+        final long timeout;
+        Profile(int parts,int seconds,int bytes,int wallSeconds){
+            this.parts=parts;this.seconds=seconds;this.bytes=bytes;
+            timeout=wallSeconds*1_000_000_000L;
+        }
+    }
+    private static final String LIMIT="Use one complete, unencrypted HLS video (AVC with optional AAC within the selected download limits). Live and protected streams are unsupported.";
     private static final int MAX_VARIANTS=12;
     private static final String MASTER_ERROR="Use a simple same-site HLS playlist with up to 12 AVC choices. Ambiguous audio, encryption and nested playlists are unsupported.";
     private static final String INFO="#EXT-X-STREAM-INF:";
@@ -165,10 +175,10 @@ final class HlsVod {
     }
 
     static HlsVod parse(URI page,String text)throws CaptureSource.Problem {
-        return parse(page,text,false);
+        return parse(page,text,false,Profile.STANDARD);
     }
 
-    private static HlsVod parse(URI page,String text,boolean fragmented)throws CaptureSource.Problem{
+    private static HlsVod parse(URI page,String text,boolean fragmented,Profile profile)throws CaptureSource.Problem{
         HlsVod plan=new HlsVod();
         boolean pending=false,ended=false;
         double duration=0;
@@ -190,13 +200,13 @@ final class HlsVod {
                 if(pending||!row.matches("#EXTINF:[0-9]{1,3}(\\.[0-9]{1,9})?,.*"))throw new CaptureSource.Problem(LIMIT);
                 double seconds=Double.parseDouble(row.substring(8,row.indexOf(',')));
                 duration+=seconds;
-                if(seconds<=0||duration>300)throw new CaptureSource.Problem(LIMIT);
+                if(seconds<=0||seconds>300||duration>profile.seconds)throw new CaptureSource.Problem(LIMIT);
                 pending=true;
             }else if(row.startsWith("#")){
                 if(row.startsWith("#EXT")&&!row.matches("#EXT-X-((VERSION|TARGETDURATION|MEDIA-SEQUENCE):[0-9]+|PLAYLIST-TYPE:VOD|INDEPENDENT-SEGMENTS)"))
                     throw new CaptureSource.Problem(LIMIT);
             }else{
-                if(!pending||plan.parts.size()>=MAX_PARTS||row.contains("#"))throw new CaptureSource.Problem(LIMIT);
+                if(!pending||plan.parts.size()>=profile.parts||row.contains("#"))throw new CaptureSource.Problem(LIMIT);
                 URI part=resource(page,row);
                 if(!part.getPath().toLowerCase(Locale.ROOT).endsWith(fragmented?".m4s":".ts")||plan.parts.contains(part))
                     throw new CaptureSource.Problem(LIMIT);
@@ -223,6 +233,10 @@ final class HlsVod {
     }
     static HlsVod pull(URI page,File transport,BooleanSupplier cancel,IntConsumer progress,Fetch fetch,
                        Variant selected,File audio)throws IOException{
+        return pull(page,transport,cancel,progress,fetch,selected,audio,Profile.STANDARD);
+    }
+    static HlsVod pull(URI page,File transport,BooleanSupplier cancel,IntConsumer progress,Fetch fetch,
+                       Variant selected,File audio,Profile profile)throws IOException{
         boolean split=selected!=null&&selected.audioLink!=null;
         if(split&&(audio==null||audio.getCanonicalFile().equals(transport.getCanonicalFile())))
             throw new CaptureSource.Problem(MASTER_ERROR);
@@ -232,22 +246,22 @@ final class HlsVod {
             page=selected.link;
         }
         long start=System.nanoTime();
-        BooleanSupplier stop=()->cancel.getAsBoolean()||System.nanoTime()-start>180_000_000_000L;
+        BooleanSupplier stop=()->cancel.getAsBoolean()||System.nanoTime()-start>profile.timeout;
         String text=index(page,stop,fetch);
         if(text.contains("\n"+INFO)){
             if(selected!=null)throw new CaptureSource.Problem(MASTER_ERROR);
             return master(page,text);
         }
-        HlsVod plan=parse(page,text,split);
+        HlsVod plan=parse(page,text,split,profile);
         if(split){
             URI sound=selected.audioLink;
-            HlsVod track=parse(sound,index(sound,stop,fetch),true);
-            if(plan.parts.size()+track.parts.size()>MAX_PARTS+2||!Collections.disjoint(plan.parts,track.parts)
+            HlsVod track=parse(sound,index(sound,stop,fetch),true,profile);
+            if(plan.parts.size()+track.parts.size()>profile.parts+2||!Collections.disjoint(plan.parts,track.parts)
                     ||Math.abs(plan.milliseconds-track.milliseconds)>150)
-                throw new CaptureSource.Problem("The separate audio and video playlists do not match or exceed 48 parts.");
-            int total=download(plan,transport,stop,progress,fetch,true,0);
-            download(track,audio,stop,progress,fetch,true,total);
-        }else download(plan,transport,stop,progress,fetch,false,0);
+                throw new CaptureSource.Problem("The separate audio and video playlists do not match or exceed the combined part budget.");
+            int total=download(plan,transport,stop,progress,fetch,true,0,profile);
+            download(track,audio,stop,progress,fetch,true,total,profile);
+        }else download(plan,transport,stop,progress,fetch,false,0,profile);
         return plan;
     }
 
@@ -261,14 +275,14 @@ final class HlsVod {
     }
 
     private static int download(HlsVod plan,File transport,BooleanSupplier stop,IntConsumer progress,
-                                Fetch fetch,boolean fragmented,int total)throws IOException{
+                                Fetch fetch,boolean fragmented,int total,Profile profile)throws IOException{
         try(OutputStream out=new BufferedOutputStream(new FileOutputStream(transport))){
             for(URI part:plan.parts){
                 if(stop.getAsBoolean())throw new InterruptedIOException();
-                if(total>=CaptureSource.MAX_BYTES)throw new CaptureSource.Problem(LIMIT);
+                if(total>=profile.bytes)throw new CaptureSource.Problem(LIMIT);
                 final int offset=total;
-                int size=fetch.get(part,out,CaptureSource.MAX_BYTES-total,stop,n->progress.accept(offset+n));
-                if(size<=0||(!fragmented&&size%188!=0)||size>CaptureSource.MAX_BYTES-total)throw new CaptureSource.Problem(LIMIT);
+                int size=fetch.get(part,out,profile.bytes-total,stop,n->progress.accept(offset+n));
+                if(size<=0||(!fragmented&&size%188!=0)||size>profile.bytes-total)throw new CaptureSource.Problem(LIMIT);
                 total+=size;
             }
         }
@@ -299,7 +313,7 @@ final class HlsVod {
                 if(stop.getAsBoolean())throw new InterruptedIOException();
                 int n=in.read(buf);
                 if(n<0)break;
-                if(n>max-total)throw new CaptureSource.Problem(LIMIT);
+                if(n==0||n>max-total)throw new CaptureSource.Problem(LIMIT);
                 out.write(buf,0,n);
                 total+=n;
                 if(total-last>=524288){progress.accept(total);last=total;}

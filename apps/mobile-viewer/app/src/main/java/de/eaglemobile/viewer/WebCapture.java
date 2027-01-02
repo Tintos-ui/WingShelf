@@ -37,7 +37,7 @@ final class WebCapture extends MediaSheet {
     private final EditText link,title,origin,tags,notes;
     private final TextView target,summary;
     private final ImageView image;
-    private final Button save,choose,loadButton,suggest,files;
+    private final Button save,choose,loadButton,suggest,files,extended;
     private CaptureSource.Preview page;
     private CaptureSource.Preview currentChoices;
     private HlsVod.Variant quality;
@@ -148,7 +148,7 @@ final class WebCapture extends MediaSheet {
                 transition(next);
             });
         }
-        if(filing.video)message.setText("Paste a public page, direct video or .m3u8 / .mpd link. Fixed-size MP4 up to 2 GiB with storage checks. Streams up to 128 MiB. Only download media you have permission to save. No browser logins.");
+        if(filing.video)message.setText("Paste a public page, direct video or .m3u8 / .mpd link. Fixed-size MP4 up to 2 GiB with storage checks. Streams up to 128 MiB or 240 MiB with extended review. Only download media you have permission to save. No browser logins.");
         else message.setText(R.string.capture_intro);
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
@@ -166,6 +166,8 @@ final class WebCapture extends MediaSheet {
         }):null;
         target=label("");
         loadButton=button("Load preview",this::load);
+        extended=button("Review longer stream…",this::reviewExtended);
+        extended.setVisibility(View.GONE);
         files=button(count>1?"Leave link batch and choose a file":"Choose a downloaded file",()->{
             if(!(owner instanceof MainActivity))return;
             MainActivity activity=(MainActivity)owner;
@@ -207,6 +209,7 @@ final class WebCapture extends MediaSheet {
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
                 quality=null;
+                extended.setVisibility(View.GONE);
                 folderButton.setVisibility(s.length()==0?View.GONE:View.VISIBLE);
                 if(batchEntry!=null)batchEntry.setVisibility(s.length()==0?View.VISIBLE:View.GONE);
                 reset();
@@ -221,12 +224,14 @@ final class WebCapture extends MediaSheet {
                 try{
                     URI address=CaptureSource.checked(s.toString());
                     target.setText(owner.getString(R.string.capture_host,address.getHost()));
+                    if(filing.video&&filing.transfer==null&&filing.parts==null&&(DashVod.manifest(address)||HlsVod.playlist(address)))
+                        extended.setVisibility(View.VISIBLE);
                     if(DashVod.manifest(address)){
                         loadButton.setText("Download DASH for review");
-                        target.append("\nPublic static DASH · one AVC + AAC pair · same site · up to 48 segments, 5 min and 128 MiB. No live or protected streams.");
+                        target.append("\nPublic static DASH · one AVC + AAC pair · same site · standard review up to 48 segments, 5 min and 128 MiB. No live or protected streams.");
                     }else if(HlsVod.playlist(address)){
                         loadButton.setText("Download HLS for review");
-                        target.append("\nComplete, unencrypted AVC video only · same site · up to 48 segments, 5 min and 128 MiB. Choose one quality if offered. Supports TS or separate AVC + AAC in fragmented MP4. No live streams.");
+                        target.append("\nComplete, unencrypted AVC video only · same site · standard review up to 48 segments, 5 min and 128 MiB. Choose one quality if offered. Supports TS or separate AVC + AAC in fragmented MP4. No live streams.");
                     }
                 }
                 catch(CaptureSource.Problem e){
@@ -444,10 +449,29 @@ final class WebCapture extends MediaSheet {
         CaptureSource.Preview preview(URI address,File target,java.util.function.BooleanSupplier cancelled,
                                       java.util.function.IntConsumer progress)throws IOException;
     }
-    private void load(){load(null,0);}
-    private void load(URI approvedLink,long approvedBytes){
+    private void reviewExtended(){
+        if(closed||busy||!filing.video||filing.transfer!=null||filing.parts!=null)return;
+        final URI address;
+        try{address=CaptureSource.checked(link.getText().toString());}
+        catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
+        if(!DashVod.manifest(address)&&!HlsVod.playlist(address))return;
+        HlsVod.Variant selected=quality;
+        picker=new AlertDialog.Builder(owner).setTitle("Download a longer stream?")
+            .setMessage(address.getHost()+" · "+(selected==null?"Check this playlist":"Download the selected quality")+
+                " for review. A quality list needs a separate choice. Nothing is saved automatically.\n\n"+
+                "Up to 30 minutes, 384 segments across both tracks and 240 MiB of media. The MP4 can use up to 256 MiB. Allow 616 MiB free. "+
+                "The processing budget is 15 minutes. You can cancel during download. Final Save cannot be interrupted. No live or protected streams.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Download for review",(dialogButton,which)->{
+                if(!closed&&!busy&&dialog.isShowing()&&quality==selected)load(address,0,true);
+            }).show();
+    }
+    private void load(){load(null,0,false);}
+    private void load(URI approvedLink,long approvedBytes,boolean longer){
         final HlsVod.Variant chosen=quality;
         Transfer transfer=filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
+            if(longer)return WebVideo.stageExtended(address,file,stop,progress,source::fetch,chosen,
+                    ()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
             if(DashVod.manifest(address)||HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
                     filing.parts==null?source::fetch:filing.parts,chosen,()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
             return source.preview(address,file,stop,progress,filing.video,address.equals(approvedLink)?approvedBytes:0);
@@ -456,6 +480,7 @@ final class WebCapture extends MediaSheet {
         final URI uri;
         try{uri=CaptureSource.checked(link.getText().toString());}
         catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
+        if(longer&&(!uri.equals(approvedLink)||!(DashVod.manifest(uri)||HlsVod.playlist(uri))))return;
         owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(link.getWindowToken(),0);
         loadButton.setText(R.string.capture_load);
@@ -529,7 +554,7 @@ final class WebCapture extends MediaSheet {
                                 +" ("+bytes+" bytes). Preview and Save need room for two copies plus a storage reserve. You can cancel during download. Saving the reviewed copy cannot be cancelled.")
                             .setNegativeButton("Cancel",null)
                             .setPositiveButton("Download for review",(d,w)->{
-                                if(!closed&&!busy&&dialog.isShowing())load(uri,bytes);
+                                if(!closed&&!busy&&dialog.isShowing())load(uri,bytes,false);
                             }).show();
                         return;
                     }

@@ -4,7 +4,7 @@
 
 The on-device library offers a local Auto Tagger sample preview. Regular builds cannot send these samples for inference. The USB development fixture uses synthetic responses. No Windows pairing or semantic search is included.
 
-Edit pasted video links with the system keyboard. Review the size before downloading a fixed-length MP4 larger than 128 MiB. Long MP4 trims use keyframes and available storage. Bounce GIF export can reuse encoded frames. Removing a local folder retains media and supports immediate undo. Quick actions distinguish the last action from saved templates.
+Edit pasted video links with the system keyboard. Review the size before downloading a fixed-length MP4 larger than 128 MiB. Choose extended review for finite HLS or DASH up to 30 minutes, 384 segments and 240 MiB of input. Long MP4 trims use keyframes and available storage. Bounce GIF export can reuse encoded frames. Removing a local folder retains media and supports immediate undo. Quick actions distinguish the last action from saved templates.
 
 ## v0.10.53 · Candidate
 

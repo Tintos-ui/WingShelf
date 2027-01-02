@@ -42,6 +42,15 @@ final class StreamMuxLab {
             assertTrue(WebVideo.details(output, 2000, true).contains("Audio track"));
             decode(output, MediaFormat.MIMETYPE_VIDEO_AVC);
             decode(output, MediaFormat.MIMETYPE_AUDIO_AAC);
+            File extended=File.createTempFile("extended-dash",".mp4",context.getCacheDir());
+            try{
+                CaptureSource.Preview longer=WebVideo.stageExtended(address,extended,()->false,n->{},fetch,null,()->{});
+                assertEquals("video/mp4",longer.mime);
+                WebVideo.verify(extended,()->false);
+                assertTrue(WebVideo.details(extended,2000,true).contains("Audio track"));
+                decode(extended,MediaFormat.MIMETYPE_VIDEO_AVC);
+                decode(extended,MediaFormat.MIMETYPE_AUDIO_AAC);
+            }finally{extended.delete();}
             // Replace the scratch copy with the audio-only track. It cannot be saved as video.
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
                 for (String name : new String[]{"init-1.m4s", "part-1-1.m4s", "part-1-2.m4s"})

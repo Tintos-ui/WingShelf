@@ -91,25 +91,36 @@ final class WebVideo {
                 if(!plan.choices.isEmpty())return CaptureSource.Preview.qualities(plan);
                 duration=plan.milliseconds;
             }
-            converting.run();
-            try{
-                if(audio!=null)SplitTrackJoin.join(transport,audio,file,duration,stop);
-                else StreamMux.convert(transport,file,stop);
-                if(file.length()>CaptureSource.MAX_BYTES)throw new IOException();
-                details(file,duration,dash||(choice!=null&&choice.audio));
-            }catch(CaptureSource.Problem|InterruptedIOException e){throw e;}
-            catch(Exception e){throw new CaptureSource.Problem("Cannot create a complete MP4. Use continuous AVC video with optional AAC audio.");}
-            MessageDigest hash;
-            try{hash=MessageDigest.getInstance("SHA-256");}
-            catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
-            try(InputStream in=new FileInputStream(file)){
-                byte[] buffer=new byte[32768];
-                for(int n;(n=in.read(buffer))!=-1;){
-                    if(stop.getAsBoolean())throw new InterruptedIOException();
-                    hash.update(buffer,0,n);
-                }
-            }
-            return new CaptureSource.Preview("video/mp4",Collections.emptyList(),"","","",Collections.emptyMap(),ImportQueue.digest(hash));
+            return finish(transport,audio,file,duration,dash||(choice!=null&&choice.audio),stop,converting,CaptureSource.MAX_BYTES);
         }finally{transport.delete();if(audio!=null)audio.delete();}
+    }
+
+    // Opt in only from an explicit extended VOD review action with matching UI limits.
+    static CaptureSource.Preview stageExtended(URI address,File file,BooleanSupplier stop,IntConsumer progress,
+            HlsVod.Fetch source,HlsVod.Variant choice,Runnable converting)throws IOException{
+        return new VodBudget(file,stop,progress,source).stage(address,choice,
+                (video,audio,ms,needAudio,guard)->finish(video,audio,file,ms,needAudio,guard,converting,ClearFragments.MAX_BYTES));
+    }
+    private static CaptureSource.Preview finish(File transport,File audio,File file,long duration,
+            boolean requireAudio,BooleanSupplier stop,Runnable converting,long limit)throws IOException{
+        converting.run();
+        try{
+            if(audio!=null)SplitTrackJoin.join(transport,audio,file,duration,stop);
+            else StreamMux.convert(transport,file,stop);
+            if(file.length()<=0||file.length()>limit)throw new IOException();
+            details(file,duration,requireAudio);
+        }catch(CaptureSource.Problem|InterruptedIOException e){throw e;}
+        catch(Exception e){throw new CaptureSource.Problem("Cannot create a complete MP4. Use continuous AVC video with optional AAC audio.");}
+        MessageDigest hash;
+        try{hash=MessageDigest.getInstance("SHA-256");}
+        catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
+        try(InputStream in=new FileInputStream(file)){
+            byte[] buffer=new byte[32768];
+            for(int n;(n=in.read(buffer))!=-1;){
+                if(stop.getAsBoolean())throw new InterruptedIOException();
+                hash.update(buffer,0,n);
+            }
+        }
+        return new CaptureSource.Preview("video/mp4",Collections.emptyList(),"","","",Collections.emptyMap(),ImportQueue.digest(hash));
     }
 }

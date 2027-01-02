@@ -55,6 +55,21 @@ public final class DownloadInputTest {
     });}
     private void seen(String text){use(text,v->{});}
     private void mark(String stage){Bundle b=new Bundle();b.putString("step",stage);ins.sendStatus(2,b);}
+    private static void edit(EditText field,boolean keyboard,boolean insert){
+        if(keyboard){
+            android.view.inputmethod.InputConnection input=field.onCreateInputConnection(
+                    new android.view.inputmethod.EditorInfo());
+            assertNotNull(input);
+            try{
+                if(insert)assertTrue(input.commitText(" ",1));
+                else assertTrue(input.deleteSurroundingText(1,0));
+            }finally{input.closeConnection();}
+        }else{
+            int key=insert?KeyEvent.KEYCODE_SPACE:KeyEvent.KEYCODE_DEL;
+            assertTrue(field.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key)));
+            field.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,key));
+        }
+    }
     private static final String URL="https://cdn.jsdelivr.net/gh/Tintos-ui/WingShelf@f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/count.mpd";
     @Test public void downloadInput()throws Exception{
         Context app=ins.getTargetContext();
@@ -92,12 +107,34 @@ public final class DownloadInputTest {
                 use(hint,v->assertEquals(URL,((EditText)v).getText().toString()));
                 mark("Back hid keyboard, retained URL and sheet");
             }else fail("No soft keyboard on touch device");
-            use(hint,v->{EditText field=(EditText)v;field.setSelection(URL.indexOf("/count"));});
-            ins.sendKeyDownUpSync(KeyEvent.KEYCODE_SPACE);
-            use(hint,v->assertEquals(URL.replace("vod/","vod /"),((EditText)v).getText().toString()));
-            seen("Remove the space or line break at position 93");
-            ins.sendKeyDownUpSync(KeyEvent.KEYCODE_DEL);
-            seen("Download DASH for review");mark("cursor insertion and deletion");
+            // Back just dismissed the IME. Global hardware injections can be consumed
+            // before reaching the editor. Exercise both editor input routes directly.
+            int cursor=URL.indexOf("/count");
+            for(boolean keyboard:new boolean[]{true,false}){
+                use(hint,v->{
+                    EditText field=(EditText)v;
+                    assertTrue("The URL must remain focused after Back",field.hasFocus());
+                    field.setSelection(cursor);
+                    assertEquals(cursor,field.getSelectionStart());
+                    edit(field,keyboard,true);
+                    assertEquals(URL.replace("vod/","vod /"),field.getText().toString());
+                    assertEquals(cursor+1,field.getSelectionStart());
+                });
+                seen("Remove the space or line break at position 93");
+                use(hint,v->{
+                    EditText field=(EditText)v;
+                    edit(field,keyboard,false);
+                    assertEquals(URL,field.getText().toString());
+                    assertEquals(cursor,field.getSelectionStart());
+                });
+                seen("Download DASH for review");
+                mark(keyboard?"IME connection insertion and deletion":"editor hardware insertion and deletion");
+            }
+            click("Review longer stream…");
+            seen("Download a longer stream?");
+            click("Cancel");
+            use(hint,v->assertEquals(URL,((EditText)v).getText().toString()));
+            seen("Download DASH for review");mark("extended consent cancelled, URL retained");
             use(hint,v->{((EditText)v).getText().clear();assertEquals(0,((EditText)v).length());});
             assertFalse(blocked[0]);mark("cleared");
             use(hint,v->{
