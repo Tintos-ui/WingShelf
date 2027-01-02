@@ -41,7 +41,7 @@ def identity():
             stamp=subprocess.check_output(['openssl','x509','-in',d+'/c','-noout',option],text=True)
             return int(ssl.cert_time_to_seconds(stamp.split('=',1)[1].strip()))
         return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest(),when('-startdate'),when('-enddate')
-cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline']
+cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline','manual']
 def serve(listener,ctl,name):
     # Issue each identity before handing out any invitation. No validity
     # override: a clock outside the active interval must stop the test.
@@ -52,15 +52,13 @@ def serve(listener,ctl,name):
     token=secrets.token_bytes(16)
     ctl.sendall(base64.urlsafe_b64encode((os.urandom(32) if name in ('pin','screen') else pin)+(os.urandom(16) if name=='token' else token)))
     if name in ('ok','baseline'):expected=take(ctl,64).decode()
-    for leg in 'EMR':
+    confirmed=False
+    for leg in 'E'+'M'*12:
         with listener.accept()[0] as raw:
             raw.settimeout(10)
             if name=='eof'+leg:
                 print(leg+'05 EOF');return
-            if name in ('timeout','abort','background'):
-                if name!='timeout':
-                    assert take(raw,1)==b'\x16' # TLS handshake record
-                    ctl.sendall(b'\x01')
+            if name=='timeout':
                 try:
                     while raw.recv(4096):pass
                 except ConnectionResetError:pass
@@ -82,20 +80,59 @@ def serve(listener,ctl,name):
                         send(t,dict(v=2,peer=peer,op='enrolled'))
                         print('E09 confirmed')
                     elif leg=='M':
-                        assert name=='ok' and peer==expected==hashlib.sha256(t.getpeercert(True)).hexdigest()
-                        assert read(t)==dict(op='activate',v=2)
+                        assert name in ('ok','manual','abort','background') and peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
+                        if name=='ok': assert peer==expected
+                        msg=read(t)
+                        if msg==dict(op='pending.begin',v=2):
+                            assert not confirmed
+                            send(t,dict(v=2,op='pending',peer=peer,state='pc',remainingMs=299000))
+                            if name in ('abort','background'):ctl.sendall(b'\x01')
+                            if name=='background':
+                                assert not ctl.recv(1)
+                                return
+                            if name=='manual':
+                                import select
+                                ctl.settimeout(35)
+                                ctl.sendall(peer.encode('ascii'))
+                                # Only the non-shipping test operator can authorize this synthetic fixture.
+                                # Continue responding with pc while the phone is in the foreground.
+                                operator=ctl
+                            else:operator=None
+                            status='pc'
+                            continue
+                        if name=='abort':
+                            assert msg==dict(v=2,op='pending.cancel')
+                            send(t,dict(v=2,op='cancelled'))
+                            print('case cancelled')
+                            return
+                        if msg==dict(v=2,op='pending.status'):
+                            if name=='manual' and operator and select.select([operator],[],[],0)[0]:
+                                assert take(operator,67)==b'JA '+peer.encode('ascii')
+                                operator=None
+                                print('case confirmedAfterDelay')
+                            if operator is None:status='phone'
+                            send(t,dict(v=2,op='pending',peer=peer,state=status,remainingMs=285000))
+                            continue
+                        assert status=='phone' and msg==dict(v=2,op='pending.confirm')
+                        confirmed=True
                         g=grants()
                         send(t,dict(v=2,op='active',peer=peer,ttlSeconds=120,grants=g))
                         print('M09 confirmed')
-                    else:
-                        assert peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
-                        assert read(t)==g[-1]
-                        send(t,dict(g[-1],result=True))
-                        print('R09 revoked')
+                        return revoke(listener,ctx,g,peer)
             except (OSError,EOFError) as exc:
                 print(leg+'05',type(exc).__name__)
                 if name in ('pin','screen') and leg=='E' or name in ('other','noalias','baseline') and leg=='M':return
                 raise
+    raise AssertionError('unconfirmed')
+def revoke(listener,ctx,g,peer):
+    with listener.accept()[0] as raw:
+        raw.settimeout(10)
+        with ctx.wrap_socket(raw,server_side=True) as t:
+            assert t.version()=='TLSv1.3' and not t.session_reused
+            assert peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
+            assert read(t)==g[-1]
+            send(t,dict(g[-1],result=True))
+            print('R09 revoked')
 def listen(port):
     s=socket.socket()
     s.bind(('127.0.0.1',port));s.listen(2);s.settimeout(40)
@@ -113,7 +150,7 @@ for _ in range(16):
 assert start<=guest
 with listen(49523) as lab,listen(49524) as control:
     print('ready')
-    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10)]:
+    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10,12)]:
         with control.accept()[0] as ctl:
             ctl.settimeout(10)
             assert take(ctl,1)==bytes([cases.index(case)])

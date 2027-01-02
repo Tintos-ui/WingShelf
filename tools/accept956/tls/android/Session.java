@@ -57,7 +57,7 @@ final class Session implements Closeable {
             .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
             // Conscrypt passes the TLS 1.3 CertificateVerify digest to NONEwithECDSA.
             // Only this single-use, non-exportable P-256 signing key is available to the TLS key manager.
-            .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).setCertificateNotAfter(new Date(System.currentTimeMillis()+600000))
+            .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).setCertificateNotAfter(new Date(System.currentTimeMillis()+900000))
             .build());
         KeyPair pair=gen.generateKeyPair();
         check(pair.getPrivate().getEncoded()==null);
@@ -84,6 +84,10 @@ final class Session implements Closeable {
         check(!closed&&now()<until&&(cleanup||!stopping));
         net.recheck(cm);
     }
+    private String operation;
+    volatile String state="invite";
+    volatile long leftUntil;
+    private int calls;
     private byte[] exchange(int stage,byte[] body,boolean cleanup)throws Exception{
         String leg=stage==0?"E":stage==1?"M":"R";
         phase=leg+"01 · WLAN und TLS-Kontext";
@@ -108,7 +112,7 @@ final class Session implements Closeable {
                     phase=leg+"06 · Zertifikate";
                     ticket.verify(tls.getSession(),stage!=0);
                     if(stage==0)body=new String(ticket.enroll(tls.getSession()),US_ASCII).replace("\\/","/").getBytes(US_ASCII);
-                    if(stage==1)body=ticket.activate(tls.getSession());
+                    if(stage==1)body=ticket.pending(tls.getSession(),operation);
                     check(body.length>0&&body.length<=1100000);
                     valid(cleanup);
                     phase=leg+"07 · Senden";
@@ -116,7 +120,7 @@ final class Session implements Closeable {
                     out.writeInt(body.length);out.write(body);out.flush();
                     if(stage==0)Arrays.fill(body,(byte)0);
                     phase=leg+"08 · Antwort lesen";
-                    tls.setSoTimeout((int)Math.max(1,Math.min(until-now(),cleanup?5000:120000)));
+                    tls.setSoTimeout((int)Math.max(1,Math.min(until-now(),cleanup?5000:stage==1?6000:120000)));
                     DataInputStream in=new DataInputStream(tls.getInputStream());
                     int n=in.readInt();check(n>0&&n<=32768);
                     byte[] data=new byte[n];in.readFully(data);valid(cleanup);
@@ -125,16 +129,52 @@ final class Session implements Closeable {
             }finally{sockets.remove(raw);}
         }
     }
-    void activate(List<byte[]> jpeg)throws Exception{
+    // Serialized on Home's single worker. No retained TLS connection, retry or implicit approval.
+    void begin()throws Exception{
         byte[] enrolled=exchange(0,null,false);
         phase="E09 · Anmeldebestätigung";
         ticket.enrolled(enrolled);
+        pending("begin",null);
+    }
+    void pending(String op,List<byte[]> jpeg)throws Exception{
+        check(++calls<=180);
+        String before=state;
+        check(("invite".equals(before)&&"begin".equals(op))||
+            ("phone".equals(before)&&"confirm".equals(op)&&now()<leftUntil)||
+            (!"invite".equals(before)&&("status".equals(op)||"cancel".equals(op))));
+        operation=op;
+        long start=now();
         byte[] data=exchange(1,null,false);
-        synchronized(this){
-            valid(false);
-            phase="M09 · Freigaben";
-            grants=ticket.approved(data,jpeg);until=now()+120000;
+        valid(false);
+        phase="M09 · Freigaben";
+        JSONObject reply=StrictReply.parse(data);
+        check(Integer.valueOf(2).equals(reply.get("v")));
+        if("cancel".equals(op)){
+            check(reply.length()==2&&"cancelled".equals(reply.get("op")));
+            state="cancelled";return;
         }
+        if("confirm".equals(op)){
+            synchronized(this){
+                valid(false);
+                grants=ticket.approved(data,jpeg);
+                until=start+120000;
+                state="active";
+            }
+            return;
+        }
+        check(reply.length()==5&&"pending".equals(reply.get("op"))&&ticket.fingerprint.equals(reply.get("peer")));
+        Object next=reply.get("state"), ms=reply.get("remainingMs");
+        check(Arrays.asList("pc","resume","phone").contains(next)&&ms instanceof Integer);
+        check(!"phone".equals(before)||"phone".equals(next));
+        check(!"resume".equals(before)||"phone".equals(next));
+        check(!"invite".equals(before)||!"phone".equals(next));
+        long left=(Integer)ms;
+        check(left>0&&left<=("resume".equals(next)?60000:300000));
+        // Conservative clock: an identical status can never extend its phase.
+        long proposed=start+left;
+        leftUntil=before.equals(next)?Math.min(leftUntil,proposed):proposed;
+        state=(String)next;
+        until=Math.min(leftUntil+("pc".equals(next)?60000:0),start+360000);
     }
     private JSONObject request(byte[] data,boolean cleanup,JSONObject pins)throws Exception{
         JSONObject req=NeutralApproval.read(data);

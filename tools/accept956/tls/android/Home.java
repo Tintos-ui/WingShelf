@@ -22,6 +22,88 @@ public final class Home extends EntryActivity {
     private JSONArray plan;
     private ConnectivityManager cm;
     private Session active;
+    private FingerprintDialog compare;
+    private boolean pairing,exchanging,cancelling;
+    private long lastProbe;
+    private int resumeEpoch;
+    private final Runnable poll=()->{
+        Session s=active;
+        if(s!=null&&pairing&&foreground&&!exchanging&&!cancelling&&!"invite".equals(s.state))
+            exchange(s,"status");
+    };
+    private void schedule(Session s){
+        ui.removeCallbacks(poll);
+        if(pairing&&live(s)&&!exchanging&&!cancelling&&!"invite".equals(s.state))
+            ui.postDelayed(poll,Math.max(0,lastProbe+3000-Session.now()));
+    }
+    private void cancelPending(Session s){
+        if(!pairing||active!=s||!foreground)return;
+        cancelling=true;
+        if(compare!=null)compare.busy();
+        if(!exchanging)exchange(s,"cancel");
+    }
+    private void exchange(Session s,String op){
+        if(active!=s||exchanging||!pairing||!foreground)return;
+        ui.removeCallbacks(poll);exchanging=true;
+        int epoch=resumeEpoch;
+        if(compare!=null&&!"status".equals(op))compare.busy();
+        if("begin".equals(op)||"status".equals(op))lastProbe=Session.now();
+        worker.execute(()->{
+            try{
+                if("begin".equals(op))s.begin();else s.pending(op,jpeg);
+                ui.post(()->{
+                    if(active!=s)return;
+                    exchanging=false;
+                    if("cancel".equals(op)){stop(false,"Kopplung beendet. PC-Abbruch bestätigt.");return;}
+                    if(s.grants!=null){
+                        if(cancelling||!foreground||epoch!=resumeEpoch){stop(true,"Aktivierung unterbrochen.");return;}
+                        dismissCompare();stage=0;review(s);return;
+                    }
+                    if(cancelling){exchange(s,"cancel");return;}
+                    if(epoch==resumeEpoch)showCompare(s);
+                    schedule(s);
+                });
+            }catch(Exception e){
+                String safe=s.diagnostic(e);
+                ui.post(()->{if(active==s)stop(false,"Kopplung fehlgeschlagen. "+safe);});
+            }
+        });
+    }
+    private void dismissCompare(){
+        if(compare!=null){compare.dismiss();compare=null;}
+        ui.removeCallbacks(poll);pairing=false;
+    }
+    private void showCompare(Session s){
+        if(!pairing||!live(s)||s.ticket==null)return;
+        try{s.valid(false);}catch(Exception ex){stop(false,"WLAN geändert. Test gestoppt.");return;}
+        if(compare==null){
+            compare=new FingerprintDialog(this,s.ticket.fingerprint,()->{
+                cancelPending(s);
+            },()->{
+                if(!live(s)||exchanging||cancelling||!"phone".equals(s.state)||Session.now()>=s.leftUntil)return;
+                try{s.valid(false);}catch(Exception ex){stop(false,"WLAN geändert. Test gestoppt.");return;}
+                exchange(s,"confirm");
+            });
+            compare.show();
+        }
+        if("phone".equals(s.state)&&!exchanging&&!cancelling)compare.approved();
+        countdown(s);
+    }
+    private void countdown(Session s){
+        if(compare==null||!foreground)return;
+        long left=(s.leftUntil-Session.now()+999)/1000;
+        String phase="phone".equals(s.state)?"Telefon bestätigen":"resume".equals(s.state)?"PC bestätigt":"Warten auf PC-JA";
+        compare.clock.setText(cancelling?"Abbruch läuft …":left<=0?"Status wird geprüft …":phase+" · noch "+left+" s");
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        Session s=active;
+        if(!pairing||s==null)return;
+        try{s.valid(false);}catch(Exception expired){stop(false,"Zeit oder WLAN ungültig.");return;}
+        if(cancelling){cancelPending(s);return;}
+        if("invite".equals(s.state)&&!exchanging&&s.ticket!=null)exchange(s,"begin");
+        else schedule(s);
+    }
     private boolean working,ending;
     private int stage;
     private float[] caption;
@@ -47,9 +129,10 @@ public final class Home extends EntryActivity {
     }
     @Override public void onPause(){
         super.onPause();
-        if(active!=null)stop(false,"Test unterbrochen. Am PC beenden.");
+        if(pairing){resumeEpoch++;ui.removeCallbacks(poll);if(compare!=null)compare.busy();}
+        if(active!=null&&!pairing)stop(true,"Test unterbrochen. Am PC beenden.");
     }
-    @Override public void onDestroy(){worker.shutdownNow();super.onDestroy();}
+    @Override public void onDestroy(){dismissCompare();if(active!=null){active.close();active=null;}worker.shutdownNow();super.onDestroy();}
     @Override protected Object validate(String ip)throws Exception{return PrivateWifi.checkSelection(cm,ip);}
     @Override protected String summary(Object route){
         PrivateWifi wifi=(PrivateWifi)route;
@@ -86,37 +169,24 @@ public final class Home extends EntryActivity {
     private boolean live(Session s){return active==s&&foreground&&!ending&&Session.now()<s.until&&!s.closed;}
     private void tick(Session s){
         if(active!=s)return;
-        if(!live(s)){stop(false,"Zeit abgelaufen. PC-Status prüfen.");return;}
+        if((!pairing&&!foreground)||ending||s.closed||Session.now()>=s.until){stop(false,"Zeit abgelaufen. PC-Status prüfen.");return;}
         try{s.valid(false);}catch(Exception e){stop(false,"WLAN geändert. Test gestoppt. Am PC beenden.");return;}
         if(clock!=null)clock.setText(s.net.peer.getHostAddress()+" · TCP 49523 · "+((s.until-Session.now()+999)/1000)+" s");
+        countdown(s);
         ui.postDelayed(()->tick(s),500);
     }
     private void header(Session s,String title){
         reset();line(title,22);clock=line(s.net.peer.getHostAddress()+" · TCP 49523",15);
     }
     private void start(PrivateWifi wifi,String token){
-        Session s=new Session(cm,wifi);active=s;working=false;last="";caption=null;
+        Session s=new Session(cm,wifi);active=s;pairing=true;exchanging=cancelling=false;working=false;last="";caption=null;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        header(s,"Geräteschlüssel wird erstellt");button("Abbrechen",()->stop(false,"Kopplung beendet."));
+        reset();line("Geräteschlüssel wird erstellt",22);button("Abbrechen",()->stop(false,"Kopplung beendet."));
         tick(s);
         worker.execute(()->{
             try{
                 s.valid(false);s.prepare(token);s.valid(false);
-                ui.post(()->{if(live(s)){
-                    header(s,"Fingerabdruck vergleichen");
-                    text("Nur bei vollständiger Übereinstimmung am PC JA eingeben.");
-                    line(s.ticket.fingerprint,17).setTypeface(Typeface.MONOSPACE);
-                    text("Noch keine Medien gesendet. Die Einladung kann am PC früher ablaufen.");
-                    button("Abbrechen",()->stop(false,"Kopplung beendet."));
-                }});
-                s.activate(jpeg);
-                ui.post(()->{if(live(s)){
-                    header(s,"Gerät bestätigt?");
-                    text(s.ticket.fingerprint);
-                    text("Nur bestätigen, wenn der Fingerabdruck am PC identisch war. Alle 7 Vorgänge erfordern einen eigenen Tastendruck.");
-                    button("Stimmt überein",()->{stage=0;review(s);});
-                    button("Widerrufen",()->stop(true,"Abgebrochen."));
-                }});
+                ui.post(()->{if(active==s&&"invite".equals(s.state))exchange(s,"begin");});
             }catch(Exception e){
                 String safe=s.diagnostic(e);
                 ui.post(()->{if(active==s)stop(false,"Kopplung fehlgeschlagen. "+safe);});
@@ -203,7 +273,7 @@ public final class Home extends EntryActivity {
     }
     private void stop(boolean request,String why){
         Session s=active;if(s==null)return;
-        active=null;ending=true;s.stopping=true;
+        active=null;dismissCompare();ending=true;s.stopping=true;
         boolean cancel=working;working=false;
         if(caption!=null)Arrays.fill(caption,0);caption=null;
         String result=stage==7&&request?last:"";last="";stage=0;

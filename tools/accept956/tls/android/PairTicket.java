@@ -35,7 +35,7 @@ final class PairTicket implements AutoCloseable {
     }
     private void live(int expected)throws Exception{
         long life=clock.getAsLong()-start;
-        if(step!=expected||life<0||life>=120000){close();throw new IOException("Inactive pairing");}
+        if(step!=expected||life<0||life>=(step<2?120000:780000)){close();throw new IOException("Inactive pairing");}
     }
     X509TrustManager pinOnly(){
         return new X509TrustManager(){
@@ -86,9 +86,11 @@ final class PairTicket implements AutoCloseable {
             &&fingerprint.equals(msg.get("peer")));
         step=2;
     }
-    synchronized byte[] activate(SSLSession session)throws Exception{
-        live(2);step=-1;verify(session,true);step=3;
-        return "{\"op\":\"activate\",\"v\":2}".getBytes(US_ASCII);
+    synchronized byte[] pending(SSLSession session,String op)throws Exception{
+        live(2);verify(session,true);
+        check(Arrays.asList("begin","status","confirm","cancel").contains(op));
+        if("confirm".equals(op))step=3;
+        return ("{\"op\":\"pending."+op+"\",\"v\":2}").getBytes(US_ASCII);
     }
     synchronized NeutralApproval approved(byte[] receipt,List<byte[]> frames)throws Exception{
         live(3);step=-1;

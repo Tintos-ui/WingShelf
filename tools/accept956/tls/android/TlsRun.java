@@ -28,7 +28,7 @@ public final class TlsRun extends Instrumentation {
         try(Socket ctl=control(11)){
             old.prepare(ticket(ctl));
             ctl.getOutputStream().write(old.ticket.fingerprint.getBytes(US_ASCII));
-            try{old.activate(images);throw new AssertionError();}
+            try{old.begin();throw new AssertionError();}
             catch(SSLHandshakeException rejected){
                 ok(old.grants==null&&old.diagnostic(rejected).startsWith("M05"));
                 mark("BASELINE SHA256-only M05");
@@ -50,7 +50,11 @@ public final class TlsRun extends Instrumentation {
                 f.set(a,n==4?new KeyManager[0]:f.get(other));
             }
             try{
-                a.activate(images);
+                a.begin();
+                ok(a.grants==null&&a.state.equals("pc"));
+                a.pending("status",null);
+                ok(a.grants==null&&a.state.equals("phone"));
+                a.pending("confirm",images);
                 ok(n==6&&a.grants!=null&&a.until-Session.now()<=120000&&a.until-Session.now()>115000);
                 ok(a.end(false,new org.json.JSONObject()));
                 mark("PASS E09 M09 R09 AndroidKeyStore, 15 grants, 120s, revoke");
@@ -84,6 +88,101 @@ public final class TlsRun extends Instrumentation {
         }
         throw new AssertionError();
     }
+    FingerprintDialog compare(Home a)throws Exception{
+        Field f=Home.class.getDeclaredField("compare");f.setAccessible(true);
+        return (FingerprintDialog)f.get(a);
+    }
+    void until(java.util.function.BooleanSupplier test){
+        long end=Session.now()+10000;
+        while(Session.now()<end){
+            boolean[] yes={false};runOnMainSync(()->yes[0]=test.getAsBoolean());
+            if(yes[0])return;
+            SystemClock.sleep(70);
+        }
+        throw new AssertionError("state");
+    }
+    FingerprintDialog visible(Home a)throws Exception{
+        FingerprintDialog[] out={null};
+        until(()->{
+            try{out[0]=compare(a);}catch(Exception e){throw new AssertionError(e);}
+            return a.foreground&&out[0]!=null&&out[0].isShowing()&&out[0].getWindow().getDecorView().hasWindowFocus();
+        });
+        return out[0];
+    }
+    void safe(View v,String code){
+        ok(!(v instanceof EditText));
+        if(v instanceof TextView){
+            String t=((TextView)v).getText().toString();
+            ok(!t.contains(code)&&!t.contains("127.0.0.1")&&!t.contains("49523")&&!t.contains("qwen"));
+        }
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;for(int i=0;i<g.getChildCount();i++)safe(g.getChildAt(i),code);
+        }
+    }
+    void capturePublic(Home a,FingerprintDialog d,String code,String peer){
+        until(()->d.digest.isShown()&&d.digest.getWidth()>0&&d.digest.getText().toString().replace(" ","").equals(peer));
+        int[] xy=new int[2];int[] wh=new int[2];
+        runOnMainSync(()->{
+            safe(a.pane,code);safe(d.getWindow().getDecorView(),code);
+            ok((d.getWindow().getAttributes().flags&SEC)==0);
+            ok((a.getWindow().getAttributes().flags&SEC)!=0);
+            d.digest.getLocationOnScreen(xy);wh[0]=d.digest.getWidth();wh[1]=d.digest.getHeight();
+        });
+        waitForIdleSync();
+        android.graphics.Bitmap b=getUiAutomation().takeScreenshot();ok(b!=null);
+        android.graphics.Bitmap pixels=b.copy(android.graphics.Bitmap.Config.ARGB_8888,false);
+        int ink=0,light=0;
+        for(int y=xy[1];y<Math.min(b.getHeight(),xy[1]+wh[1]);y++)
+            for(int x=xy[0];x<Math.min(b.getWidth(),xy[0]+wh[0]);x++){
+                int rgb=pixels.getPixel(x,y)&0xffffff;
+                if(rgb==0x162c42)ink++;
+                if(rgb==0xf4f8fb)light++;
+            }
+        b.recycle();pixels.recycle();
+        ok(ink>100&&light>1000);mark("PASS visible fingerprint pixels without invitation");
+    }
+    void manual(Home a,Socket ctl,String code)throws Exception{
+        byte[] bytes=new byte[64];new DataInputStream(ctl.getInputStream()).readFully(bytes);
+        String peer=new String(bytes,US_ASCII);ok(peer.matches("[a-f0-9]{64}"));
+        FingerprintDialog d=visible(a);
+        View content=d.getWindow().getDecorView();
+        capturePublic(a,d,code,peer);
+        int initial=a.getResources().getConfiguration().orientation;
+        runOnMainSync(()->a.setRequestedOrientation(initial==1?0:1));
+        until(()->a.getResources().getConfiguration().orientation!=initial&&content.hasWindowFocus());
+        ok(d==visible(a));mark("PASS pending rotation");
+        runOnMainSync(()->a.setRequestedOrientation(initial==1?1:0));
+        until(()->a.getResources().getConfiguration().orientation==initial&&content.hasWindowFocus());
+        ok(d==visible(a));
+        Cover cover=(Cover)startActivitySync(new Intent(getTargetContext(),Cover.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitText(cover,"Neutral task");until(()->!a.foreground);ok(cover.getTaskId()!=a.getTaskId());
+        SystemClock.sleep(1200);
+        runOnMainSync(cover::finishAndRemoveTask);
+        ok(d==visible(a));capturePublic(a,d,code,peer);
+        ok(!find(content,"Stimmt überein").isShown());
+        mark("PASS second task and return before PC decision");
+        long start=Session.now();
+        Cover second=(Cover)startActivitySync(new Intent(getTargetContext(),Cover.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        waitText(second,"Neutral task");until(()->!a.foreground);
+        SystemClock.sleep(4100);
+        ctl.getOutputStream().write(("JA "+peer).getBytes(US_ASCII));
+        SystemClock.sleep(4400);
+        ok(!a.foreground);
+        ok(!find(content,"Stimmt überein").isShown());
+        runOnMainSync(second::finishAndRemoveTask);
+        ok(d==visible(a));
+        until(()->find(content,"Stimmt überein").isShown());
+        ok(Session.now()-start>=8000);
+        capturePublic(a,d,code,peer);
+        mark("PASS delayed PC approval while stopped");
+        runOnMainSync(()->find(content,"Stimmt überein").performClick());
+        waitText(a,"Freigeben");
+        ok(!d.isShowing()&&(a.getWindow().getAttributes().flags&SEC)!=0);
+        runOnMainSync(()->find(a.pane,"Widerrufen und beenden").performClick());
+        until(()->a.hasWindowFocus()&&find(a.pane,"Widerruf bestätigt.")!=null);
+        runOnMainSync(a::finish);waitForIdleSync();
+        mark("PASS local decision and revoke without model call");
+    }
     void display(int n)throws Exception{
         Home a=(Home)startActivitySync(new Intent(getTargetContext(),Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         waitForIdleSync();
@@ -98,13 +197,17 @@ public final class TlsRun extends Instrumentation {
                     ((EditText)a.pane.getChildAt(i)).setText(code);
                 find(a.pane,"Einmalig koppeln").performClick();
             });
+            if(n==12){manual(a,ctl,code);return;}
             if(n!=8){
-                waitText(a,"Fingerabdruck vergleichen");
-                // Only cancel a confirmed, in-flight TLS connection, never race TCP setup.
+                visible(a);
+                // Cancel only after the peer has confirmed the authenticated pending state.
                 ok(ctl.getInputStream().read()==1);
             }
             ok((a.getWindow().getAttributes().flags&SEC)!=0);
-            if(n==9)runOnMainSync(()->find(a.pane,"Abbrechen").performClick());
+            if(n==9){
+                FingerprintDialog d=visible(a);
+                runOnMainSync(()->find(d.getWindow().getDecorView(),"Abbrechen").performClick());
+            }
             if(n==10){
                 getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
                 boolean[] paused={false};
@@ -114,9 +217,11 @@ public final class TlsRun extends Instrumentation {
                     if(!paused[0])SystemClock.sleep(20);
                 }while(!paused[0]&&SystemClock.elapsedRealtime()<end);
                 ok(paused[0]);
+                ok(compare(a)!=null);
                 runOnMainSync(a::finish);
+                until(a::isDestroyed);
                 waitForIdleSync();
-                mark("PASS background");
+                mark("PASS background then explicit finish");
                 return;
             }
             waitText(a,"Screenshot-Ansicht");
@@ -196,6 +301,7 @@ public final class TlsRun extends Instrumentation {
             at=6;direct(at);
             for(at=0;at<8;at++)if(at!=6)direct(at);
             for(;at<11;at++)display(at);
+            at=12;display(at);
             waitForIdleSync();
             for(String alias:Collections.list(Session.store().aliases()))ok(!alias.startsWith("ws-lab-only-"));
             Bundle result=new Bundle();result.putString("result","TLS_DEVICE_PASS");finish(Activity.RESULT_OK,result);

@@ -2,8 +2,9 @@
   <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <application android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <activity android:name="de.wingshelf.neutralcheck.Home" android:exported="false"/>
+    <activity android:name="de.wingshelf.neutralcheck.Home" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" android:launchMode="singleTop" android:exported="false"/>
     <activity android:name="de.wingshelf.neutralcheck.Report" android:exported="false"/>
+    <activity android:name="de.wingshelf.neutralcheck.Cover" android:taskAffinity="de.wingshelf.emulatortls.cover" android:exported="false"/>
   </application>
   <instrumentation android:name="de.wingshelf.neutralcheck.TlsRun" android:targetPackage="de.wingshelf.emulatortls"/>
 </manifest>
