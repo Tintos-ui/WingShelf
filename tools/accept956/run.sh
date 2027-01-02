@@ -30,6 +30,7 @@ run(){
   grep -F 'OK (1 test)' "$RUNNER_TEMP/last.log"
 }
 case "$1" in
+draft) run 'LocalPreviewTest#draftReview' ;;
 selection)
   adb shell am start -W -n "$pkg/.MainActivity"
   adb shell am force-stop "$pkg"

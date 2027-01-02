@@ -296,3 +296,24 @@ The phone routes an operation deterministically. A model alias, free-form respon
 Only Vision is routable through v1. Media review remains development-only. Chat, writing and text embeddings require separate versioned contracts. A caption index describes text similarity. Comparing a query directly to image vectors needs a verified shared encoder. Neither route supplies automatic identities.
 
 Future defaults belong to the library and trusted peer. Store the role and validated model identity, never a live grant. A changed digest, protocol, namespace, library or peer requires a fresh choice. The PC schedules one active GPU request and services short cancellable batches. Recheck grants before every item and when applying a result. Do not evict other applications' models. An unavailable role never falls back to another model or online service. Search, reverse-image lookup and media resolution are separate tools with distinct user-visible transfer consent, independent of local model selection.
+
+### Prepare a library question offline
+
+In a nonempty on-device library on Android 10 or newer, open **Library chat · Prepare sources**.
+The first page reports eligible local media and how many have descriptions. Search uses a local
+text projection, including exact IDs, titles, tags and descriptions. Multiple words may match
+different fields. The page shows up to eight hits. Narrow a query to find a specific record.
+The projection uses up to 96 title characters, 320 description characters and eight tags
+of up to 48 characters. Catalogs above 4,096 rows are scanned on demand without retaining
+a second full set of projected records. The underlying catalog reader still parses the document.
+
+Pick up to four sources and explicitly select the fields to quote. Review the question and
+numbered excerpts together. Removing a source renumbers the rest. Discarding, leaving the
+activity or changing the active library ends the draft. The catalog and trash revisions are
+checked before the preview. No model or tool receives this text. Embedded links within selected
+text remain visible. No file bytes, separate source URL fields or revision identifiers are attached.
+
+The model roles screen distinguishes vision, caption embedding, chat and writing. The draft has
+no paired provider, inferred answers, model fallback, semantic ranking or web tools. A caption
+count measures metadata coverage only. A future index needs a verified model digest, dimension
+and library revision. A future chat request needs a separate review and authenticated transport.

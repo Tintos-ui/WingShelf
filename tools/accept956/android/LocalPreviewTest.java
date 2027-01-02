@@ -98,6 +98,59 @@ public final class LocalPreviewTest {
             assertEquals(baseline,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.file.getName());
         }
     }
+    @Test public void draftReview()throws Exception{
+        assertTrue(BuildConfig.DEBUG&&!BuildConfig.USB_REVIEW);
+        assertTrue(Build.FINGERPRINT.contains("sdk"));
+        Context app=ins.getTargetContext();
+        Connection owner=LocalLibrary.create(app.getFilesDir(),"Shapes lab","");
+        OfflineStore store=LocalLibrary.storage(app.getFilesDir(),owner.deviceId);
+        Bitmap source=Bitmap.createBitmap(64,48,Bitmap.Config.ARGB_8888);
+        source.eraseColor(0xff0044ff);ByteArrayOutputStream png=new ByteArrayOutputStream();
+        source.compress(Bitmap.CompressFormat.PNG,100,png);source.recycle();
+        String still=LocalLibrary.add(store,new ByteArrayInputStream(png.toByteArray()),"Blue.png","image/png",
+            new JSONObject().put("tags",new JSONArray().put("Manual"))).getString("id");
+        ByteArrayOutputStream out=new ByteArrayOutputStream();VideoGif gif=new VideoGif(out,64,48);
+        int[] pixels=new int[64*48];Arrays.fill(pixels,0xff0022ff);gif.frame(pixels,11);Arrays.fill(pixels,0xffff4400);gif.frame(pixels,29);gif.finish();
+        String motion=LocalLibrary.add(store,new ByteArrayInputStream(out.toByteArray()),"Moving.gif","image/gif",null).getString("id");
+        String baseline=store.current.file.getName();
+        // The store prunes obsolete snapshot files on commit. Read the actual
+        // expected rows now so Undo is compared with the pre-edit catalog.
+        Map<String,JSONObject> before=new HashMap<>();
+        for(String id:Arrays.asList(still,motion))before.put(id,new JSONObject(store.row(id).toString()));
+        new Connection.Store(app).save(owner);
+        assertEquals(owner.deviceId,new Connection.Store(app).load().deviceId);
+        assertEquals(2,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.count);
+        mark("seeded two originals in active library");
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            String entry="Library chat · Prepare sources";
+            click(entry);
+            seen("Metadata only · 2 local items");
+            click("Model roles and availability");
+            seen("No verified provider");seen("Chat · Review");seen("Text embedding · No caption index");
+            click("Back to sources");
+            use("Title, tag, description or ID",v->((EditText)v).setText("blue manual"));
+            click("Search metadata");seen("Showing 1 of 1");
+            click("Choose fields · Blue");click("Tags · Manual");click("Add selected fields");
+            click("Reset search");seen("Showing 2 of 2");
+            click("Choose fields · Moving");click("Title · Moving");click("Add selected fields");
+            click("Review sources (2/4)");
+            String ask="Which item has a tag?";
+            use("Question for this draft",v->((EditText)v).setText(ask));
+            click("Preview local draft");seen("Draft only · Nothing sent");
+            use(ask,v->assertEquals(ask+"\n\nS1\nTags · Manual\n\nS2\nTitle · Moving",((TextView)v).getText().toString()));
+            mark("verified exact selected fields only, two ordered sources");
+            click("Edit draft");click("Remove S1");
+            use("Question for this draft",v->assertEquals(ask,((EditText)v).getText().toString()));
+            click("Preview local draft");seen("Draft only · Nothing sent");
+            use(ask,v->assertEquals(ask+"\n\nS1\nTitle · Moving",((TextView)v).getText().toString()));
+            click("Discard");click(entry);
+            seen("Choose fields · Moving");seen("Choose fields · Blue");click("Discard");
+            seen(entry);
+            assertEquals(baseline,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.file.getName());
+            mark("roles unavailable, source removed and renumbered, draft discarded, catalog unchanged");
+        }
+    }
     @Test public void libraryPreview()throws Exception{
         assertTrue(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW);
         assertTrue(Build.FINGERPRINT.contains("sdk"));

@@ -110,6 +110,7 @@ final class DeviceLibraries {
             a.add(p,a.button("Add media",count==0,this::importMenu),8);
             if(count>0&&Build.VERSION.SDK_INT>=29){
                 a.add(p,a.button("Auto Tagger · Local preview",false,()->a.chooseVision(Collections.emptyList())),8);
+                a.add(p,a.button("Library chat · Prepare sources",false,a::draftSources),8);
                 if(a.reviewedUndo())a.add(p,a.button("Undo reviewed metadata",false,a::undoReviewed),8);
             }
             a.add(p,a.button("Import from Eagle",false,this::importEagle),8);

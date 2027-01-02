@@ -49,7 +49,18 @@ public final class MainActivity extends Activity {
     private DeviceAiStatus deviceAI;
     private android.app.Dialog scratchLab;
     private VisionPicker visionPicker;
-    private void closeLocalAI(){if(visionPicker!=null){visionPicker.close();visionPicker=null;}if(vision!=null){vision.close();vision=null;}if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
+    private LibraryDraftSheet draft;
+    void draftSources(){
+        OfflineStore off=offlineStore;
+        Connection bound=connection;
+        if(off==null||off.current==null||!previewingHome(bound)||!visionCurrent(off,off.current,Collections.emptyList()))return;
+        OfflineStore.Snapshot snap=off.current;
+        LocalTrashStore trash=localTrash;
+        closeLocalAI();
+        draft=new LibraryDraftSheet(this,off,trash,()->foreground&&previewingHome(bound)
+            &&off==offlineStore&&off.current==snap&&localTrash==trash);
+    }
+    private void closeLocalAI(){if(draft!=null){draft.close();draft=null;}if(visionPicker!=null){visionPicker.close();visionPicker=null;}if(vision!=null){vision.close();vision=null;}if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
     private FrameLayout root, webSlot;
     private LinearLayout viewer, nativeBar;
     private boolean nativeFocus=false;
