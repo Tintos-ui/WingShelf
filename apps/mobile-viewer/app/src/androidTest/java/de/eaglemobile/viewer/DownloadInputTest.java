@@ -71,65 +71,6 @@ public final class DownloadInputTest {
         }
     }
     private static final String URL="https://cdn.jsdelivr.net/gh/Tintos-ui/WingShelf@f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/count.mpd";
-    @Test public void sharePageToVideo()throws Exception{
-        Context app=ins.getTargetContext();
-        Connection owner=LocalLibrary.create(app.getFilesDir(),"Page handoff","");
-        new Connection.Store(app).save(owner);
-        String page="https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html";
-        android.content.Intent share=new android.content.Intent(android.content.Intent.ACTION_SEND)
-                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,page)
-                .setClass(app,MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(share)){
-            String link="HTTPS page or media link";
-            seen("Review link in Web video downloader");
-            use(link,v->assertEquals(page,((EditText)v).getText().toString()));
-            click("Review link in Web video downloader");
-            seen("Paste a public page");
-            use(link,v->assertEquals(page,((EditText)v).getText().toString()));
-            seen("Load preview");
-            click("Close");
-            seen("Add media");
-            scenario.onActivity(a->assertFalse(MediaSheet.showing(a)));
-            mark("shared page retained for explicit review and closed without saving");
-        }
-    }
-    @Test public void optionalMdnSave()throws Exception{
-        String page="https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html";
-        assertTrue(LocalResolver.supports(page));
-        assertFalse(LocalResolver.supports(page+"?session=abc"));
-        assertFalse(LocalResolver.supports("https://example.org/pages/tabbed/video.html"));
-        Context app=ins.getTargetContext();
-        Connection owner=LocalLibrary.create(app.getFilesDir(),"MDN sample","");
-        new Connection.Store(app).save(owner);
-        android.content.Intent share=new android.content.Intent(android.content.Intent.ACTION_SEND)
-                .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT,page)
-                .setClass(app,MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(share)){
-            click("Review link in Web video downloader");
-            click("Inspect MDN page with local resolver");seen("Review public MP4");click("Cancel");
-            seen("Inspect MDN page with local resolver");
-            assertEquals(0,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.count);
-            mark("cancelled proposal, empty library");
-            click("Inspect MDN page with local resolver");seen("Review public MP4");
-            use(page,v->assertTrue(((TextView)v).getText().toString().contains("/media/cc0-videos/flower.mp4")));
-            click("Download MP4 preview");
-            seen("File downloaded for review");
-            assertEquals(0,LocalLibrary.storage(app.getFilesDir(),owner.deviceId).current.count);
-            click("Save to MDN sample");
-            seen("Add media");
-            OfflineStore store=LocalLibrary.storage(app.getFilesDir(),owner.deviceId);
-            assertEquals(1,store.current.count);
-            String id=store.current.index.keySet().iterator().next();
-            File saved=store.target(store.current.ref(id,"media"));
-            assertEquals(1128375L,saved.length());
-            byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(saved.toPath()));
-            StringBuilder digest=new StringBuilder();
-            for(byte b:hash)digest.append(String.format(Locale.ROOT,"%02x",b&255));
-            assertEquals("0cd83d944a6ca7822b4a8306cecc60a36e859b041f6702c6a1ad9ead78924451",digest.toString());
-            WebVideo.verify(saved,()->false);
-            mark("one saved CC0 MP4 with verified track and exact bytes");
-        }
-    }
     @Test public void downloadInput()throws Exception{
         Context app=ins.getTargetContext();
         Connection owner=LocalLibrary.create(app.getFilesDir(),"Downloader lab","");

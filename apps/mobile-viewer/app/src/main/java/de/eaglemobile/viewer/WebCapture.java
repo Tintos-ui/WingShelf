@@ -249,6 +249,9 @@ final class WebCapture extends MediaSheet {
         });
         link.setText(item.url);link.setSelection(0);selecting=false;
     }
+    private static void resolverStage(String stage){
+        if(BuildConfig.DEBUG)android.util.Log.i("ReviewedPage",stage);
+    }
     private LocalResolver resolver;
     private android.app.Application.ActivityLifecycleCallbacks lifetime;
     private void releaseResolver(){
@@ -291,16 +294,29 @@ final class WebCapture extends MediaSheet {
                         releaseResolver();message.setText("Selection changed. Review the page again.");return;
                     }
                     message.setText("No video downloaded. Review the source and file.");
+                    resolverStage("proposal ready");
                     picker=new AlertDialog.Builder(owner).setTitle("Review public MP4")
                         .setMessage(choice.page+"\n\n"+choice.mp4+"\n\nUp to 8 MiB. Audio and playback unverified. Preview before saving.")
                         .setNegativeButton("Cancel",null)
                         .setPositiveButton("Download MP4 preview",(d,w)->{
-                            if(closed||busy||session!=resolver||snapshot!=store.current||!url.contentEquals(link.getText()))return;
+                            if(closed||busy||session!=resolver||snapshot!=store.current||!url.contentEquals(link.getText())){
+                                resolverStage("stale selection rejected");return;
+                            }
+                            resolverStage("explicit selection");
                             selecting=true;link.setText(choice.mp4);selecting=false;
                             origin.setText(choice.page);
                             Transfer reviewed=(uri,file,stop,progress)->{
                                 if(snapshot!=store.current||!choice.mp4.equals(uri.toASCIIString()))throw new IOException();
-                                return session.stage(choice,file,()->stop.getAsBoolean()||snapshot!=store.current,progress);
+                                File cache=owner.getCacheDir().getCanonicalFile();
+                                File allowed=new File(cache,"media-tools");
+                                File canonical=file.getCanonicalFile();
+                                if(!allowed.equals(canonical.getParentFile())||!file.getName().equals(canonical.getName())
+                                        ||java.nio.file.Files.isSymbolicLink(file.toPath())||java.nio.file.Files.isSymbolicLink(allowed.toPath()))
+                                    throw new IOException("Untrusted staging path");
+                                resolverStage(canonical.equals(file.getAbsoluteFile())?"cache already canonical":"app cache alias resolved");
+                                CaptureSource.Preview verified=session.stage(choice,canonical,()->stop.getAsBoolean()||snapshot!=store.current,progress);
+                                resolverStage("staged");
+                                return verified;
                             };
                             load(null,0,false,null,reviewed);
                         }).create();
@@ -638,7 +654,8 @@ final class WebCapture extends MediaSheet {
                     if(resolved!=null){
                         boolean valid=resolver!=null&&opening==store.current&&uri.toASCIIString().contentEquals(link.getText());
                         releaseResolver();
-                        if(!valid){result.delete();dialog.dismiss();return;}
+                        if(!valid){resolverStage("review invalidated");result.delete();dialog.dismiss();return;}
+                        resolverStage("ready for save");
                     }
                     if(closed||owner.isDestroyed()||owner.isFinishing()){result.delete();return;}
                     working(false,false);ready=result;extension=ext;reviewedDigest=preview.digest;
@@ -669,7 +686,12 @@ final class WebCapture extends MediaSheet {
             }catch(Exception e){
                 ui(()->{
                     working(false,false);
-                    if(resolved!=null){releaseResolver();selecting=true;link.setText(origin.getText().toString());selecting=false;}
+                    if(resolved!=null){
+                        if(BuildConfig.DEBUG){
+                            StackTraceElement[] trace=e.getStackTrace();
+                            resolverStage("failed "+e.getClass().getSimpleName()+" "+(trace.length==0?"":trace[0].getFileName()+":"+trace[0].getLineNumber()));
+                        }
+                        releaseResolver();selecting=true;link.setText(origin.getText().toString());selecting=false;}
                     loadButton.setText(R.string.capture_retry);
                     if(e instanceof CaptureSource.ApprovalRequired){
                         long bytes=((CaptureSource.ApprovalRequired)e).bytes;

@@ -22,7 +22,7 @@ adb logcat -c
     sleep 10
   done
 ) & sample=$!
-trap 'kill "$sample" || :; timeout 10 adb logcat -d -t 50 AndroidRuntime:E ActivityManager:W lmkd:I "*:S" || :' EXIT
+trap 'kill "$sample" || :; timeout 10 adb logcat -d -t 50 ReviewedPage:I AndroidRuntime:E ActivityManager:W lmkd:I "*:S" || :' EXIT
 run(){
   local method=$1
   shift
@@ -39,11 +39,12 @@ selection)
   run 'LocalPreviewTest#libraryPreview'
   wait "$server"
   grep 'PASS three' "$RUNNER_TEMP/fixture.log"
+  run 'DecodeMatrixTest'
   ;;
 page)
-  run 'DownloadInputTest#sharePageToVideo'
+  run 'ReviewedPageTest#sharePageToVideo'
   adb shell pm clear "$pkg"
-  run 'DownloadInputTest#optionalMdnSave'
+  run 'ReviewedPageTest#optionalMdnSave'
   ;;
 trim)
   run 'ReplayTest#longClip' -e fixtureSha "$(cut -d' ' -f1 "$RUNNER_TEMP/source.sha")";;

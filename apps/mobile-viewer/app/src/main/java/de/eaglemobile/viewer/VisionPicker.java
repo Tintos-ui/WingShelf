@@ -23,11 +23,8 @@ final class VisionPicker {
             String id=item.getKey();
             OfflineStore.Ref ref=snap.ref(id,"media");
             if(ref==null||snap.restored.contains(id)||hidden.contains(id))continue;
-            switch(ref.type){
-                case "image/jpeg":case "image/png":case "image/gif":
-                case "video/mp4":case "video/webm":case "video/quicktime":
-                    rows.add(new Row(id,item.getValue()));
-            }
+            if(ref.type.startsWith("image/")||ref.type.startsWith("video/"))
+                rows.add(new Row(id,item.getValue()));
         }
         return rows;
     }
@@ -61,7 +58,7 @@ final class VisionPicker {
         Runnable update=()->{
             adapter.notifyDataSetChanged();
             preview.setEnabled(!chosen.isEmpty());preview.setText("Preview ("+chosen.size()+"/4)");
-            status.setText(rows.isEmpty()?"No supported items. Choose a local JPEG, PNG, GIF or video.":
+            status.setText(rows.isEmpty()?"No supported items. Choose a local image, animation or video.":
                     visible.isEmpty()?"No matches · Clear your search":chosen.size()==4?"4 selected · Deselect to change":"Choose up to 4 · Local preview only");
         };
         list.setOnItemClickListener((p,v,i,id)->{

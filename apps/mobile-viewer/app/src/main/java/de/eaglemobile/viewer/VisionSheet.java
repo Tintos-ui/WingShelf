@@ -51,14 +51,17 @@ final class VisionSheet {
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         body.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         if(localPreview)run("Preparing private previews on this phone",60,()->{
-            List<VisionFrames> prepared=VisionFrames.prepare(store,snapshot,selection);
-            return ()->{batch.addAll(prepared);localReview();};
+            List<String> skipped=new ArrayList<>();
+            List<VisionFrames> prepared=VisionFrames.prepare(store,snapshot,selection,skipped);
+            return ()->{batch.addAll(prepared);localReview(skipped);};
         });
         else home();
     }
-    private void localReview(){
+    private void localReview(List<String> skipped){
         clear();
         label("Local preview · "+batch.size()+" selected");
+        for(String reason:skipped)label("Skipped · "+reason);
+        if(batch.isEmpty()){button("Change selection",()->owner.chooseVision(selection));return;}
         label("Nothing sent or saved. Only the frames below would be used. Video samples may miss short actions.");
         TextView total=label("");
         List<List<CheckBox>> choices=new ArrayList<>();
@@ -287,6 +290,7 @@ final class VisionSheet {
     private void review(){
         if(!(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW)||!active())return;
         clear();label("Review · "+provenance+" · Nothing saved");
+        label("Vision · USB test bridge · Selected model only. This protocol does not attest runtime identity. Test suggestions may be simulated.");
         label("Include each item explicitly. Tags merge. Titles and descriptions are opt-in.");
         List<Edit> edits=new ArrayList<>();
         for(VisionFrames item:batch){
