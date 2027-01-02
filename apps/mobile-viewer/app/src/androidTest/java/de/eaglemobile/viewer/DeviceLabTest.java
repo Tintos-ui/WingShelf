@@ -609,6 +609,18 @@ public final class DeviceLabTest {
         journal.stage("MOUNTAIN",new JSONObject().put("rating",2),new JSONObject().put("rating",5));
     }
 
+    private void confirmVerifiedTestPeer() throws Exception {
+        // A TLS handshake replaces the entire panel. Scrolling the outgoing
+        // screen cannot reveal this action and may consume the grant lifetime.
+        checkpoint("peer-wait");
+        assertTrue("Missing verified peer and library consent",
+            device.wait(Until.hasObject(By.textContains("Test peer verified via mutual TLS. Allow this library only?")),10000));
+        tapNativeText("Confirm test peer");
+        assertTrue("Missing generated sample review",
+            device.wait(Until.hasObject(By.textStartsWith("Review: two generated pixels")),5000));
+        checkpoint("peer-reviewed");
+    }
+
     // Test driver only. Simulate typing an invitation from the separate runner display.
     private void enterRunnerInvitation() throws Exception {
         tapNativeText("Pair test runner");
@@ -2789,10 +2801,10 @@ public final class DeviceLabTest {
                 enterRunnerInvitation();
                 assertTrue(device.wait(Until.hasObject(By.textContains("Pairing rejected or connection lost. No fallback.")),20000));
                 enterRunnerInvitation();
-                tapNativeText("Confirm test peer");
+                confirmVerifiedTestPeer();
                 tapNativeText("Cancel transfer");
                 enterRunnerInvitation();
-                tapNativeText("Confirm test peer");
+                confirmVerifiedTestPeer();
                 tapNativeText("Send eight bytes once");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("TLS 1.3 confirmed")),15000));
                 capture("paired-runner");
@@ -2812,7 +2824,7 @@ public final class DeviceLabTest {
                 tapNativeText("Reconnect test runner");
                 assertTrue(device.wait(Until.hasObject(By.textContains("Pairing rejected or connection lost. No fallback.")),20000));
                 tapNativeText("Reconnect test runner");
-                tapNativeText("Confirm test peer");
+                confirmVerifiedTestPeer();
                 tapNativeText("Send eight bytes once");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("TLS 1.3 confirmed")),15000));
                 tapNativeText("Revoke test grant");
@@ -2820,7 +2832,7 @@ public final class DeviceLabTest {
                 assertTrue(device.wait(Until.hasObject(By.text("Pair test runner")),10000));
                 assertFalse(RunnerLink.known(app,local.deviceId));
                 enterRunnerInvitation();
-                tapNativeText("Confirm test peer");
+                confirmVerifiedTestPeer();
                 tapNativeText("Send eight bytes once");
                 assertTrue(device.wait(Until.hasObject(By.textStartsWith("TLS 1.3 confirmed")),15000));
                 tapNativeText("Revoke test grant");
@@ -3400,8 +3412,11 @@ public final class DeviceLabTest {
                 waitForPage(scenario,"leave saved GIF","!document.querySelector('#detail').open");
                 reviewMp4(scenario,local,longer,sourceVideo);
                 retryVideoCapture(scenario,local);
+                checkpoint("retry-saved");
                 webVideoReview(scenario,local);
+                checkpoint("hls-saved");
                 splitVideoReview(scenario,local);
+                checkpoint("split-saved");
 
                 UiObject2 appMenu=device.wait(Until.findObject(By.desc("App menu")),10000);
                 assertNotNull(appMenu);
