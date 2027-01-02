@@ -187,7 +187,7 @@ public abstract class EntryActivity extends Activity {
     private void codePage(){
         detach();reset();
         line("WLAN geprüft · 2 von 2",22);text(draft.status);
-        text("App-Wechsel ist vor der Kopplung möglich. Die Einladung läuft ab Erstellung am PC fünf Minuten.");
+        text("Code direkt vom PC ablesen. Die Einladung gilt ab Erstellung fünf Minuten. Kein Codeversand im Chat.");
         codeInput=field("Einmalcode vom PC",true);
         codeInput.setText(draft.token,0,draft.token.length);
         count=line("",16);updateCount();schedule();
@@ -220,7 +220,7 @@ public abstract class EntryActivity extends Activity {
             codeInput.setTransformationMethod(show?null:PasswordTransformationMethod.getInstance());
             codeInput.setSelection(Math.max(0,Math.min(pos,codeInput.length())));
         });
-        text("Screenshots sind möglich. Den Code geheim halten. Beim Wechsel wird er wieder verdeckt.");
+        text("Der Code bleibt privat. Nur das Vergleichsfenster und der bereinigte Bericht sind für Screenshots vorgesehen.");
         button("Einmalig koppeln",()->{
             expire();
             String token=new String(draft.token);

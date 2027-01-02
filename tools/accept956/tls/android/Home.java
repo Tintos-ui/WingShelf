@@ -281,6 +281,7 @@ public final class Home extends EntryActivity {
         active=null;dismissCompare();ending=true;s.stopping=true;
         boolean cancel=working;working=false;
         if(caption!=null)Arrays.fill(caption,0);caption=null;
+        final int completed=stage;
         String result=stage==7&&request?last:"";last="";stage=0;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         reset();text("Sitzung wird beendet …");
@@ -296,15 +297,14 @@ public final class Home extends EntryActivity {
                 if(isDestroyed()||isFinishing())return;
                 reset();line(why,22);text(message);
                 if(!result.isEmpty())text(result);
-                else {
-                    // Only fixed stop reasons and allowlisted diagnostics reach this screen.
-                    // A separate window never held an invitation, peer address or model reply.
-                    button("Screenshot-Ansicht",()->{
-                        startActivity(new android.content.Intent(this,Report.class)
-                            .putExtra("summary",why+"\n\n"+message));
-                        finish();
-                    });
-                }
+                // Keep the reply in this secure window. Send only the local phase,
+                // completed step count, revoke outcome and key status to Report.
+                final String summary=why+"\n\n"+completed+" von 7 Prüfungen beantwortet.\n"+message;
+                button("Screenshot-Ansicht",()->{
+                    startActivity(new android.content.Intent(this,Report.class)
+                        .putExtra("summary",summary));
+                    finish();
+                });
                 text("PC-Port und Modellstatus prüfen. Test-App anschließend deinstallieren.");
                 button("Schließen",this::finishAndRemoveTask);
             });

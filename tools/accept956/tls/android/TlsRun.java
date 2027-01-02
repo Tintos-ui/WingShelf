@@ -133,7 +133,7 @@ public final class TlsRun extends Instrumentation {
         }
     }
     void capturePublic(Home a,FingerprintDialog d,String code,String peer){
-        until(()->d.digest.isShown()&&d.digest.getWidth()>0&&d.digest.getText().toString().replace(" ","").equals(peer));
+        until(()->d.digest.isShown()&&d.digest.getWidth()>0&&d.digest.getText().toString().equals(PublicDigest.format(peer)));
         int[] xy=new int[2];int[] wh=new int[2];
         runOnMainSync(()->{
             safe(a.pane,code);safe(d.getWindow().getDecorView(),code);
@@ -207,7 +207,29 @@ public final class TlsRun extends Instrumentation {
         ok(find(a.pane,"Freigeben")==null);
         runOnMainSync(()->find(a.pane,"Widerrufen und beenden").performClick());
         until(()->a.hasWindowFocus()&&find(a.pane,"Widerruf bestätigt.")!=null);
-        runOnMainSync(a::finish);waitForIdleSync();
+        ActivityMonitor m=addMonitor(Report.class.getName(),null,false);
+        runOnMainSync(()->find(a.pane,"Screenshot-Ansicht").performClick());
+        Activity report=m.waitForActivityWithTimeout(10000);
+        ok(report!=null);waitText(report,"WLAN-Test");
+        String summary=report.getIntent().getStringExtra("summary");
+        ok(summary.equals("Test beendet.\n\n7 von 7 Prüfungen beantwortet.\nWiderruf bestätigt. Geräteschlüssel gelöscht."));
+        ok(report.getIntent().getExtras().size()==1&&!summary.contains(code)&&!summary.contains(peer));
+        ok((report.getWindow().getAttributes().flags&SEC)==0);
+        until(()->report.hasWindowFocus());
+        waitForIdleSync();
+        android.graphics.Bitmap image=getUiAutomation().takeScreenshot();ok(image!=null);
+        android.graphics.Bitmap sample=image.copy(android.graphics.Bitmap.Config.ARGB_8888,false);
+        int dark=0,light=0;
+        for(int y=image.getHeight()/10;y<image.getHeight()/2;y+=2)
+            for(int x=image.getWidth()/10;x<image.getWidth()*9/10;x+=2){
+                int l=android.graphics.Color.green(sample.getPixel(x,y));
+                if(l<100)dark++;
+                if(l>175)light++;
+            }
+        ok(light>300&&dark>300);
+        mark("PASS redacted seven-step report pixels "+image.getWidth()+"x"+image.getHeight());
+        sample.recycle();image.recycle();removeMonitor(m);
+        runOnMainSync(report::finish);waitForIdleSync();
         mark("PASS local decision and revoke without model call");
     }
     void display(int n)throws Exception{
@@ -225,7 +247,17 @@ public final class TlsRun extends Instrumentation {
                 find(a.pane,"Einmalig koppeln").performClick();
             });
             if(n==12){manual(a,ctl,code);return;}
-            if(n!=8){
+            if(n==14){
+                byte[] peer=new byte[64];new DataInputStream(ctl.getInputStream()).readFully(peer);
+                FingerprintDialog dialog=visible(a);
+                ok(dialog.digest.getText().toString().equals(PublicDigest.format(new String(peer,US_ASCII))));
+                ctl.getOutputStream().write(("JA "+new String(peer,US_ASCII)).getBytes(US_ASCII));
+                // No phone approval. The short remaining decision lifetime must expire.
+                until(()->find(dialog.getWindow().getDecorView(),"Stimmt überein").isShown());
+                waitText(a,"Zeit abgelaufen.");
+                ok(!dialog.isShowing()&&find(a.pane,"Freigeben")==null);
+                mark("PASS remaining phone approval expired without grant");
+            }else if(n!=8){
                 visible(a);
                 // Cancel only after the peer has confirmed the authenticated pending state.
                 ok(ctl.getInputStream().read()==1);
@@ -259,7 +291,7 @@ public final class TlsRun extends Instrumentation {
             String summary=r.getIntent().getStringExtra("summary");
             ok(summary.contains("Geräteschlüssel gelöscht")&&!summary.contains(code)&&!summary.contains("127.0.0.1")
                &&!summary.matches("(?s).*[A-Za-z0-9_-]{32,}.*")&&!summary.contains("qwen"));
-            ok(n==8?summary.contains("Serverfingerabdruck"):summary.contains("Kopplung beendet"));
+            ok(n==8?summary.contains("Serverfingerabdruck"):n==14?summary.contains("Zeit abgelaufen."):summary.contains("Kopplung beendet"));
             ok((r.getWindow().getAttributes().flags&SEC)==0);
             if(n==8){
                 android.graphics.Bitmap pic=getUiAutomation().takeScreenshot();
@@ -335,6 +367,7 @@ public final class TlsRun extends Instrumentation {
             for(;at<11;at++)display(at);
             at=12;display(at);
             at=13;direct(at);
+            at=14;display(at);
             waitForIdleSync();
             for(String alias:Collections.list(Session.store().aliases()))ok(!alias.startsWith("ws-lab-only-"));
             Bundle result=new Bundle();result.putString("result","TLS_DEVICE_PASS");finish(Activity.RESULT_OK,result);

@@ -41,7 +41,7 @@ def identity():
             stamp=subprocess.check_output(['openssl','x509','-in',d+'/c','-noout',option],text=True)
             return int(ssl.cert_time_to_seconds(stamp.split('=',1)[1].strip()))
         return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest(),when('-startdate'),when('-enddate')
-cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline','manual','interrupt']
+cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline','manual','interrupt','expiry']
 def serve(listener,ctl,name):
     # Issue each identity before handing out any invitation. No validity
     # override: a clock outside the active interval must stop the test.
@@ -80,7 +80,7 @@ def serve(listener,ctl,name):
                         send(t,dict(v=2,peer=peer,op='enrolled'))
                         print('E09 confirmed')
                     elif leg=='M':
-                        assert name in ('ok','manual','abort','background','interrupt') and peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
+                        assert name in ('ok','manual','abort','background','interrupt','expiry') and peer==hashlib.sha256(t.getpeercert(True)).hexdigest()
                         if name=='ok': assert peer==expected
                         assert ssl.cert_time_to_seconds(t.getpeercert()['notAfter'])-time.time()>=4000
                         msg=read(t)
@@ -91,7 +91,7 @@ def serve(listener,ctl,name):
                             if name=='background':
                                 assert not ctl.recv(1)
                                 return
-                            if name=='manual':
+                            if name in ('manual','expiry'):
                                 import select
                                 ctl.settimeout(35)
                                 ctl.sendall(peer.encode('ascii'))
@@ -107,10 +107,15 @@ def serve(listener,ctl,name):
                             print('case cancelled')
                             return
                         if msg==dict(v=2,op='pending.status'):
-                            if name=='manual' and operator and select.select([operator],[],[],0)[0]:
+                            if name in ('manual','expiry') and operator and select.select([operator],[],[],0)[0]:
                                 assert take(operator,67)==b'JA '+peer.encode('ascii')
                                 operator=None
                                 print('case confirmedAfterDelay')
+                            if name=='expiry' and operator is None:
+                                # A server decision with only its final seconds remaining.
+                                send(t,dict(v=2,op='pending',peer=peer,state='phone',remainingMs=2200))
+                                print('case remainingDeadline')
+                                return
                             if operator is None:status='phone'
                             send(t,dict(v=2,op='pending',peer=peer,state=status,remainingMs=285000))
                             continue
@@ -193,7 +198,7 @@ for _ in range(16):
 assert start<=guest
 with listen(49523) as lab,listen(49524) as control:
     print('ready')
-    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10,12,13)]:
+    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10,12,13,14)]:
         with control.accept()[0] as ctl:
             ctl.settimeout(10)
             assert take(ctl,1)==bytes([cases.index(case)])
