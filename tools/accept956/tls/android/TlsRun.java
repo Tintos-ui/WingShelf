@@ -23,6 +23,19 @@ public final class TlsRun extends Instrumentation {
     String ticket(Socket s)throws Exception{
         byte[] b=new byte[64];new DataInputStream(s.getInputStream()).readFully(b);return new String(b,US_ASCII);
     }
+    void originalPolicy()throws Exception{
+        BaselineSession old=new BaselineSession(null,new PrivateWifi());
+        try(Socket ctl=control(11)){
+            old.prepare(ticket(ctl));
+            ctl.getOutputStream().write(old.ticket.fingerprint.getBytes(US_ASCII));
+            try{old.activate(images);throw new AssertionError();}
+            catch(SSLHandshakeException rejected){
+                ok(old.grants==null&&old.diagnostic(rejected).startsWith("M05"));
+                mark("BASELINE SHA256-only M05");
+                for(Throwable t=rejected;t!=null;t=t.getCause())mark("cause "+t.getClass().getSimpleName());
+            }
+        }finally{old.close();ok(old.removed()&&old.sockets.isEmpty());}
+    }
     void direct(int n)throws Exception{
         Session a=new Session(null,new PrivateWifi()),other=null;
         String expected=new String[]{"E05","M05","E05","E08","M","M","ok","E05"}[n];
@@ -140,7 +153,10 @@ public final class TlsRun extends Instrumentation {
                 try{closed.connect(new InetSocketAddress(InetAddress.getByName("127.0.0.1"),49526),2000);throw new AssertionError();}
                 catch(ConnectException expected){mark("PASS refused TCP control");}
             }
-            for(at=0;at<8;at++)direct(at);
+            at=11;originalPolicy();
+            // Run the positive control before malformed inputs. Do not let a failed control skip cleanup.
+            at=6;direct(at);
+            for(at=0;at<8;at++)if(at!=6)direct(at);
             for(;at<11;at++)display(at);
             waitForIdleSync();
             for(String alias:Collections.list(Session.store().aliases()))ok(!alias.startsWith("ws-lab-only-"));

@@ -41,7 +41,7 @@ def identity():
             stamp=subprocess.check_output(['openssl','x509','-in',d+'/c','-noout',option],text=True)
             return int(ssl.cert_time_to_seconds(stamp.split('=',1)[1].strip()))
         return ctx,hashlib.sha256(ssl.PEM_cert_to_DER_cert(Path(d+'/c').read_text())).digest(),when('-startdate'),when('-enddate')
-cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background']
+cases=['eofE','eofM','pin','token','noalias','other','ok','timeout','screen','abort','background','baseline']
 def serve(listener,ctl,name):
     # Issue each identity before handing out any invitation. No validity
     # override: a clock outside the active interval must stop the test.
@@ -51,7 +51,7 @@ def serve(listener,ctl,name):
     assert valid_from<=guest<valid_to
     token=secrets.token_bytes(16)
     ctl.sendall(base64.urlsafe_b64encode((os.urandom(32) if name in ('pin','screen') else pin)+(os.urandom(16) if name=='token' else token)))
-    if name=='ok':expected=take(ctl,64).decode()
+    if name in ('ok','baseline'):expected=take(ctl,64).decode()
     for leg in 'EMR':
         with listener.accept()[0] as raw:
             raw.settimeout(10)
@@ -73,6 +73,7 @@ def serve(listener,ctl,name):
                             assert name=='token';print('E07 rejected');return
                         cert=base64.b64decode(request['certificate'],validate=True)
                         peer=hashlib.sha256(cert).hexdigest()
+                        if name in ('ok','baseline'):assert peer==expected
                         ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(cert))
                         ctx.verify_mode=ssl.CERT_REQUIRED
                         send(t,dict(v=2,peer=peer,op='enrolled'))
@@ -90,7 +91,7 @@ def serve(listener,ctl,name):
                         print('R09 revoked')
             except (OSError,EOFError) as exc:
                 print(leg+'05',type(exc).__name__)
-                if name in ('pin','screen') and leg=='E' or name in ('other','noalias') and leg=='M':return
+                if name in ('pin','screen') and leg=='E' or name in ('other','noalias','baseline') and leg=='M':return
                 raise
 def listen(port):
     s=socket.socket()
@@ -109,7 +110,7 @@ for _ in range(16):
 assert start<=guest
 with listen(49523) as lab,listen(49524) as control:
     print('ready')
-    for case in cases:
+    for case in [cases[i] for i in (11,6,0,1,2,3,4,5,7,8,9,10)]:
         with control.accept()[0] as ctl:
             ctl.settimeout(10)
             assert take(ctl,1)==bytes([cases.index(case)])

@@ -55,7 +55,9 @@ final class Session implements Closeable {
         KeyPairGenerator gen=KeyPairGenerator.getInstance("EC","AndroidKeyStore");
         gen.initialize(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
             .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-            .setDigests(KeyProperties.DIGEST_SHA256).setCertificateNotAfter(new Date(System.currentTimeMillis()+600000))
+            // Conscrypt passes the TLS 1.3 CertificateVerify digest to NONEwithECDSA.
+            // Only this single-use, non-exportable P-256 signing key is available to the TLS key manager.
+            .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_NONE).setCertificateNotAfter(new Date(System.currentTimeMillis()+600000))
             .build());
         KeyPair pair=gen.generateKeyPair();
         check(pair.getPrivate().getEncoded()==null);
