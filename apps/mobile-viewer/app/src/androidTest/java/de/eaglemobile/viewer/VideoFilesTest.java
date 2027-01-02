@@ -2,6 +2,7 @@ package de.eaglemobile.viewer;
 
 import android.content.*;
 import android.net.Uri;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import androidx.test.core.app.ActivityScenario;
@@ -29,6 +30,30 @@ public class VideoFilesTest {
         device.waitForIdle(2000);
         assertTrue("Cannot tap "+label,device.findObject(new UiSelector().text(label).enabled(true)).click());
     }
+    // DocumentsUI can insert/remove roots while the drawer is visible. Dispatch
+    // to the named row itself, never to a screen coordinate from a previous frame.
+    private void chooseDownloads(){
+        assertTrue("Missing roots drawer",device.wait(Until.hasObject(By.text("Open from")),10000));
+        long until=SystemClock.elapsedRealtime()+12000;
+        while(SystemClock.elapsedRealtime()<until){
+            AccessibilityNodeInfo root=InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                .getRootInActiveWindow();
+            if(root!=null && !root.findAccessibilityNodeInfosByText("Open from").isEmpty()){
+                for(AccessibilityNodeInfo label:root.findAccessibilityNodeInfosByText("Downloads")){
+                    if(!"Downloads".contentEquals(String.valueOf(label.getText())) ||
+                            !label.isVisibleToUser() || !label.isEnabled())continue;
+                    AccessibilityNodeInfo row=label;
+                    while(row!=null && !row.isClickable())row=row.getParent();
+                    if(row!=null && row.isEnabled() && row.isVisibleToUser() &&
+                            !row.findAccessibilityNodeInfosByText("Downloads").isEmpty() &&
+                            row.performAction(AccessibilityNodeInfo.ACTION_CLICK))return;
+                }
+            }
+            SystemClock.sleep(100);
+        }
+        fail("No actionable Downloads root");
+    }
+
     @Test public void chooseFile()throws Exception{
         org.junit.Assume.assumeTrue("yes".equals(InstrumentationRegistry.getArguments().getString("disposable")));
         Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -78,7 +103,7 @@ public class VideoFilesTest {
                 UiObject2 roots=device.wait(Until.findObject(By.desc("Show roots")),10000);
                 assertNotNull("No Downloads drawer",roots);
                 roots.click();
-                tap("Downloads");
+                chooseDownloads();
                 assertTrue("Downloads drawer still open",device.wait(Until.gone(By.text("Open from")),10000));
                 assertTrue("Downloads not showing fixture",device.wait(Until.hasObject(By.text(name)),20000));
                 tap(name);
