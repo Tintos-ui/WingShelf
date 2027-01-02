@@ -34,8 +34,13 @@ adb shell am force-stop "$pkg"
 (
     python3 -B tools/vision/device_fixture.py > "$out/usb-vision.log" &
     bridge_pid=$!
-    trap 'kill "$bridge_pid" 2>/dev/null || true' EXIT
+    record_vision() {
+        adb logcat -d -v raw VisionLab:I '*:S' | grep -Ex 'selection|paired|received|included|summary|committed|undo' | tee "$out/vision-stages.log"
+    }
+    trap 'record_vision || true; kill "$bridge_pid" 2>/dev/null || true' EXIT
     check 'DeviceLabTest#usbVisionOffline'
+    record_vision
+    diff -u <(printf '%s\n' selection paired received included included included summary committed undo) "$out/vision-stages.log"
     wait "$bridge_pid"
     trap - EXIT
     grep -Fxq 'Matched all six reviewed JPEGs in order at the HTTP test double. No model inference.' "$out/usb-vision.log"

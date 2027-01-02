@@ -170,13 +170,18 @@ final class VisionSheet {
     }
     private final class Field {
         final CheckBox use;final EditText value;
+        final TextView original;
+        void show(boolean on){
+            int state=on?View.VISIBLE:View.GONE;
+            original.setVisibility(state);use.setVisibility(state);value.setVisibility(state);
+        }
         Field(String title,String current,String suggestion,boolean merge){
-            label("Current "+title+" · "+(current.isEmpty()?"—":current));
+            original=label("Current "+title+" · "+(current.isEmpty()?"—":current));
             use=new CheckBox(owner);use.setText((merge?"Merge ":"Replace ")+title);
-            use.setChecked(merge&&!suggestion.isEmpty());body.addView(use);
+            use.setMinHeight(dp(48));use.setChecked(merge&&!suggestion.isEmpty());body.addView(use);
             value=new EditText(owner);value.setText(suggestion);value.setHint(title);
             value.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-            value.setSaveEnabled(false);body.addView(value);
+            value.setMinHeight(dp(48));value.setContentDescription("Suggested "+title);value.setSaveEnabled(false);body.addView(value);
         }
     }
     private interface Edit{void collect(Map<String,JSONObject> changes)throws Exception;}
@@ -187,10 +192,19 @@ final class VisionSheet {
         for(VisionFrames item:batch){
             if(item.proposal==null)continue;
             pictures(item);
-            CheckBox include=new CheckBox(owner);include.setText("Include "+item.original.optString("name"));body.addView(include);
+            CheckBox include=new CheckBox(owner);include.setMinHeight(dp(48));include.setText("Include "+item.original.optString("name"));body.addView(include);
             Field tags=new Field("tags",join(item.original.optJSONArray("tags")),join(item.proposal.optJSONArray("tags")),true);
+            Button more=new Button(owner);more.setAllCaps(false);more.setMinHeight(dp(48));
+            more.setText("Edit title and description");body.addView(more);
             Field title=new Field("title",item.original.optString("name"),item.proposal.optString("title"),false);
             Field desc=new Field("description",item.original.optString("annotation"),item.proposal.optString("description"),false);
+            title.show(false);desc.show(false);
+            more.setOnClickListener(v->{
+                boolean expand=title.use.getVisibility()!=View.VISIBLE;
+                title.show(expand);desc.show(expand);
+                more.setText(expand?"Collapse title and description":
+                    title.use.isChecked()||desc.use.isChecked()?"Review selected text changes":"Edit title and description");
+            });
             edits.add(changes->{
                 if(!include.isChecked())return;
                 JSONObject patch=new JSONObject();

@@ -4608,6 +4608,13 @@ public final class DeviceLabTest {
         }
     }
 
+    private void reviewTap(String text){
+        androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(text))
+            .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+            .perform(androidx.test.espresso.action.ViewActions.scrollTo(),
+                     androidx.test.espresso.action.ViewActions.click());
+    }
+
     /** Only generated samples and a disposable, single-use host invitation. */
     @Test public void usbVisionOffline() throws Exception {
         assertTrue(BuildConfig.USB_REVIEW);
@@ -4634,6 +4641,8 @@ public final class DeviceLabTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             scenario.onActivity(a->a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
             waitForLibrary(scenario,local,false);
+            assertTrue(device.wait(Until.hasObject(By.text("Open library").enabled(true)),15000));
+            device.waitForIdle(1500);
             tapNativeText("Open library");
             waitForPage(scenario,"independent media","document.querySelectorAll('#gallery .tile-hit').length===3");
             tapWebAction(scenario,"#gallery-menu-open");
@@ -4642,6 +4651,7 @@ public final class DeviceLabTest {
             tapWebAction(scenario,"#select-all");
             waitForPage(scenario,"all three selected","document.querySelector('#selection-count').textContent==='3 selected'");
             waitForPage(scenario,"mixed selection","!document.querySelector('#ai-review').hidden");
+            android.util.Log.i("VisionLab","selection");
             capture("vision-selection");
             tapWebAction(scenario,"#ai-review");
             UiObject2 entry=device.wait(Until.findObject(By.desc("USB invitation")),10000);
@@ -4654,6 +4664,7 @@ public final class DeviceLabTest {
             tapNativeText("Connect and check models");
             tapNativeText("synthetic:vision · 888888888888");
             assertTrue("No review",device.wait(Until.hasObject(By.textContains("Review before sending")),20000));
+            android.util.Log.i("VisionLab","paired");
             JSONArray hashes=new JSONArray();
             scenario.onActivity(activity->{
                 try{
@@ -4674,14 +4685,24 @@ public final class DeviceLabTest {
             assertEquals(3,hashes.length());
             Files.write(directory("usb-hashes").toPath(),hashes.toString().getBytes(StandardCharsets.US_ASCII));
             assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
-            tapNativeText("Send 3 selected to this PC");
+            reviewTap("Send 3 selected to this PC");
             assertTrue("No proposals",device.wait(Until.hasObject(By.textStartsWith("Review · synthetic:vision")),20000));
-            for(String id:ids)tapNativeText("Include "+store.row(id).getString("name"));
-            tapNativeText("Review changes");
+            android.util.Log.i("VisionLab","received");
+            for(String id:ids){
+                String label="Include "+store.row(id).getString("name");
+                reviewTap(label);
+                androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText(label))
+                    .check(androidx.test.espresso.assertion.ViewAssertions.matches(
+                           androidx.test.espresso.matcher.ViewMatchers.isChecked()));
+                android.util.Log.i("VisionLab","included");
+            }
+            reviewTap("Review changes");
             assertTrue(device.wait(Until.hasObject(By.text("Apply to 3 on this device?")),8000));
             assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());
+            android.util.Log.i("VisionLab","summary");
             confirmNativeDialog("Apply to 3 on this device?");
             waitForPage(scenario,"review committed","!document.querySelector('#undo-batch').hidden");
+            android.util.Log.i("VisionLab","committed");
             OfflineStore updated=new OfflineStore(directory("offline"),local.deviceId);
             for(String id:ids){
                 assertEquals("fixture",updated.row(id).getJSONArray("tags").getString(0));
@@ -4693,6 +4714,7 @@ public final class DeviceLabTest {
             tapWebAction(scenario,"#undo-batch");
             confirmNativeDialog("Undo last batch?");
             waitForPage(scenario,"review undone","document.querySelector('#undo-batch').hidden&&!document.querySelector('#gallery-dialog').open");
+            android.util.Log.i("VisionLab","undo");
             OfflineStore undone=new OfflineStore(directory("offline"),local.deviceId);
             for(String id:ids){
                 assertEquals(0,undone.row(id).getJSONArray("tags").length());
