@@ -1,4 +1,11 @@
 # Changelog
+
+## v0.10.54 · Development
+
+The on-device library offers a local Auto Tagger sample preview. Regular builds cannot send these samples for inference. The USB development fixture uses synthetic responses. No Windows pairing or semantic search is included.
+
+Edit pasted video links with the system keyboard. Review the size before downloading a fixed-length MP4 larger than 128 MiB. Long MP4 trims use keyframes and available storage. Bounce GIF export can reuse encoded frames. Removing a local folder retains media and supports immediate undo. Quick actions distinguish the last action from saved templates.
+
 ## v0.10.53 · Candidate
 
 People & Characters supports moving links, splitting a selection into a new label and reviewing a merge with aliases and saved combinations. Undo is available before closing or making another change. Downloaded Eagle items support device-only labels in the offline view. No Eagle metadata is changed.

@@ -148,11 +148,14 @@ final class WebCapture extends MediaSheet {
                 transition(next);
             });
         }
-        if(filing.video)message.setText("Paste a public page, video file or .m3u8 / .mpd link. Only download media you have permission to save. No browser logins.");
+        if(filing.video)message.setText("Paste a public page, direct video or .m3u8 / .mpd link. Fixed-size MP4 up to 2 GiB with storage checks. Streams up to 128 MiB. Only download media you have permission to save. No browser logins.");
         else message.setText(R.string.capture_intro);
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        // MediaSheet showed the dialog before it contained a text editor.
+        // Keep the initial focus on the body, but allow a tap to open the IME.
+        dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         Button batchEntry=!filing.video&&count==1&&item.url.isEmpty()?button("Paste a list of links",()->{
             String initial=link.getText().toString();
             dialog.dismiss();
@@ -226,7 +229,10 @@ final class WebCapture extends MediaSheet {
                         target.append("\nComplete, unencrypted AVC video only · same site · up to 48 segments, 5 min and 128 MiB. Choose one quality if offered. Supports TS or separate AVC + AAC in fragmented MP4. No live streams.");
                     }
                 }
-                catch(Exception e){target.setText(R.string.capture_https);}
+                catch(CaptureSource.Problem e){
+                    if(s.length()==0)target.setText(R.string.capture_https);
+                    else target.setText(e.getMessage());
+                }
             }
         });
         link.setText(item.url);link.setSelection(0);selecting=false;
@@ -438,12 +444,13 @@ final class WebCapture extends MediaSheet {
         CaptureSource.Preview preview(URI address,File target,java.util.function.BooleanSupplier cancelled,
                                       java.util.function.IntConsumer progress)throws IOException;
     }
-    private void load(){
+    private void load(){load(null,0);}
+    private void load(URI approvedLink,long approvedBytes){
         final HlsVod.Variant chosen=quality;
         Transfer transfer=filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
             if(DashVod.manifest(address)||HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
                     filing.parts==null?source::fetch:filing.parts,chosen,()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
-            return source.preview(address,file,stop,progress,filing.video);
+            return source.preview(address,file,stop,progress,filing.video,address.equals(approvedLink)?approvedBytes:0);
         };
         if(busy||closed)return;
         final URI uri;
@@ -514,6 +521,18 @@ final class WebCapture extends MediaSheet {
                 ui(()->{
                     working(false,false);
                     loadButton.setText(R.string.capture_retry);
+                    if(e instanceof CaptureSource.ApprovalRequired){
+                        long bytes=((CaptureSource.ApprovalRequired)e).bytes;
+                        message.setText("Large MP4 · Review the size before downloading. Nothing saved.");
+                        picker=new AlertDialog.Builder(owner).setTitle("Download large MP4?")
+                            .setMessage(uri.getHost()+" · "+android.text.format.Formatter.formatFileSize(owner,bytes)
+                                +" ("+bytes+" bytes). Preview and Save need room for two copies plus a storage reserve. You can cancel during download. Saving the reviewed copy cannot be cancelled.")
+                            .setNegativeButton("Cancel",null)
+                            .setPositiveButton("Download for review",(d,w)->{
+                                if(!closed&&!busy&&dialog.isShowing())load(uri,bytes);
+                            }).show();
+                        return;
+                    }
                     String reason=e instanceof CaptureSource.Problem?e.getMessage():
                         e instanceof javax.net.ssl.SSLException?"Secure connection failed.":
                         e instanceof java.net.UnknownHostException?"Site not found. Check the network and address.":

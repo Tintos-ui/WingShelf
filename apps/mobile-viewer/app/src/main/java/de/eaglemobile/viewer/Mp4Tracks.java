@@ -4,6 +4,28 @@ import java.io.IOException;
 
 /** Source policy and a separate check of the tracks actually present in the copy. */
 final class Mp4Tracks {
+    /** Bound both accumulated samples and the finalized file including its index. */
+    static final class Budget {
+        private final long limit,space;
+        private long samples;
+        Budget(long limit,long usable,long reserve)throws IOException{
+            if(usable<=reserve)throw new IOException("Trim space");
+            this.limit=limit;
+            space=usable-reserve;
+        }
+        void add(int size)throws IOException{
+            if(size<=0)throw new IOException();
+            if(size>limit-samples)throw new IOException("Trim size");
+            if(size>space-samples)throw new IOException("Trim space");
+            samples+=size;
+        }
+        void finish(long bytes)throws IOException{
+            if(bytes>limit)throw new IOException("Trim size");
+            if(bytes>space)throw new IOException("Trim space");
+            if(bytes<samples||bytes==0)throw new IOException("Incomplete MP4");
+        }
+    }
+
     final int video,audio;
     private final String codec;
 

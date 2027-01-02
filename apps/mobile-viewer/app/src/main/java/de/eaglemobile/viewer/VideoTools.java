@@ -200,7 +200,7 @@ final class VideoTools extends MediaSheet {
             button("Export 6 JPEG frames as ZIP…",()->sequence(true)),
             label("Six separate JPEGs in one ZIP in Android Files.")
         };
-        trimHelp=label("MP4 copies start at the first keyframe in the range, sometimes later than the preview. Check the actual start and sound track before saving.");
+        trimHelp=label("MP4 copies start at the first keyframe in the range, sometimes later than the preview. Use Range… → Full video to start with the entire clip. Check the actual start and sound before saving. Allow space for the preview and the saved copy (up to 2 GiB each).");
         select(Mode.GIF);
         working(true,false);message.setText(R.string.video_read);
         io.execute(()->{
@@ -406,6 +406,16 @@ final class VideoTools extends MediaSheet {
         form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(24),dp(8),dp(24),0);
         EditText first=seconds(form,both?"Start in seconds":"Time in seconds",both?start:at);
         EditText last=both?seconds(form,"End in seconds (exclusive)",end):null;
+        if(both&&mode==Mode.TRIM){
+            Button full=new Button(owner);
+            full.setText("Full video");
+            full.setAllCaps(false);
+            full.setOnClickListener(v->{
+                first.setText("0");
+                last.setText(VideoSelection.seconds(duration));
+            });
+            form.addView(full);
+        }
         AlertDialog edit=new AlertDialog.Builder(owner).setTitle(both?"Set range":"Go to time").setView(form)
                 .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).show();
         edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
@@ -442,7 +452,7 @@ final class VideoTools extends MediaSheet {
             left.setStateDescription(VideoSelection.seconds(start)+" seconds");
             right.setStateDescription(VideoSelection.seconds(end)+" seconds, exclusive");
         }
-        String hint=mode==Mode.GIF?"GIF · 0.1–60 s · Silent":mode==Mode.TRIM?"MP4 · 0.1–120 s · Keyframe cut":"JPEG · Frame or six samples";
+        String hint=mode==Mode.GIF?"GIF · 0.1–60 s · Silent":mode==Mode.TRIM?"MP4 · At least 0.1 s · Keyframe cut":"JPEG · Frame or six samples";
         range.setText(String.format(Locale.ROOT,"%.3f – %.3f s  ·  %.3f s selected\n%s",
                 start/1000d,end/1000d,(end-start)/1000d,hint));
         updatePlan();
@@ -615,7 +625,8 @@ final class VideoTools extends MediaSheet {
                 long actual;
                 ClipReview clip;
                 if(mp4){
-                    VideoCopies.Trim copy=VideoCopies.trim(video,temp,range,silent,progress);
+                    VideoCopies.Trim copy=VideoCopies.trim(video,temp,range,silent,progress,
+                            ()->closed||owner.isDestroyed()||owner.isFinishing());
                     actual=copy.startUs;
                     requireActive();
                     clip=new ClipReview(temp,copy);
@@ -644,7 +655,15 @@ final class VideoTools extends MediaSheet {
                         message.setText("Cannot copy this audio. Select Remove audio to make a silent MP4.");
                         return;
                     }
-                    message.setText(mp4?"Cannot trim. Include a keyframe and use AVC or HEVC with optional AAC, up to 256 MiB."
+                    if(mp4&&"Trim space".equals(e.getMessage())){
+                        message.setText("Not enough space for the MP4 copy. Free space or shorten the range.");
+                        return;
+                    }
+                    if(mp4&&"Trim size".equals(e.getMessage())){
+                        message.setText("The MP4 copy exceeds 2 GiB. Shorten the range.");
+                        return;
+                    }
+                    message.setText(mp4?"Cannot trim. Check storage and include a keyframe. Use AVC or HEVC with optional AAC."
                             :"Could not decode all frames. Try a different range.");
                 });
             }finally{if(temp!=null)temp.delete();}
@@ -661,26 +680,39 @@ final class VideoTools extends MediaSheet {
     private static int value(MediaMetadataRetriever r,int key){return Integer.parseInt(r.extractMetadata(key));}
     private static void releaseReader(MediaMetadataRetriever r){try{r.release();}catch(Exception ignored){}}
     static Bitmap extract(MediaMetadataRetriever r,int ms,int side)throws Exception{
-        int w=value(r,MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
-        int h=value(r,MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
-        if(w<=0||h<=0)throw new IOException();
-        String rot=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-        if("90".equals(rot)||"270".equals(rot)){int x=w;w=h;h=x;}
-        double scale=Math.min(1d,side/(double)Math.max(w,h));
-        int width=Math.max(1,(int)Math.round(w*scale)),height=Math.max(1,(int)Math.round(h*scale));
-        Bitmap image;
-        if(Build.VERSION.SDK_INT>=27)image=r.getScaledFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST,width,height);
-        else{
-            if((long)w*h>16000000)throw new IOException();
-            image=r.getFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST);
+        return new FrameSize(r,side).read(r,ms,null);
+    }
+    private static final class FrameSize {
+        final int width,height;
+        FrameSize(MediaMetadataRetriever r,int side)throws IOException{
+            int w=value(r,MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            int h=value(r,MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            if(w<=0||h<=0)throw new IOException();
+            String rot=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            if("90".equals(rot)||"270".equals(rot)){int x=w;w=h;h=x;}
+            double scale=Math.min(1d,side/(double)Math.max(w,h));
+            if(Build.VERSION.SDK_INT<27&&(long)w*h>16000000)throw new IOException();
+            width=Math.max(1,(int)Math.round(w*scale));
+            height=Math.max(1,(int)Math.round(h*scale));
         }
-        if(image==null)throw new IOException();
-        if(image.getWidth()!=width||image.getHeight()!=height){
-            Bitmap smaller=Bitmap.createScaledBitmap(image,width,height,true);
-            if(smaller!=image)image.recycle();
-            image=smaller;
+        Bitmap read(MediaMetadataRetriever r,int ms,VideoGif.Cost cost)throws Exception{
+            long start=cost==null?0:System.nanoTime();
+            Bitmap image=Build.VERSION.SDK_INT>=27
+                ?r.getScaledFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST,width,height)
+                :r.getFrameAtTime(ms*1000L,MediaMetadataRetriever.OPTION_CLOSEST);
+            if(cost!=null)cost.extract+=System.nanoTime()-start;
+            if(image==null)throw new IOException();
+            if(image.getWidth()==width&&image.getHeight()==height)return image;
+            start=cost==null?0:System.nanoTime();
+            Bitmap smaller=null;
+            try{
+                smaller=Bitmap.createScaledBitmap(image,width,height,true);
+                return smaller;
+            }finally{
+                if(smaller!=image)image.recycle();
+                if(cost!=null)cost.scale+=System.nanoTime()-start;
+            }
         }
-        return image;
     }
     private void retryGif(String status){
         message.setText(status);
@@ -721,29 +753,25 @@ final class VideoTools extends MediaSheet {
     }
     static void encode(MediaMetadataRetriever reader,File temp,VideoGif.Clip clip,int side,
                        java.util.function.BooleanSupplier canceled,java.util.function.IntConsumer progress)throws Exception{
+        encode(reader,temp,clip,side,canceled,progress,null,true);
+    }
+    static void encode(MediaMetadataRetriever reader,File temp,VideoGif.Clip clip,int side,
+                       java.util.function.BooleanSupplier canceled,java.util.function.IntConsumer progress,
+                       VideoGif.Cost cost,boolean reuse)throws Exception{
         boolean complete=false;
         try{
-            try(BufferedOutputStream out=new BufferedOutputStream(new FileOutputStream(temp))){
-                VideoGif writer=null;
-                int[] pixels=null;
-                for(int i=0;i<clip.count;i++){
-                    if(canceled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                    if(i%8==0&&temp.getUsableSpace()<OfflineStore.RESERVE+4L*1024*1024)
-                        throw new IOException("GIF space");
-                    Bitmap bitmap=extract(reader,clip.timeMs(i),side);
-                    try{
-                        int width=bitmap.getWidth(),height=bitmap.getHeight();
-                        if(writer==null){
-                            writer=new VideoGif(out,width,height);pixels=new int[width*height];
-                        }
-                        bitmap.getPixels(pixels,0,width,0,0,width,height);
-                        writer.frame(pixels,clip.delayCs(i));
-                    }finally{bitmap.recycle();}
-                    progress.accept(i+1);
-                }
-                if(canceled.getAsBoolean())throw new InterruptedIOException();
-                writer.finish();
-            }
+            if(canceled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            long start=cost==null?0:System.nanoTime();
+            FrameSize size=new FrameSize(reader,side);
+            if(cost!=null)cost.setup=System.nanoTime()-start;
+            VideoGif.render(temp,clip,size.width,size.height,(ms,pixels)->{
+                Bitmap bitmap=size.read(reader,ms,cost);
+                try{
+                    long begin=cost==null?0:System.nanoTime();
+                    bitmap.getPixels(pixels,0,size.width,0,0,size.width,size.height);
+                    if(cost!=null)cost.copy+=System.nanoTime()-begin;
+                }finally{bitmap.recycle();}
+            },canceled,progress,OfflineStore.RESERVE+4L*1024*1024,cost,reuse);
             complete=true;
         }finally{if(!complete)temp.delete();}
     }

@@ -5,6 +5,7 @@ import android.media.*;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -71,19 +72,36 @@ final class VideoCopies {
 
     /** Only write to a fresh scratch file. Keep the original stream timestamps relative to the first sync frame. */
     static Trim trim(File source,File target,VideoSelection range,boolean removeAudio,Progress progress)throws IOException{
+        return trim(source,target,range,removeAudio,progress,()->false);
+    }
+
+    private static void poll(BooleanSupplier cancelled)throws InterruptedIOException{
+        if(cancelled.getAsBoolean()||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+    }
+
+    static Trim trim(File source,File target,VideoSelection range,boolean removeAudio,
+                     Progress progress,BooleanSupplier cancelled)throws IOException{
         if(!range.canTrim()||target.length()!=0||source.getCanonicalFile().equals(target.getCanonicalFile()))
             throw new IOException();
         boolean finished=false;
         try{
-            Trim result=remux(source,target,range,removeAudio,progress);
+            poll(cancelled);
+            Trim result=remux(source,target,range,removeAudio,progress,cancelled);
+            poll(cancelled);
             MediaFormats.verifyMovie(target);
             progress.report(100,100);
+            poll(cancelled);
             finished=true;
             return result;
         }finally{if(!finished)target.delete();}
     }
 
-    private static Trim remux(File source,File target,VideoSelection range,boolean removeAudio,Progress progress)throws IOException{
+    private static Trim remux(File source,File target,VideoSelection range,boolean removeAudio,
+                              Progress progress,BooleanSupplier cancelled)throws IOException{
+        File dir=target.getAbsoluteFile().getParentFile();
+        Mp4Tracks.Budget budget=new Mp4Tracks.Budget(LocalLibrary.MAX_MEDIA,dir.getUsableSpace(),OfflineStore.RESERVE);
+        long[] counts={0,0},latest={-1,-1};
+        MediaExtractor audioReader=null;
         MediaExtractor extractor=new MediaExtractor();
         MediaMuxer mux=null;
         Mp4Tracks tracks;
@@ -97,6 +115,13 @@ final class VideoCopies {
             base=extractor.getSampleTime();
             if(base<range.start*1000L||base>=range.end*1000L||
                     (extractor.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)==0)throw new IOException();
+            if(audio>=0){
+                audioReader=new MediaExtractor();
+                audioReader.setDataSource(source.getAbsolutePath());
+                audioReader.selectTrack(audio);
+                audioReader.seekTo(base,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            }
+            poll(cancelled);
             mux=new MediaMuxer(target.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             MediaFormat format=extractor.getTrackFormat(video);
             if(format.containsKey(MediaFormat.KEY_ROTATION))mux.setOrientationHint(format.getInteger(MediaFormat.KEY_ROTATION));
@@ -105,56 +130,82 @@ final class VideoCopies {
             mux.start();
             ByteBuffer data=ByteBuffer.allocateDirect(8*1024*1024);
             MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-            long written=0;
             int previous=-1;
-            for(int pass=0;pass<(audio<0?1:2);pass++){
-                if(pass==1){
-                    extractor.unselectTrack(video);
-                    extractor.selectTrack(audio);
-                    extractor.seekTo(base,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
-                }
-                int count=0;
-                // Keep decode order for B frames. Stop before the first excluded reference frame.
-                while(extractor.getSampleTrackIndex()>=0){
-                    long time=extractor.getSampleTime();
-                    if(time>=range.end*1000L)break;
-                    long pts=range.trimTimeUs(base,time);
-                    if(pts>=0){
-                        int flags=extractor.getSampleFlags();
-                        if((flags&(MediaExtractor.SAMPLE_FLAG_ENCRYPTED|MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME))!=0)
-                            throw new IOException();
-                        data.clear();
-                        int size=extractor.readSampleData(data,0);
-                        written+=size;
-                        if(size<=0||size>data.capacity()||written>256L*1024*1024)throw new IOException();
-                        info.set(0,size,pts,(flags&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);
-                        mux.writeSampleData(pass==0?picture:sound,data,info);
-                        int percent=(int)(100*pts/(range.end*1000L-base));
-                        if(audio>=0)percent=pass*50+percent/2;
-                        if(percent>previous){progress.report(percent,100);previous=percent;}
-                        count++;
+            long untilCheck=0,endUs=range.end*1000L;
+            // Separate cursors keep decode order within each track and interleave
+            // audio with video without staging an entire track in memory.
+            while(true){
+                poll(cancelled);
+                long vt=nextTime(extractor,endUs),at=nextTime(audioReader,endUs);
+                if(vt==endUs&&at==endUs)break;
+                int slot=vt<=at?0:1;
+                MediaExtractor reader=slot==0?extractor:audioReader;
+                long pts=range.trimTimeUs(base,reader.getSampleTime());
+                if(pts>=0){
+                    int flags=reader.getSampleFlags();
+                    if((flags&(MediaExtractor.SAMPLE_FLAG_ENCRYPTED|MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME))!=0)
+                        throw new IOException();
+                    data.clear();
+                    long expected=android.os.Build.VERSION.SDK_INT>=28?reader.getSampleSize():-1;
+                    if(expected>data.capacity())throw new IOException();
+                    int size=reader.readSampleData(data,0);
+                    if(size>data.capacity()||expected>=0&&expected!=size)throw new IOException();
+                    budget.add(size);
+                    if(untilCheck<size){
+                        long free=dir.getUsableSpace()-OfflineStore.RESERVE;
+                        if(free<size)throw new IOException("Trim space");
+                        untilCheck=Math.min(free,8L<<20);
                     }
-                    if(!extractor.advance())break;
+                    untilCheck-=size;
+                    info.set(0,size,pts,(flags&MediaExtractor.SAMPLE_FLAG_SYNC)!=0?MediaCodec.BUFFER_FLAG_KEY_FRAME:0);
+                    mux.writeSampleData(slot==0?picture:sound,data,info);
+                    counts[slot]++;
+                    latest[slot]=Math.max(latest[slot],pts);
+                    int percent=(int)(95*pts/(endUs-base));
+                    if(percent>previous){progress.report(percent,100);previous=percent;}
                 }
-                if(count==0)throw new IOException();
+                reader.advance();
             }
+            if(counts[0]==0||audio>=0&&counts[1]==0)throw new IOException();
+            poll(cancelled);
             mux.stop();
-
         }finally{
             extractor.release();
+            if(audioReader!=null)audioReader.release();
             if(mux!=null)mux.release();
         }
+        budget.finish(target.length());
+        if(dir.getUsableSpace()<OfflineStore.RESERVE)throw new IOException("Trim space");
+        progress.report(95,100);
+        poll(cancelled);
         MediaExtractor copy=new MediaExtractor();
         try{
             copy.setDataSource(target.getAbsolutePath());
-            tracks.verify(types(copy));
-            for(int i=0;i<copy.getTrackCount();i++){
+            String[] output=types(copy);
+            tracks.verify(output);
+            for(int i=0;i<output.length;i++){
+                int slot=output[i].startsWith("video/")?0:1;
                 copy.selectTrack(i);
                 copy.seekTo(0,MediaExtractor.SEEK_TO_NEXT_SYNC);
                 if(copy.getSampleTrackIndex()!=i||copy.getSampleTime()<0)throw new IOException();
+                if(slot==0&&(copy.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_SYNC)==0)throw new IOException();
+                long count=0,last=-1;
+                do{
+                    poll(cancelled);
+                    if(copy.getSampleTrackIndex()!=i||copy.getSampleTime()<0)throw new IOException();
+                    last=Math.max(last,copy.getSampleTime());
+                    count++;
+                }while(copy.advance());
+                // Allow timescale rounding and small AAC edit-list offsets.
+                if(count!=counts[slot]||Math.abs(last-latest[slot])>100000L)
+                    throw new IOException("Incomplete MP4 track");
                 copy.unselectTrack(i);
             }
         }finally{copy.release();}
         return new Trim(base,tracks.audio>=0);
+    }
+
+    private static long nextTime(MediaExtractor reader,long endUs){
+        return reader==null||reader.getSampleTrackIndex()<0?endUs:Math.min(endUs,reader.getSampleTime());
     }
 }

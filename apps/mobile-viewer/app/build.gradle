@@ -8,8 +8,8 @@ android {
         minSdk 26
         targetSdk 34
         buildConfigField 'boolean', 'USB_REVIEW', 'false'
-        versionCode 955
-        versionName '0.10.53'
+        versionCode 956
+        versionName '0.10.54'
     }
     buildTypes {
         debug {

@@ -1,0 +1,119 @@
+package de.eaglemobile.viewer;
+
+import android.app.Instrumentation;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.os.*;
+import android.view.*;
+import android.view.inspector.WindowInspector;
+import android.widget.*;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.*;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.*;
+import org.json.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public final class DownloadInputTest {
+    private final Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+    private View search(View v,String key){
+        if(!v.isShown())return null; if(v instanceof EditText && key.equals(((EditText)v).getHint()))return v;
+        if((key.equals("Apply")||key.equals("Undo"))&&v instanceof TextView&&!(v instanceof Button))return null;
+        if(key.equals(v.getContentDescription()))return v;
+        if(v instanceof TextView && ((TextView)v).getText().toString().toLowerCase(Locale.ROOT).startsWith(key.toLowerCase(Locale.ROOT)))return v;
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++){View r=search(g.getChildAt(i),key);if(r!=null)return r;}
+        }
+        return null;
+    }
+    private void use(String text,java.util.function.Consumer<View> action){
+        long end=SystemClock.elapsedRealtime()+45000;
+        do{
+            boolean[] ok={false};
+            ins.runOnMainSync(()->{
+                for(View root:WindowInspector.getGlobalWindowViews()){
+                    if(!root.hasWindowFocus())continue;
+                    View found=search(root,text);
+                    if(found!=null&&found.isEnabled()){action.accept(found);ok[0]=true;return;}
+                }
+            });
+            if(ok[0])return;
+            SystemClock.sleep(250);
+        }while(SystemClock.elapsedRealtime()<end);
+        throw new AssertionError("Missing UI: "+text);
+    }
+    private void click(String text){use(text,v->{
+        if(v.getParent() instanceof ListView){
+            ListView l=(ListView)v.getParent();int i=l.getPositionForView(v);
+            assertTrue(l.performItemClick(v,i,l.getItemIdAtPosition(i)));
+        }else assertTrue(v.performClick());
+    });}
+    private void seen(String text){use(text,v->{});}
+    private void mark(String stage){Bundle b=new Bundle();b.putString("step",stage);ins.sendStatus(2,b);}
+    private static final String URL="https://cdn.jsdelivr.net/gh/Tintos-ui/WingShelf@f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/count.mpd";
+    @Test public void downloadInput()throws Exception{
+        Context app=ins.getTargetContext();
+        Connection owner=LocalLibrary.create(app.getFilesDir(),"Downloader lab","");
+        new Connection.Store(app).save(owner);
+        assertEquals(URL,CaptureSource.checked(URL).toASCIIString());mark("exact validator accepted @ in path");
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            scenario.onActivity(a->a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            click("Add media");click("Web video downloader");
+            String hint="HTTPS page or media link";
+            int[] point=new int[2];boolean[] blocked={false},visible={false};
+            use(hint,v->{
+                blocked[0]=((((WindowManager.LayoutParams)v.getRootView().getLayoutParams()).flags&WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)!=0);
+                v.getLocationOnScreen(point);point[0]+=v.getWidth()/2;point[1]+=v.getHeight()/2;
+            });
+            mark("ALT_FOCUSABLE_IM="+blocked[0]);
+            long now=SystemClock.uptimeMillis();
+            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+                MotionEvent motion=MotionEvent.obtain(now,SystemClock.uptimeMillis(),action,point[0],point[1],0);
+                motion.setSource(InputDevice.SOURCE_TOUCHSCREEN);ins.sendPointerSync(motion);motion.recycle();
+            }
+            for(int i=0;i<50&&!visible[0];i++){SystemClock.sleep(300);use(hint,v->visible[0]=v.hasFocus()&&v.getRootWindowInsets().isVisible(WindowInsets.Type.ime()));}
+            mark("imeVisible="+visible[0]);
+            use(hint,v->{
+                EditText field=(EditText)v;
+                android.content.ClipboardManager clipboard=app.getSystemService(android.content.ClipboardManager.class);
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("fixture",URL));
+                assertTrue(field.onTextContextMenuItem(android.R.id.paste));assertEquals(URL,field.getText().toString());
+            });
+            seen("Request to cdn.jsdelivr.net");seen("Download DASH for review");mark("context paste exact DASH target");
+            if(visible[0]){
+                ins.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                for(int i=0;i<40&&visible[0];i++){SystemClock.sleep(250);use(hint,v->visible[0]=v.getRootWindowInsets().isVisible(WindowInsets.Type.ime()));}
+                assertFalse(visible[0]);
+                use(hint,v->assertEquals(URL,((EditText)v).getText().toString()));
+                mark("Back hid keyboard, retained URL and sheet");
+            }else fail("No soft keyboard on touch device");
+            use(hint,v->{EditText field=(EditText)v;field.setSelection(URL.indexOf("/count"));});
+            ins.sendKeyDownUpSync(KeyEvent.KEYCODE_SPACE);
+            use(hint,v->assertEquals(URL.replace("vod/","vod /"),((EditText)v).getText().toString()));
+            seen("Remove the space or line break at position 93");
+            ins.sendKeyDownUpSync(KeyEvent.KEYCODE_DEL);
+            seen("Download DASH for review");mark("cursor insertion and deletion");
+            use(hint,v->{((EditText)v).getText().clear();assertEquals(0,((EditText)v).length());});
+            assertFalse(blocked[0]);mark("cleared");
+            use(hint,v->{
+                EditText field=(EditText)v;
+                app.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("fixture",URL.replace("vod/","vod\n/")));
+                assertTrue(field.onTextContextMenuItem(android.R.id.paste));
+            });
+            seen("Remove the space or line break at position 93");mark("line break blocked before network");
+            if("true".equals(InstrumentationRegistry.getArguments().getString("publicDash"))){
+                use(hint,v->{EditText f=(EditText)v;f.selectAll();
+                    app.getSystemService(android.content.ClipboardManager.class).setPrimaryClip(android.content.ClipData.newPlainText("fixture",URL));
+                    assertTrue(f.onTextContextMenuItem(android.R.id.paste));assertEquals(URL,f.getText().toString());
+                });
+                mark("external fixture requested");click("Download DASH for review");
+                seen("File downloaded for review");mark("verified video ready to save");
+            }
+        }
+    }
+}

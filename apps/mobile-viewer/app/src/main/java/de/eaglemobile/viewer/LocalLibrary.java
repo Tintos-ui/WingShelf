@@ -193,7 +193,11 @@ final class LocalLibrary {
         return copy(in,part,max,()->false);
     }
     private static String copy(InputStream in,File part,long max,BooleanSupplier stop)throws Exception{
+        return copy(in,part,max,stop,false);
+    }
+    private static String copy(InputStream in,File part,long max,BooleanSupplier stop,boolean planned)throws Exception{
         checkImport(stop);
+        if(planned)CaptureSource.requireSpace(part.getParentFile().getUsableSpace(),max);
         require(in != null, "Could not open this file.");
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         long count = 0, available = Math.max(0,part.getParentFile().getUsableSpace() - OfflineStore.RESERVE);
@@ -205,6 +209,7 @@ final class LocalLibrary {
                 count += n;
                 require(count <= max, "Media exceeds the allowed size.");
                 require(count <= available, "Not enough free storage.");
+                if(planned)CaptureSource.requireSpace(part.getParentFile().getUsableSpace(),max-count+n);
                 out.write(buffer,0,n);
                 sha.update(buffer,0,n);
             }
@@ -238,9 +243,13 @@ final class LocalLibrary {
         Files.createDirectories(incoming.toPath());
         File part = File.createTempFile("local-", ".part", incoming);
         try {
-            String digest = copy(in,part,reviewedDigest==null?MAX_MEDIA:CaptureSource.MAX_BYTES,stop);
+            boolean large=reviewedDigest!=null&&expectedSize>CaptureSource.MAX_BYTES;
+            if(large)require(expectedSize<=MAX_MEDIA&&"video/mp4".equals(mime),"Invalid large video preview.");
+            long limit=reviewedDigest==null?MAX_MEDIA:(large?expectedSize:CaptureSource.MAX_BYTES);
+            String digest=copy(in,part,limit,stop,large);
             if(reviewedDigest!=null&&!reviewedDigest.equals(digest))throw new ChangedPreview();
             String ext=MediaFormats.local(part,filename,mime),id=id();
+            if(large)require("mp4".equals(ext),"Expected an MP4 preview.");
             require(expectedSize<0 || part.length()==expectedSize, "The provider returned an incomplete file. Try again.");
             JSONObject values = EmbeddedMetadata.inspect(part, "." + ext).getJSONObject("values");
             long now = System.currentTimeMillis();
@@ -268,6 +277,7 @@ final class LocalLibrary {
                 require(!off.target(file).exists(), "Media already exists.");
                 // Finish this atomic publication once it has started.
                 checkImport(stop);
+                if(large)CaptureSource.requireSpace(off.freeBytes(),0);
                 off.finalizeFile(part,file);
                 try { save(off, doc); }
                 catch (Exception failed) {

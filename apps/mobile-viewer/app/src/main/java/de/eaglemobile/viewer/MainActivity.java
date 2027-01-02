@@ -48,7 +48,8 @@ public final class MainActivity extends Activity {
     private void closePeople(){if(people!=null){people.close();people=null;}}
     private DeviceAiStatus deviceAI;
     private android.app.Dialog scratchLab;
-    private void closeLocalAI(){if(vision!=null){vision.close();vision=null;}if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
+    private VisionPicker visionPicker;
+    private void closeLocalAI(){if(visionPicker!=null){visionPicker.close();visionPicker=null;}if(vision!=null){vision.close();vision=null;}if(scratchLab!=null){scratchLab.dismiss();scratchLab=null;}if(deviceAI!=null){deviceAI.close();deviceAI=null;}if(localAI!=null){localAI.close();localAI=null;}}
     private FrameLayout root, webSlot;
     private LinearLayout viewer, nativeBar;
     private boolean nativeFocus=false;
@@ -68,6 +69,7 @@ public final class MainActivity extends Activity {
     private SurfaceView scanSurface;
     private volatile String screen="";private String message="";
     private volatile boolean online=false;
+    private volatile LocalLibraryOrganization.Removal folderUndo;
     private volatile BulkMetadata.Undo batchUndo;
     private boolean foreground=false, checking=false, pairing=false, loaded=false, retryPage=false;
     private volatile boolean destroyed=false;
@@ -578,6 +580,9 @@ public final class MainActivity extends Activity {
             status.put("metadataInspector",true).put("libraryInsights",true).put("standalone",bound.local())
                   .put("mediaHealth",bound.local()).put("mediaDiagnostics",true).put("mediaTools",local&&snapshot!=null).put("bulkMetadata",bound.local());
             EditJournal j=editJournal;
+            LocalLibraryOrganization.Removal removal=folderUndo;
+            if(bound.local()&&local&&removal!=null&&removal.available(off,trash)&&snapshot==off.current)
+                status.put("folderUndo",removal.name);
             BulkMetadata.Undo undo=batchUndo;
             if(bound.local()&&local&&undo!=null&&undo.matches(off)&&snapshot!=null&&undo.version.equals(snapshot.file.getName()))
                 status.put("batchUndo",new JSONObject().put("version",undo.version).put("count",undo.count()));
@@ -754,6 +759,7 @@ public final class MainActivity extends Activity {
                     VideoTools.show(this,offlineStore,standalone(),id,syncExecutor,this::refreshDeviceGallery);
                 return;
             }
+            if("folder-remove".equals(action)||"folder-undo".equals(action)){folderChange(request,action);return;}
             if("undo-batch".equals(action)){confirmBatchUndo(request);return;}
             if("bulk-metadata".equals(action)&&standalone()){editLocalBatch(request,action);return;}
             if("storage-overview".equals(action)){showStorageOverview(true);return;}
@@ -1021,6 +1027,28 @@ public final class MainActivity extends Activity {
             });
         }catch(Exception e){metadataBusy=false;metadataWriting=false;organizationResult(kind,false,e.getMessage());}
     }
+    void chooseVision(List<String> prior){
+        OfflineStore off=offlineStore;
+        if(off==null||off.current==null||!previewingHome(connection)||!visionCurrent(off,off.current,prior))return;
+        OfflineStore.Snapshot snap=off.current;
+        LocalTrashStore trash=localTrash;
+        closeLocalAI();
+        deviceLibraries.task("Reading local media list",()->VisionPicker.eligible(off,snap,trash.hidden()),rows->{
+            if(!previewingHome(connection)||!visionCurrent(off,snap,prior))return;
+            visionPicker=new VisionPicker(this,rows,prior,ids->{
+                if(!previewingHome(connection)||!visionCurrent(off,snap,ids))return;
+                closeLocalAI();vision=new VisionSheet(this,off,ids,true);
+            });
+        });
+    }
+    boolean reviewedUndo(){
+        return BuildConfig.USB_REVIEW&&batchUndo!=null&&"reviewed metadata".equals(batchUndo.field)&&undoAvailable(batchUndo);
+    }
+    void undoReviewed(){
+        if(!reviewedUndo())return;
+        try{confirmBatchUndo(new JSONObject().put("libraryKey",batchUndo.library).put("version",batchUndo.version));}
+        catch(JSONException ignored){}
+    }
     void openVisionSetup(Connection expected){
         OfflineStore off=offlineStore;
         if(connection==expected&&off!=null&&off.current!=null&&visionCurrent(off,off.current,Collections.emptyList())){
@@ -1029,8 +1057,8 @@ public final class MainActivity extends Activity {
         }
     }
     boolean visionCurrent(OfflineStore off,OfflineStore.Snapshot snap,List<String> ids){
-        if(Build.VERSION.SDK_INT<29||(!BuildConfig.USB_REVIEW&&!ids.isEmpty())||!foreground||destroyed||!"viewer".equals(screen)||!standalone()
-                ||!offlineView||offlineStore!=off||off.current!=snap||!snap.localLibrary||localTrash==null
+        if(Build.VERSION.SDK_INT<29||!foreground||destroyed||!standalone()
+                ||!(previewingHome(connection)||("viewer".equals(screen)&&offlineView))||offlineStore!=off||off.current!=snap||!snap.localLibrary||localTrash==null
                 ||!off.deviceId.equals(connection.deviceId)||librarySwitchBlocked()||!offlineReady
                 ||(!ids.isEmpty()&&!canEdit()))return false;
         try{
@@ -1052,14 +1080,14 @@ public final class MainActivity extends Activity {
             ui.post(()->{
                 if(!currentLibrary(bound,epoch))return;
                 deviceWriting(false);
-                if(result!=null){batchUndo=result;refreshDeviceGallery();}
+                if(result!=null){batchUndo=result;if(previewingHome(bound))showConnection("");else refreshDeviceGallery();}
                 Toast.makeText(this,result!=null?"Saved on this device. Undo from Gallery actions.":
                         "Nothing saved. Check titles, tag limits and library changes.",Toast.LENGTH_LONG).show();
             });
         });
     }
     private boolean undoAvailable(BulkMetadata.Undo undo){
-        return foreground&&"viewer".equals(screen)&&offlineView&&standalone()&&canEdit()
+        return foreground&&(("viewer".equals(screen)&&offlineView)||(BuildConfig.USB_REVIEW&&previewingHome(connection)&&undo!=null&&"reviewed metadata".equals(undo.field)))&&standalone()&&canEdit()
                 &&undo!=null&&undo==batchUndo&&undo.matches(offlineStore);
     }
     private void confirmBatchUndo(JSONObject request){
@@ -1091,12 +1119,68 @@ public final class MainActivity extends Activity {
                             boolean expired=!saved&&!undo.matches(off);
                             if(saved||expired)batchUndo=null;
                             deviceWriting(false);
-                            if(saved)refreshDeviceGallery();
+                            if(saved){if(previewingHome(bound))showConnection("");else refreshDeviceGallery();}
                             Toast.makeText(this,saved?"Batch undone.":expired?
                                     "Library changed. Reopen it to see the latest edits.":"Could not undo. Check storage and try again.",Toast.LENGTH_LONG).show();
                         });
                     });
                 }).show();
+    }
+    private void folderChange(JSONObject request,String kind){
+        Connection bound=connection;
+        OfflineStore off=offlineStore;
+        LocalTrashStore trash=localTrash;
+        int epoch=generation;
+        boolean restore="folder-undo".equals(kind);
+        LocalLibraryOrganization.Removal previous=folderUndo;
+        if(!standalone()||!offlineView||!canEdit()||!readyForChange()||trash==null||off==null||
+                off.current==null||displayedSnapshot!=off.current||!off.deviceId.equals(request.optString("libraryKey"))||
+                !off.current.file.getName().equals(request.optString("version"))||
+                (restore&&(previous==null||!previous.available(off,trash)))){
+            organizationResult(kind,false,"Library changed or busy. Reopen Folder Manager.");
+            return;
+        }
+        deviceWriting(true);
+        syncExecutor.execute(()->{
+            try{
+                LocalLibraryOrganization.Removal plan=restore?previous:LocalLibraryOrganization.Removal.preview(
+                        off,trash,organizationStore(bound),bound.deviceId,request.getString("version"),request.getString("id"));
+                ui.post(()->{
+                    if(!currentLibrary(bound,epoch))return;
+                    deviceWriting(false);
+                    if(!foreground||!"viewer".equals(screen)){organizationResult(kind,false,"Cancelled.");return;}
+                    new AlertDialog.Builder(this).setTitle(bound.displayName())
+                        .setMessage(restore?"Restore “"+plan.name+"”, its original assignments and hierarchy?":plan.detail())
+                        .setNegativeButton("Cancel",(d,w)->organizationResult(kind,false,"Cancelled."))
+                        .setOnCancelListener(d->organizationResult(kind,false,"Cancelled."))
+                        .setPositiveButton(restore?"Restore folder":"Remove folder",(d,w)->{
+                            if(!currentLibrary(bound,epoch))return;
+                            if(!readyForChange()||!canEdit()||!offlineView||off!=offlineStore||trash!=localTrash||
+                                    (restore&&previous!=folderUndo)){
+                                organizationResult(kind,false,"Library changed. Reopen Folder Manager.");return;
+                            }
+                            deviceWriting(true);
+                            syncExecutor.execute(()->{
+                                String error=null;
+                                try{
+                                    if(restore)plan.undo(off,trash);
+                                    else plan.apply(off,trash,organizationStore(bound));
+                                }catch(Exception e){error=e.getMessage()==null?"Could not update folder.":e.getMessage();}
+                                final String failure=error;
+                                ui.post(()->{
+                                    if(!currentLibrary(bound,epoch))return;
+                                    if(failure==null){folderUndo=restore?null:plan;batchUndo=null;}
+                                    deviceWriting(false);
+                                    organizationResult(kind,failure==null,failure!=null?failure:restore?"Folder restored.":"Folder removed. All media kept.");
+                                    if(failure==null)refreshDeviceGallery();
+                                });
+                            });
+                        }).show();
+                });
+            }catch(Exception e){
+                ui.post(()->{if(currentLibrary(bound,epoch)){deviceWriting(false);organizationResult(kind,false,e.getMessage());}});
+            }
+        });
     }
     private void editLocalBatch(JSONObject request,String kind){
         Connection bound=connection;OfflineStore off=offlineStore;int epoch=generation;
@@ -1199,6 +1283,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void prepareOffline(Connection c){
+        folderUndo=null;
         storageWarning="";offlineStore=null;localTrash=null;editJournal=null;offlineReady=false;authInvalid=c.disconnected&&!c.local();displayedSnapshot=null;
         editingAllowed=!c.disconnected&&syncPrefs().getBoolean(prefsKey("editingAllowed"),false);metadataSupported=false;tagCatalogSupported=false;tagOrganizationSupported=false;lastMetadataSuccess=syncPrefs().getLong(prefsKey("lastMetadataSuccess"),0);folderCatalog=null;catalogFailed=false;selectedFolders.clear();syncAll=syncPrefs().getBoolean(prefsKey("all"),false);autoSync=syncPrefs().getBoolean(prefsKey("auto"),false);
         if(c.local()){editingAllowed=true;tagOrganizationSupported=true;tagCatalogSupported=true;}

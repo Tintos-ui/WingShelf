@@ -33,7 +33,7 @@ async function setup(t,offline=false,standalone=false,thirdImage=false,twoStills
   const globals = {
     document, location:new URL(offline ? 'https://offline-'+'a'.repeat(24)+'.eagle.invalid/?native=1' :
       'http://192.0.2.1:41732/?native=1'),
-    window:{localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v)},innerWidth:390,innerHeight:850,visualViewport:{scale:1},
+    window:{localStorage:{getItem:key=>storage.get(key),removeItem:key=>storage.delete(key),setItem:(k,v)=>storage.set(k,v)},innerWidth:390,innerHeight:850,visualViewport:{scale:1},
       scrollY:0,scrollTo(x,y){this.scrollY=y;},scrollBy(){},
       requestAnimationFrame:cb=>setTimeout(cb,5),cancelAnimationFrame:clearTimeout},
     matchMedia:()=>({matches:false,addEventListener(){}}),requestAnimationFrame:cb=>setTimeout(cb,0),
@@ -969,4 +969,42 @@ test('single and batch manual selections carry only the reviewed snapshot and ex
   assert.equal(window.eagleMobileTakeAction(),null);
   await update({syncing:true});
   assert($('people-selection').hidden);
+});
+
+test('the last action shortcut and saved rating are independently removable',async t=>{
+  const {$}=await setup(t,true,true);
+  $('edit-gallery').click();
+  await $('select-all').click();
+  $('bulk-metadata-open').click();
+  $('bulk-choose-rating').click();
+  $('bulk-rating').value='5';
+  $('bulk-metadata-apply').click();
+  assert.equal(window.eagleMobileTakeAction().value,5);
+  window.eagleMobileOrganizationResult({kind:'bulk-metadata',ok:true});
+  await until(()=>!$('bulk-repeat').hidden&&!$('select-all').disabled);
+  $('bulk-repeat').click();
+  assert.match($('quick-list').textContent,/Last action shortcut/);
+  $('quick-save').click();
+  $('quick-list').querySelector('[aria-label="Clear last action shortcut Rate 5 / 5…"]').click();
+  assert($('bulk-repeat').hidden);
+  assert.match($('quick-list').textContent,/Rating · 5/);
+  $('quick-list').querySelector('[aria-label="Remove Rating · 5"]').click();
+  assert.equal($('quick-list').textContent,'');
+  assert.equal(window.eagleMobileTakeAction(),null);
+});
+
+test('review a local folder removal, cancel, then request a snapshot-bound undo',async t=>{
+  const {$,update}=await setup(t,true,true);
+  $('folder-manager-open').click();
+  await until(()=>!$('folder-create-root').disabled);
+  $('folder-manager-list').querySelector('[aria-label="Edit Alpine"]').click();
+  assert(!$('folder-remove').hidden);
+  $('folder-remove').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'folder-remove',id:'B',libraryKey:'demo',version:'snapshot-01.json'});
+  window.eagleMobileOrganizationResult({kind:'folder-remove',ok:false,error:'Cancelled.'});
+  assert.equal($('folder-edit-feedback').textContent,'Cancelled.');
+  $('folder-edit-close').click();
+  await update({folderUndo:'Alpine',metadataVersion:'snapshot-02.json'});
+  $('folder-manager-status').querySelector('a').click();
+  assert.deepEqual(window.eagleMobileTakeAction(),{kind:'folder-undo',libraryKey:'demo',version:'snapshot-02.json'});
 });

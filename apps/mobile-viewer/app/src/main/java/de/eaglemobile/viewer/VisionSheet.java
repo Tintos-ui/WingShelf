@@ -34,7 +34,11 @@ final class VisionSheet {
     private AlertDialog confirm;
 
     VisionSheet(MainActivity activity,OfflineStore off,List<String> selected){
-        if(!BuildConfig.USB_REVIEW&&!selected.isEmpty())throw new IllegalArgumentException();
+        this(activity,off,selected,false);
+    }
+    VisionSheet(MainActivity activity,OfflineStore off,List<String> selected,boolean localPreview){
+        if(!BuildConfig.USB_REVIEW&&!localPreview&&!selected.isEmpty())throw new IllegalArgumentException();
+        if(localPreview&&(selected.isEmpty()||selected.size()>4||!activity.previewingHome(activity.activeLibrary())))throw new IllegalArgumentException();
         link=new VisionLink(49523,BuildConfig.USB_REVIEW&&!selected.isEmpty());
         owner=activity;store=off;snapshot=off.current;selection=selected;
         body=new LinearLayout(owner);body.setOrientation(LinearLayout.VERTICAL);
@@ -46,7 +50,29 @@ final class VisionSheet {
         dialog.show();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         body.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        home();
+        if(localPreview)run("Preparing private previews on this phone",60,()->{
+            List<VisionFrames> prepared=VisionFrames.prepare(store,snapshot,selection);
+            return ()->{batch.addAll(prepared);localReview();};
+        });
+        else home();
+    }
+    private void localReview(){
+        clear();
+        label("Local preview · "+batch.size()+" selected");
+        label("Nothing sent or saved. Only the frames below would be used. Video samples may miss short actions.");
+        int bytes=0,frames=0;
+        for(VisionFrames item:batch){
+            pictures(item);
+            for(byte[] frame:item.frames){frames++;bytes+=frame.length;}
+        }
+        label(frames+(frames==1?" JPEG preview · ":" JPEG previews · ")+((bytes+1023)/1024)+" KiB · No audio or original files");
+        button("Change selection",()->owner.chooseVision(selection));
+        if(BuildConfig.USB_REVIEW){
+            label("Development test only · Check a trusted isolated runner. A separate confirmation is required before sending.");
+            button("Check USB runner",this::home);
+        }else{
+            label("AI suggestions unavailable · This build cannot send media or run a model. Close to discard previews.");
+        }
     }
     private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
     private void clear(){body.removeAllViews();scroll.scrollTo(0,0);}
@@ -64,6 +90,7 @@ final class VisionSheet {
         label("USB · One session · No background access");
         label("Start the isolated WingShelf runner on a trusted PC. Enter its private invitation. Pairing checks local vision models before any other action.");
         if(selection.isEmpty())label("Connection check only. No media, file names or prompts will be sent. Close to disconnect. Never enable USB debugging for an unknown computer.");
+        dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
         EditText pin=new EditText(owner);
         pin.setContentDescription("USB invitation");pin.setHint("One-time invitation");pin.setSingleLine();
         pin.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -104,6 +131,7 @@ final class VisionSheet {
                             label("The runner confirmed model loading. Inference and image quality have not been tested.");
                             new Thread(link::close).start();
                         }
+                        else if(!batch.isEmpty())preview();
                         else run("Preparing private previews on this phone",60,()->{
                             List<VisionFrames> prepared=VisionFrames.prepare(store,snapshot,selection);
                             return ()->{batch.addAll(prepared);preview();};
@@ -133,7 +161,7 @@ final class VisionSheet {
         button("Send "+batch.size()+" selected to this PC",()->analyze(0));
     }
     private void analyze(int n){
-        if(n==batch.size()){new Thread(link::close).start();review();return;}
+        if(n==batch.size()&&BuildConfig.USB_REVIEW){new Thread(link::close).start();review();return;}
         if(!BuildConfig.USB_REVIEW){close();return;}
         VisionFrames sample=batch.get(n);
         run("Analyzing "+(n+1)+" of "+batch.size()+" · "+provenance,160,()->{
@@ -165,7 +193,13 @@ final class VisionSheet {
                     next.run();
                 });
             }catch(Exception e){
-                ui.post(()->{if(!closed&&ticket==generation)fail(title+" failed. Check the isolated Linux runner, invitation, eligible model and PC memory.");});
+                ui.post(()->{if(!closed&&ticket==generation){
+                    if(title.startsWith("Preparing private")){
+                        generation++;clear();label("Preview unavailable. Check that each original is accessible and supported. Nothing was sent or saved.");
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText("Close");
+                        if(owner.previewingHome(owner.activeLibrary()))button("Change selection",()->owner.chooseVision(selection));
+                    }else fail(title+" failed. Check the isolated Linux runner, invitation, eligible model and PC memory.");
+                }});
             }
         });
     }
@@ -193,6 +227,7 @@ final class VisionSheet {
     }
     private interface Edit{void collect(Map<String,JSONObject> changes)throws Exception;}
     private void review(){
+        if(!BuildConfig.USB_REVIEW||!active())return;
         clear();label("Review · "+provenance+" · Nothing saved");
         label("Include each item explicitly. Tags merge. Titles and descriptions are opt-in.");
         List<Edit> edits=new ArrayList<>();
@@ -245,7 +280,7 @@ final class VisionSheet {
                 }
             }catch(Exception bad){Toast.makeText(owner,"Include items and check the selected fields.",Toast.LENGTH_LONG).show();return;}
             confirm=new AlertDialog.Builder(owner).setTitle("Apply to "+changes.size()+" on this device?")
-                .setMessage(summary+"Undo from Gallery actions before another edit. Originals stay unchanged.")
+                .setMessage(summary+"Undo before another edit. Originals stay unchanged.")
                 .setNegativeButton("Back",null).setPositiveButton("Apply",(d,w)->{
                     if(active())owner.applyVision(store,snapshot,selection,changes);
                     close();

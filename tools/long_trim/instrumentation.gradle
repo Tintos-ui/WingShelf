@@ -1,0 +1,9 @@
+// Only for the isolated synthetic long-trim test. The normal test APK is unchanged.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.android.sourceSets.androidTest.java.srcDir(
+                new File(project.rootDir, '../../tools/long_trim/android'))
+        }
+    }
+}

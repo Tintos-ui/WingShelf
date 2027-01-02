@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
+import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
@@ -32,7 +33,15 @@ final class CaptureSource {
     }
     static URI checked(String input)throws Problem{
         if(input!=null&&input.length()<=4096)try{
-            URI uri=new URI(input.trim());
+            String address=input.trim();
+            for(int i=0;i<address.length();i++){
+                char c=address.charAt(i);
+                if(Character.isWhitespace(c)||Character.isSpaceChar(c))
+                    throw new Problem("Remove the space or line break at position "+(i+1)+" in the link.");
+                if(Character.getType(c)==Character.FORMAT||Character.isISOControl(c))
+                    throw new Problem("Remove the invisible character at position "+(i+1)+" in the link.");
+            }
+            URI uri=new URI(address);
             String h=uri.getHost();
             if(h==null)throw new URISyntaxException("","Missing host");
             h=h.toLowerCase(Locale.ROOT);
@@ -356,10 +365,17 @@ final class CaptureSource {
         return preview(address,file,cancelled,progress,false);
     }
     Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly)throws IOException{
+        return preview(address,file,cancelled,progress,videoOnly,0);
+    }
+    static final class ApprovalRequired extends IOException{
+        final long bytes;
+        ApprovalRequired(long size){bytes=size;}
+    }
+    Preview preview(URI address,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly,long approved)throws IOException{
         URI uri=checked(address.toASCIIString());
         if(stream(uri))throw new Problem(STREAM_HELP);
         HttpsURLConnection c=open(uri,cancelled);
-        try{return response(c,uri,file,cancelled,progress,videoOnly);}
+        try{return response(c,uri,file,cancelled,progress,videoOnly,approved);}
         finally{active=null;c.disconnect();}
     }
     int fetch(URI address,OutputStream out,int max,BooleanSupplier stop,IntConsumer progress)throws IOException{
@@ -391,7 +407,10 @@ final class CaptureSource {
     static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress)throws IOException{
         return response(c,uri,file,cancelled,progress,false);
     }
-    private static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly)throws IOException{
+    static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly)throws IOException{
+        return response(c,uri,file,cancelled,progress,videoOnly,0);
+    }
+    static Preview response(HttpsURLConnection c,URI uri,File file,BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly,long approved)throws IOException{
         int status=c.getResponseCode();
         if(status==301||status==302||status==303||status==307||status==308){
             String target=c.getHeaderField("Location");
@@ -403,8 +422,18 @@ final class CaptureSource {
         if(status!=200)throw new Problem("HTTP "+status+". No file was saved.");
         String mime=c.getContentType();
         mime=mime==null?"application/octet-stream":mime.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+        long size=c.getContentLengthLong();
+        if(videoOnly&&size>MAX_BYTES&&("video/mp4".equals(mime)||"application/mp4".equals(mime))){
+            if(c.getHeaderField("Transfer-Encoding")!=null||
+                    (c.getContentEncoding()!=null&&!"identity".equalsIgnoreCase(c.getContentEncoding())))
+                throw new Problem("Large videos need a fixed, unencoded response.");
+            if(size>LocalLibrary.MAX_MEDIA)throw new Problem("This video exceeds the 2 GiB library limit.");
+            requireSpace(file.getParentFile().getUsableSpace(),2*size);
+            if(approved!=size)throw new ApprovalRequired(size);
+        }
+        if(cancelled.getAsBoolean())throw new InterruptedIOException();
         try(InputStream in=new BufferedInputStream(c.getInputStream())){
-            return read(uri,mime,c.getContentLengthLong(),in,file,cancelled,progress,videoOnly);
+            return read(uri,mime,size,in,file,cancelled,progress,videoOnly);
         }
     }
     static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled)throws IOException{
@@ -416,6 +445,18 @@ final class CaptureSource {
     }
     private static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
                                 IntConsumer progress,boolean videoOnly)throws IOException{
+        return read(uri,mime,knownSize,in,file,cancelled,progress,videoOnly,()->file.getParentFile().getUsableSpace());
+    }
+
+    // Free space is a moving upper bound, never a reservation. Keep room for the
+    // catalog snapshot and filesystem overhead in addition to the normal reserve.
+    static void requireSpace(long free,long pending)throws Problem{
+        long margin=OfflineStore.RESERVE+OfflineStore.MAX_JSON+(8L<<20);
+        if(pending<0||free<margin||pending>free-margin)throw new Problem("Not enough free storage for preview and save.");
+    }
+
+    static Preview read(URI uri,String mime,long knownSize,InputStream in,File file,BooleanSupplier cancelled,
+                        IntConsumer progress,boolean videoOnly,LongSupplier free)throws IOException{
         if(stream(uri)||mime.equals("application/vnd.apple.mpegurl")||mime.equals("application/x-mpegurl")||
                 mime.equals("application/dash+xml")||mime.equals("video/mp2t"))throw new Problem(STREAM_HELP);
         // Normalize transport labels only. ImportQueue still checks the signature,
@@ -425,31 +466,60 @@ final class CaptureSource {
         boolean html="text/html".equals(mime)||"application/xhtml+xml".equals(mime);
         if(!html&&!MediaFormats.accepts(mime)&&!"image/jpg".equals(mime)&&!"video/x-m4v".equals(mime)&&!"video/mkv".equals(mime))
             throw new Problem("Share a supported image or video, or a page linking to one.");
-        if(!html&&knownSize>MAX_BYTES)throw new Problem("For files over 128 MB, download in the browser and import from Files.");
+        boolean large=!html&&knownSize>MAX_BYTES;
+        if(large){
+            if(!videoOnly||!"video/mp4".equals(mime))
+                throw new Problem("Over 128 MiB, use a direct MP4 in Web video downloader or import from Files.");
+            if(knownSize>LocalLibrary.MAX_MEDIA)throw new Problem("This video exceeds the 2 GiB library limit.");
+            if(!file.isFile()||file.length()!=0)throw new Problem("Expected an empty preview file.");
+        }
+        boolean complete=false;
+        try{
+            if(large)requireSpace(free.getAsLong(),2*knownSize);
+            Preview result=transfer(uri,mime,knownSize,in,file,cancelled,progress,videoOnly,free,html,large);
+            if(large){
+                requireSpace(free.getAsLong(),knownSize);
+                try{
+                    if(!"mp4".equals(ImportQueue.format(file,mime)))throw new IOException();
+                }catch(Exception bad){throw new Problem("Expected a complete MP4 video.");}
+                if(cancelled.getAsBoolean())throw new InterruptedIOException();
+            }
+            complete=true;
+            return result;
+        }finally{
+            if(large&&!complete)file.delete(); // WebCapture also cleans up its scratch file.
+        }
+    }
+    private static Preview transfer(URI uri,String mime,long knownSize,InputStream in,File file,
+            BooleanSupplier cancelled,IntConsumer progress,boolean videoOnly,LongSupplier free,
+            boolean html,boolean large)throws IOException{
         java.security.MessageDigest digest;
         try{digest=java.security.MessageDigest.getInstance("SHA-256");}
         catch(java.security.NoSuchAlgorithmException exception){throw new IOException(exception);}
-        int total=0,reported=0;
+        long total=0,reported=0;
         byte[] buffer=new byte[32768];
-        long deadline=System.nanoTime()+120000000000L;
+        // Existing two-minute budget plus one second per additional MiB, bounded by MAX_MEDIA.
+        long extra=large?(knownSize-MAX_BYTES+(1L<<20)-1)>>20:0;
+        long deadline=System.nanoTime()+(120+extra)*1_000_000_000L;
         ByteArrayOutputStream page=html?new ByteArrayOutputStream():null;
         try(OutputStream out=html?page:new BufferedOutputStream(new FileOutputStream(file))){
             while(true){
-                if(cancelled.getAsBoolean()||System.nanoTime()>deadline)throw new InterruptedIOException();
+                if(cancelled.getAsBoolean()||System.nanoTime()-deadline>=0)throw new InterruptedIOException();
                 if(html&&total==MAX_PAGE)break;
-                int n=in.read(buffer,0,html?Math.min(buffer.length,MAX_PAGE-total):buffer.length);
-                if(cancelled.getAsBoolean()||System.nanoTime()>deadline)throw new InterruptedIOException();
+                int n=in.read(buffer,0,html?Math.min(buffer.length,MAX_PAGE-(int)total):buffer.length);
+                if(cancelled.getAsBoolean()||System.nanoTime()-deadline>=0)throw new InterruptedIOException();
                 if(n<0)break;
                 if(n==0)throw new InterruptedIOException();
                 total+=n;
                 if(knownSize>=0&&total>knownSize)throw new Problem("Unexpected response length.");
                 if(!html)digest.update(buffer,0,n);
-                if(total>MAX_BYTES)throw new Problem("File exceeds the 128 MB capture limit.");
-                if(!html&&file.getParentFile().getUsableSpace()<64L*1024*1024+n)
+                if(!large&&total>MAX_BYTES)throw new Problem("File exceeds the 128 MB capture limit.");
+                if(large)requireSpace(free.getAsLong(),2*knownSize-total+n);
+                else if(!html&&free.getAsLong()<OfflineStore.RESERVE+n)
                     throw new Problem("Not enough free storage.");
                 out.write(buffer,0,n);
                 if(!html&&(reported==0||total-reported>=1024*1024)){
-                    progress.accept(total);reported=total;
+                    progress.accept((int)Math.min(total,Integer.MAX_VALUE));reported=total;
                 }
             }
         }
@@ -462,8 +532,8 @@ final class CaptureSource {
             return preview;
         }
         if(total==0||(knownSize>=0&&knownSize!=total))throw new Problem("Incomplete response. Try loading again.");
-        if(total!=reported)progress.accept(total);
-        if(cancelled.getAsBoolean()||System.nanoTime()>deadline)throw new InterruptedIOException();
+        if(total!=reported)progress.accept((int)Math.min(total,Integer.MAX_VALUE));
+        if(cancelled.getAsBoolean()||System.nanoTime()-deadline>=0)throw new InterruptedIOException();
         return new Preview(mime,Collections.emptyList(),"","","",Collections.emptyMap(),ImportQueue.digest(digest));
     }
 }

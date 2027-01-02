@@ -73,8 +73,17 @@ Choose **Forward**, **Reverse** or **Ping-pong** under the GIF quality setting. 
 - A storyboard is a 960 × 960 JPEG with six samples labeled by requested time.
   **Export 6 JPEG frames as ZIP…** puts the separate frames (up to 1,920 px)
   in Android Files. Decoder rounding may repeat frames.
-- **Prepare MP4 trim** copies 0.1–120 s without transcoding, up to 256 MiB
-  of samples. Check the actual start before saving. A video keyframe must
+- For a long video, choose **Trim → Range… → Full video**, set the start
+  and exclusive end in seconds, then tap **Apply**. For example, keep
+  5.2–593 seconds of a ten-minute video to remove just the ends.
+  **Prepare MP4 trim** accepts selections of at least 0.1 s through the
+  source duration. The former two-minute limit is removed. The editor
+  uses signed 32-bit milliseconds. MP4 copies are limited to 2 GiB
+  including the index, with at most 8 MiB per compressed sample. Allow
+  space for both a temporary and saved copy plus the 64 MiB storage reserve.
+  Android Files providers may have smaller limits. Cancel during preparation
+  to discard the temporary file. Check the actual start before saving.
+  A video keyframe must
   occur inside the selection. The last frame or audio sample can shift the
   effective end. Supported tracks are one AVC or HEVC video and optionally
   one AAC audio track. Keep audio by default or select **Remove audio from MP4 copy**

@@ -182,3 +182,102 @@ remain separate production gates. An interrupted write could leave an unused
 Keystore alias. Production requires key lifecycle cleanup, explicit server-side
 rejection and revocation of previous enrollments, and independent review of
 the isolation boundary before any real file or inference is permitted.
+
+## Development candidate after 0.10.53
+
+From a phone library's home screen choose **Auto Tagger · Local preview**.
+Search titles or tags and select one to four items. The count includes checked
+items hidden by the current search. Review the still, GIF frames or sampled video
+times, then change the selection or close to discard. Only supported originals
+in the active library are eligible. Close the preview before changing libraries.
+This entry works without Eagle or any PC. Inference remains unavailable in the
+normal build. The USB connection check remains a separate action.
+
+With the development-only USB flag, a trusted test runner can receive the
+reviewed JPEGs after model verification and a separate explicit send. Include
+items individually, edit suggestions and enable each desired replacement.
+Tags merge by default. The final summary shows exactly which items and fields
+will change. Undo is available before another edit in this library. Changing
+a catalog revision invalidates the review. The synthetic provider is a test
+program outside both APKs and produces fixed replies without model inference.
+
+### Hybrid capability boundaries
+
+Local tagging, title and description suggestions and a future visual index
+require a local model. Enabling future web search in chat must grant no access
+to previews or the index. Search for new media and reverse image lookup each
+require a separate deliberate action, a visible destination and a review of
+the exact query or selected image. Import proposals need their own review.
+No online action is part of this preview.
+
+A possible future runner for Ollama 0.40.26 would advertise a separate
+versioned local execution policy at authenticated model discovery. A pending
+design requires the runner to validate the complete installed manifest digest,
+GGUF and vision projector, reject remote wrappers and map the selected
+allowlisted digest to `sha256:<64 lowercase hex digits>:local` server-side.
+Use the same pinned identity for load and inference. Revalidate it at request
+time and on return. Reject unsupported resolver versions, missing or ambiguous
+local files, fallback, redirects, downloads, external tools and mismatched
+responses. A label or short digest in the UI is insufficient. The current
+client displays a prefix but binds the full digest. Adding policy information
+requires a negotiated protocol revision because existing clients validate the
+model list strictly. Unknown policies must leave media transfer disabled.
+
+A local resolver alone does not prove network isolation. The existing isolated
+runner and release restrictions remain in force. The target design leaves the
+shared daemon's cloud setting unchanged. Test both positive and negative
+requests against the exact supported version before any production approval.
+
+### Compatibility review of the Windows experiment
+
+The independently supplied digest contract (SHA-256
+`594c441ec30f5b1571282acc5d1339f52fe385ab585f2360416873f4b713c32d`)
+checks a normalized single-image POST to loopback `/api/generate`, the
+lowercase full selector echoed in `model`, a completed stop and plain text
+`response` limited to 256 characters. Its fixed architecture and manifest,
+weight and projector hashes belong to one test model only.
+
+The current bridge instead loads via `/api/chat` with empty messages, then
+submits one to three JPEG previews with a structured schema and reads
+`message.content`. A successful generate test cannot attest either call.
+Keep the Windows experiment separate pending these checks.
+
+* Pair first. Negotiate the execution policy, protocol version, expiry and
+  allowed operations on the pinned, mutually authenticated channel. Bind a
+  runner-side verified manifest and projector to the session. Reject an
+  unknown contract, a changed digest or an unapproved capability.
+* The phone sends the selected list entry back unchanged. The runner resolves
+  the full digest internally. Never accept a client-supplied URL, prompt,
+  model override, arbitrary tools or a pull request. Require the exact
+  selector in both load and inference responses.
+* Prove one-image and multi-image calls for that resolver, including a cold
+  start, cancellation, malformed results, offline, policy loss and model swap.
+  For chat, validate the assistant role and strict JSON with only title
+  (120), description (500) and up to 12 tags (48 each). A generate adapter
+  would need its own reviewed schema, size bound and distinct load semantics.
+  Do not reinterpret free text as a successful metadata reply.
+* Verify the request reaches only the approved local model, including when
+  shared cloud features are available, before granting access to private
+  previews. A future web action requires independent consent and must not
+  inherit any local tagging permissions.
+
+### Independent Windows transport experiment
+
+The Windows loopback proof used a synthetic single-image client. Its proposed
+v1 inspect contract accepts one JPEG or PNG (1 MiB maximum), its checksum,
+a fresh request ID and a locally verified full manifest digest. It is not
+wire-compatible with the Android session that lists models, loads one
+and reviews multiple JPEG frames. A short unstructured answer cannot
+safely populate title, description and tag fields.
+
+For a cross-device trial, agree on a versioned schema and prove a single
+explicitly approved synthetic JPEG first. Pin the server fingerprint at
+one-time enrollment, prove Android Keystore key possession and bind grants
+to the client certificate, library and reviewed content. Require mutual TLS
+for media, enforce replay and size limits before decoding, and test expiry,
+revocation and cancellation during inference. Reject incompatible versions
+or capabilities without falling back to HTTP or a name-based resolver.
+Only after separate authorization, allow one temporary bridge listener on
+one private Wi-Fi address, restricted to the test phone on a private network
+profile. Keep Ollama on loopback. Remove the rule, listener and test grant
+afterward. No LAN exposure or Windows configuration is part of this patch.

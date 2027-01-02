@@ -18,6 +18,18 @@ public final class CaptureSourceTest {
         }catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        String fixture="https://cdn.jsdelivr.net/gh/Tintos-ui/WingShelf@f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/count.mpd";
+        URI direct=CaptureSource.checked(" "+fixture+"\n");
+        assert fixture.equals(direct.toASCIIString())&&direct.getRawUserInfo()==null&&DashVod.manifest(direct);
+        for(String bad:new String[]{" ","\n","\r","\t","\u00a0","\u200b","\ufeff"}){
+            try{CaptureSource.checked(fixture.replace("vod/","vod"+bad+"/"));throw new AssertionError("Hidden separator accepted");}
+            catch(CaptureSource.Problem expected){assert expected.getMessage().contains("position "+(fixture.indexOf("/count")+1));}
+        }
+        invalid(fixture.replace("cdn.","name@cdn."));
+        invalid(fixture.replace(".net/",".net:8443/"));
+        invalid(fixture.replace("cdn.jsdelivr.net","192.168.1.1"));
+        invalid(fixture.replace("vod/","vod%0a/"));
+        assert CaptureSource.checked(fixture.replace("vod/","vod%20/")).getRawPath().endsWith("vod%20/count.mpd");
         // Two links are skipped around one successful save. Never replay that save.
         List<CaptureSource.Item> sequence=CaptureSource.lines(
             "https://a.example/1.png\nhttps://a.example/2.gif\nhttps://a.example/3.mp4\nhttps://a.example/4.mp4","Batch");

@@ -55,7 +55,21 @@ public final class VideoSelectionTest {
         invalid(()->new VideoSelection(1000,100,1001));
         VideoSelection large=new VideoSelection(Integer.MAX_VALUE,0,Integer.MAX_VALUE);
         assert large.sample(3,7)==1073741823;
-        assert !large.canTrim();
+        assert large.canTrim();
+        assert !new VideoSelection(100,0,99).canTrim();
+        assert new VideoSelection(100,0,100).canTrim();
+        for(int ms:new int[]{119999,120000,120001,300000,600000}){
+            VideoSelection full=new VideoSelection(ms,0,ms);
+            assert full.canTrim()&&!full.canGif();
+        }
+        for(int ms:new int[]{300000,600000}){
+            VideoSelection cut=new VideoSelection(ms,5200,ms-7000);
+            assert cut.canTrim()&&!cut.canGif();
+            assert cut.trimTimeUs(6000000,6000000)==0;
+            assert cut.trimTimeUs(6000000,5999999)==-1;
+            assert cut.trimTimeUs(6000000,cut.end*1000L-1)==cut.end*1000L-6000001;
+            assert cut.trimTimeUs(6000000,cut.end*1000L)==-1;
+        }
         assert range.canTrim();
         assert range.canGif();
         assert new VideoSelection(60000,0,60000).canGif();

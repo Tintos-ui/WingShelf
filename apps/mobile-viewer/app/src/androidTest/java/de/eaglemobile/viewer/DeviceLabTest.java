@@ -1994,17 +1994,34 @@ public final class DeviceLabTest {
             reader.setDataSource(temp.getPath());
             int duration=Integer.parseInt(reader.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION));
             assertTrue(duration>=60000);
+            // Same synthetic timestamps, both paths. Compare the entire short GIF, including delays.
+            VideoGif.Clip bounce=new VideoGif.Clip(duration,0,2000,12,VideoGif.Clip.BOUNCE);
+            String baseline=null;
+            for(boolean reuse:new boolean[]{false,true}){
+                VideoGif.Cost phases=new VideoGif.Cost();
+                VideoTools.encode(reader,result,bounce,240,()->false,i->{},phases,reuse);
+                assertEquals(reuse?13:24,phases.decoded);
+                assertEquals(reuse?11:0,phases.reused);
+                assertEquals(result.length(),phases.bytes);
+                String digest=fixtureDigest(Files.readAllBytes(result.toPath()));
+                if(!reuse)baseline=digest;
+                else assertEquals(baseline,digest);
+                report.append("phases bounce 2 reuse="+reuse+" "+phases.report()+"\n");
+            }
             for(int seconds:new int[]{30,60}){
                 VideoGif.Clip clip=new VideoGif.Clip(duration,0,seconds*1000,seconds==30?6:12);
                 int[] done={0};
                 long start=SystemClock.elapsedRealtime();
                 long[] heap={0,0};
+                VideoGif.Cost phases=new VideoGif.Cost();
                 VideoTools.encode(reader,result,clip,seconds==30?240:480,()->false,i->{
                     assertEquals(++done[0],i);
                     Runtime rt=Runtime.getRuntime();
                     heap[0]=Math.max(heap[0],rt.totalMemory()-rt.freeMemory());
                     heap[1]=Math.max(heap[1],android.os.Debug.getNativeHeapAllocatedSize());
-                });
+                },phases,true);
+                assertEquals(clip.count,phases.decoded);
+                assertEquals(result.length(),phases.bytes);
                 long elapsed=SystemClock.elapsedRealtime()-start;
                 assertEquals(clip.count,done[0]);
                 assertTrue(result.length()>0);
@@ -2013,6 +2030,7 @@ public final class DeviceLabTest {
                 assertTrue(decoded instanceof android.graphics.drawable.AnimatedImageDrawable);
                 assertEquals(seconds==30?240:320,decoded.getIntrinsicWidth());
                 report.append(seconds+" "+done[0]+" "+elapsed+" "+result.length()+" "+heap[0]+" "+heap[1]+"\n");
+                report.append("phases forward "+seconds+" "+phases.report()+"\n");
                 done[0]=0;
                 try{
                     VideoTools.encode(reader,result,clip,240,()->done[0]>=4,i->done[0]=i);

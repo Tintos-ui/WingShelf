@@ -50,7 +50,7 @@ final class VideoSelection {
     }
 
     boolean canGif(){return end-start>=100&&end-start<=VideoGif.MAX_MS;}
-    boolean canTrim(){return end-start>=100&&end-start<=120000;}
+    boolean canTrim(){return end-start>=100;}
 
     long trimTimeUs(long firstSyncUs,long presentationUs){
         if(firstSyncUs<start*1000L||firstSyncUs>=end*1000L)throw new IllegalArgumentException();

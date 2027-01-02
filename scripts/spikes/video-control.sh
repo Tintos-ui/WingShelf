@@ -50,6 +50,20 @@ adb shell am force-stop "$pkg"
         test "$(head -c 8 "$out/$shot.png" | od -An -tx1 | tr -d ' ')" = 89504e470d0a1a0a
     done
 )
+# This disposable emulator has a virtual hardware keyboard. Exercise touch input as well.
+(
+    previous=$(adb shell settings get secure show_ime_with_hard_keyboard | tr -d '\r')
+    restore_keyboard() {
+        if [[ "$previous" == null ]]; then
+            adb shell settings delete secure show_ime_with_hard_keyboard
+        else
+            adb shell settings put secure show_ime_with_hard_keyboard "$previous"
+        fi
+    }
+    trap restore_keyboard EXIT
+    adb shell settings put secure show_ime_with_hard_keyboard 1
+    check DownloadInputTest
+)
 adb uninstall "$pkg.test"
 adb uninstall "$pkg"
 timeout 60s adb shell am wait-for-broadcast-idle

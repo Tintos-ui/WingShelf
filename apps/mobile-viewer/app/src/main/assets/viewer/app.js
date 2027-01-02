@@ -473,6 +473,7 @@ function updateBatchUndo(){
 }
 function updateNativeUI(){
   updateBatchUndo();
+  if($('folder-manager-dialog').open)renderFolderManager();
   $('tagger-lab').hidden=!(nativeMode&&nativeStatus?.taggerLab===true);
   if(!$('tagger-lab').hidden)nativeLink($('tagger-lab'),'tagger-lab',[],'Auto Tagger · Lab');
   const deviceLibrary=standalone()&&nativeStatus?.deviceAiStatus===true;
@@ -1518,8 +1519,8 @@ function toggleFit(){changePreferences({fit:preferences.fit==='contain'?'cover':
 function updateSessionMode(data){
   testMode=Boolean(data.testMode);
   $('logout').hidden=testMode||Boolean(data.paired);
-  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.53':'Your Eagle library';
-  $('settings-mode').textContent=data.standalone?'On this device · v0.10.53':data.offline?'Offline library · v0.10.53':data.paired?'Paired device · v0.10.53':testMode?'Password-free test mode · v0.10.53':'Device settings · v0.10.53';
+  $('brand-subtitle').textContent=data.standalone?'On this device':data.offline?'Offline library':data.paired?'Android · paired':testMode?'Test mode · v0.10.54':'Your Eagle library';
+  $('settings-mode').textContent=data.standalone?'On this device · v0.10.54':data.offline?'Offline library · v0.10.54':data.paired?'Paired device · v0.10.54':testMode?'Password-free test mode · v0.10.54':'Device settings · v0.10.54';
   $('connect').hidden=Boolean(data.offline);
   $('connection-help').textContent=testMode?'Scan the QR code on the same trusted local network. No sign-in required.':'Scan the QR code with your phone camera. Your app password is still required to sign in.';
 }
@@ -2177,6 +2178,15 @@ function organizationResult(result){
  }
  orgPending=false;const msg=result.error||result.message||(result.ok?'Saved.':'Operation failed.');
  for(const id of ['saved-feedback','manager-status','bulk-tags-feedback','bulk-metadata-feedback'])$(id).textContent=msg;
+ if(result.kind==='folder-remove'||result.kind==='folder-undo'){
+  if(!result.ok){
+   $($('folder-edit-dialog').open?'folder-edit-feedback':'folder-manager-status').textContent=msg;
+   return;
+  }
+  if($('folder-edit-dialog').open)finishFolderEditor();
+  refreshNativeStatus().then(()=>refreshMetadataGallery(true)).then(()=>setStatus(msg));
+  return;
+ }
  if(result.kind==='bulk-metadata'){
   if(result.ok){
     if(recentChange&&recentChange.libraryKey===nativeStatus?.libraryKey)try{
@@ -2402,7 +2412,15 @@ function folderWritable(){return Boolean(canOrganize()&&organization.folderManag
 function renderFolderManager(){
  const root=$('folder-manager-list'),q=$('folder-manager-search').value.trim().toLowerCase(),writable=folderWritable();
  root.replaceChildren();$('folder-create-root').disabled=!writable;
- $('folder-manager-status').textContent=writable?'': 'Read-only · Connect to an editing-enabled, unrestricted library to make changes.';
+ const status=$('folder-manager-status');
+ status.textContent=writable?'':'Read-only · Connect to an editing-enabled, unrestricted library to make changes.';
+ if(!standalone())status.textContent+=' Folder removal is unavailable through WingShelf Connect. Manage it in Eagle Desktop.';
+ if(writable&&standalone()&&nativeStatus.folderUndo){
+  const undo=el('a','inline-save','Undo removal of '+nativeStatus.folderUndo);
+  const {libraryKey,metadataVersion:version}=nativeStatus;
+  orgAction(undo,()=>({kind:'folder-undo',libraryKey,version}));
+  status.append(undo);
+ }
  const parents=new Map(folders.map(f=>[f.id,f.parentId])),hasChildren=new Set(folders.map(f=>f.parentId).filter(Boolean));
  const hidden=f=>{const visited=new Set();let parent=f.parentId;while(parent&&!visited.has(parent)){if(managerCollapsed.has(parent))return true;visited.add(parent);parent=parents.get(parent)}return false};
  for(const f of folders){
@@ -2526,6 +2544,12 @@ function finishFolderEditor(){const back=folderManagerReturn;folderManagerReturn
 function openFolderEditor(row,parent){
  if(!folderWritable())return;
  folderManagerReturn=$('folder-manager-dialog').open;
+ const remove=$('folder-remove');
+ remove.hidden=!row||!standalone();
+ if(!remove.hidden){
+  const {libraryKey,metadataVersion:version}=nativeStatus;
+  orgAction(remove,()=>({kind:'folder-remove',id:row.id,libraryKey,version}));
+ }
  folderEdit={row,parent};$('folder-edit-title').textContent=row?'Edit folder':parent?'New subfolder':'New folder';
  $('folder-edit-parent').textContent='Parent: '+(folders.find(f=>f.id===parent)?.name||'Library root');
  $('folder-edit-name').value=row?.name||'';$('folder-edit-description').value=row?.description||'';$('folder-edit-feedback').textContent='';openActionMenu('folder-edit-dialog');
@@ -2908,11 +2932,30 @@ function quickActions(){
       x.field==='tags'&&Array.isArray(x.value)&&x.value.every(t=>typeof t==='string'))).slice(0,12);
   }catch{}
   function commit(next){
-    if(scope!==bulkScope)return;
+    if(scope!==bulkScope||scope.libraryKey!==nativeStatus?.libraryKey||!standalone())return;
     try{storage.setItem(key,JSON.stringify(next));quickActions()}
     catch{$('bulk-metadata-feedback').textContent='Could not save actions on this device.'}
   }
   list.replaceChildren();
+  const repeat=repeatMetadata();
+  if(repeat&&repeat.libraryKey===scope.libraryKey){
+    const row=el('div',''),clear=el('button','tag','Clear');
+    clear.type='button';
+    clear.setAttribute('aria-label','Clear last action shortcut '+repeat.label);
+    clear.onclick=()=>{
+      if(scope!==bulkScope||scope.libraryKey!==nativeStatus?.libraryKey||!standalone())return;
+      try{
+        if(JSON.stringify(repeatMetadata())===JSON.stringify(repeat)){
+          storage.removeItem('ws-quick-edit:'+scope.libraryKey);
+          $('bulk-repeat').hidden=true;
+        }
+        quickActions();
+      }catch{$('bulk-metadata-feedback').textContent='Could not clear the shortcut.'}
+    };
+    row.append(el('span','muted','Last action shortcut · '+repeat.label),clear);
+    list.append(row);
+  }
+  if(presets.length)list.append(el('small','muted','Saved actions'));
   for(const action of presets){
     const {field,value}=action;
     const title=field==='rating'?'Rating · '+value:field==='folders'?'Folder · '+folders.find(f=>f.id===value).name:'Tags · '+value.join(', ');

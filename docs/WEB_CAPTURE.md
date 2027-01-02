@@ -9,6 +9,8 @@ From a browser, share a link with **WingShelf**. Choose an on-device library or 
 
 ## Web video downloader
 
+For a direct video/mp4 or application/mp4 response larger than 128 MiB with a fixed length up to 2 GiB, review the host and size before a second request. A different size needs fresh approval. Space checks include temporary and saved copies plus a reserve. Cancel the transfer or discard the preview before Save. A final save cannot be interrupted. HLS, DASH and unknown-length responses retain the 128 MiB limit. A page link alone does not guarantee an available file.
+
 In a local library choose **Add media → Web video downloader**. Paste an HTTPS page or direct file. Select the video on a page, then load it. Check the destination, decoded preview if available, dimensions, file size, duration and audio track before **Save**. Close discards an unsaved download. A poster is never a video. An audio track does not guarantee audible sound.
 
 For a public .m3u8 media playlist use **Download HLS for review**. This action fetches the list and its same-host TS parts, checks continuous AVC video and optional embedded AAC, and creates an MP4 without re-encoding. Limits are 48 parts, five minutes, 128 MiB of input and 128 MiB of output. Allow space for both. The saved file is the reviewed MP4, not a byte-for-byte copy of the transport. Shared playlist links also require this explicit action.

@@ -9,6 +9,19 @@ public final class Mp4TracksTest {
         catch(IOException expected) { }
     }
     public static void main(String[] args)throws Exception{
+        long limit=2L<<30;
+        Mp4Tracks.Budget budget=new Mp4Tracks.Budget(limit,limit+64,64);
+        for(int i=0;i<256;i++)budget.add(8<<20);
+        budget.finish(limit);
+        rejected(()->budget.add(1));
+        rejected(()->budget.finish(limit+1));
+        rejected(()->budget.finish(limit-1));
+        rejected(()->new Mp4Tracks.Budget(limit,63,64));
+        Mp4Tracks.Budget low=new Mp4Tracks.Budget(limit,164,64);
+        low.add(90);
+        rejected(()->low.add(11));
+        rejected(()->low.finish(101));
+        rejected(()->low.add(0));
         String avc="video/avc",hevc="video/hevc",aac="audio/mp4a-latm";
         Mp4Tracks keep=Mp4Tracks.select(false,aac,avc,"text/vtt");
         assert keep.video==1 && keep.audio==0;

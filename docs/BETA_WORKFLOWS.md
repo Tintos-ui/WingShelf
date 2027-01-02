@@ -148,3 +148,14 @@ Use the [candidate evidence map](../test-lab/versions/0.10.26.json) with the exa
 - Search from one local image for a resized copy beyond 240 previews. Cancel and restart. Open a similar set, pick a variant and restore the selection. Save a filtered search. Rename a subset with one hidden conflict, correct it, undo and reopen. Check titles, originals and the other library.
 - Scrub a longer clip, export a GIF, compare frames and test zoom, haptics and playlist interruptions with a headset.
 - Only with an opted-in PC and an available local model, try synthetic text and images. Select three PC JPEGs, skip one and confirm two. Cancel, reconnect and review the unfinished previews. Check that no edits occurred. Record skipped checks separately.
+
+### 0.10.53 · physical A56 observations
+
+| Workflow | Confirmed on the phone | Remaining limit |
+| --- | --- | --- |
+| Batch metadata | Rating and name changes worked well. | Remove was difficult to discover under Select & manage → Edit metadata → Quick actions. Folder Manager lacked delete on this build. |
+| People & Characters | Created a label and confirmed the three selected items using Review links → Add links. | The label was hard to find outside its dialog. Confirmation worked, but the extra review step was difficult to discover. Plan an inspector chip and library filters in the redesign. No automatic matches. |
+| Saved Media Feed | Naming, selecting and resuming a saved feed worked. | This does not verify migration of a bookmark originally created on build 951. |
+| GIF creation | The revised controls were easier to use. Little speed difference was perceptible. | The experimental bounce optimization was absent. Frame export needs clearer inline guidance distinguishing a still, a six-frame storyboard and a JPEG archive. |
+| Mobile Browser Extension | Firefox Capture 0.10.10 handed a detected Pixeldrain video to WingShelf and playback included audio. | Unknown delivery format. This does not establish DASH or HLS compatibility. |
+| Web video downloader | A Reel page pasted directly into the app reached page discovery without a supported media result. A neutral DASH link produced a validation error on the phone, and tapping the input did not show a keyboard. | No confirmed direct Reel or control-stream import on this device. Page discovery, URL editing and stream retrieval require separate checks. |

@@ -260,4 +260,134 @@ final class LocalLibraryOrganization {
         }
         catalog(doc);
     }
+    /** One native review, bound to immutable active and Trash snapshots. No media IO. */
+    static final class Removal {
+        private final OfflineStore.Snapshot before,deleted;
+        private volatile OfflineStore.Snapshot after;
+        final String id,name,parentName;
+        final int direct,children,descendants;
+
+        private Removal(OfflineStore store,LocalTrashStore trash,JSONObject doc,String id) throws Exception {
+            before=store.current;
+            deleted=trash.storage.current;
+            this.id=id;
+            JSONArray folders=doc.getJSONArray("folders");
+            JSONObject target=folders.getJSONObject(find(folders,"id",id));
+            name=target.getString("name");
+            String parent=target.isNull("parentId")?"":target.getString("parentId");
+            parentName=parent.isEmpty()?"the library root":folders.getJSONObject(find(folders,"id",parent)).getString("name");
+            int count=0;
+            JSONArray items=doc.getJSONArray("items");
+            for(int i=0;i<items.length();i++)if(index(items.getJSONObject(i),id)>=0)count++;
+            direct=count;
+            Map<String,String> parents=OfflineStore.parents(doc);
+            require(parents.size()==folders.length(),"Duplicate folder IDs.");
+            Set<String> siblings=new HashSet<>(),promoted=new HashSet<>();
+            int below=0;
+            for(int i=0;i<folders.length();i++){
+                JSONObject f=folders.getJSONObject(i);
+                String key=f.getString("id"),p=parents.get(key);
+                String label=java.text.Normalizer.normalize(f.getString("name").trim(),java.text.Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+                if(!key.equals(id)&&parent.equals(p))siblings.add(label);
+                if(id.equals(p))require(promoted.add(label),"Rename duplicate subfolders before removing this folder.");
+                if(descendant(parents,key,id))below++;
+            }
+            require(Collections.disjoint(siblings,promoted),"A subfolder name already exists at the destination. Rename it first.");
+            children=promoted.size();
+            descendants=below;
+        }
+        private static boolean descendant(Map<String,String> parents,String key,String id)throws Exception{
+            int depth=0;
+            boolean below=false;
+            while(!key.isEmpty()){
+                key=parents.get(key);
+                require(key!=null && ++depth<=65,"Invalid folder hierarchy.");
+                if(id.equals(key))below=true;
+            }
+            return below;
+        }
+        private static int index(JSONObject row,String id)throws Exception{
+            JSONArray refs=row.getJSONArray("folders");
+            int found=-1;
+            for(int i=0;i<refs.length();i++)if(id.equals(refs.getString(i))){
+                require(found<0,"Duplicate folder assignment.");
+                found=i;
+            }
+            return found;
+        }
+        private static void references(OfflineStore store,LocalTrashStore trash,OrganizationStore org,String id)throws Exception{
+            require(store.deviceId.equals(org.root.getName()) && store.deviceId.equals(trash.storage.deviceId)
+                    && trash.storage.loadWarning.isEmpty(),"Check library and Trash availability.");
+            require(!org.folderDecorations().has(id),"Reset this folder’s appearance and save it first.");
+            JSONArray searches=org.searches();
+            for(int i=0;i<searches.length();i++){
+                JSONObject filter=searches.getJSONObject(i).optJSONObject("filter");
+                require(filter==null||!id.equals(filter.optString("folder")),"Update the saved search using this folder first.");
+            }
+            JSONObject t=trash.storage.document();
+            if(t!=null){
+                JSONArray items=t.getJSONArray("items");
+                for(int i=0;i<items.length();i++)require(index(items.getJSONObject(i),id)<0,
+                        "Restore media assigned to this folder from Trash first.");
+            }
+        }
+        static Removal preview(OfflineStore store,LocalTrashStore trash,OrganizationStore org,String library,String version,String id)throws Exception{
+            synchronized(trash){synchronized(store){
+                require(store.deviceId.equals(library)&&store.current!=null&&store.current.localLibrary
+                        &&store.current.file.getName().equals(version),"Library changed. Reopen Folder Manager.");
+                store.requireCurrent(store.current);
+                trash.storage.requireCurrent(trash.storage.current);
+                references(store,trash,org,id);
+                return new Removal(store,trash,LocalLibrary.document(store),id);
+            }}
+        }
+        String detail(){
+            return "Remove “"+name+"” from this catalog?\n\n"+
+                    (direct==0&&children==0?"This folder is empty.":"Direct media assignments to clear: "+direct+
+                    ". Other assignments stay intact.\nDirect subfolders to move to "+parentName+": "+children+
+                    ". Nested folders kept with them: "+(descendants-children)+".")+
+                    "\n\nAll media files stay in the library. Undo in Folder Manager before another change or leaving the library.";
+        }
+        void apply(OfflineStore store,LocalTrashStore trash,OrganizationStore org)throws Exception{
+            synchronized(trash){store.withLocalLabels(before,()->{
+                trash.storage.requireCurrent(deleted);
+                references(store,trash,org,id);
+                JSONObject doc=LocalLibrary.document(store);
+                JSONArray folders=doc.getJSONArray("folders"),items=doc.getJSONArray("items");
+                Map<String,String> parents=OfflineStore.parents(doc);
+                int at=find(folders,"id",id);
+                Object parent=folders.getJSONObject(at).opt("parentId");
+                for(int i=0;i<folders.length();i++){
+                    JSONObject f=folders.getJSONObject(i);
+                    if(descendant(parents,f.getString("id"),id))f.put("depth",f.getInt("depth")-1);
+                    if(id.equals(f.optString("parentId")))f.put("parentId",parent==null?JSONObject.NULL:parent);
+                }
+                folders.remove(at);
+                for(int i=0;i<items.length();i++){
+                    JSONObject row=items.getJSONObject(i);
+                    int pos=index(row,id);
+                    if(pos>=0){
+                        row.getJSONArray("folders").remove(pos);
+                        row.put("modifiedAt",System.currentTimeMillis());
+                    }
+                }
+                validate(doc);
+                LocalLibrary.save(store,doc);
+                after=store.current;
+            });}
+        }
+        boolean available(OfflineStore store,LocalTrashStore trash){
+            return store!=null&&trash!=null&&after!=null&&store.current==after&&trash.storage.current==deleted;
+        }
+        void undo(OfflineStore store,LocalTrashStore trash)throws Exception{
+            synchronized(trash){store.withLocalLabels(after,()->{
+                require(available(store,trash),"Folder undo expired.");
+                trash.storage.requireCurrent(deleted);
+                // save retains precisely the previous immutable catalog. Never accept a viewer path.
+                JSONObject previous=new JSONObject(new String(java.nio.file.Files.readAllBytes(before.file.toPath()),StandardCharsets.UTF_8));
+                require(previous.optBoolean("localLibrary")&&store.deviceId.equals(previous.opt("deviceId")),"Wrong library.");
+                LocalLibrary.save(store,previous);
+            });}
+        }
+    }
 }
