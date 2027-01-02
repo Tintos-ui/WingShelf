@@ -2061,6 +2061,7 @@ public final class DeviceLabTest {
         CountDownLatch saved=new CountDownLatch(1);
         WebCapture[] sheet=new WebCapture[1];
         for(boolean commit:new boolean[]{false,true}){
+        checkpoint("hls-begin");
             java.util.concurrent.atomic.AtomicInteger requests=new java.util.concurrent.atomic.AtomicInteger();
             scenario.onActivity(a->{
                 sheet[0]=WebCapture.video(a,a.activeStorage(),a.deviceExecutor(),()->{
@@ -2091,6 +2092,7 @@ public final class DeviceLabTest {
                     "https://media.example/master.m3u8?scope=demo":"https://media.example/clip.m3u8");
             });
             tapNativeText("Download HLS for review");
+            checkpoint("hls-tap");
             if(commit){
                 assertTrue(device.wait(Until.hasObject(By.textContains("1950000 bit/s")),8000));
                 assertEquals(1,requests.get());
@@ -2107,11 +2109,14 @@ public final class DeviceLabTest {
             }
             assertTrue("MP4 review with audio",device.wait(Until.hasObject(By.textContains("Audio track")),15000));
             assertEquals(commit?4:3,requests.get());
+            checkpoint("hls-preview");
             assertTrue(device.hasObject(By.textContains("160 × 96")));
             if(!commit){
                 device.pressBack();
                 assertTrue(device.wait(Until.gone(By.text("Web video downloader")),5000));
+                checkpoint("hls-cancelled");
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                checkpoint("hls-idle");
                 assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.count);
             }else{
                 capture("video-download");
@@ -2253,7 +2258,9 @@ public final class DeviceLabTest {
             assertNotNull(gallery);
             assertTrue(gallery.hasWindowFocus());
             assertTrue(gallery.requestFocus());
+            checkpoint("split-focus-main");
         });
+        checkpoint("split-focus-return");
         waitForPage(scenario,"saved split video tile with gallery focus","document.hasFocus() && "+tile);
     }
 
@@ -3610,15 +3617,20 @@ public final class DeviceLabTest {
                 tapNativeText("Library & backup");
                 checkpoint("backup-selected");
                 assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));
+                checkpoint("backup-open");
                 device.pressBack();
+                checkpoint("backup-back");
                 waitForPage(scenario,"Back from Library & backup restores local gallery",
                     "location.hostname.endsWith('.eagle.invalid') && document.querySelectorAll('#gallery .tile-hit').length>0");
+                    checkpoint("backup-gallery");
                 UiObject2 switcher=device.wait(Until.findObject(By.desc("Manage libraries")),10000);
                 assertNotNull(switcher);
                 switcher.click();
+                checkpoint("backup-switcher");
                 assertTrue(device.wait(Until.hasObject(By.text("Switch library")),10000));
                 UiObject2 manageEntry=device.wait(Until.findObject(By.desc("Manage Field notes")),10000);
                 assertNotNull(manageEntry);manageEntry.click();
+                checkpoint("backup-manage");
                 assertTrue(device.wait(Until.hasObject(By.text("Rename on this device")),5000));
                 tapNativeText("Library & backup");
                 assertTrue(device.wait(Until.hasObject(By.text("Open library")),10000));

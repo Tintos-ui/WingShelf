@@ -108,7 +108,7 @@ public final class LocalPreviewTest {
         source.eraseColor(0xff0044ff);ByteArrayOutputStream png=new ByteArrayOutputStream();
         source.compress(Bitmap.CompressFormat.PNG,100,png);source.recycle();
         String still=LocalLibrary.add(store,new ByteArrayInputStream(png.toByteArray()),"Blue.png","image/png",
-            new JSONObject().put("tags",new JSONArray().put("Manual"))).getString("id");
+            new JSONObject().put("annotation","Blue rectangle").put("tags",new JSONArray().put("Manual"))).getString("id");
         ByteArrayOutputStream out=new ByteArrayOutputStream();VideoGif gif=new VideoGif(out,64,48);
         int[] pixels=new int[64*48];Arrays.fill(pixels,0xff0022ff);gif.frame(pixels,11);Arrays.fill(pixels,0xffff4400);gif.frame(pixels,29);gif.finish();
         String motion=LocalLibrary.add(store,new ByteArrayInputStream(out.toByteArray()),"Moving.gif","image/gif",null).getString("id");
@@ -129,6 +129,9 @@ public final class LocalPreviewTest {
             click("Model roles and availability");
             seen("No verified provider");seen("Chat · Review");seen("Text embedding · No caption index");
             click("Back to sources");
+            click("With description (1)");seen("Filter · With description");seen("Showing 1 of 1");seen("Choose fields · Blue");
+            click("Missing description (1)");seen("Filter · Missing description");seen("Showing 1 of 1");seen("Choose fields · Moving");
+            click("Reset search");seen("Showing 2 of 2");
             use("Title, tag, description or ID",v->((EditText)v).setText("blue manual"));
             click("Search metadata");seen("Showing 1 of 1");
             click("Choose fields · Blue");click("Tags · Manual");click("Add selected fields");

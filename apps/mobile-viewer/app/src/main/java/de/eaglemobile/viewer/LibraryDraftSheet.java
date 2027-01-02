@@ -22,6 +22,9 @@ final class LibraryDraftSheet {
     int generation;
     String query="",question="";
     boolean home;
+    LibraryDraft.Filter filter=LibraryDraft.Filter.ALL;
+    private String cacheStatus="No caption index.";
+
     LibraryDraftSheet(MainActivity a,OfflineStore store,LocalTrashStore trash,BooleanSupplier scope){
         owner=a;current=scope;
         scroll=new ScrollView(a);
@@ -42,8 +45,17 @@ final class LibraryDraftSheet {
         dialog.show();
         execute(()->{
             LibraryDraft model=new LibraryDraft(store,trash);
+            String state;
+            try{
+                DeviceVectorStore.checkExisting(a,model);
+                state=model.stored.isEmpty()?"No caption index.":model.stored.size()+" current items with cached vectors across model versions.";
+            }catch(Exception unavailable){
+                model.current();
+                state="Local caption cache unavailable.";
+            }
+            String status=state;
             List<LibraryDraft.Source> first=model.search("",8);
-            return ()->{session=model;rows=first;list();};
+            return ()->{session=model;cacheStatus=status;rows=first;list();};
         });
     }
     private void clear(){
@@ -96,22 +108,35 @@ final class LibraryDraftSheet {
     }
     private void list(){
         page(true);
-        label("Metadata only · "+session.available+" local items. "+session.described+" with descriptions. No semantic index or connected chat model.");
+        label("Metadata only · "+session.available+" local items. "+session.described+" with descriptions. Semantic queries and chat are disconnected.");
         if(!session.quotes().isEmpty())button("Review sources ("+session.quotes().size()+"/4)",this::review);
         EditText input=field("Title, tag, description or ID",query,100);
         Runnable search=()->{
             if(work!=null||!live())return;
             query=input.getText().toString().trim();
-            LibraryDraft draft=session;String term=query;
+            LibraryDraft draft=session;String term=query;LibraryDraft.Filter mode=filter;
             page(true);label("Searching on this phone…");
             execute(()->{
-                List<LibraryDraft.Source> hits=draft.search(term,8);
+                List<LibraryDraft.Source> hits=draft.search(term,8,mode);
                 return ()->{rows=hits;list();};
             });
         };
         input.setOnEditorActionListener((v,id,e)->{if(id!=EditorInfo.IME_ACTION_SEARCH)return false;search.run();return true;});
         button("Search metadata",search);
-        if(!query.isEmpty())button("Reset search",()->{input.setText("");search.run();});
+        if(filter!=LibraryDraft.Filter.DESCRIBED&&session.described>0)
+            button("With description ("+session.described+")",()->{filter=LibraryDraft.Filter.DESCRIBED;search.run();});
+        if(filter!=LibraryDraft.Filter.MISSING&&session.available>session.described)
+            button("Missing description ("+(session.available-session.described)+")",()->{filter=LibraryDraft.Filter.MISSING;search.run();});
+        if(filter!=LibraryDraft.Filter.STORED&&!session.stored.isEmpty())
+            button("Cached descriptions ("+session.stored.size()+")",()->{filter=LibraryDraft.Filter.STORED;search.run();});
+        switch(filter){
+            case DESCRIBED:label("Filter · With description");break;
+            case MISSING:label("Filter · Missing description");break;
+            case STORED:label("Filter · Cached descriptions, any model version");break;
+            default:break;
+        }
+        if(!query.isEmpty()||filter!=LibraryDraft.Filter.ALL)
+            button("Reset search",()->{filter=LibraryDraft.Filter.ALL;input.setText("");search.run();});
         if(rows.isEmpty())label("No matching metadata. Try a title or tag.");
         else label("Showing "+rows.size()+" of "+session.matches+" · Search uses the displayed excerpts and IDs.");
         for(LibraryDraft.Source item:rows){
@@ -127,7 +152,7 @@ final class LibraryDraftSheet {
         for(ModelRoute.Role role:ModelRoute.Role.values()){
             switch(role){
                 case VISION:label("Vision · Preview selected frames locally. Analysis requires a verified vision model.");break;
-                case TEXT_EMBEDDING:label("Text embedding · No caption index. Metadata searches use literal text.");break;
+                case TEXT_EMBEDDING:label("Text embedding · "+cacheStatus+" No verified embedding model. Search uses literal text.");break;
                 case CHAT:label("Chat · Review a question and its sources on this phone. Sending is disabled.");break;
                 case WRITING:label("Writing · No model assigned. No fallback to another role.");break;
             }

@@ -30,6 +30,13 @@ run(){
   grep -F 'OK (1 test)' "$RUNNER_TEMP/last.log"
 }
 case "$1" in
+index)
+  run 'DeviceVectorStoreTest#reopenRankDelete'
+  run 'CaptionDeviceTest#seedCatalog'
+  adb shell am force-stop "$pkg"
+  run 'CaptionDeviceTest#afterProcessRestart'
+  run 'LocalPreviewTest#draftReview'
+  ;;
 draft) run 'LocalPreviewTest#draftReview' ;;
 selection)
   adb shell am start -W -n "$pkg/.MainActivity"

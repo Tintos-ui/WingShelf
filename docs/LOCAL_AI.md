@@ -317,3 +317,18 @@ The model roles screen distinguishes vision, caption embedding, chat and writing
 no paired provider, inferred answers, model fallback, semantic ranking or web tools. A caption
 count measures metadata coverage only. A future index needs a verified model digest, dimension
 and library revision. A future chat request needs a separate review and authenticated transport.
+
+### Local description coverage
+
+Use **With description** or **Missing description** to narrow the metadata results. Both filters
+work without a provider. **Reset search** clears the text and the active filter. The cached
+description filter appears only when the current library has matching entries in an existing
+private caption database. Cache coverage counts all stored model versions. It cannot establish
+a connected model or enable semantic queries.
+
+The local reader checks the current catalog and trash revisions before using a derived index.
+When the draft opens, removed items, hidden items, incomplete files, changed media revisions
+and edited descriptions invalidate previous whole-item entries. Changing tags alone preserves
+the description embedding. The query contract requires independently verified embedding
+identity and a matching processing version. No raw captions or queries enter the SQLite database.
+There is no background model connection, vector generation or online search in this change.

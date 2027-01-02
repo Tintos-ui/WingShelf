@@ -74,6 +74,27 @@ final class LibraryDraft {
     private List<Source> index;
     int matches,available,described;
     boolean cached(){return index!=null;}
+    String library(){return store.deviceId;}
+    Map<String,CaptionRevision> captions()throws Exception{
+        current();
+        Map<String,CaptionRevision> result=new HashMap<>();
+        JSONArray items=store.document().getJSONArray("items");
+        for(int i=0;i<items.length();i++){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+            JSONObject row=items.getJSONObject(i);
+            String id=row.getString("id");
+            OfflineStore.Ref ref=eligible(id);
+            if(ref==null||!store.complete(ref)||!(row.opt("annotation") instanceof String))continue;
+            String note=row.getString("annotation");
+            if(note.trim().isEmpty()||note.length()>4096||!StandardCharsets.UTF_8.newEncoder().canEncode(note))continue;
+            VectorIndex.Kind kind=ref.type.startsWith("video/")?VectorIndex.Kind.VIDEO:VectorIndex.Kind.IMAGE;
+            VectorIndex.Item item=new VectorIndex.Item(library(),id,ref.revision,kind);
+            result.put(id,new CaptionRevision(item,Collections.singletonMap(VectorIndex.WHOLE,note)));
+        }
+        current();return result;
+    }
+    enum Filter { ALL, DESCRIBED, MISSING, STORED }
+    Set<String> stored=Collections.emptySet();
     private int score(Source src,String q,String[] tokens){
         if(q.isEmpty())return 1;
         if(fold(src.id).equals(q))return 7;
@@ -87,7 +108,11 @@ final class LibraryDraft {
         return 2;
     }
     List<Source> search(String term,int k)throws Exception{
+        return search(term,k,Filter.ALL);
+    }
+    List<Source> search(String term,int k,Filter filter)throws Exception{
         current();
+        require(filter!=null);
         require(term!=null&&term.length()<=100&&k>=1&&k<=MAX_RESULTS);
         String q=fold(term.trim());
         String[] tokens=q.split("\\s+");
@@ -110,6 +135,9 @@ final class LibraryDraft {
                 if(next!=null)next.add(src);
             }
             eligibleCount++;if(!src.description.isEmpty())captions++;
+            if(filter==Filter.DESCRIBED&&src.description.isEmpty()
+                ||filter==Filter.MISSING&&!src.description.isEmpty()
+                ||filter==Filter.STORED&&!stored.contains(src.id))continue;
             int value=score(src,q,tokens);
             if(value==0)continue;
             total++;
