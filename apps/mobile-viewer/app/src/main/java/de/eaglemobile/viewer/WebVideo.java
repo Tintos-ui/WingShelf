@@ -1,6 +1,9 @@
 package de.eaglemobile.viewer;
 
 import android.media.MediaMetadataRetriever;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import java.nio.ByteBuffer;
 import java.io.*;
 import java.net.URI;
 import java.security.MessageDigest;
@@ -11,6 +14,47 @@ import java.util.function.IntConsumer;
 
 /** Stage locally. The library never sees a playlist, transport stream or incomplete MP4. */
 final class WebVideo {
+    // Apply the same admission check to text shares, deep links and downloader previews.
+    static void verify(File file,BooleanSupplier stop)throws IOException{
+        MediaExtractor reader=new MediaExtractor();
+        try{
+            reader.setDataSource(file.getAbsolutePath());
+            int tracks=reader.getTrackCount();
+            if(tracks<1||tracks>32||reader.getDrmInitData()!=null)throw new IOException();
+            boolean video=false;
+            boolean[] pending=new boolean[tracks];
+            for(int i=0;i<tracks;i++){
+                MediaFormat format=reader.getTrackFormat(i);
+                String mime=format.getString(MediaFormat.KEY_MIME);
+                if(mime==null)throw new IOException();
+                if(mime.startsWith("video/")){
+                    if(format.getInteger(MediaFormat.KEY_WIDTH)<=0||format.getInteger(MediaFormat.KEY_HEIGHT)<=0)
+                        throw new IOException();
+                    video=true;
+                }else if(!mime.startsWith("audio/"))continue;
+                reader.selectTrack(i);
+                pending[i]=true;
+            }
+            if(!video)throw new IOException();
+            ByteBuffer buffer=ByteBuffer.allocateDirect(ClearFragments.MAX_SAMPLE);
+            int count=0;
+            for(int track;(track=reader.getSampleTrackIndex())>=0;){
+                if(stop.getAsBoolean())throw new InterruptedIOException();
+                if(++count>1000000||(reader.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_ENCRYPTED)!=0)
+                    throw new IOException();
+                long expected=android.os.Build.VERSION.SDK_INT>=28?reader.getSampleSize():-1;
+                if(expected>buffer.capacity())throw new IOException();
+                buffer.clear();
+                int size=reader.readSampleData(buffer,0);
+                if(size<=0||size>buffer.capacity()||(expected>=0&&expected!=size))throw new IOException();
+                pending[track]=false;
+                if(!reader.advance())break;
+            }
+            for(boolean missing:pending)if(missing)throw new IOException();
+        }catch(RuntimeException e){throw new IOException(e);}
+        finally{reader.release();}
+    }
+
     static String details(File file,long expected)throws IOException{
         return details(file,expected,false);
     }
@@ -23,7 +67,7 @@ final class WebVideo {
             long ms=Long.parseLong(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
             if(w<=0||h<=0||ms<=0)throw new IOException();
             if(expected>0&&Math.abs(ms-expected)>Math.min(1000,Math.max(150,expected/50)))
-                throw new CaptureSource.Problem("The MP4 duration differs from the playlist. Nothing was imported.");
+                throw new CaptureSource.Problem("The MP4 duration differs from the manifest. Nothing was imported.");
             boolean audio="yes".equals(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
             if(requireAudio&&!audio)throw new CaptureSource.Problem("The selected video is missing its advertised audio track. Try another quality.");
             return String.format(Locale.ROOT,"%d × %d · %d:%02d.%03d · %s",w,h,ms/60000,(ms/1000)%60,ms%1000,
@@ -37,15 +81,22 @@ final class WebVideo {
         File transport=File.createTempFile("video-", ".ts",file.getParentFile());
         File audio=null;
         try{
-            if(choice!=null&&choice.audioLink!=null)audio=File.createTempFile("audio-", ".mp4",file.getParentFile());
-            HlsVod plan=HlsVod.pull(address,transport,stop,progress,fetch,choice,audio);
-            if(!plan.choices.isEmpty())return CaptureSource.Preview.qualities(plan);
+            boolean dash=DashVod.manifest(address);
+            if(dash||(choice!=null&&choice.audioLink!=null))
+                audio=File.createTempFile("audio-", ".mp4",file.getParentFile());
+            long duration;
+            if(dash)duration=DashVod.pull(address,transport,audio,stop,progress,fetch);
+            else{
+                HlsVod plan=HlsVod.pull(address,transport,stop,progress,fetch,choice,audio);
+                if(!plan.choices.isEmpty())return CaptureSource.Preview.qualities(plan);
+                duration=plan.milliseconds;
+            }
             converting.run();
             try{
-                if(audio!=null)SplitTrackJoin.join(transport,audio,file,plan.milliseconds,stop);
+                if(audio!=null)SplitTrackJoin.join(transport,audio,file,duration,stop);
                 else StreamMux.convert(transport,file,stop);
                 if(file.length()>CaptureSource.MAX_BYTES)throw new IOException();
-                details(file,plan.milliseconds,choice!=null&&choice.audio);
+                details(file,duration,dash||(choice!=null&&choice.audio));
             }catch(CaptureSource.Problem|InterruptedIOException e){throw e;}
             catch(Exception e){throw new CaptureSource.Problem("Cannot create a complete MP4. Use continuous AVC video with optional AAC audio.");}
             MessageDigest hash;

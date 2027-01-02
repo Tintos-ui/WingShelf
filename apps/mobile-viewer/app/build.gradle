@@ -16,6 +16,8 @@ android {
             buildConfigField 'boolean', 'USB_REVIEW', (project.findProperty('wingShelfUsb') == 'true').toString()
         }
     }
+    // Synthetic DASH manifest and six tiny fragments in the test APK only.
+    sourceSets.androidTest.assets.srcDir('../../../docs/spikes/split_tracks/fixture')
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }

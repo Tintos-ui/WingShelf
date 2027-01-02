@@ -25,7 +25,7 @@ final class CaptureSource {
     static final class Problem extends IOException { Problem(String text){super(text);} }
     static String shared(String input){
         if(input==null||input.length()>16384)return "";
-        Matcher m=TEXT.matcher(input);
+        Matcher m=TEXT.matcher(input.replaceAll("(?i)(?:blob|data):[^\\s<>]+"," "));
         if(!m.find())return "";
         String link=m.group();
         return link.length()<=4096?link:"";
@@ -175,7 +175,7 @@ final class CaptureSource {
             try{
                 URI candidate=checked(page.resolve(value).toASCIIString());
                 if(page.equals(candidate))return;
-                boolean playlist=videoOnly&&!poster&&HlsVod.playlist(candidate);
+                boolean playlist=videoOnly&&!poster&&(HlsVod.playlist(candidate)||DashVod.manifest(candidate));
                 if(stream(candidate)&&!playlist){embedded=true;return;}
                 boolean file=videoFile(candidate)||playlist;
                 if(videoOnly&&(poster||(!video&&!file)))return;
@@ -343,7 +343,7 @@ final class CaptureSource {
                 if(i>=0)return i==links.lastIndexOf(uri)?qualities.get(i).label:"Select a video and audio track";
             }
             String hint=variants.getOrDefault(uri,""),path=uri.getRawPath();
-            String kind=HlsVod.playlist(uri)?"HLS playlist · ":videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
+            String kind=DashVod.manifest(uri)?"DASH manifest · ":HlsVod.playlist(uri)?"HLS playlist · ":videos.contains(uri)?"Video link · ":posters.contains(uri)?"Poster image · ":"";
             return kind+uri.getHost()+(hint.isEmpty()?"":" · page says "+hint)+"\n"+
                     (path.length()>90?"…"+path.substring(path.length()-90):path);
         }
@@ -366,7 +366,7 @@ final class CaptureSource {
         URI uri=checked(address.toASCIIString());
         HttpsURLConnection c=open(uri,stop);
         try{
-            c.setRequestProperty("Accept","application/vnd.apple.mpegurl, application/x-mpegURL, video/mp2t, video/mp4, audio/mp4, video/iso.segment, audio/iso.segment, application/octet-stream");
+            c.setRequestProperty("Accept","application/dash+xml, application/vnd.apple.mpegurl, application/x-mpegURL, video/mp2t, video/mp4, audio/mp4, video/iso.segment, audio/iso.segment, application/octet-stream");
             return HlsVod.copy(c,HlsVod.playlist(uri),out,max,stop,progress);
         }finally{active=null;c.disconnect();}
     }
@@ -456,7 +456,7 @@ final class CaptureSource {
         if(html){
             if(total<MAX_PAGE&&knownSize>=0&&total!=knownSize)throw new Problem("Incomplete page. Try again.");
             Preview preview=inspect(uri,new String(page.toByteArray(),StandardCharsets.UTF_8),mime,videoOnly);
-            if(videoOnly&&preview.links.isEmpty())throw new Problem("No direct video or finite HLS link in this page. Browser-only players and protected streams cannot be imported.");
+            if(videoOnly&&preview.links.isEmpty())throw new Problem("No direct video or finite HLS/DASH link in this page. Browser-only players and protected streams cannot be imported.");
             if(preview.links.isEmpty()&&preview.embedded)throw new Problem(STREAM_HELP);
             if(preview.links.isEmpty())throw new Problem("No public media links found. Share a file or a direct media link.");
             return preview;

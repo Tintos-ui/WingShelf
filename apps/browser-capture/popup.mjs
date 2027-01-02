@@ -85,7 +85,7 @@ function render() {
     const name = item.title || address.hostname
     const number = links.indexOf(item)
     const size = item.width ? item.width + ' × ' + item.height : address.hostname
-    const caption = (item.picked ? 'Picked · ' : item.post ? 'Post · ' : item.alternate ? 'Alt · ' : item.poster ? 'Poster · ' : '') + item.kind + ' ' + number
+    const caption = (item.picked ? 'Picked · ' : item.post ? 'Post · ' : item.alternate ? 'Alt · ' : item.poster ? 'Poster · ' : '') + (item.manifest ? item.manifest+' manifest' : item.kind) + ' ' + number
     input.setAttribute('aria-label', 'Select ' + caption + ' ' + name)
     input.onchange = () => {
       if (input.checked) selected.add(item.url)
@@ -101,7 +101,7 @@ function render() {
     details.onclick = () => {
       get('large').replaceChildren(preview(item))
       get('detail-name').textContent = name
-      get('address').textContent = (item.kind === 'Video' ? 'File candidate · Check in WingShelf\n' : '') + caption + (item.alternate ? ' (alternate source, not playing)' : '') + ' · ' + size + '\n' + item.url
+      get('address').textContent = (item.manifest ? item.manifest+' manifest · Review public VOD in WingShelf\n' : item.kind === 'Video' ? 'File candidate · Check in WingShelf\n' : '') + caption + (item.alternate ? ' (alternate source, not playing)' : '') + ' · ' + size + '\n' + item.url
       get('toggle').textContent = input.checked ? 'Deselect' : 'Select'
       get('toggle').disabled = input.disabled
       get('toggle').onclick = () => { input.click(); get('details').close() }
@@ -135,7 +135,7 @@ function scanFailed(reason) {
   get('review').hidden = get('pick').disabled = get('collect').disabled = true
   get('open').removeAttribute('href')
   status.textContent = reason === 'Page changed' ? 'Page changed. Scan again to start a new list.' :
-    reason === 'Unsupported page' ? 'Open a public HTTPS page. Local addresses, credentials, custom ports and stream playlists are unsupported. You can share a saved file from Android.' :
+    reason === 'Unsupported page' ? 'Open a public HTTPS page. Local addresses, credentials, custom ports and playlist tabs are unsupported. You can share a saved file from Android.' :
     'Could not scan this tab. Retry with Scan again or reopen on a public HTTPS page.'
 }
 
@@ -176,8 +176,8 @@ async function scan(scroll) {
     const picked = links.filter(item => item.picked)
     get('video').hidden = !videos.length && !links[0].blockedVideo && !links[0].missed
     get('video').textContent = [
-      videos.length ? videos.length + (videos.length===1?' video link.':' video links.') + ' Check each file in WingShelf. For missing frames, play and scan again.' : '',
-      links[0].blockedVideo || links[0].missed ? 'Embedded or unavailable media detected. Streams and blobs cannot be imported. Share a permitted page link or a saved file instead.' : ''
+      videos.length ? videos.length + (videos.length===1?' video link.':' video links.') + ' Review each link in WingShelf. For missing frames, play and scan again.' : '',
+      links[0].blockedVideo || links[0].missed ? 'Embedded or unavailable media detected. Protected players and blobs cannot be imported. Share a permitted page link or a saved file instead.' : ''
     ].filter(Boolean).join(' ')
     if (scroll) page = Math.floor((visible().length - 1) / pageSize)
     if (picked.length && first) {

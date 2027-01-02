@@ -18,7 +18,46 @@ import static org.junit.Assert.*;
 /** Test APK only. Synthetic testsrc2=160x96:rate=12 and sine=660:sample_rate=48000,
  * 2 seconds, libx264 baseline GOP 12 and mono AAC in MPEG-TS. */
 final class StreamMuxLab {
+    private static void dash(Context context) throws Exception {
+        File output = File.createTempFile("dash", ".mp4", context.getCacheDir());
+        android.content.res.AssetManager assets = InstrumentationRegistry.getInstrumentation().getContext().getAssets();
+        try {
+            java.net.URI address = java.net.URI.create("https://media.example/example.mpd");
+            HlsVod.Fetch fetch = (uri, out, max, stop, progress) -> {
+                assertEquals(address.getHost(), uri.getHost());
+                try (InputStream in = assets.open(uri.getPath().substring(1))) {
+                    byte[] bytes = new byte[4096];
+                    int total = 0;
+                    for (int n; (n = in.read(bytes)) != -1;) {
+                        total += n;
+                        assertTrue(total <= max);
+                        out.write(bytes, 0, n);
+                    }
+                    return total;
+                }
+            };
+            CaptureSource.Preview preview = WebVideo.stage(address, output, () -> false, n -> {}, fetch, null, () -> {});
+            assertEquals("video/mp4", preview.mime);
+            WebVideo.verify(output, () -> false);
+            assertTrue(WebVideo.details(output, 2000, true).contains("Audio track"));
+            decode(output, MediaFormat.MIMETYPE_VIDEO_AVC);
+            decode(output, MediaFormat.MIMETYPE_AUDIO_AAC);
+            // Replace the scratch copy with the audio-only track. It cannot be saved as video.
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(output)) {
+                for (String name : new String[]{"init-1.m4s", "part-1-1.m4s", "part-1-2.m4s"})
+                    fetch.get(address.resolve(name), out, 65536, () -> false, n -> {});
+            }
+            try {
+                WebVideo.verify(output, () -> false);
+                fail("Audio-only accepted as video");
+            } catch (IOException expected) { }
+        } finally {
+            Files.deleteIfExists(output.toPath());
+        }
+    }
+
     static void run(Context context) throws Exception {
+        dash(context);
         File input = File.createTempFile("stream", ".ts", context.getCacheDir());
         File output = new File(input.getPath() + ".mp4");
         try (InputStream asset = InstrumentationRegistry.getInstrumentation().getContext()

@@ -110,7 +110,7 @@ final class HlsVod {
         }
     }
 
-    private static boolean ranged(URI uri){
+    static boolean ranged(URI uri){
         String query=uri.getQuery();
         return query!=null&&RANGE.matcher(query).find();
     }
@@ -277,11 +277,18 @@ final class HlsVod {
     }
 
     static int copy(HttpsURLConnection c,boolean playlist,OutputStream out,int max,BooleanSupplier stop,IntConsumer progress)throws IOException{
-        if(c.getResponseCode()!=200||c.getHeaderField("Content-Range")!=null)
+        int status=c.getResponseCode();
+        if(status==401||status==403)
+            throw new CaptureSource.Problem("Access refused (HTTP "+status+"). WingShelf does not use browser logins.");
+        if(status!=200||c.getHeaderField("Content-Range")!=null)
             throw new CaptureSource.Problem("The playlist or a part was unavailable. Redirects and partial segments are unsupported.");
         String type=String.valueOf(c.getContentType()).split(";",2)[0].trim().toLowerCase(Locale.ROOT);
         boolean fragment=c.getURL().getPath().toLowerCase(Locale.ROOT).matches(".*\\.(mp4|m4s)");
-        if(!(playlist?type.matches("application/(vnd\\.apple\\.mpegurl|x-mpegurl)|audio/(x-)?mpegurl"):
+        boolean dash=DashVod.manifest(URI.create(c.getURL().toString()));
+        if(dash){
+            if(!type.equals("application/dash+xml")&&!type.equals("application/octet-stream"))
+                throw new CaptureSource.Problem("Expected a DASH manifest. The server returned a different type.");
+        }else if(!(playlist?type.matches("application/(vnd\\.apple\\.mpegurl|x-mpegurl)|audio/(x-)?mpegurl"):
                 type.equals("application/octet-stream")||(fragment?type.matches("(audio|video)/mp4|(audio|video|application)/iso[.-]segment"):type.equals("video/mp2t"))))throw new CaptureSource.Problem(LIMIT);
         long expected=c.getContentLengthLong();
         if(expected>max)throw new CaptureSource.Problem(LIMIT);

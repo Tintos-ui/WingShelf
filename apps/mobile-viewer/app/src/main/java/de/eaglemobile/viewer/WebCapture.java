@@ -148,7 +148,7 @@ final class WebCapture extends MediaSheet {
                 transition(next);
             });
         }
-        if(filing.video)message.setText("Paste a public page, video file or .m3u8 link. Only download media you have permission to save. No browser logins.");
+        if(filing.video)message.setText("Paste a public page, video file or .m3u8 / .mpd link. Only download media you have permission to save. No browser logins.");
         else message.setText(R.string.capture_intro);
         link=field("HTTPS page or media link",4096);
         link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
@@ -218,7 +218,10 @@ final class WebCapture extends MediaSheet {
                 try{
                     URI address=CaptureSource.checked(s.toString());
                     target.setText(owner.getString(R.string.capture_host,address.getHost()));
-                    if(HlsVod.playlist(address)){
+                    if(DashVod.manifest(address)){
+                        loadButton.setText("Download DASH for review");
+                        target.append("\nPublic static DASH · one AVC + AAC pair · same site · up to 48 segments, 5 min and 128 MiB. No live or protected streams.");
+                    }else if(HlsVod.playlist(address)){
                         loadButton.setText("Download HLS for review");
                         target.append("\nComplete, unencrypted AVC video only · same site · up to 48 segments, 5 min and 128 MiB. Choose one quality if offered. Supports TS or separate AVC + AAC in fragmented MP4. No live streams.");
                     }
@@ -438,7 +441,7 @@ final class WebCapture extends MediaSheet {
     private void load(){
         final HlsVod.Variant chosen=quality;
         Transfer transfer=filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
-            if(HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
+            if(DashVod.manifest(address)||HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
                     filing.parts==null?source::fetch:filing.parts,chosen,()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
             return source.preview(address,file,stop,progress,filing.video);
         };
@@ -469,10 +472,12 @@ final class WebCapture extends MediaSheet {
                 boolean video=ImportQueue.mimeFor(ext).startsWith("video/");
                 if(filing.video&&!video)throw new CaptureSource.Problem("This link returned an image or poster, not a video.");
                 String details="";
-                if(video)try{details="\n"+WebVideo.details(file,0);}
-                catch(IOException e){
-                    if(filing.video)throw new CaptureSource.Problem("Cannot verify the video dimensions and duration. Choose another file.");
-                    details="\nVideo details unavailable";
+                if(video)try{
+                    WebVideo.verify(file,()->closed||owner.isDestroyed());
+                    details="\n"+WebVideo.details(file,0);
+                }catch(InterruptedIOException cancelled){throw cancelled;}
+                catch(IOException invalid){
+                    throw new CaptureSource.Problem("Cannot verify a complete, unprotected video track. Choose another file.");
                 }
                 final String technical=details;
                 Bitmap thumbnail=thumbnail(file,ext);
@@ -495,6 +500,7 @@ final class WebCapture extends MediaSheet {
                             thumbnail==null?" · "+owner.getString(R.string.capture_unavailable):"",
                             provenance.isEmpty()?"":"\n"+provenance));
                     summary.append(technical);
+                    if(DashVod.manifest(uri))summary.append("\nDASH → MP4 · ready to save");
                     if(HlsVod.playlist(uri))summary.append("\nHLS → MP4 · ready to save");
                     if(page!=null&&(!page.title.isEmpty()||!page.description.isEmpty()))suggest.setVisibility(View.VISIBLE);
                     save.setText(owner.getString(R.string.capture_save,destination));

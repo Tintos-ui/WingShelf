@@ -108,6 +108,18 @@ with sync_playwright() as playwright:
     page.locator("#scan").click()
     page.locator("#status").filter(has_text="Page changed").wait_for()
     assert page.locator("#review").is_hidden()
+    page.evaluate("""() => {
+      navigator.share = async data=>{window.shared=data}
+      window.fixture = [{tagName:'A', href:'/test.mpd', type:'application/dash+xml'},
+                        {tagName:'VIDEO', src:'blob:https://photos.example/id'}]
+    }""")
+    page.locator("#scan").click()
+    page.locator("#kind").select_option("Video")
+    page.get_by_text("DASH manifest", exact=False).first.wait_for()
+    page.locator("#choices input").check()
+    page.locator("#share").click()
+    assert page.evaluate("shared.url") == "https://photos.example/test.mpd"
+    assert parse_qs(urlsplit(page.locator("#open").get_attribute("href")).query)["url"] == ["https://photos.example/test.mpd"]
     assert not errors, errors
     browser.close()
     print("Capture popup passed at 320 × 640")

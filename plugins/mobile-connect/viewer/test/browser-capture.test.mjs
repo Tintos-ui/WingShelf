@@ -36,7 +36,7 @@ test('Web capture lists the current responsive source once, removes fragments an
   assert.equal(inspect(doc,{href:page}).length,81)
 })
 
-test('Collect filters by intrinsic size, updates lazy images and skips stream manifests', async () => {
+test('Collect filters by intrinsic size, updates lazy images and labels public manifests', async () => {
   const { matches, merge } = await import('../../../../apps/browser-capture/capture.mjs')
   const page = 'https://photos.example/album?q=42'
   const nodes = [
@@ -49,7 +49,8 @@ test('Collect filters by intrinsic size, updates lazy images and skips stream ma
   const doc = {baseURI:page,title:'Album',querySelectorAll:()=>nodes}
   const scan = Function('document','location','return ('+collectLinks.toString()+')()')
   const first = scan(doc,{href:page})
-  assert.equal(first.length,3)
+  assert.equal(first.length,5)
+  assert.deepEqual(first.slice(3).map(item=>item.manifest),['HLS','DASH'])
   assert.ok(matches(first[2],'Video',1080))
   assert.ok(!matches(first[2],'Image',0))
   assert.ok(!matches(first[1],'Image',1))
@@ -57,7 +58,7 @@ test('Collect filters by intrinsic size, updates lazy images and skips stream ma
   nodes[0].naturalHeight = 1080
   nodes[1] = {tagName:'IMG',src:'/new.png'}
   const all = merge(first,scan(doc,{href:page}))
-  assert.equal(all.length,4)
+  assert.equal(all.length,6)
   assert.ok(matches(all[1],'Image',1920))
   assert.throws(()=>merge(first,scan(doc,{href:page+'2'})))
 })
@@ -103,7 +104,7 @@ test('dynamic reels distinguish video files from streams and embedded player met
  const doc={baseURI:href,title:'Reel',querySelectorAll:()=>nodes}
  const scan=Function('document','location','return ('+collectLinks.toString()+')()')
  const first=scan(doc,{href})
- assert.deepEqual(first.map(x=>x.url),[href,'https://gallery.example/watch.mp4?x=2'])
+ assert.deepEqual(first.map(x=>x.url),[href,'https://gallery.example/show.m3u8?x=1','https://gallery.example/index.mpd','https://gallery.example/watch.mp4?x=2'])
  assert.ok(first[0].blockedVideo)
  nodes.push({tagName:'SOURCE',src:'/new.webm'}, {tagName:'META',getAttribute:()=> 'og:video:secure_url',content:'/preview.mp4'})
  assert.deepEqual(scan(doc,{href}).slice(-2).map(x=>x.kind),['Video','Video'])
@@ -253,4 +254,16 @@ test('A tainted frame falls back to the already loaded poster, then a rescan pre
  assert.equal(better[1].thumbnail,'frame')
  assert.equal(better[1].poster,false)
  assert.equal(merge(better,first)[1].thumbnail,'frame')
+})
+
+test('public manifest links are labelled, private players and parts stay excluded',()=>{
+ const href='https://photos.example/index'
+ const nodes=[{tagName:'A',href:'/show.mpd',type:'application/dash+xml'},
+   {tagName:'A',href:'/show.m3u8?x=1'}, {tagName:'VIDEO',src:'/drm.mpd',mediaKeys:{}},
+   {tagName:'SOURCE',src:'/hidden.mpd',parentElement:{currentSrc:'blob:https://photos.example/tmp'}},
+   {tagName:'A',href:'/part.m4s'}, {tagName:'A',href:'/partial.mpd?range=123'}]
+ const scan=Function('document','location','return ('+collectLinks.toString()+')()')
+ const items=scan({baseURI:href,title:'Synthetic',querySelectorAll:()=>nodes},{href})
+ assert.deepEqual(items.slice(1).map(x=>x.manifest),['DASH','HLS'])
+ assert.ok(items[0].blockedVideo)
 })

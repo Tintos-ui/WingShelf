@@ -181,9 +181,9 @@ async def run(engine):
     await shot(media,"unsupported")
     panel = await popup()
     await panel.locator("#kind").select_option("Video")
-    assert "Streams" in await panel.locator("#video").inner_text()
+    assert "Protected players" in await panel.locator("#video").inner_text()
     assert await panel.locator("#open").is_hidden()
-    assert [await el.input_value() for el in await panel.locator("#choices input").all()] == [ORIGIN+"/file.webm", ORIGIN+"/clip.mp4"]
+    assert [await el.input_value() for el in await panel.locator("#choices input").all()] == [ORIGIN+"/file.webm", ORIGIN+"/list.m3u8", ORIGIN+"/clip.mp4"]
     assert await panel.evaluate("document.documentElement.scrollWidth<=innerWidth")
 
     assert await panel.locator("article img").count() == 1

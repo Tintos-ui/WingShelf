@@ -14,7 +14,7 @@ export function collectLinks(mode, items, description) {
   }
   if (mode === 'encode') return encodeSelection(items,description)
   const links = new Map()
-  function publicUrl(raw) {
+  function publicUrl(raw, allowManifest=false) {
     if (!raw || typeof raw !== 'string' || raw.length > 4096) return null
     try {
       const url = new URL(raw, document.baseURI)
@@ -22,7 +22,7 @@ export function collectLinks(mode, items, description) {
         !/^[a-z0-9.-]+\.[a-z][a-z0-9-]*$/.test(url.hostname) ||
         /\.(?:localhost|local|internal|home|lan|arpa|onion|invalid)$/.test(url.hostname)) return null
       url.hash = ''
-      if (url.href.length > 4096 || /%(0a|0d|00)/i.test(url.href) || /\.(m3u8?|mpd)$/i.test(url.pathname)) return null
+      if (url.href.length > 4096 || /%(0a|0d|00)/i.test(url.href) || (!allowManifest && /\.(m3u8?|mpd)$/i.test(url.pathname))) return null
       return url
     } catch { return null }
   }
@@ -39,19 +39,24 @@ export function collectLinks(mode, items, description) {
     const img = images[i]
     if (img.complete && img.naturalWidth) posters.set(img.currentSrc || img.src, img)
   }
+  function decoded(query) {
+    try { return decodeURIComponent(query) } catch { return '?range=' }
+  }
   function add(raw, kind, title, node, linked = false, alternate = false, declared = node?.type) {
-    const url = publicUrl(raw)
+    const url = publicUrl(raw, kind === 'Video')
+    const manifest = url && (/\.mpd$/i.test(url.pathname) ? 'DASH' : /\.m3u8$/i.test(url.pathname) ? 'HLS' : '')
     if (kind === 'Video') {
       const mime = (declared || '').split(';')[0].trim().toLowerCase()
       const supported = /^video\/(mp4|webm|quicktime|x-m4v|x-matroska)$/.test(mime)
       const stream = /mpegurl|dash\+xml|mp2t|iso\.segment/.test(mime)
-      if (linked && !supported && !stream && !(url && file(url))) return
-      if (stream || (mime && !supported && mime !== 'application/octet-stream')) {
+      if (linked && !manifest && !supported && !stream && !(url && file(url))) return
+      const matchesManifest = manifest === 'DASH' ? mime === 'application/dash+xml' : manifest === 'HLS' && /^(application|audio)\/(vnd\.apple\.|x-)?mpegurl$/.test(mime)
+      if (/\.m3u$/i.test(url?.pathname || '') || (mime && mime !== 'application/octet-stream' && (manifest ? !matchesManifest : !supported))) {
         links.get(page.href).blockedVideo = true
         return
       }
       if (!url || /\.(m4s|ts|cmfv|cmfa|m4a|aac|mp3|html?)$/i.test(url.pathname) ||
-          /[?&](bytestart|byteend|range|segment)=/i.test(url.search) ||
+          /[?&;](bytestart|byteend|range|segment)(=|[&;]|$)/i.test(decoded(url.search)) ||
           (node?.tagName === 'META' && !file(url))) {
         links.get(page.href).blockedVideo = true
         return
@@ -104,7 +109,7 @@ export function collectLinks(mode, items, description) {
       } catch { /* No extra request for inaccessible pixels. */ }
     }
     if (prior?.thumbnail && !thumbnail) return
-    links.set(url.href, { ...prior, kind, title: name, url: url.href, source, width, height, thumbnail, alternate, post:!!prior?.post, poster:!!(poster && thumbnail) })
+    links.set(url.href, { ...prior, kind, ...(manifest ? {manifest} : {}), title: name, url: url.href, source, width, height, thumbnail, alternate, post:!!prior?.post, poster:!!(poster && thumbnail) })
   }
   add(page.href, 'Page')
   const meta = document.querySelector?.('meta[property="og:description"], meta[name="description"]')
@@ -231,7 +236,7 @@ export function collectLinks(mode, items, description) {
     }
     function address(node) {
       const raw = node.currentSrc || node.src || node.href || (!node.srcObject && node.querySelector?.('source[src]')?.src)
-      return publicUrl(raw)?.href
+      return publicUrl(raw,true)?.href
     }
     function update(note) {
       const options = [...selected.values()].map(entry=>entry.item)
@@ -270,10 +275,10 @@ export function collectLinks(mode, items, description) {
       inspect(node)
       const item = links.get(url)
       if (!item || item === summary) return update(node.tagName === 'VIDEO' ?
-        'Video detected, no direct file. Streams and blobs cannot be imported. Share a permitted saved file instead.' : 'No supported public link here.')
+        'Video detected, no direct file. Protected players and blobs cannot be imported. Share a permitted saved file instead.' : 'No supported public link here.')
       if (selected.size >= 12) return update('12 selected. Send these first or remove one.')
       selected.set(url,{item,node,mark:marker('')})
-      update(item.kind === 'Video' ? 'Video link selected. Check for a complete file in the app.' : '')
+      update(item.manifest ? item.manifest+' manifest selected. Review in WingShelf.' : item.kind === 'Video' ? 'Video link selected. Check for a complete file in the app.' : '')
     }
     function keyboard(e) {
       if (!e.isTrusted || !active()) return
