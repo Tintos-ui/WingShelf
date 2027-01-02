@@ -24,7 +24,10 @@ public class VideoFilesTest {
             item=device.wait(Until.findObject(By.text(label).enabled(true)),10000);
         }
         assertNotNull("Missing "+label,item);
-        item.click();
+        // Resolve the text again at dispatch. The picker replaces its RecyclerView
+        // nodes when the drawer animates and when the row gets its thumbnail.
+        device.waitForIdle(2000);
+        assertTrue("Cannot tap "+label,device.findObject(new UiSelector().text(label).enabled(true)).click());
     }
     @Test public void chooseFile()throws Exception{
         org.junit.Assume.assumeTrue("yes".equals(InstrumentationRegistry.getArguments().getString("disposable")));
@@ -76,8 +79,8 @@ public class VideoFilesTest {
                 assertNotNull("No Downloads drawer",roots);
                 roots.click();
                 tap("Downloads");
+                assertTrue("Downloads drawer still open",device.wait(Until.gone(By.text("Open from")),10000));
                 assertTrue("Downloads not showing fixture",device.wait(Until.hasObject(By.text(name)),20000));
-                device.waitForIdle(2000);
                 tap(name);
                 // Single-open pickers return immediately. Multi-select needs an enabled Open.
                 UiObject2 open=device.wait(Until.findObject(By.text(Pattern.compile("(?i)open")).enabled(true)),4000);
