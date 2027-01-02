@@ -44,3 +44,18 @@ tasks.configureEach { if (name == 'preDebugAndroidTestBuild' || name == 'compile
 dependencies {
     androidTestImplementation 'androidx.media3:media3-exoplayer:1.8.0'
 }
+
+// Additional disposable debug build. Production project and default lab remain unchanged.
+if (providers.gradleProperty('nativeFixture').getOrElse('false') == 'true') {
+    android.sourceSets.debug.manifest.srcFile('src/native/AndroidManifest.xml')
+    android.sourceSets.androidTest.java.srcDir('src/native/java')
+    android.defaultConfig.testInstrumentationRunner = 'de.eaglemobile.viewer.NetworkTest'
+    stageMux.configure {
+        for (def name : ('WebVideo LocalLibrary CaptureSource Connection DashVod EditJournal EmbeddedMetadata HlsVod ' +
+                         'ImportQueue InlineEdit LibraryRegistry LocalLibraryArchive LocalLibraryOrganization ' +
+                         'LocalTrashStore MediaFormats OfflineStore StreamMux SyncClient TagLibrary ImportClient ' +
+                         'LibraryUpgrade MatroskaInput OrganizationStore People').split(' ')) {
+            include "de/eaglemobile/viewer/${name}.java"
+        }
+    }
+}
