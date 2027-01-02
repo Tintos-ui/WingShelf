@@ -141,6 +141,15 @@ def reference_display(path, api):
             "Missing Android Emulator revision")
 
 
+def check_control_identity(path, sha):
+    require((path / "controls.sha").read_text().splitlines() == [sha], "Different control revision")
+    log = (path / "firefox-control.log").read_text().splitlines()
+    records = [line for line in log if line.startswith("Firefox image share PID ")]
+    first = re.fullmatch(r"Firefox image share PID cold cold ([1-9][0-9]*)", records[0]) if records else None
+    require(first and len(records) == 2 and records[1] ==
+            f"Firefox image share PID warm {first[1]} {first[1]}", "Missing Firefox process continuity")
+
+
 def capture_controls(path, direct=False):
     for control in ("VideoTransferTest", "VideoFilesTest"):
         evidence = (path / (control + ".log")).read_text()
@@ -297,22 +306,28 @@ def emulator(folder, api, sha, previous, current, extra=()):
             require(screenshot(path / "note-review.png").size==(1080,2340),"Missing batch note review")
         if int(current)>=946:
             require(screenshot(path / "rolling-search.png").size==(1080,2340),"Missing rolling rule review")
+        controls = path
+        if int(current) >= 955:
+            controls = folder / "android-verification/test-lab-results/device"
+            reference_display(controls, api)
+            check_control_identity(controls, sha)
+            require(not (controls / "failed.png").exists(), "Failed isolated control")
         if current in ("944", "945", "946", "947", "948", "949", "950", "951", "952", "953", "954", "955"):
-            capture_controls(path, direct=current in ("945","946","947","948","949", "950", "951", "952", "953", "954", "955"))
+            capture_controls(controls, direct=current in ("945","946","947","948","949", "950", "951", "952", "953", "954", "955"))
         if int(current)>=955:
             for picture in ("people-merge","eagle-labels"):
                 require(screenshot(path / (picture+".png")).size==(1080,2340),"Missing label evidence")
-            usb=(path / "usb-vision.log").read_text().splitlines()
+            usb=(controls / "usb-vision.log").read_text().splitlines()
             require(usb.count("Connection check loaded only the selected model. Zero images and zero prompts.")==1 and
                     usb.count("Matched all six reviewed JPEGs in order at the HTTP test double. No model inference.")==1,
                     "Unverified model check or debug frame transfer")
-            require((path / "vision-stages.log").read_text().splitlines()==
+            require((controls / "vision-stages.log").read_text().splitlines()==
                     "selection paired received included included included summary committed undo".split(),
                     "Incomplete synthetic Auto Tagger review")
-            require((path / "DeviceLabTest#usbVisionOffline.log").read_text().splitlines().count("OK (1 test)")==1,
+            require((controls / "DeviceLabTest#usbVisionOffline.log").read_text().splitlines().count("OK (1 test)")==1,
                     "USB control failed")
             for picture in ("ai-availability", "vision-selection", "vision-applied"):
-                require(screenshot(path / (picture+".png")).size==(1080,2340),"Missing local AI evidence")
+                require(screenshot(controls / (picture+".png")).size==(1080,2340),"Missing local AI evidence")
         if int(current)>=944:
             require(screenshot(path / "people-batch-landscape.png").size==(2340,1080),"Missing landscape batch review")
         if int(current)>=943:

@@ -14,10 +14,23 @@ out=test-lab-results/device
 mkdir -p "$out"
 rm -f "$out/device.json" "$out/failed.png"
 sha=$(git rev-parse HEAD)
-if [[ ! -s "$build/commit" ]] || [[ "$(cat "$build/commit")" != "$sha" ]]; then
-  bash scripts/ci/android-device-build.sh
-fi
-previous=$(cat "$build/previous-tag")
+# Each lane gets a fresh hosted AVD. Never split a seeded upgrade or
+# transfer mutable emulator state between jobs.
+lane=${1:-all}
+case "$lane" in
+  controls)
+    [[ "$GITHUB_JOB" == android && "$sha" == "$GITHUB_SHA" ]]
+    [[ "$(<"$build/control-commit")" == "$sha" ]]
+    ;;
+  upgrades|all)
+    if [[ "$lane" == upgrades ]]; then [[ "$GITHUB_JOB" == device && "$sha" == "$GITHUB_SHA" ]]; fi
+    if [[ ! -s "$build/commit" ]] || [[ "$(cat "$build/commit")" != "$sha" ]]; then
+      bash scripts/ci/android-device-build.sh
+    fi
+    previous=$(cat "$build/previous-tag")
+    ;;
+  *) exit 1 ;;
+esac
 [[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]] || { echo "Disposable emulator required"; exit 1; }
 installed=$(adb shell pm list packages "$pkg")
 [[ -z "$installed" ]] || { echo "WingShelf is already installed. Use a clean AVD."; exit 1; }
@@ -242,13 +255,17 @@ direct_upgrade() {
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
   app_uid=
 }
-if [[ "$current" == 944 || "$current" == 945 || "$current" == 946 || "$current" == 947 || "$current" == 948 || "$current" == 949 || "$current" == 950 || "$current" == 951 || "$current" == 952 || "$current" == 953 || "$current" == 954 || "$current" == 955 ]]; then
+if [[ "$lane" != upgrades ]] && (( current >= 944 )); then
   bash scripts/spikes/video-control.sh
   bash scripts/spikes/firefox-android.sh | tee "$out/firefox-control.log"
   adb uninstall org.mozilla.firefox
   adb uninstall "$pkg"
   timeout 60s adb shell am wait-for-broadcast-idle
   [[ -z "$(adb shell pm list packages "$pkg")" ]]
+fi
+if [[ "$lane" == controls ]]; then
+  printf '%s\n' "$sha" > "$out/controls.sha"
+  exit 0
 fi
 if (( current >= 901 )); then
   direct_upgrade stable v0.8.11 811 directStableUpgrade

@@ -145,13 +145,62 @@ jobs:
           python scripts/ci/check_versions.py --aapt "$tools/aapt" "$debug" "$release" | tee test-lab-results/apk-versions.log
           "$tools/apksigner" verify --print-certs "$debug" | tee test-lab-results/debug-signature.log
           sha256sum "$debug" "$release" > test-lab-results/apk-sha256.txt
+      - name: Build isolated USB and Firefox controls without touching the host artifacts
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -w /dev/kvm
+          mkdir -p test-lab-results/device
+          copy="$RUNNER_TEMP/device-controls"
+          git worktree add --detach "$copy" "$GITHUB_SHA"
+          ln -s "$PWD/test-lab-results" "$copy/test-lab-results"
+          cd "$copy"
+          echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  apps/mobile-viewer/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+          project=apps/mobile-viewer
+          "$project/gradlew" --no-daemon -PwingShelfUsb=true -p "$project" :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p "$project/build/device-lab"
+          git rev-parse HEAD > "$project/build/device-lab/control-commit"
+      - name: Use an AVD manager that understands Android 17 minor versions
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools"
+          grep '^Pkg.Revision' "$tools/latest/source.properties"
+          if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*22\.0([.]0)?$' "$tools/latest/source.properties"; then
+            "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+            test -x "$tools/22.0/bin/avdmanager"
+            # The emulator action prepends latest/bin to PATH. Keep the runner's
+            # original installation outside the SDK during the device job.
+            mv "$tools/latest" "$RUNNER_TEMP/runner-command-line-tools"
+            ln -s "$tools/22.0" "$tools/latest"
+          fi
+          grep '^Pkg.Revision' "$tools/latest/source.properties" | tee test-lab-results/device/avd-tools.log
+      - name: Verify native file, USB and Firefox handoff on an independent AVD
+        timeout-minutes: 24
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Use Android 17 QPR2 after a boot-time input service failure on 37.0.
+          api-level: '37.0'
+          system-image-api-level: '37.2'
+          target: google_apis_ps16k
+          arch: x86_64
+          avd-name: WingShelf_A56
+          profile: pixel_6
+          pre-emulator-launch-script: bash scripts/ci/a56-display.sh
+          ram-size: 4096M
+          disable-animations: true
+          # Match Chromium's Android 17 QPR2 image, emulator 37.1.11 and Lavapipe.
+          # The hosted runner checks software playback, not Samsung hardware.
+          emulator-build: 15917651
+          emulator-boot-timeout: 240
+          emulator-options: -no-window -gpu lavapipe -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash "$RUNNER_TEMP/device-controls/scripts/ci/android-device.sh" controls
       - name: Record tested revision
         if: always()
         run: mkdir -p test-lab-results && git rev-parse HEAD > test-lab-results/android.sha
       - name: Android summary
         if: always()
         run: |
-          echo '### Android verification (host only; no emulator)' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Android verification and isolated emulator controls' >> "$GITHUB_STEP_SUMMARY"
           for log in android-host gradle apk-versions; do
             if [[ -f test-lab-results/$log.log ]]; then
               echo '~~~text' >> "$GITHUB_STEP_SUMMARY"
@@ -239,6 +288,7 @@ jobs:
           fi
           grep '^Pkg.Revision' "$tools/latest/source.properties" | tee test-lab-results/device/avd-tools.log
       - name: Exercise the installed APK on a clean emulator
+        timeout-minutes: 29
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           # Use Android 17 QPR2 after a boot-time input service failure on 37.0.
@@ -256,7 +306,7 @@ jobs:
           emulator-build: 15917651
           emulator-boot-timeout: 240
           emulator-options: -no-window -gpu lavapipe -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/ci/android-device.sh
+          script: bash scripts/ci/android-device.sh upgrades
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:

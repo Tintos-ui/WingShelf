@@ -22,6 +22,21 @@ class AuditTests(unittest.TestCase):
         self.sha = "a" * 40
         self.jobs = dict.fromkeys(audit.JOBS, "success")
 
+    def test_isolated_controls_require_same_revision_and_continuous_process(self):
+        proof = self.root / "controls.sha"
+        browser = self.root / "firefox-control.log"
+        cold = "Firefox image share PID cold cold 3321"
+        warm = "Firefox image share PID warm 3321 3321"
+        for sha, lines in [("b"*40, [cold, warm]), (self.sha, [warm]),
+                           (self.sha, [cold, warm.replace("3321", "7744")]),
+                           (self.sha, [cold, warm[:-1]+"2"]), (self.sha, [cold, warm, warm])]:
+            proof.write_text(sha+"\n")
+            browser.write_text("\n".join(lines))
+            with self.assertRaises(ValueError):
+                audit.check_control_identity(self.root, self.sha)
+        browser.write_text(cold+"\n"+warm)
+        audit.check_control_identity(self.root, self.sha)
+
     def test_capture_requires_imported_bytes_and_browser_handoff(self):
         for control in ("VideoTransferTest", "VideoFilesTest"):
             (self.root / (control + ".log")).write_text("OK (1 test)\n")
