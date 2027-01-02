@@ -281,3 +281,18 @@ Only after separate authorization, allow one temporary bridge listener on
 one private Wi-Fi address, restricted to the test phone on a private network
 profile. Keep Ollama on loopback. Remove the rule, listener and test grant
 afterward. No LAN exposure or Windows configuration is part of this patch.
+
+## Role and capability boundary
+
+The phone routes an operation deterministically. A model alias, free-form response or prompt cannot choose the next operation. Each connection has one role and one selected name and full digest from that authenticated peer. The VisionLink v1 list is for vision only. A duplicate name, unlisted choice, changed digest or unsupported role fails locally. The peer must independently verify the installed model and policy before loading it. A successful model load grants no access to media.
+
+| Role | Input after explicit review | Additional preconditions |
+| --- | --- | --- |
+| Vision | Bounded JPEG samples | Vision support, verified projector and structured response |
+| Chat | Text and individually approved references | Bound context grant and advertised chat capability |
+| Writing | Text and selected context | User-selected writing model, no implied vision or tools |
+| Text embedding | Reviewed captions or query text | Verified dimension, recipe, digest and version namespace |
+
+Only Vision is routable through v1. Media review remains development-only. Chat, writing and text embeddings require separate versioned contracts. A caption index describes text similarity. Comparing a query directly to image vectors needs a verified shared encoder. Neither route supplies automatic identities.
+
+Future defaults belong to the library and trusted peer. Store the role and validated model identity, never a live grant. A changed digest, protocol, namespace, library or peer requires a fresh choice. The PC schedules one active GPU request and services short cancellable batches. Recheck grants before every item and when applying a result. Do not evict other applications' models. An unavailable role never falls back to another model or online service. Search, reverse-image lookup and media resolution are separate tools with distinct user-visible transfer consent, independent of local model selection.

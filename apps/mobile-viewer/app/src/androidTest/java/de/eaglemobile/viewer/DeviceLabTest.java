@@ -4748,7 +4748,8 @@ public final class DeviceLabTest {
             assertTrue("Test USB".equalsIgnoreCase(check.getText()));
             check.click();
             connectVisionFixture();
-            assertTrue(device.wait(Until.hasObject(By.textContains("loaded. No image or prompt sent.")),20000));
+            assertTrue(device.wait(Until.hasObject(By.textContains("available. No image or prompt sent.")),20000));
+            assertTrue(device.hasObject(By.textContains("This check does not verify inference or image quality.")));
             device.pressBack();
             waitForPage(scenario,"back from model check","document.querySelector('#gallery .tile-hit') && !document.querySelector('#gallery-dialog').open");
             assertEquals(before,new OfflineStore(directory("offline"),local.deviceId).current.file.getName());

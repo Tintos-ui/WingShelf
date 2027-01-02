@@ -166,6 +166,11 @@ final class WebCapture extends MediaSheet {
         }):null;
         target=label("");
         loadButton=button("Load preview",this::load);
+        // Single shared URL only. Changing modes never starts a request or discards a batch.
+        Button toVideo=single&&!filing.video&&filing.transfer==null&&!item.url.isEmpty()
+                ?button("Review link in Web video downloader",()->reviewVideo(item)):null;
+        Button local=filing.video&&filing.parts==null&&filing.transfer==null
+                ?button("Inspect MDN page with local resolver",this::inspectExample):null;
         extended=button("Review longer stream…",this::reviewExtended);
         extended.setVisibility(View.GONE);
         files=button(count>1?"Leave link batch and choose a file":"Choose a downloaded file",()->{
@@ -208,6 +213,7 @@ final class WebCapture extends MediaSheet {
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
             public void onTextChanged(CharSequence s,int start,int before,int count){}
             public void afterTextChanged(Editable s){
+                if(local!=null)local.setVisibility(LocalResolver.supports(s.toString())?View.VISIBLE:View.GONE);
                 quality=null;
                 extended.setVisibility(View.GONE);
                 folderButton.setVisibility(s.length()==0?View.GONE:View.VISIBLE);
@@ -215,6 +221,7 @@ final class WebCapture extends MediaSheet {
                 reset();
                 loadButton.setText(R.string.capture_load);
                 if(!selecting){
+                    if(toVideo!=null)toVideo.setVisibility(View.GONE);
                     page=null;provenance="";
                     currentChoices=null;choose.setVisibility(View.GONE);
                     origin.setText("");title.setText("");notes.setText("");
@@ -242,6 +249,87 @@ final class WebCapture extends MediaSheet {
         });
         link.setText(item.url);link.setSelection(0);selecting=false;
     }
+    private LocalResolver resolver;
+    private android.app.Application.ActivityLifecycleCallbacks lifetime;
+    private void releaseResolver(){
+        if(lifetime!=null)owner.getApplication().unregisterActivityLifecycleCallbacks(lifetime);
+        lifetime=null;
+        if(resolver!=null)resolver.close();
+        resolver=null;
+    }
+    private void inspectExample(){
+        String url=link.getText().toString();
+        if(busy||closed||ready!=null||!LocalResolver.supports(url))return;
+        final LocalResolver session;
+        try{session=LocalResolver.open(owner,url);}
+        catch(IOException|LinkageError problem){message.setText("Local resolver unavailable. No video requested.");return;}
+        OfflineStore.Snapshot snapshot=store.current;
+        resolver=session;
+        lifetime=new android.app.Application.ActivityLifecycleCallbacks(){
+            public void onActivityStopped(Activity a){
+                if(a==owner&&resolver==session){releaseResolver();dialog.dismiss();}
+            }
+            public void onActivityCreated(Activity a,android.os.Bundle state){}
+            public void onActivitySaveInstanceState(Activity a,android.os.Bundle state){}
+            public void onActivityStarted(Activity a){}
+            public void onActivityResumed(Activity a){}
+            public void onActivityPaused(Activity a){}
+            public void onActivityDestroyed(Activity a){onActivityStopped(a);}
+        };
+        owner.getApplication().registerActivityLifecycleCallbacks(lifetime);
+        working(true,false);
+        message.setText("Checking MDN example locally… No video requested.");
+        io.execute(()->{
+            try{
+                requireActive();
+                LocalResolver.Choice choice=session.review();
+                requireActive();
+                ui(()->{
+                    if(resolver!=session)return;
+                    working(false,false);
+                    if(snapshot==null||snapshot!=store.current||!choice.page.equals(url)||!url.contentEquals(link.getText())){
+                        releaseResolver();message.setText("Selection changed. Review the page again.");return;
+                    }
+                    message.setText("No video downloaded. Review the source and file.");
+                    picker=new AlertDialog.Builder(owner).setTitle("Review public MP4")
+                        .setMessage(choice.page+"\n\n"+choice.mp4+"\n\nUp to 8 MiB. Audio and playback unverified. Preview before saving.")
+                        .setNegativeButton("Cancel",null)
+                        .setPositiveButton("Download MP4 preview",(d,w)->{
+                            if(closed||busy||session!=resolver||snapshot!=store.current||!url.contentEquals(link.getText()))return;
+                            selecting=true;link.setText(choice.mp4);selecting=false;
+                            origin.setText(choice.page);
+                            Transfer reviewed=(uri,file,stop,progress)->{
+                                if(snapshot!=store.current||!choice.mp4.equals(uri.toASCIIString()))throw new IOException();
+                                return session.stage(choice,file,()->stop.getAsBoolean()||snapshot!=store.current,progress);
+                            };
+                            load(null,0,false,null,reviewed);
+                        }).create();
+                    picker.setOnDismissListener(d->{if(session==resolver&&!busy)releaseResolver();});
+                    picker.show();
+                });
+            }catch(Exception|LinkageError e){
+                session.close();
+                ui(()->{if(session==resolver){releaseResolver();working(false,false);message.setText("Could not verify this MDN example. No video downloaded.");}});
+            }
+        });
+    }
+    private void reviewVideo(CaptureSource.Item item){
+        if(closed||busy||!single||filing.video||!item.url.contentEquals(link.getText()))return;
+        if(ready!=null||currentChoices!=null){
+            message.setText("Finish this preview or close it before switching to video.");
+            return;
+        }
+        try{CaptureSource.checked(item.url);}
+        catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
+        OfflineStore.Snapshot opening=store.current;
+        Filing video=new Filing();
+        video.selected=filing.selected;
+        video.video=true;
+        transition(()->{
+            if(store.current==opening)
+                review(owner,store,io,saved,Collections.singletonList(item),0,video);
+        });
+    }
     private static String clean(String s){
         String title=s.substring(0,Math.min(s.length(),240)).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]"," ").trim();
         return title.replaceAll("\\.+$","").trim();
@@ -261,7 +349,7 @@ final class WebCapture extends MediaSheet {
         dialog.dismiss();
     }
     @Override void release(){
-        source.cancel();if(picker!=null)picker.dismiss();reset();
+        releaseResolver();source.cancel();if(picker!=null)picker.dismiss();reset();
         Runnable action=afterClose;
         afterClose=null;
         if(action!=null&&!owner.isDestroyed()&&!owner.isFinishing())
@@ -466,10 +554,31 @@ final class WebCapture extends MediaSheet {
                 if(!closed&&!busy&&dialog.isShowing()&&quality==selected)load(address,0,true);
             }).show();
     }
+    private void offerDash(DashReview plan){
+        working(false,false);
+        message.setText("Manifest checked · No video segments downloaded.");
+        picker=new AlertDialog.Builder(owner).setTitle("Download this video with audio?")
+            .setMessage(plan.address.getHost()+" · "+String.format(Locale.ROOT,"%.2f s",plan.durationMs/1000.0)+
+                "\nAVC video + AAC audio · "+plan.segments+" segments"+
+                "\n\nDetails from the playlist. Actual file size and playback details are checked after download. "+
+                "Review the MP4 before saving. This choice expires in two minutes.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Download for review",(d,w)->{
+                if(!closed&&!busy&&dialog.isShowing())load(plan.address,0,false,plan);
+            }).show();
+    }
     private void load(){load(null,0,false);}
     private void load(URI approvedLink,long approvedBytes,boolean longer){
+        load(approvedLink,approvedBytes,longer,null);
+    }
+    private void load(URI approvedLink,long approvedBytes,boolean longer,DashReview plan){
+        load(approvedLink,approvedBytes,longer,plan,null);
+    }
+    private void load(URI approvedLink,long approvedBytes,boolean longer,DashReview plan,Transfer resolved){
         final HlsVod.Variant chosen=quality;
-        Transfer transfer=filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
+        Transfer transfer=resolved!=null?resolved:filing.transfer!=null?filing.transfer:(address,file,stop,progress)->{
+            if(plan!=null)return WebVideo.stage(address,file,stop,progress,plan.approve(address),null,
+                    ()->ui(()->message.setText("Creating reviewed MP4 with audio…")));
             if(longer)return WebVideo.stageExtended(address,file,stop,progress,source::fetch,chosen,
                     ()->ui(()->message.setText("Creating MP4 · preserving audio when present…")));
             if(DashVod.manifest(address)||HlsVod.playlist(address))return WebVideo.stage(address,file,stop,progress,
@@ -480,6 +589,10 @@ final class WebCapture extends MediaSheet {
         final URI uri;
         try{uri=CaptureSource.checked(link.getText().toString());}
         catch(CaptureSource.Problem e){link.setError(e.getMessage());return;}
+        if(plan!=null&&!plan.address.toASCIIString().equals(uri.toASCIIString())){
+            message.setText("Address changed. Check the link again.");return;
+        }
+        final OfflineStore.Snapshot opening=store.current;
         if(longer&&(!uri.equals(approvedLink)||!(DashVod.manifest(uri)||HlsVod.playlist(uri))))return;
         owner.getSystemService(android.view.inputmethod.InputMethodManager.class)
             .hideSoftInputFromWindow(link.getWindowToken(),0);
@@ -490,6 +603,12 @@ final class WebCapture extends MediaSheet {
             File file=null;
             try{
                 requireActive();
+                if(plan==null&&!longer&&filing.video&&filing.parts==null&&filing.transfer==null&&DashVod.manifest(uri)){
+                    DashReview checked=new DashReview(uri,source::fetch,
+                            ()->!closed&&!owner.isDestroyed()&&opening!=null&&store.current==opening,System::nanoTime);
+                    ui(()->offerDash(checked));
+                    return;
+                }
                 file=scratch(".part");
                 CaptureSource.Preview preview=transfer.preview(uri,file,()->closed||owner.isDestroyed(),
                     bytes->ui(()->message.setText(owner.getString(R.string.capture_progress,uri.getHost(),
@@ -516,6 +635,11 @@ final class WebCapture extends MediaSheet {
                 requireActive();
                 final File result=file;
                 owner.runOnUiThread(()->{
+                    if(resolved!=null){
+                        boolean valid=resolver!=null&&opening==store.current&&uri.toASCIIString().contentEquals(link.getText());
+                        releaseResolver();
+                        if(!valid){result.delete();dialog.dismiss();return;}
+                    }
                     if(closed||owner.isDestroyed()||owner.isFinishing()){result.delete();return;}
                     working(false,false);ready=result;extension=ext;reviewedDigest=preview.digest;
                     if(origin.length()==0)origin.setText(CaptureSource.publicSource(uri));
@@ -545,6 +669,7 @@ final class WebCapture extends MediaSheet {
             }catch(Exception e){
                 ui(()->{
                     working(false,false);
+                    if(resolved!=null){releaseResolver();selecting=true;link.setText(origin.getText().toString());selecting=false;}
                     loadButton.setText(R.string.capture_retry);
                     if(e instanceof CaptureSource.ApprovalRequired){
                         long bytes=((CaptureSource.ApprovalRequired)e).bytes;

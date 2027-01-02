@@ -210,12 +210,61 @@ final class CaptureSource {
     static Preview videoPage(URI page,String text){
         return inspect(page,text,"text/html",true);
     }
+    // Read one inert MDN interactive example. No general entity decoding, script
+    // evaluation, external origins or fallback from a malformed example.
+    private static String exampleMp4(String html){
+        if(html.length()>65536||html.getBytes(StandardCharsets.UTF_8).length>65536)return null;
+        String marker="id=\"html-editor\"";
+        int start=html.indexOf(marker);
+        if(start<0||start!=html.lastIndexOf(marker))return null;
+        int end=html.indexOf("</div>",start);
+        if(end<0)return null;
+        String block=html.substring(start,end);
+        int first=block.indexOf("<pre><code>"),last=block.indexOf("</code></pre>");
+        if(first<0||first!=block.lastIndexOf("<pre><code>")||last!=block.lastIndexOf("</code></pre>")
+                ||last<first+11||last-first>4107)return null;
+        String sample=block.substring(first+11,last).trim();
+        if(sample.contains("<")||sample.replace("&lt;","").contains("&"))return null;
+        String[] tokens=sample.split("&lt;",-1);
+        if(tokens.length<4||!tokens[0].isEmpty()||!tokens[1].trim().matches("video(?: +(?:controls|(?:width|height)=\"[0-9]{1,5}\")){0,3}>")
+                ||!tokens[tokens.length-1].equals("/video>"))return null;
+        Pattern src=Pattern.compile("source +src=\"(/media/cc0-videos/[A-Za-z0-9_-]{1,80})[.](webm|mp4)\" +type=\"video/\\2\" */?>");
+        Set<String> paths=new HashSet<>();
+        String base=null,mp4=null;
+        boolean inLink=false;
+        for(int i=2;i<tokens.length-1;i++){
+            String token=tokens[i];
+            int close=token.indexOf('>');
+            if(close<0)return null;
+            String tag=token.substring(0,close+1);
+            Matcher m=src.matcher(tag);
+            if(inLink){
+                if(!tag.equals("/a>"))return null;
+                inLink=false;
+            }else if(m.matches()){
+                if(base!=null&&!base.equals(m.group(1)))return null;
+                base=m.group(1);
+                String path=base+"."+m.group(2);
+                if(!paths.add(path))return null;
+                if(m.group(2).equals("mp4"))mp4=path;
+            }else if(tag.startsWith("a href=\"")&&tag.endsWith("\">")&&tag.length()>10
+                    &&paths.contains(tag.substring(8,tag.length()-2)))inLink=true;
+            else return null;
+        }
+        return inLink?null:mp4;
+    }
     private static Preview inspect(URI page,String text,String mime,boolean videoOnly){
         String title="",description="";
         Choices choices=new Choices();
         choices.videoOnly=videoOnly;
         Set<URI> links=choices.links;
         Map<URI,String> variants=new LinkedHashMap<>();
+        if(videoOnly&&"interactive-examples.mdn.mozilla.net".equalsIgnoreCase(page.getHost())
+                &&page.getRawPath().startsWith("/pages/tabbed/")){
+            if(page.toASCIIString().matches("https://interactive-examples[.]mdn[.]mozilla[.]net/pages/tabbed/[A-Za-z0-9_-]{1,80}[.]html"))
+                choices.offer(page,exampleMp4(text),false,true,false);
+            text="";
+        }
         if(text.length()>MAX_PAGE)text=text.substring(0,MAX_PAGE);
         Matcher tag=START.matcher(text);
         int start=0,visited=0,remaining=256,scanned=0,anchors=0;

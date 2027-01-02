@@ -18,6 +18,19 @@ public final class CaptureSourceTest {
         }catch(IOException expected){}
     }
     public static void main(String[] args)throws Exception{
+        String mdn="https://interactive-examples.mdn.mozilla.net/pages/tabbed/video.html";
+        URI sharedPage=CaptureSource.checked(CaptureSource.shared(mdn));
+        assert sharedPage.toASCIIString().equals(mdn);
+        String example="<div id=\"html-editor\"><pre><code>&lt;video controls>&lt;source src=\"/media/cc0-videos/flower.mp4\" type=\"video/mp4\" />&lt;/video></code></pre></div>";
+        CaptureSource.Preview videoLinks=CaptureSource.videoPage(sharedPage,example);
+        for(String broken:new String[]{example+example,example.replace("flower","../flower"),example.replace("flower","%2e%2e/flower"),
+                example.replace("video/mp4","video/webm"),example.replace("/media/","https://elsewhere.example/media/"),
+                example.replace(".mp4",".mp4?session=test"),example.replace("&lt;/video>","&lt;script>&lt;/video>"),example+"x".repeat(65536)})
+            assert CaptureSource.videoPage(sharedPage,broken).links.isEmpty();
+        assert CaptureSource.videoPage(URI.create(mdn+"?key=test"),example).links.isEmpty();
+        assert CaptureSource.videoPage(URI.create(mdn.replace("net/","net.example/")),example).links.isEmpty();
+        assert videoLinks.links.equals(Collections.singletonList(sharedPage.resolve("/media/cc0-videos/flower.mp4")));
+        assert CaptureSource.videoPage(sharedPage,"<video poster='/poster.png' src='blob:sample'></video>").links.isEmpty();
         String fixture="https://cdn.jsdelivr.net/gh/Tintos-ui/WingShelf@f3dc65e271e52745fdeb5b641cd9732637590c7e/vod/count.mpd";
         URI direct=CaptureSource.checked(" "+fixture+"\n");
         assert fixture.equals(direct.toASCIIString())&&direct.getRawUserInfo()==null&&DashVod.manifest(direct);

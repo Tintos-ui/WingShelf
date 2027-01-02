@@ -1,0 +1,8 @@
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.android.sourceSets.androidTest.java.srcDir(new File(project.rootDir, '../../tools/accept956/android'))
+            if (System.getenv('TRIM_ASSETS')) project.android.sourceSets.androidTest.assets.srcDir(System.getenv('TRIM_ASSETS'))
+        }
+    }
+}

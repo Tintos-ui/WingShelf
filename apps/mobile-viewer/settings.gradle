@@ -21,3 +21,25 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'WingShelf'
 include ':app'
+
+def engine = providers.gradleProperty('wingShelfResolver').getOrElse('off')
+if (!(engine in ['off','arm64-v8a','x86_64','both'])) throw new GradleException('Invalid resolver ABI')
+if (engine != 'off') {
+    def repo = file(providers.gradleProperty('resolverRepository').get()).canonicalFile
+    def pins = [:]
+    file('local-resolver/chaquopy.sha256').eachLine { line ->
+        def (hash, path) = line.split('  ')
+        def artifact = new File(repo, path)
+        if (!artifact.isFile() || artifact.canonicalFile != artifact ||
+            java.security.MessageDigest.getInstance('SHA-256').digest(artifact.bytes).encodeHex().toString() != hash)
+            throw new GradleException("Resolver dependency missing or invalid: $path")
+        pins[artifact] = hash
+    }
+    repo.eachFileRecurse { f ->
+        if (f.isFile() && !pins.containsKey(f)) throw new GradleException("Unpinned resolver file: $f")
+    }
+    dependencyResolutionManagement.repositories.exclusiveContent {
+        forRepository { dependencyResolutionManagement.repositories.maven { url = repo.toURI() } }
+        filter { includeGroupByRegex 'com[.]chaquo[.]python([.].*)?' }
+    }
+}

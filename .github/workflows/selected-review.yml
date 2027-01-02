@@ -1,0 +1,61 @@
+name: Android selected review checks
+on:
+  push:
+    branches: [develop/review-956-native]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [selection, page, trim]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.13'
+      - name: Build isolated test pair
+        run: bash tools/accept956/build.sh ${{ matrix.lane }}
+      - name: Prepare disposable emulator
+        run: |
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -w /dev/kvm
+          tools="$ANDROID_HOME/cmdline-tools"
+          grep '^Pkg.Revision' "$tools/latest/source.properties"
+          if ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*22\.0([.]0)?$' "$tools/latest/source.properties"; then
+            "$tools/latest/bin/sdkmanager" --install 'cmdline-tools;22.0'
+            test -x "$tools/22.0/bin/avdmanager"
+            # The emulator action prepends latest/bin to PATH. Keep the runner's
+            # original installation outside the SDK during the device job.
+            mv "$tools/latest" "$RUNNER_TEMP/runner-command-line-tools"
+            ln -s "$tools/22.0" "$tools/latest"
+          fi
+      - name: Exercise isolated Android workflow
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          # Use Android 17 QPR2 after a boot-time input service failure on 37.0.
+          api-level: '37.0'
+          system-image-api-level: '37.2'
+          target: google_apis_ps16k
+          arch: x86_64
+          avd-name: Review956
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: true
+          # Match Chromium's Android 17 QPR2 image, emulator 37.1.11 and Lavapipe.
+          # The hosted runner checks software playback, not Samsung hardware.
+          emulator-build: 15917651
+          emulator-boot-timeout: 240
+          emulator-options: -no-window -gpu lavapipe -feature -HardwareDecoder -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash tools/accept956/run.sh ${{ matrix.lane }}

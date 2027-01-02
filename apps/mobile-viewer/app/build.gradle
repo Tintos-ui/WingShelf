@@ -1,3 +1,9 @@
+buildscript {
+    if (project.findProperty('wingShelfResolver') in ['arm64-v8a','x86_64','both']) {
+        repositories { maven { url = uri(project.property('resolverRepository')) } }
+        dependencies { classpath 'com.chaquo.python:gradle:17.2.0' }
+    }
+}
 plugins { id 'com.android.application' }
 android {
     namespace 'de.eaglemobile.viewer'
@@ -29,4 +35,34 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.7.0'
     androidTestImplementation 'androidx.test.espresso:espresso-web:3.7.0'
     androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+}
+
+def resolverAbi = providers.gradleProperty('wingShelfResolver').getOrElse('off')
+android.sourceSets.main.java.srcDir rootProject.file('local-resolver/api')
+if (resolverAbi == 'off') {
+    android.sourceSets.main.java.srcDir rootProject.file('local-resolver/disabled')
+} else {
+    apply plugin: 'com.chaquo.python'
+    android.sourceSets.main.java.srcDir rootProject.file('local-resolver/enabled')
+    android.sourceSets.main.assets.srcDir rootProject.file('local-resolver/assets')
+    android.defaultConfig.ndk.abiFilters.addAll(resolverAbi == 'both' ? ['arm64-v8a','x86_64'] : [resolverAbi])
+    def sourceWheel=file(providers.gradleProperty('wheel').get())
+    if (java.security.MessageDigest.getInstance('SHA-256').digest(sourceWheel.bytes).encodeHex().toString() !=
+        '76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974') throw new GradleException('Unexpected yt-dlp distribution')
+    def unpack=tasks.register('unpackResolver', Sync) {
+        from zipTree(sourceWheel)
+        include 'yt_dlp/**'
+        exclude "**/__pycache__/**", "**/*.pyc"
+        into layout.buildDirectory.dir('resolverPython')
+    }
+    chaquopy {
+        defaultConfig {
+            version = '3.13'
+            buildPython('python3.13')
+            pyc { src = false }
+        }
+        sourceSets.main.srcDir(layout.buildDirectory.dir('resolverPython').get().asFile)
+    }
+    tasks.configureEach { if (name.startsWith('merge') && name.endsWith('PythonSources')) dependsOn unpack }
+    chaquopy.sourceSets.main.srcDir(rootProject.file('local-resolver/python'))
 }

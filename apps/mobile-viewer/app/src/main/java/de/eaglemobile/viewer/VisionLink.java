@@ -16,7 +16,8 @@ final class VisionLink implements Closeable {
     private volatile boolean closed;
     private volatile SSLSocket channel;
     private int seq;
-    private JSONObject model;
+    private ModelRoute route;
+    private boolean loaded;
     private final int port;
     private final boolean allowMedia;
     VisionLink(int port,boolean allowMedia){this.port=port;this.allowMedia=allowMedia;}
@@ -58,7 +59,7 @@ final class VisionLink implements Closeable {
     }
     private Object request(JSONObject obj,int seconds)throws Exception{
         JSONObject answer=exchange(channel,obj.put("seq",++seq),seconds);
-        require(answer.getInt("seq")==seq);
+        require(answer.length()==2&&Integer.valueOf(seq).equals(answer.get("seq")));
         return answer.get("result");
     }
     JSONArray pair(String code,PrivateKey key,X509Certificate client)throws Exception{
@@ -82,30 +83,30 @@ final class VisionLink implements Closeable {
             try(SSLSocket tls=handshake(raw,trust,new KeyManager[0],der)){
                 JSONObject hello=new JSONObject().put("token",Base64.getEncoder().encodeToString(Arrays.copyOfRange(invitation,32,48)))
                         .put("certificate",Base64.getEncoder().encodeToString(client.getEncoded()));
-                require(exchange(tls,hello,10).getBoolean("ok"));
+                JSONObject receipt=exchange(tls,hello,10);
+                require(receipt.length()==1&&Boolean.TRUE.equals(receipt.get("ok")));
             }
         }
         channel=handshake(connect(),trust,new KeyManager[]{new Identity("session",key,client)},der);
         JSONArray result=(JSONArray)request(new JSONObject().put("op","list"),50);
-        require(result.length()<=12);
-        for(int i=0;i<result.length();i++)LocalAiRequest.inspect(result.getJSONObject(i));
+        route=new ModelRoute(result);
         return result;
     }
     void load(JSONObject choice)throws Exception{
-        JSONObject allowed=LocalAiRequest.inspect(choice);
-        allowed.remove("op");
+        require(!closed&&route!=null&&seq==1);
+        JSONObject allowed=route.select(ModelRoute.Role.VISION,choice);
         require(Boolean.TRUE.equals(request(new JSONObject().put("op","load").put("model",allowed),215)));
-        model=allowed;
+        loaded=true;
     }
     JSONObject analyze(List<byte[]> images)throws Exception{
-        require(allowMedia&&model!=null&&images.size()>=1&&images.size()<=3);
+        require(!closed&&allowMedia&&loaded&&seq<16&&images.size()>=1&&images.size()<=3);
         JSONArray encoded=new JSONArray();
         for(byte[] data:images){
             require(data.length<=240000);
             encoded.put(Base64.getEncoder().encodeToString(data));
         }
         JSONObject reply=(JSONObject)request(new JSONObject().put("op","review")
-                .put("model",model).put("images",encoded),160);
+                .put("model",route.selected(ModelRoute.Role.VISION)).put("images",encoded),160);
         require(reply.length()==3);
         text(reply.get("title"),120);text(reply.get("description"),500);
         JSONArray tags=reply.getJSONArray("tags");require(tags.length()<=12);

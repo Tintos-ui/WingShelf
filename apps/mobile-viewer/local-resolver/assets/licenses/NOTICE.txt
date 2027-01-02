@@ -1,0 +1,5 @@
+WingShelf optional local resolver. See Supplemental.txt.
+Chaquopy plugin/runtime 17.2.0 MIT (Chaquopy.txt).
+CPython 3.13.16-0 PSF and historical terms (Python.txt). Android build and dependency notices in Supplemental.txt.
+yt-dlp 2026.12.12 Python package from official PyPI wheel, Unlicense (yt-dlp.txt).
+No PyInstaller executable or FFmpeg included.

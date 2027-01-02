@@ -37,9 +37,9 @@ final class VisionSheet {
         this(activity,off,selected,false);
     }
     VisionSheet(MainActivity activity,OfflineStore off,List<String> selected,boolean localPreview){
-        if(!BuildConfig.USB_REVIEW&&!localPreview&&!selected.isEmpty())throw new IllegalArgumentException();
+        if(!(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW)&&!localPreview&&!selected.isEmpty())throw new IllegalArgumentException();
         if(localPreview&&(selected.isEmpty()||selected.size()>4||!activity.previewingHome(activity.activeLibrary())))throw new IllegalArgumentException();
-        link=new VisionLink(49523,BuildConfig.USB_REVIEW&&!selected.isEmpty());
+        link=new VisionLink(49523,BuildConfig.DEBUG&&BuildConfig.USB_REVIEW&&!selected.isEmpty());
         owner=activity;store=off;snapshot=off.current;selection=selected;
         body=new LinearLayout(owner);body.setOrientation(LinearLayout.VERTICAL);
         int pad=dp(16);body.setPadding(pad,pad,pad,pad);
@@ -60,16 +60,61 @@ final class VisionSheet {
         clear();
         label("Local preview · "+batch.size()+" selected");
         label("Nothing sent or saved. Only the frames below would be used. Video samples may miss short actions.");
-        int bytes=0,frames=0;
+        TextView total=label("");
+        List<List<CheckBox>> choices=new ArrayList<>();
+        Runnable refresh=()->{
+            int bytes=0,frames=0;
+            for(int i=0;i<batch.size();i++){
+                VisionFrames item=batch.get(i);
+                List<CheckBox> options=choices.get(i);
+                int count=0;
+                for(int n=0;n<item.frames.size();n++){
+                    if(options.isEmpty()||options.get(n).isChecked()){
+                        bytes+=item.frames.get(n).length;frames++;count++;
+                    }
+                }
+                for(CheckBox option:options)option.setEnabled(count>1||!option.isChecked());
+            }
+            total.setText(frames+(frames==1?" JPEG preview · ":" JPEG previews · ")+((bytes+1023)/1024)+" KiB · No audio or original files");
+        };
         for(VisionFrames item:batch){
             pictures(item);
-            for(byte[] frame:item.frames){frames++;bytes+=frame.length;}
+            List<CheckBox> options=new ArrayList<>();
+            choices.add(options);
+            if(item.frames.size()==1)continue;
+            label("Keep at least one sample. To remove this item, change the selection.");
+            for(String position:item.labels){
+                CheckBox option=new CheckBox(owner);
+                option.setText("Include "+position);
+                option.setContentDescription(item.original.optString("name")+" · "+position);
+                option.setMinHeight(dp(48));option.setSaveEnabled(false);option.setChecked(true);
+                option.setOnCheckedChangeListener((v,on)->refresh.run());
+                body.addView(option);options.add(option);
+            }
         }
-        label(frames+(frames==1?" JPEG preview · ":" JPEG previews · ")+((bytes+1023)/1024)+" KiB · No audio or original files");
+        refresh.run();
         button("Change selection",()->owner.chooseVision(selection));
-        if(BuildConfig.USB_REVIEW){
+        if(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW){
             label("Development test only · Check a trusted isolated runner. A separate confirmation is required before sending.");
-            button("Check USB runner",this::home);
+            button("Check USB runner",()->{
+                // Freeze only the visible approved JPEG references, in display order.
+                List<VisionFrames> picked=new ArrayList<>();
+                for(int i=0;i<batch.size();i++){
+                    VisionFrames src=batch.get(i);
+                    List<CheckBox> options=choices.get(i);
+                    VisionFrames dst=new VisionFrames(src.id,src.original);
+                    for(int n=0;n<src.frames.size();n++){
+                        if(options.isEmpty()||options.get(n).isChecked()){
+                            dst.frames.add(src.frames.get(n));
+                            dst.labels.add(src.labels.get(n));
+                        }
+                    }
+                    if(dst.frames.isEmpty())return;
+                    picked.add(dst);
+                }
+                batch.clear();batch.addAll(picked);
+                home();
+            });
         }else{
             label("AI suggestions unavailable · This build cannot send media or run a model. Close to discard previews.");
         }
@@ -88,6 +133,11 @@ final class VisionSheet {
     private void home(){
         clear();
         label("USB · One session · No background access");
+        if(!batch.isEmpty()){
+            int kept=0;
+            for(VisionFrames row:batch)kept+=row.frames.size();
+            label("Prepared on phone · "+kept+" JPEG"+(kept==1?"":"s")+" · Nothing sent");
+        }
         label("Start the isolated WingShelf runner on a trusted PC. Enter its private invitation. Pairing checks local vision models before any other action.");
         if(selection.isEmpty())label("Connection check only. No media, file names or prompts will be sent. Close to disconnect. Never enable USB debugging for an unknown computer.");
         dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
@@ -115,20 +165,20 @@ final class VisionSheet {
         button("Libraries",()->{close();owner.librariesFromAi(owner.activeLibrary());});
     }
     private void models(JSONArray list){
-        clear();label("Connected · USB · Session expires in 15 minutes");
+        clear();label("Connected · USB · Temporary session");
         if(list.length()==0){label("No eligible vision model. Check the installed digest, local-only policy and vision support. Text-only models cannot analyze images.");return;}
-        label("Select a vision model to load it. This may use PC memory. No files are sent during the test.");
+        label("Choose a vision model to check availability. The runner may load it into PC memory. No images or prompts are sent during this check.");
         for(int i=0;i<list.length();i++){
             JSONObject choice=list.optJSONObject(i);
             String title=choice.optString("name")+" · "+choice.optString("digest").substring(0,12);
             button(title,()->{
                 provenance=title;
-                run("Loading "+title,215,()->{
+                run("Checking availability · "+title,215,()->{
                     link.load(choice);
                     return ()->{
                         if(selection.isEmpty()){
-                            clear();label(title+" loaded. No image or prompt sent.");
-                            label("The runner confirmed model loading. Inference and image quality have not been tested.");
+                            clear();label(title+" available. No image or prompt sent.");
+                            label("The runner accepted the selection. This check does not verify inference or image quality.");
                             new Thread(link::close).start();
                         }
                         else if(!batch.isEmpty())preview();
@@ -154,20 +204,28 @@ final class VisionSheet {
         label(String.join("   ·   ",row.labels));
     }
     private void preview(){
+        if(!(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW)){close();return;}
         clear();label("Review before sending · "+provenance);
         int bytes=0;
         for(VisionFrames item:batch){pictures(item);for(byte[] b:item.frames)bytes+=b.length;}
+        if(BuildConfig.DEBUG)label("Development build · The test service may return simulated suggestions.");
         label("Only these JPEG previews ("+((bytes+1023)/1024)+" KiB) go to the paired PC. No originals, audio, filenames or tags. Samples can miss events. Review results before saving.");
         button("Send "+batch.size()+" selected to this PC",()->analyze(0));
     }
     private void analyze(int n){
-        if(n==batch.size()&&BuildConfig.USB_REVIEW){new Thread(link::close).start();review();return;}
-        if(!BuildConfig.USB_REVIEW){close();return;}
+        if(!(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW)){close();return;}
+        if(n==batch.size()){new Thread(link::close).start();review();return;}
         VisionFrames sample=batch.get(n);
         run("Analyzing "+(n+1)+" of "+batch.size()+" · "+provenance,160,()->{
-            JSONObject result=link.analyze(sample.frames);
+            JSONObject result=submitReviewed(sample);
             return ()->{sample.proposal=result;analyze(n+1);};
         });
+    }
+    // Keep the transport call outside compiler-generated lambdas. javac may retain
+    // a synthetic method for a lambda even when its enclosing branch is unreachable.
+    private JSONObject submitReviewed(VisionFrames sample)throws Exception{
+        if(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW&&!closed)return link.analyze(sample.frames);
+        throw new java.io.IOException("Media review is unavailable");
     }
     private interface Work{Runnable perform()throws Exception;}
     private void run(String title,int seconds,Work work){
@@ -227,7 +285,7 @@ final class VisionSheet {
     }
     private interface Edit{void collect(Map<String,JSONObject> changes)throws Exception;}
     private void review(){
-        if(!BuildConfig.USB_REVIEW||!active())return;
+        if(!(BuildConfig.DEBUG&&BuildConfig.USB_REVIEW)||!active())return;
         clear();label("Review · "+provenance+" · Nothing saved");
         label("Include each item explicitly. Tags merge. Titles and descriptions are opt-in.");
         List<Edit> edits=new ArrayList<>();
